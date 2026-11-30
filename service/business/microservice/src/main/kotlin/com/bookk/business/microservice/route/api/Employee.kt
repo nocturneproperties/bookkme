@@ -3,6 +3,7 @@ package com.bookk.business.microservice.route.api
 import com.bookk.business.domain.api.business.entity.BusinessResource
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
 import com.bookk.business.domain.api.employee.operation.GetBookableEmployees
+import com.bookk.business.domain.api.employee.operation.GetEmployee
 import com.bookk.business.domain.api.employee.operation.GetEmployees
 import com.bookk.business.domain.api.employee.operation.SetEmployeePermissions
 import com.bookk.business.domain.api.employee.operation.SetEmployeeSuspension
@@ -66,6 +67,24 @@ fun Route.employeeCrud() {
             call.respondWith(
                 getEmployees(userId = principal.userId, businessId = it.businessId, activeOnly = it.active == true),
             )
+        }
+
+        /**
+         * Get employee
+         *
+         * Summary: Get employee
+         * Description: Returns one employee of the business by id, suspended or not, with the same fields as the employee list, their own current view/update/delete grants included; only users who can view the employees resource may read it
+         * Tag: employee
+         * Security: jwt
+         * Response: 200 application/x-protobuf [com.bookk.business.domain.api.employee.entity.Employee] Employee entity
+         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Employee not found in this business or removed, or user is not allowed to read employees of this business<br>BUSINESS_EMPLOYEE_NOT_EXISTS (200024) Employee not found
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         */
+        get<Api.Employee.Id> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val getEmployee by application.injectScoped<GetEmployee>(BusinessScope)
+
+            call.respondWith(getEmployee(userId = principal.userId, businessId = it.parent.businessId, id = it.id))
         }
 
         /**

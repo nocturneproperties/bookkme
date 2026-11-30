@@ -272,6 +272,23 @@ internal class EmployeeDataSourceImplTest {
     }
 
     @Test
+    fun `should return null for a removed employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId))
+        }
+        suspendTransaction { fixture.sut.deleteEmployee(fixture.businessId, created.id) }
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.getEmployee(fixture.businessId, created.id) }
+
+        then()
+        assertNull(found)
+    }
+
+    @Test
     fun `should delete employee and return true`() = runUnitTest {
         given()
         val fixture = SutFixture()
