@@ -16,4 +16,5 @@ data class EmployeeUpdateModel(
     @ProtoNumber(6) val email: String?,
     @ProtoNumber(8) val services: List<Service>,
     @ProtoNumber(9) val schedule: Schedule,
+    @ProtoNumber(13) val label: String?,
 )

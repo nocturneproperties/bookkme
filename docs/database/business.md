@@ -146,6 +146,7 @@ erDiagram
         timestamp source_updated_at
         byte working_days
         timestamp suspended_at "nullable; set = suspended, grants read as NONE"
+        bytes label_encrypted "nullable; role shown to staff and clients, up to 100 characters"
         timestamp created_at
         timestamp updated_at
     }

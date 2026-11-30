@@ -1,0 +1,1 @@
+ALTER TABLE employee ADD COLUMN IF NOT EXISTS label_encrypted VARBINARY(429) NULL;

@@ -85,6 +85,7 @@ internal class EmployeeDataSourceImplEncryptionTest {
             email = email,
             services = emptyList(),
             schedule = Schedule.empty(),
+            label = label,
         )
     }
 
@@ -113,6 +114,22 @@ internal class EmployeeDataSourceImplEncryptionTest {
     }
 
     @Test
+    fun `should store the label encrypted under the employee's user key`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = Employee.stub(businessId = fixture.businessId)
+        val created = suspendTransaction { fixture.sut.createEmployee(employee) }
+
+        whenn()
+        suspendTransaction { fixture.sut.updateEmployee(created.edit(created.name).copy(label = "Senior stylist")) }
+
+        then()
+        val row = fixture.storedRow(created.id)
+        assertEquals("Senior stylist", fixture.decrypted(employee.userId, row[EmployeeTable.labelEncrypted]))
+    }
+
+    @Test
     fun `should read back encrypted employees`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -134,7 +151,7 @@ internal class EmployeeDataSourceImplEncryptionTest {
         given()
         val fixture = SutFixture()
         fixture.setup()
-        val employee = Employee.stub(businessId = fixture.businessId)
+        val employee = Employee.stub(businessId = fixture.businessId, label = "Manager")
         val created = suspendTransaction { fixture.sut.createEmployee(employee) }
         fixture.keys.loseKey(employee.userId)
 
@@ -143,7 +160,10 @@ internal class EmployeeDataSourceImplEncryptionTest {
 
         then()
         assertEquals(created.id, read?.id)
-        assertEquals(listOf("", "", null, null), listOf(read?.name, read?.lastName, read?.phone, read?.email))
+        assertEquals(
+            listOf("", "", null, null, null),
+            listOf(read?.name, read?.lastName, read?.phone, read?.email, read?.label),
+        )
         assertEquals(listOf("employee"), fixture.missingKeys.reported)
     }
 

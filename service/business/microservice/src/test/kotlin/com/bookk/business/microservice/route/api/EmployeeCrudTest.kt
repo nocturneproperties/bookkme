@@ -153,6 +153,27 @@ internal class EmployeeCrudTest {
     }
 
     @Test
+    fun `should pass the label and return the employee with it`() = routeTest {
+        given()
+        val useCase: UpdateEmployee = mockk()
+        val employee = createTestEmployee().copy(label = "Nail technician")
+        coEvery { useCase.invoke(userId, updateModel(employee)) } returns Result.success(employee)
+        authenticatedApplication(useCase)
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(
+            BusinessRouting.Api.Employee.Id(BusinessRouting.Api.Employee(businessId = businessId), employee.id),
+        ) {
+            setBody(updateModel(employee))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("Nail technician", response.body<Employee>().label)
+    }
+
+    @Test
     fun `should return unprocessable entity when employee validation fails`() = routeTest {
         given()
         val useCase: UpdateEmployee = mockk()
@@ -638,8 +659,8 @@ internal class EmployeeCrudTest {
         given()
         val useCase: GetEmployees = mockk()
         val employees = listOf(
-            createTestEmployee().copy(permissions = BusinessPermissions.FULL),
-            createTestEmployee().copy(permissions = BusinessPermissions.VIEW_ONLY),
+            createTestEmployee().copy(permissions = BusinessPermissions.FULL, label = "Manager"),
+            createTestEmployee().copy(permissions = BusinessPermissions.VIEW_ONLY, label = null),
         )
         coEvery { useCase.invoke(userId, businessId, false) } returns Result.success(employees)
         authenticatedApplication(useCase)
@@ -746,8 +767,8 @@ internal class EmployeeCrudTest {
         given()
         val useCase: GetBookableEmployees = mockk()
         val employees = listOf(
-            BookableEmployee.stub(businessId = businessId),
-            BookableEmployee.stub(businessId = businessId),
+            BookableEmployee.stub(businessId = businessId, label = "Senior stylist"),
+            BookableEmployee.stub(businessId = businessId, label = null),
         )
         coEvery { useCase.invoke(businessId) } returns Result.success(employees)
         authenticatedApplication(useCase)
@@ -793,6 +814,7 @@ internal class EmployeeCrudTest {
         email = employee.email,
         services = employee.services,
         schedule = employee.schedule,
+        label = employee.label,
     )
 
     private fun permissionsRequest(

@@ -50,6 +50,7 @@ internal class GetBookableEmployeesImplTest {
             services = listOf(service),
             schedule = schedule,
             permissions = BusinessPermissions.FULL,
+            label = "Senior stylist",
         )
         coEvery { fixture.employeeDataSource.getActiveEmployees(businessId) } returns listOf(employee)
 
@@ -64,6 +65,7 @@ internal class GetBookableEmployeesImplTest {
             lastName = "Smith",
             services = listOf(service),
             schedule = schedule,
+            label = "Senior stylist",
         )
         assertEquals(listOf(expected), result.getOrNull())
     }

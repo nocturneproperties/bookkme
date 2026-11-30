@@ -15,7 +15,11 @@ by id. Every check on the body alone (names, phone, email, schedule) runs
 before the transaction, so a rejected body never takes a connection and
 answers 422 even to a caller without the permission. The first name takes
 2 to 512 characters and the last name 0 to 512, so it may be empty or a
-single letter, as sign-up allows.
+single letter, as sign-up allows. The optional `label` (the employee's role,
+such as "Senior stylist") is trimmed, a blank one is stored as none, and it
+takes at most 100 characters. Like every other field it is replaced: a body
+without a label clears it. An employee without `EMPLOYEES.update` can't
+change their own label, since the whole route needs that permission.
 
 ```mermaid
 flowchart TD
@@ -29,7 +33,9 @@ flowchart TD
     PhoneCheck -- No --> R422a
     PhoneCheck -- Yes --> EmailCheck{email valid, if present?}
     EmailCheck -- No --> R422a
-    EmailCheck -- Yes --> WorkHours{any active day with empty workingTime?}
+    EmailCheck -- Yes --> LabelCheck{label trimmed, blank as none, at most 100 chars?}
+    LabelCheck -- No --> R422a
+    LabelCheck -- Yes --> WorkHours{any active day with empty workingTime?}
     WorkHours -- Yes --> R422b([422 BUSINESS_EMPLOYEE_ACTIVE_DAY_WITHOUT_WORK_HOURS 200022])
     WorkHours -- No --> EmptyRange{schedule.hasEmptyWorkHour - any range with from == to?}
     EmptyRange -- Yes --> R422e([422 BUSINESS_EMPLOYEE_EMPTY_WORK_HOUR_RANGE 200043])

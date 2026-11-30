@@ -125,6 +125,7 @@ internal class BusinessDataExportAssembler(
         role = if (userId == businessOwnerId) BusinessDataExport.Role.OWNER else BusinessDataExport.Role.EMPLOYEE,
         name = name,
         lastName = lastName,
+        label = label,
         phone = phone,
         email = email,
         joinedAt = createdAt,
