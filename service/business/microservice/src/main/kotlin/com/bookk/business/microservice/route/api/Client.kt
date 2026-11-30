@@ -6,6 +6,7 @@ import com.bookk.business.domain.api.client.entity.ClientUpdateModel
 import com.bookk.business.domain.api.client.entity.toDetachedClient
 import com.bookk.business.domain.api.client.operation.CreateClient
 import com.bookk.business.domain.api.client.operation.DeleteClient
+import com.bookk.business.domain.api.client.operation.GetClient
 import com.bookk.business.domain.api.client.operation.GetClients
 import com.bookk.business.domain.api.client.operation.ImportClients
 import com.bookk.business.domain.api.client.operation.UpdateClient
@@ -138,6 +139,30 @@ fun Route.clientCrud() {
                     limit = it.limit,
                     cursor = it.cursor,
                     query = it.query,
+                ),
+            )
+        }
+
+        /**
+         * Get client
+         *
+         * Summary: Get client
+         * Description: Get one client of the business by id, with the same fields as the client list. Allowed to the owner and to employees who can read clients
+         * Tag: business
+         * Security: jwt
+         * Response: 200 application/x-protobuf [com.bookk.business.domain.api.client.entity.ClientRemote] Client entity
+         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Client not found in this business or deleted, or user is not allowed to read clients of this business<br>BUSINESS_CLIENT_NOT_EXISTS (200006) Client not found
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         */
+        get<Api.Clients.Id> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val getClient by application.injectScoped<GetClient>(BusinessScope)
+
+            call.respondWith(
+                getClient(
+                    requestUserId = principal.userId,
+                    businessId = it.parent.businessId,
+                    id = it.id,
                 ),
             )
         }
