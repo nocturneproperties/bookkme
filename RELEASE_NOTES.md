@@ -2,7 +2,7 @@
 
 ## 0.22.0
 
-Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist.
+Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, and lets the app read one client by id.
 
 ### Clients
 
@@ -10,6 +10,7 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - `PUT /api/business/{businessId}/employee/{id}` takes `label` (field 13), trimmed, blank stored as none, at most 100 characters, else 422 `BUSINESS_EMPLOYEE_VALIDATION_ERROR` (200021); like every field of that body it is replaced, so send the current label with every update or it is cleared.
 - Setting a label needs the same `EMPLOYEES` update permission as the rest of the route, so an employee without it can't change their own.
 - The personal data export (`label`, field 11 of each employment) and the business data export include the label.
+- New `GET /api/business/{businessId}/clients/{id}` returns one `ClientRemote` to callers who can read clients; a client of another business, a deleted one or a caller without access gets 404 (`BUSINESS_CLIENT_NOT_EXISTS` (200006) when the client is missing), a suspended employee 403 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` (200034).
 
 ### Services
 
