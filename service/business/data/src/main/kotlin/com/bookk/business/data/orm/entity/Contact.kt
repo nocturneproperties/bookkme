@@ -9,6 +9,7 @@ internal data class Contact(
     val email: String?,
     val description: String? = null,
     val telegramUsername: String? = null,
+    val label: String? = null,
 ) {
     companion object {
         val UNREADABLE = Contact(name = "", lastName = "", phone = null, email = null)
@@ -22,6 +23,7 @@ internal class EncryptedContact(
     val email: ByteArray?,
     val description: ByteArray? = null,
     val telegramUsername: ByteArray? = null,
+    val label: ByteArray? = null,
 )
 
 internal class StoredContact(val subjectId: Uuid, val encrypted: EncryptedContact)

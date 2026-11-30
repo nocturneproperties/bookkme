@@ -22,6 +22,7 @@ data class Employee(
     @ProtoNumber(10) val createdAt: Instant,
     @ProtoNumber(11) val permissions: BusinessPermissions,
     @ProtoNumber(12) val suspendedAt: Instant?,
+    @ProtoNumber(13) val label: String?,
 ) {
     val isSuspended: Boolean get() = suspendedAt != null
 
@@ -39,19 +40,25 @@ data class Employee(
             createdAt: Instant = Instant.fromEpochMilliseconds(0),
             permissions: BusinessPermissions = BusinessPermissions.NONE,
             suspendedAt: Instant? = null,
-        ) = Employee(
-            id = id,
-            businessId = businessId,
-            name = name,
-            lastName = lastName,
-            phone = phone,
-            email = email,
-            userId = userId,
-            services = services,
-            schedule = schedule,
-            createdAt = createdAt,
-            permissions = permissions,
-            suspendedAt = suspendedAt,
-        )
+            label: String? = null,
+        ): Employee {
+            return Employee(
+                id = id,
+                businessId = businessId,
+                name = name,
+                lastName = lastName,
+                phone = phone,
+                email = email,
+                userId = userId,
+                services = services,
+                schedule = schedule,
+                createdAt = createdAt,
+                permissions = permissions,
+                suspendedAt = suspendedAt,
+                label = label,
+            )
+        }
+
+        const val LABEL_MAX_LENGTH = 100
     }
 }

@@ -1,5 +1,24 @@
 # Release notes
 
+## 0.22.0
+
+Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist.
+
+### Clients
+
+- `Employee` has a new `label` (field 13), the employee's role such as "Senior stylist", returned by every employee response; `BookableEmployee` from `GET /api/business/{businessId}/employee/bookable` has it as field 7.
+- `PUT /api/business/{businessId}/employee/{id}` takes `label` (field 13), trimmed, blank stored as none, at most 100 characters, else 422 `BUSINESS_EMPLOYEE_VALIDATION_ERROR` (200021); like every field of that body it is replaced, so send the current label with every update or it is cleared.
+- Setting a label needs the same `EMPLOYEES` update permission as the rest of the route, so an employee without it can't change their own.
+- The personal data export (`label`, field 11 of each employment) and the business data export include the label.
+
+### Services
+
+- Business migration `V23` adds the nullable `employee.label_encrypted`; the label is encrypted under the employee's key like their name.
+
+### Upgrade
+
+- The BookkMe DPA and record of processing list what bookable employees show to signed-in users; add the label there before clients show it.
+
 ## 0.21.0
 
 Changes since `monolith/0.20.0`. Takes the user's name as one field at sign-up, adds sign-in from a Telegram Mini App, which creates an account with a placeholder email on first use and keeps the Telegram username on the profile and on the user's business clients, sends notifications to those users through the Telegram bot, gives clients their upcoming bookings across businesses, a list of saved businesses, an employee's free slots and the business's note for clients, stops two bookings from taking the same employee at once, lets owners pick a booking link name for their business, stops push notifications to signed-out devices and identifies the new-request push and tells the employee's devices when the request is handled so the app can remove it, pages and filters the appointment and request histories, gives clients paged histories of their own appointments and requests, pages the client list with server-side client search, erases a deleted account 7 days after the request so the user can cancel, lets Telegram-only accounts confirm their account deletion and data export through the bot, gives clients what they need to remove deleted passkeys from the passkey provider, and adds 14-day demo accounts with a seeded sample business that the user can keep by adding an email and a passkey.

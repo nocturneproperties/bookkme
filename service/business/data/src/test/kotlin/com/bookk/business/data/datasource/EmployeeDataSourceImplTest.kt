@@ -739,6 +739,79 @@ internal class EmployeeDataSourceImplTest {
     }
 
     @Test
+    fun `should set the employee label on update and return it on every read`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId))
+        }
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.updateEmployee(updateModel(created).copy(label = "Senior stylist"))
+        }
+        val found = suspendTransaction { fixture.sut.getEmployee(fixture.businessId, created.id) }
+        val byUser = suspendTransaction { fixture.sut.getEmployeeByUserId(fixture.businessId, created.userId) }
+        val listed = suspendTransaction { fixture.sut.getEmployees(fixture.businessId) }
+        val active = suspendTransaction { fixture.sut.getActiveEmployees(fixture.businessId) }
+
+        then()
+        assertEquals("Senior stylist", updated.label)
+        assertEquals("Senior stylist", found!!.label)
+        assertEquals("Senior stylist", byUser!!.label)
+        assertEquals(listOf("Senior stylist"), listed.map { it.label })
+        assertEquals(listOf("Senior stylist"), active.map { it.label })
+    }
+
+    @Test
+    fun `should clear the employee label on update`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId))
+        }
+        suspendTransaction { fixture.sut.updateEmployee(updateModel(created).copy(label = "Manager")) }
+
+        whenn()
+        val updated = suspendTransaction { fixture.sut.updateEmployee(updateModel(created).copy(label = null)) }
+        val found = suspendTransaction { fixture.sut.getEmployee(fixture.businessId, created.id) }
+
+        then()
+        assertNull(updated.label)
+        assertNull(found!!.label)
+    }
+
+    @Test
+    fun `should keep the employee label when the user's profile is synced`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId))
+        }
+        suspendTransaction { fixture.sut.updateEmployee(updateModel(created).copy(label = "Manager")) }
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.updateIntegratedEmployees(
+                created.userId,
+                "New",
+                "Surname",
+                "new@test.com",
+                null,
+                Instant.fromEpochMilliseconds(1000),
+            )
+        }
+        val found = suspendTransaction { fixture.sut.getEmployee(fixture.businessId, created.id) }
+
+        then()
+        assertEquals("New", found!!.name)
+        assertEquals("Manager", found.label)
+    }
+
+    @Test
     fun `should replace employee schedule on update`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -1134,6 +1207,7 @@ internal class EmployeeDataSourceImplTest {
         email = employee.email,
         services = employee.services,
         schedule = employee.schedule,
+        label = employee.label,
     )
 
     @Test

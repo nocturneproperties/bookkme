@@ -14,6 +14,7 @@ data class BookableEmployee(
     @ProtoNumber(4) val lastName: String,
     @ProtoNumber(5) val services: List<Service>,
     @ProtoNumber(6) val schedule: Schedule,
+    @ProtoNumber(7) val label: String?,
 ) {
     companion object {
         fun stub(
@@ -23,6 +24,7 @@ data class BookableEmployee(
             lastName: String = "stub-lastname",
             services: List<Service> = emptyList(),
             schedule: Schedule = Schedule.empty(),
+            label: String? = null,
         ): BookableEmployee {
             return BookableEmployee(
                 id = id,
@@ -31,6 +33,7 @@ data class BookableEmployee(
                 lastName = lastName,
                 services = services,
                 schedule = schedule,
+                label = label,
             )
         }
     }

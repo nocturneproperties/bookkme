@@ -15,7 +15,7 @@ interface UpdateEmployee {
             BusinessError(
                 statusCode = HttpStatusCode.UnprocessableEntity.value,
                 code = BusinessErrorCodes.BUSINESS_EMPLOYEE_VALIDATION_ERROR,
-                message = "Invalid employee name, last name, phone or email",
+                message = "Invalid employee name, last name, phone, email or label",
             ),
             Error
 

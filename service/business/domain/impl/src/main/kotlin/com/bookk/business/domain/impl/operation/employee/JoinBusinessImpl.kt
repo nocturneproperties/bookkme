@@ -78,6 +78,7 @@ internal class JoinBusinessImpl(
                 createdAt = Clock.System.now(),
                 permissions = BusinessPermissions.VIEW_ONLY,
                 suspendedAt = null,
+                label = null,
             ),
         )
         eventProducer.send(

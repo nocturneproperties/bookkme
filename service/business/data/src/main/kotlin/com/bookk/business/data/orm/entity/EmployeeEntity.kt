@@ -37,6 +37,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var updatedAt by EmployeeTable.updatedAt
     var workingDays by EmployeeTable.workingDays
     var suspendedAt by EmployeeTable.suspendedAt
+    var labelEncrypted by EmployeeTable.labelEncrypted
 
     val services by ServiceEntity via EmployeeCanProvideServiceTable
     val workingHours by EmployeeWorkingHourEntity referrersOn EmployeeWorkingHoursTable.employeeId
@@ -49,6 +50,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             lastName = lastNameEncrypted,
             phone = phoneEncrypted,
             email = emailEncrypted,
+            label = labelEncrypted,
         )
         return StoredContact(subjectId = userId, encrypted = encrypted)
     }
@@ -58,6 +60,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         lastNameEncrypted = contact.lastName
         phoneEncrypted = contact.phone
         emailEncrypted = contact.email
+        labelEncrypted = contact.label
     }
 
     fun update(model: EmployeeUpdateModel, contact: EncryptedContact) {
@@ -85,6 +88,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             createdAt = createdAt,
             permissions = BusinessPermissions.from(grants.associate { it.resource to it.permission() }),
             suspendedAt = suspendedAt,
+            label = contact.label,
         )
     }
 

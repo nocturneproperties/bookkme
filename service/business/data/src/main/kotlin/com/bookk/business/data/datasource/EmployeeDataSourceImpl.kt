@@ -35,6 +35,7 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
             lastName = employee.lastName.trim(),
             phone = employee.phone?.trim(),
             email = employee.email?.trim(),
+            label = employee.label?.trim()?.ifEmpty { null },
         )
         EmployeeEntity.new(employee, encryptExisting(employee.userId, contact)).toDomain(contact)
     }
@@ -47,6 +48,7 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
             lastName = model.lastName.trim(),
             phone = model.phone?.trim(),
             email = model.email?.trim(),
+            label = model.label?.trim()?.ifEmpty { null },
         )
         entity.update(model, encryptExisting(entity.userId, contact))
         entity.toDomain(contact)
