@@ -35,6 +35,7 @@ import com.bookk.business.domain.api.employee.operation.CreateEmployeeInvitation
 import com.bookk.business.domain.api.employee.operation.DeleteProcessedEmployeeInvitations
 import com.bookk.business.domain.api.employee.operation.ExpireEmployeeInvitations
 import com.bookk.business.domain.api.employee.operation.GetBookableEmployees
+import com.bookk.business.domain.api.employee.operation.GetEmployee
 import com.bookk.business.domain.api.employee.operation.GetEmployeeInvitations
 import com.bookk.business.domain.api.employee.operation.GetEmployees
 import com.bookk.business.domain.api.employee.operation.GetOwnedBusinessMemberIds
@@ -96,6 +97,7 @@ import com.bookk.business.domain.impl.operation.employee.CreateEmployeeInvitatio
 import com.bookk.business.domain.impl.operation.employee.DeleteProcessedEmployeeInvitationsImpl
 import com.bookk.business.domain.impl.operation.employee.ExpireEmployeeInvitationsImpl
 import com.bookk.business.domain.impl.operation.employee.GetBookableEmployeesImpl
+import com.bookk.business.domain.impl.operation.employee.GetEmployeeImpl
 import com.bookk.business.domain.impl.operation.employee.GetEmployeeInvitationsImpl
 import com.bookk.business.domain.impl.operation.employee.GetEmployeesImpl
 import com.bookk.business.domain.impl.operation.employee.GetOwnedBusinessMemberIdsImpl
@@ -192,6 +194,7 @@ fun businessDomainModule() = module {
         scopedOf(::CreateEmployeeInvitationImpl) bind CreateEmployeeInvitation::class
         scopedOf(::JoinBusinessImpl) bind JoinBusiness::class
         scopedOf(::GetEmployeeInvitationsImpl) bind GetEmployeeInvitations::class
+        scopedOf(::GetEmployeeImpl) bind GetEmployee::class
         scopedOf(::GetEmployeesImpl) bind GetEmployees::class
         scopedOf(::GetBookableEmployeesImpl) bind GetBookableEmployees::class
         scopedOf(::UpdateEmployeeImpl) bind UpdateEmployee::class
