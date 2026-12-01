@@ -193,7 +193,9 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
             phone = model.phone ?: current.phone,
             email = model.email ?: current.email,
             description = model.description ?: current.description,
-            telegramUsername = current.telegramUsername,
+            telegramUsername = model.telegramUsername.let { requested ->
+                if (requested == null) current.telegramUsername else requested.ifEmpty { null }
+            },
         )
         val reindex = ContactReindex(
             email = model.email != null,
@@ -416,7 +418,7 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
             phone = phone?.trim(),
             email = email?.trim(),
             description = description?.trim(),
-            telegramUsername = (this as? Client.Integrated)?.telegramUsername,
+            telegramUsername = telegramUsername,
         )
     }
 

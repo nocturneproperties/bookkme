@@ -71,4 +71,5 @@ object BusinessErrorCodes {
     const val BUSINESS_LINK_NOT_FOUND = BASE + 53
     const val BUSINESS_BULK_READ_TOO_LARGE = BASE + 54
     const val BUSINESS_DEMO_RESTRICTED = BASE + 55
+    const val BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID = BASE + 56
 }

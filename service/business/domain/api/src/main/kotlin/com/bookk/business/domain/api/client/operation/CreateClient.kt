@@ -29,6 +29,14 @@ interface CreateClient {
             message = "Client must have at least a phone or an email",
         )
 
+        class TelegramUsernameInvalid :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID,
+                message = TELEGRAM_USERNAME_INVALID_MESSAGE,
+            ),
+            Error
+
         class ClientsLimitReached :
             BusinessError(
                 statusCode = HttpStatusCode.UnprocessableEntity.value,
@@ -36,5 +44,10 @@ interface CreateClient {
                 message = "Business already has the maximum number of clients",
             ),
             Error
+    }
+
+    companion object {
+        const val TELEGRAM_USERNAME_INVALID_MESSAGE =
+            "Telegram username must be 4 to 32 Latin letters, digits or underscores, with or without a leading @"
     }
 }

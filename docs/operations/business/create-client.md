@@ -23,24 +23,37 @@ app user's own booking are never refused, so they can take a business past the
 limit. Many contacts at once go through [Import
 clients](import-clients.md).
 
+An optional `telegramUsername` lets staff note how to reach the client on
+Telegram. It is trimmed, a leading `@` is dropped, a blank one is stored as
+none, and the rest must pass `TelegramUsernameValidator` (4 to 32 Latin
+letters, digits or underscores). Nobody verifies it, so like the phone it is
+never used to match a client to an account. When the user's own booking
+takes the row over, their profile's username replaces it, even when the
+profile has none.
+
+Every check on the body runs before the transaction, so an invalid body
+never takes a connection and answers 422 even to a caller without access.
+
 ```mermaid
 flowchart TD
     Start([POST /api/business/businessId/clients]) --> Auth{JWT valid?}
     Auth -- No --> R401([401 Unauthorized])
-    Auth -- Yes --> Tx[[Begin transaction]]
+    Auth -- Yes --> NameCheck{name and lastName valid?}
+    NameCheck -- No --> R422a([422 BUSINESS_CLIENT_NAME_VALIDATION_ERROR 200005])
+    NameCheck -- Yes --> FormatCheck{PhoneValidator / EmailValidator accept the given phone and email?}
+    FormatCheck -- No --> R422a
+    FormatCheck -- Yes --> ContactCheck{phone or email present?}
+    ContactCheck -- No --> R422c([422 BUSINESS_CLIENT_MISSING_CONTACT_INFO 200025])
+    ContactCheck -- Yes --> TelegramCheck{telegramUsername blank, or valid without its leading at sign?}
+    TelegramCheck -- No --> R422t([422 BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID 200056])
+    TelegramCheck -- Yes --> Tx[[Begin transaction]]
     Tx --> Lock[BusinessDataSource.lockBusiness businessId EXCLUSIVE - first statement, gives LockedBusiness.limits]
     Lock -- not found --> R404nf([404 Error.NotFound])
     Lock -- locked --> Suspended{BusinessPermissionDataSource.getPermission - caller is a suspended employee of the business?}
     Suspended -- Yes --> R403s([403 BUSINESS_EMPLOYEE_ACCESS_SUSPENDED 200034])
     Suspended -- No --> Perm{caller CLIENTS.update?}
     Perm -- No --> R404a([404 Error.OperationNotAllowed])
-    Perm -- Yes --> NameCheck{name and lastName valid?}
-    NameCheck -- No --> R422a([422 BUSINESS_CLIENT_NAME_VALIDATION_ERROR 200005])
-    NameCheck -- Yes --> FormatCheck{PhoneValidator / EmailValidator accept the given phone and email?}
-    FormatCheck -- No --> R422a
-    FormatCheck -- Yes --> ContactCheck{phone or email present?}
-    ContactCheck -- No --> R422c([422 BUSINESS_CLIENT_MISSING_CONTACT_INFO 200025])
-    ContactCheck -- Yes --> Count{ClientDataSource.countClients businessId >= limits.maxClients?}
+    Perm -- Yes --> Count{ClientDataSource.countClients businessId >= limits.maxClients?}
     Count -- Yes --> R422l([422 BUSINESS_CLIENTS_LIMIT_REACHED 200046])
     Count -- No --> CreateDetached[ClientDataSource.createDetachedClient - body userId ignored]
     CreateDetached -- email unique index violated --> R422b([422 BUSINESS_CLIENT_EXISTS 200004])

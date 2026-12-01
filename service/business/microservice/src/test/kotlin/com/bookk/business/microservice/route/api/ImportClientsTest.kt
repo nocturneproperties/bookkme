@@ -38,13 +38,21 @@ internal class ImportClientsTest {
 
     private val request = ClientImportRequest(
         clients = listOf(
-            ClientImportEntry(name = "Ann", lastName = "Lee", phone = "+1111", email = null, description = "Regular"),
+            ClientImportEntry(
+                name = "Ann",
+                lastName = "Lee",
+                phone = "+1111",
+                email = null,
+                description = "Regular",
+                telegramUsername = "ann_lee",
+            ),
             ClientImportEntry(
                 name = "Ben",
                 lastName = "Roe",
                 phone = null,
                 email = "ben@client.com",
                 description = null,
+                telegramUsername = null,
             ),
         ),
     )
@@ -82,6 +90,7 @@ internal class ImportClientsTest {
                 match { clients ->
                     clients.map { it.name } == listOf("Ann", "Ben") &&
                         clients[0].description == "Regular" &&
+                        clients[0].telegramUsername == "ann_lee" &&
                         clients[1].email == "ben@client.com"
                 },
             )

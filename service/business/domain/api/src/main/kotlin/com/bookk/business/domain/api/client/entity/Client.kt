@@ -52,6 +52,7 @@ sealed interface Client {
     val email: String?
     val description: String?
     val createdAt: Instant?
+    val telegramUsername: String?
 
     data class Detached(
         override val id: Uuid,
@@ -61,6 +62,7 @@ sealed interface Client {
         override val email: String?,
         override val description: String? = null,
         override val createdAt: Instant? = null,
+        override val telegramUsername: String? = null,
     ) : Client {
         companion object {
             fun stub(
@@ -71,6 +73,7 @@ sealed interface Client {
                 email: String? = "stub@client.com",
                 description: String? = null,
                 createdAt: Instant? = null,
+                telegramUsername: String? = null,
             ): Detached {
                 return Detached(
                     id = id,
@@ -80,6 +83,7 @@ sealed interface Client {
                     email = email,
                     description = description,
                     createdAt = createdAt,
+                    telegramUsername = telegramUsername,
                 )
             }
         }
@@ -94,7 +98,7 @@ sealed interface Client {
         val userId: Uuid,
         override val description: String? = null,
         override val createdAt: Instant? = null,
-        val telegramUsername: String? = null,
+        override val telegramUsername: String? = null,
     ) : Client {
         companion object {
             fun stub(
@@ -138,7 +142,7 @@ fun Client.toRemote(): ClientRemote {
         userId = (this as? Client.Integrated)?.userId,
         description = description,
         createdAt = createdAt,
-        telegramUsername = (this as? Client.Integrated)?.telegramUsername,
+        telegramUsername = telegramUsername,
     )
 }
 
@@ -150,5 +154,6 @@ fun ClientRemote.toDetachedClient(): Client.Detached {
         phone = phone,
         email = email,
         description = description,
+        telegramUsername = telegramUsername,
     )
 }
