@@ -49,6 +49,7 @@ internal class ClientEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 email = contact.email,
                 description = contact.description,
                 createdAt = createdAt,
+                telegramUsername = contact.telegramUsername,
             )
 
             else -> Client.Integrated(

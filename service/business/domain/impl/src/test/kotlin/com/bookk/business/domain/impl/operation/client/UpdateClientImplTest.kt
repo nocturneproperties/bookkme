@@ -52,6 +52,7 @@ internal class UpdateClientImplTest {
         phone: String? = null,
         email: String? = null,
         description: String? = null,
+        telegramUsername: String? = null,
     ) = ClientUpdateModel(
         id = id,
         name = name,
@@ -59,6 +60,7 @@ internal class UpdateClientImplTest {
         phone = phone,
         email = email,
         description = description,
+        telegramUsername = telegramUsername,
     )
 
     @Test
@@ -218,54 +220,39 @@ internal class UpdateClientImplTest {
     fun `should return validation error when updated name is too long`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val existing = Client.Detached.stub(id = clientId)
-        with(fixture) {
-            transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
-        }
 
         whenn()
         val result = fixture.sut(requestUserId, businessId, updateModel(name = "A".repeat(513)))
 
         then()
         assertTrue(result.exceptionOrNull() is UpdateClient.Error.ClientValidationError)
-        coVerify(exactly = 0) { fixture.clientDataSource.updateClient(any(), any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test
     fun `should return validation error when updated phone is invalid`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val existing = Client.Detached.stub(id = clientId)
-        with(fixture) {
-            transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
-        }
 
         whenn()
         val result = fixture.sut(requestUserId, businessId, updateModel(phone = "call-me-maybe"))
 
         then()
         assertTrue(result.exceptionOrNull() is UpdateClient.Error.ClientValidationError)
-        coVerify(exactly = 0) { fixture.clientDataSource.updateClient(any(), any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test
     fun `should return validation error when updated email is malformed`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val existing = Client.Detached.stub(id = clientId)
-        with(fixture) {
-            transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
-        }
 
         whenn()
         val result = fixture.sut(requestUserId, businessId, updateModel(email = "not-an-email"))
 
         then()
         assertTrue(result.exceptionOrNull() is UpdateClient.Error.ClientValidationError)
-        coVerify(exactly = 0) { fixture.clientDataSource.updateClient(any(), any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test
@@ -383,5 +370,116 @@ internal class UpdateClientImplTest {
         coVerify(exactly = 1) {
             fixture.businessPermissionDataSource.getPermission(requestUserId, businessId, BusinessResource.CLIENTS)
         }
+    }
+
+    @Test
+    fun `should set the Telegram username of a detached client without its leading at sign`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val existing = Client.Detached.stub(id = clientId)
+        val normalized = updateModel(telegramUsername = "jane_doe")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.updateClient(businessId, normalized) } returns
+                existing.copy(telegramUsername = "jane_doe")
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, updateModel(telegramUsername = " @jane_doe "))
+
+        then()
+        assertEquals("jane_doe", result.getOrThrow().telegramUsername)
+        coVerify(exactly = 1) { fixture.clientDataSource.updateClient(businessId, normalized) }
+    }
+
+    @Test
+    fun `should ask to clear the Telegram username of a detached client when a blank one is given`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val existing = Client.Detached.stub(id = clientId, telegramUsername = "jane_doe")
+        val cleared = updateModel(telegramUsername = "")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.updateClient(businessId, cleared) } returns
+                existing.copy(telegramUsername = null)
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, updateModel(telegramUsername = "   "))
+
+        then()
+        assertEquals(null, result.getOrThrow().telegramUsername)
+        coVerify(exactly = 1) { fixture.clientDataSource.updateClient(businessId, cleared) }
+    }
+
+    @Test
+    fun `should reject an invalid Telegram username before opening a transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, updateModel(telegramUsername = "abc"))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateClient.Error.TelegramUsernameInvalid)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should return failure when trying to change the Telegram username of an integrated client`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val existing = Client.Integrated.stub(id = clientId, telegramUsername = "henry_t")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, updateModel(telegramUsername = "other_name"))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateClient.Error.PersonalInfoNotEditable)
+        coVerify(exactly = 0) { fixture.clientDataSource.updateClient(any(), any()) }
+    }
+
+    @Test
+    fun `should return failure when trying to clear the Telegram username of an integrated client`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val existing = Client.Integrated.stub(id = clientId, telegramUsername = "henry_t")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, updateModel(telegramUsername = ""))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateClient.Error.PersonalInfoNotEditable)
+        coVerify(exactly = 0) { fixture.clientDataSource.updateClient(any(), any()) }
+    }
+
+    @Test
+    fun `should allow resending the own Telegram username of an integrated client`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val existing = Client.Integrated.stub(id = clientId, telegramUsername = "henry_t")
+        val requested = updateModel(description = "notes", telegramUsername = "@henry_t")
+        val normalized = requested.copy(telegramUsername = "henry_t")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.updateClient(businessId, normalized) } returns existing
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, requested)
+
+        then()
+        assertTrue(result.isSuccess)
     }
 }

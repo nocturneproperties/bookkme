@@ -3,10 +3,12 @@ package com.bookk.appointments.domain.impl.operation
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentCompletedBy
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.AppointmentStatusError
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
 import com.bookk.core.domain.entity.Error
@@ -16,6 +18,7 @@ import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import library.permissions.EmployeeAccessSuspended
 import library.permissions.ResourcePermission
@@ -33,11 +36,13 @@ internal class MarkAppointmentNoShowImplTest {
 
     private class SutFixture {
         val appointmentDataSource = mockk<AppointmentDataSource>()
+        val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
         val transactionManager = mockk<TransactionManager>()
 
         val sut = MarkAppointmentNoShowImpl(
             appointmentDataSource,
+            statsDataSource,
             appointmentPermissionDataSource,
             transactionManager,
         )
@@ -275,5 +280,48 @@ internal class MarkAppointmentNoShowImplTest {
         then()
         assertTrue(result.exceptionOrNull() is AppointmentStatusError.EditWindowClosed)
         coVerify(exactly = 0) { fixture.appointmentDataSource.markNoShow(any()) }
+    }
+
+    @Test
+    fun `should record the no-show in the client's appointment counts`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val appointment = Appointment.stub(date = recentlyStarted)
+        with(fixture) {
+            givenLockedAppointment(userId, appointment)
+            coEvery { appointmentDataSource.markNoShow(appointment.id) } returns
+                appointment.copy(status = AppointmentStatus.NO_SHOW)
+        }
+
+        whenn()
+        fixture.sut.invoke(userId, appointment.id)
+
+        then()
+        val noShow = AppointmentStatusChange(
+            appointment.businessId,
+            appointment.client.id,
+            from = AppointmentStatus.SCHEDULED,
+            to = AppointmentStatus.NO_SHOW,
+        )
+        coVerifyOrder {
+            fixture.appointmentDataSource.markNoShow(appointment.id)
+            fixture.statsDataSource.record(noShow)
+        }
+    }
+
+    @Test
+    fun `should not record a change in the client's appointment counts when already a no-show`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val appointment = Appointment.stub(date = recentlyStarted).copy(status = AppointmentStatus.NO_SHOW)
+        fixture.givenLockedAppointment(userId, appointment)
+
+        whenn()
+        fixture.sut.invoke(userId, appointment.id)
+
+        then()
+        coVerify(exactly = 0) { fixture.statsDataSource.record(any()) }
     }
 }

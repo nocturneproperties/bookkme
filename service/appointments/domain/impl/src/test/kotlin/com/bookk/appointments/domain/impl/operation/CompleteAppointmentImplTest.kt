@@ -4,6 +4,7 @@ import com.bookk.appointments.domain.api.entity.AdditionalService
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentCompletedBy
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.AppointmentStatusError
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
@@ -13,6 +14,7 @@ import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.appointments.domain.api.operation.CompleteAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.business.domain.api.service.entity.Service
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
@@ -24,6 +26,7 @@ import com.bookk.core.test.whenn
 import com.bookk.server.business.client.api.BusinessClient
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import library.permissions.EmployeeAccessSuspended
 import library.permissions.ResourcePermission
@@ -43,12 +46,14 @@ internal class CompleteAppointmentImplTest {
 
     private class SutFixture {
         val appointmentDataSource = mockk<AppointmentDataSource>()
+        val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
         val businessClient = mockk<BusinessClient>()
         val transactionManager = mockk<TransactionManager>()
 
         val sut = CompleteAppointmentImpl(
             appointmentDataSource,
+            statsDataSource,
             appointmentPermissionDataSource,
             businessClient,
             transactionManager,
@@ -665,5 +670,48 @@ internal class CompleteAppointmentImplTest {
         assertTrue(result.exceptionOrNull() is AppointmentStatusError.EditWindowClosed)
         coVerify(exactly = 0) { fixture.appointmentDataSource.markCompletedByUser(any()) }
         coVerify(exactly = 0) { fixture.appointmentDataSource.adjustPrice(any(), any()) }
+    }
+
+    @Test
+    fun `should record the completion in the client's appointment counts`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val noShow = Appointment.stub(date = recentlyStarted).copy(status = AppointmentStatus.NO_SHOW)
+        val completed = noShow.copy(status = AppointmentStatus.COMPLETED, completedBy = AppointmentCompletedBy.USER)
+        with(fixture) {
+            givenLockedAppointment(userId, noShow)
+            coEvery { appointmentDataSource.markCompletedByUser(noShow.id) } returns completed
+        }
+
+        whenn()
+        fixture.sut.invoke(userId, noShow.id, priceAdjustment = null)
+
+        then()
+        val completion = AppointmentStatusChange(
+            noShow.businessId,
+            noShow.client.id,
+            from = AppointmentStatus.NO_SHOW,
+            to = AppointmentStatus.COMPLETED,
+        )
+        coVerifyOrder {
+            fixture.appointmentDataSource.markCompletedByUser(noShow.id)
+            fixture.statsDataSource.record(completion)
+        }
+    }
+
+    @Test
+    fun `should not record a change in the client's appointment counts when already completed`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val appointment = Appointment.stub(date = recentlyStarted).copy(status = AppointmentStatus.COMPLETED)
+        fixture.givenLockedAppointment(userId, appointment)
+
+        whenn()
+        fixture.sut.invoke(userId, appointment.id, priceAdjustment = null)
+
+        then()
+        coVerify(exactly = 0) { fixture.statsDataSource.record(any()) }
     }
 }

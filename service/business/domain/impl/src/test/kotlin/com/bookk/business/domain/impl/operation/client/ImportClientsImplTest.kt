@@ -295,8 +295,7 @@ internal class ImportClientsImplTest {
 
         then()
         assertTrue(result.exceptionOrNull() is ImportClients.Error.TooManyClients)
-        coVerify(exactly = 0) { fixture.clientDataSource.getClientsByEmails(any(), any()) }
-        coVerify(exactly = 0) { fixture.clientDataSource.createDetachedClients(any(), any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test
@@ -327,4 +326,25 @@ internal class ImportClientsImplTest {
         assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
         coVerify(exactly = 0) { fixture.clientDataSource.createDetachedClients(any(), any()) }
     }
+
+    @Test
+    fun `should reject a client with an invalid Telegram username and store valid ones without the at sign`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val clients = listOf(
+                Client.Detached.stub(name = "Ann", phone = "+1111", email = null, telegramUsername = "ann"),
+                Client.Detached.stub(name = "Ben", phone = "+2222", email = null, telegramUsername = "@ben_roe"),
+            )
+
+            whenn()
+            val result = fixture.sut(requestUserId, businessId, clients).getOrThrow()
+
+            then()
+            assertEquals(
+                listOf(RejectedClient(0, BusinessErrorCodes.BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID)),
+                result.rejected,
+            )
+            assertEquals(listOf("ben_roe"), result.created.map { it.telegramUsername })
+        }
 }

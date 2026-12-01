@@ -96,7 +96,8 @@ flowchart TD
     EmpTime -- Yes --> EmployeeBusy{"EmployeeBookings.requireFree - AppointmentDataSource.getEmployeeBookings businessId employee.id date - break until dateEnd + break: any SCHEDULED appointment of the employee, whoever booked it, other than this booking?"}
     EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
     EmployeeBusy -- No --> Store[AppointmentDataSource.create appointment]
-    Store --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id dateEnd]
+    Store --> Count["ClientAppointmentStatsDataSource.record created - adds one to the client's client_appointment_stats appointment_count, creating the row"]
+    Count --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id dateEnd]
     Visit --> R200([200 Created Appointment - token stays spent])
     Tx -- any failure after the reservation --> Release["AppointmentRequestDataSource.releaseOfferToken - NonCancellable, best effort"]
 ```

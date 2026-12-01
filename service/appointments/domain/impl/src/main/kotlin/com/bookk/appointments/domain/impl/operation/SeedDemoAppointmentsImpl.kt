@@ -6,6 +6,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
@@ -16,6 +17,7 @@ import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
 import com.bookk.core.data.eventstreaming.StandardEventProducer
@@ -39,6 +41,7 @@ internal class SeedDemoAppointmentsImpl(
     private val settingsDataSource: AppointmentSettingsDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
     private val appointmentDataSource: AppointmentDataSource,
+    private val statsDataSource: ClientAppointmentStatsDataSource,
     private val requestDataSource: AppointmentRequestDataSource,
     private val deletedUserDataSource: DeletedUserDataSource,
     private val eventProducer: StandardEventProducer,
@@ -96,7 +99,8 @@ internal class SeedDemoAppointmentsImpl(
         DemoBookingPlan.appointmentStarts(now, seed.timeZone).forEachIndexed { index, start ->
             val appointment = seed.appointment(index, start)
             if (isBookable(appointment, seed)) {
-                appointmentDataSource.create(appointment)
+                val created = appointmentDataSource.create(appointment)
+                statsDataSource.record(AppointmentStatusChange.created(created))
                 eventProducer.send(
                     AppointmentEvent.ClientVisitBooked(
                         appointment.businessId,

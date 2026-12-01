@@ -26,23 +26,24 @@ internal class CreateClientImpl(
         requestUserId: Uuid,
         businessId: Uuid,
         client: Client.Detached,
-    ): Result<ClientRemote> = transactionManager.transaction {
-        val locked = businessDataSource.lockBusiness(businessId, RowLock.EXCLUSIVE) ?: throw Error.NotFound()
-        businessPermissionDataSource.getPermission(requestUserId, businessId, BusinessResource.CLIENTS)
-            .assert(PermissionAction.UPDATE)
-        val fields = client.validatedFields()
-        if (clientDataSource.countClients(businessId) >= locked.limits.maxClients) {
-            throw CreateClient.Error.ClientsLimitReached()
-        }
-        clientDataSource.createDetachedClient(
-            businessId,
-            client.copy(
-                name = fields.name,
-                lastName = fields.lastName,
-                phone = fields.phone,
-                email = fields.email,
-                description = fields.description,
-            ),
-        ).toRemote()
-    }.onConstraintFailure { throw CreateClient.Error.ClientExist() }
+    ): Result<ClientRemote> {
+        val fields = runCatching { client.validatedFields() }.getOrElse { return Result.failure(it) }
+        val validated = client.copy(
+            name = fields.name,
+            lastName = fields.lastName,
+            phone = fields.phone,
+            email = fields.email,
+            description = fields.description,
+            telegramUsername = fields.telegramUsername,
+        )
+        return transactionManager.transaction {
+            val locked = businessDataSource.lockBusiness(businessId, RowLock.EXCLUSIVE) ?: throw Error.NotFound()
+            businessPermissionDataSource.getPermission(requestUserId, businessId, BusinessResource.CLIENTS)
+                .assert(PermissionAction.UPDATE)
+            if (clientDataSource.countClients(businessId) >= locked.limits.maxClients) {
+                throw CreateClient.Error.ClientsLimitReached()
+            }
+            clientDataSource.createDetachedClient(businessId, validated).toRemote()
+        }.onConstraintFailure { throw CreateClient.Error.ClientExist() }
+    }
 }

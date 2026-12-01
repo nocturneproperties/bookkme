@@ -12,4 +12,5 @@ data class ClientUpdateModel(
     @ProtoNumber(4) val phone: String?,
     @ProtoNumber(5) val email: String?,
     @ProtoNumber(6) val description: String?,
+    @ProtoNumber(7) val telegramUsername: String?,
 )

@@ -28,6 +28,7 @@ erDiagram
     PROFILE ||--o| ERASED_ACCOUNT : "user_id of an erased account, re-erased after a backup restore"
     CLIENT ||--o{ APPOINTMENT : "client_id, duplicates moved by BusinessEvent.ClientLinked, erased by BusinessEvent.ClientDeleted"
     CLIENT ||--o| DELETED_CLIENT : "client_id of a deleted client"
+    CLIENT ||--o| CLIENT_APPOINTMENT_STATS : "client_id, merged by BusinessEvent.ClientLinked, deleted by BusinessEvent.ClientDeleted"
     BUSINESS ||--o{ DELETED_CLIENT : "business_id"
     SERVICE ||--o{ APPOINTMENT_SERVICES : "service_id"
     SERVICE_GROUP ||--o{ APPOINTMENT_SERVICES : "service_group_id"

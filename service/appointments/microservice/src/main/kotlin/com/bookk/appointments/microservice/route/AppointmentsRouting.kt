@@ -65,6 +65,9 @@ object AppointmentsRouting {
             @Resource("/booking-info/{businessId}")
             class BookingInfo(val parent: Appointment = Appointment(), val businessId: Uuid)
 
+            @Resource("/client-stats/{businessId}/{clientId}")
+            class ClientStats(val parent: Appointment = Appointment(), val businessId: Uuid, val clientId: Uuid)
+
             @Resource("/{id}")
             class Id(val parent: Appointment = Appointment(), val id: Uuid)
 

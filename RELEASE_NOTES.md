@@ -2,7 +2,7 @@
 
 ## 0.22.0
 
-Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, and lets the app read one client or one employee by id.
+Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, and stores each client's appointment and no-show counts.
 
 ### Clients
 
@@ -12,14 +12,23 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - The personal data export (`label`, field 11 of each employment) and the business data export include the label.
 - New `GET /api/business/{businessId}/clients/{id}` returns one `ClientRemote` to callers who can read clients; a client of another business, a deleted one or a caller without access gets 404 (`BUSINESS_CLIENT_NOT_EXISTS` (200006) when the client is missing), a suspended employee 403 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` (200034).
 - New `GET /api/business/{businessId}/employee/{id}` returns one `Employee`, suspended ones included, to callers who can read employees; an employee of another business, a removed one or a caller without access gets 404 (`BUSINESS_EMPLOYEE_NOT_EXISTS` (200024) when the employee is missing), a suspended caller 403 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` (200034).
+- `POST /api/business/{businessId}/clients`, the client import (`ClientImportEntry.telegramUsername`, field 6) and `PATCH /api/business/{businessId}/clients/{id}` (`ClientUpdateModel.telegramUsername`, field 7) take a Telegram username for clients without an account, stored without a leading `@`; an invalid one answers 422 `BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID` (200056), and in an import rejects only that client.
+- On update an absent `telegramUsername` keeps the stored one and a blank one removes it; changing it on a client linked to an account answers 422 `BUSINESS_CLIENT_PERSONAL_INFO_NOT_EDITABLE` (200026).
+- When such a client books from their own account, their profile's Telegram username replaces the one staff entered, even when the profile has none.
+- Creating, updating and importing clients check the body before access, so an invalid body answers 422 even to a caller without access.
+- New `GET /api/appointments/client-stats/{businessId}/{clientId}` returns `ClientAppointmentStats`: the client's appointments in any status except cancelled (`appointmentCount`, field 2) and their no-shows (`noShowCount`, field 3), zeros for a client without appointments; callers without appointment view access get 404, a suspended employee 403 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` (200034).
 
 ### Services
 
 - Business migration `V23` adds the nullable `employee.label_encrypted`; the label is encrypted under the employee's key like their name.
+- Appointments migration `V15` adds `client_appointment_stats` and fills it from the existing appointments of clients that weren't erased; every appointment change keeps it current, a client merge adds the merged clients' counts, and a client erasure or account deletion deletes the row.
 
 ### Upgrade
 
 - The BookkMe DPA and record of processing list what bookable employees show to signed-in users; add the label there before clients show it.
+- The BookkMe privacy policy, DPA and record of processing now say businesses may enter a client's Telegram username themselves; publish them with this release.
+- Deploy with `make deploy v=0.22.0 stop_first=1`: an old copy still running after `V15` backfills the counts would change appointments without counting them.
+- The database restarts once on this deploy (`monolith-mariadb-users-init-v7`) so NocoDB can read `appointments.client_appointment_stats`.
 
 ## 0.21.0
 

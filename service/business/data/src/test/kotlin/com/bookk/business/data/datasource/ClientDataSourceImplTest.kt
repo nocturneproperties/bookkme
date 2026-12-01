@@ -323,6 +323,7 @@ internal class ClientDataSourceImplTest {
             phone = "+7778889998",
             email = "grant2@test.com",
             description = "Allergic to nut-based products",
+            telegramUsername = null,
         )
 
         whenn()
@@ -351,6 +352,7 @@ internal class ClientDataSourceImplTest {
             phone = null,
             email = null,
             description = "New notes",
+            telegramUsername = null,
         )
 
         whenn()
@@ -376,6 +378,7 @@ internal class ClientDataSourceImplTest {
                 phone = null,
                 email = null,
                 description = "notes",
+                telegramUsername = null,
             )
 
         whenn()
@@ -403,6 +406,7 @@ internal class ClientDataSourceImplTest {
                 phone = null,
                 email = null,
                 description = "notes",
+                telegramUsername = null,
             )
 
         whenn()
@@ -887,6 +891,7 @@ internal class ClientDataSourceImplTest {
                     phone = null,
                     email = null,
                     description = "Prefers mornings",
+                    telegramUsername = null,
                 ),
             )
         }
@@ -1392,6 +1397,7 @@ internal class ClientDataSourceImplTest {
                         phone = null,
                         email = "taken@client.com",
                         description = null,
+                        telegramUsername = null,
                     ),
                 )
             }
@@ -1425,6 +1431,7 @@ internal class ClientDataSourceImplTest {
                     phone = "+1111",
                     email = "own@client.com",
                     description = "notes",
+                    telegramUsername = null,
                 ),
             )
         }
@@ -1464,6 +1471,7 @@ internal class ClientDataSourceImplTest {
                 phone = null,
                 email = null,
                 description = "notes",
+                telegramUsername = null,
             )
 
         whenn()
@@ -1652,5 +1660,99 @@ internal class ClientDataSourceImplTest {
 
         then()
         assertTrue(deleted.isEmpty())
+    }
+
+    @Test
+    fun `should store the Telegram username staff give a detached client`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+
+        whenn()
+        val created = suspendTransaction {
+            fixture.sut.createDetachedClient(fixture.businessId, Client.Detached.stub(telegramUsername = "jane_doe"))
+        }
+
+        then()
+        assertEquals("jane_doe", created.telegramUsername)
+        val found = suspendTransaction { fixture.sut.getClientById(fixture.businessId, created.id) }
+        assertEquals("jane_doe", found?.telegramUsername)
+    }
+
+    @Test
+    fun `should store the Telegram usernames of detached clients created in one batch`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val clients = listOf(
+            Client.Detached.stub(name = "Ann", phone = "+1111", email = null, telegramUsername = "ann_lee"),
+            Client.Detached.stub(name = "Ben", phone = "+2222", email = null),
+        )
+
+        whenn()
+        suspendTransaction { fixture.sut.createDetachedClients(fixture.businessId, clients) }
+
+        then()
+        val stored = fixture.clients().associate { it.name to it.telegramUsername }
+        assertEquals(mapOf("Ann" to "ann_lee", "Ben" to null), stored)
+    }
+
+    @Test
+    fun `should set, keep and clear the Telegram username of a detached client`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction {
+            fixture.sut.createDetachedClient(fixture.businessId, Client.Detached.stub())
+        }
+        val edit = ClientUpdateModel(
+            id = created.id,
+            name = null,
+            lastName = null,
+            phone = null,
+            email = null,
+            description = null,
+            telegramUsername = null,
+        )
+
+        whenn()
+        val set = suspendTransaction {
+            fixture.sut.updateClient(fixture.businessId, edit.copy(telegramUsername = "jane_doe"))
+        }
+        val kept = suspendTransaction {
+            fixture.sut.updateClient(fixture.businessId, edit.copy(description = "Prefers mornings"))
+        }
+        val cleared = suspendTransaction {
+            fixture.sut.updateClient(fixture.businessId, edit.copy(telegramUsername = ""))
+        }
+
+        then()
+        assertEquals("jane_doe", set?.telegramUsername)
+        assertEquals("jane_doe", kept?.telegramUsername)
+        assertNull(cleared?.telegramUsername)
+        val found = suspendTransaction { fixture.sut.getClientById(fixture.businessId, created.id) }
+        assertNull(found?.telegramUsername)
+    }
+
+    @Test
+    fun `should replace the staff given Telegram username with the profile's when taking over`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val detached = suspendTransaction {
+            fixture.sut.createDetachedClient(
+                fixture.businessId,
+                Client.Detached.stub(email = "user@client.com", telegramUsername = "typed_by_staff"),
+            )
+        }
+        val profile = Client.Integrated.stub(email = "user@client.com", telegramUsername = null)
+
+        whenn()
+        val taken = suspendTransaction { fixture.sut.takeOverClient(fixture.businessId, detached.id, profile) }
+
+        then()
+        assertNull(taken?.telegramUsername)
+        val found = suspendTransaction { fixture.sut.getClientById(fixture.businessId, detached.id) }
+        assertNull(found?.telegramUsername)
     }
 }
