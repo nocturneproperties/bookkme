@@ -56,7 +56,8 @@ flowchart TD
     Snapshot -- found --> Cancel
     Cancel["AppointmentDataSource.cancelAll upcoming ids 'Client was removed by the business' - one UPDATE to CANCELLED"]
     Cancel --> Anon["AppointmentDataSource.anonymizeClient businessId clientId - client_name_encrypted, client_phone_encrypted, client_email_encrypted, note_encrypted, client_note_encrypted, client_name_index and client_user_id set to NULL, read with an empty name and erased set, cancellation and price adjustment reasons kept"]
-    Anon --> DelReq["AppointmentRequestDataSource.deleteForClient businessId clientId"]
+    Anon --> DelStats["ClientAppointmentStatsDataSource.deleteForClient businessId clientId - the client's client_appointment_stats row deleted, the cancellations are not recorded first"]
+    DelStats --> DelReq["AppointmentRequestDataSource.deleteForClient businessId clientId"]
     DelReq --> Known{business snapshot found?}
     Known -- No --> Resolve
     Known -- Yes --> Each[For each cancelled appointment]

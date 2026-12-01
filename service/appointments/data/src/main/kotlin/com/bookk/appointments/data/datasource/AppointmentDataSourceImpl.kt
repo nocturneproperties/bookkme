@@ -12,6 +12,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentCompletedBy
 import com.bookk.appointments.domain.api.entity.AppointmentHistoryFilter
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingPeriod
 import com.bookk.appointments.domain.api.entity.HistoryOrder
@@ -241,14 +242,26 @@ internal class AppointmentDataSourceImpl(
         }?.decrypted() ?: throw Error.NotFound()
     }
 
-    override suspend fun cancelAll(ids: Collection<Uuid>, reason: String) {
-        if (ids.isEmpty()) return
-        dbQuery {
+    override suspend fun cancelAll(ids: Collection<Uuid>, reason: String): List<AppointmentStatusChange> {
+        if (ids.isEmpty()) return emptyList()
+        return dbQuery {
+            val changes = AppointmentTable
+                .select(AppointmentTable.businessId, AppointmentTable.clientId, AppointmentTable.status)
+                .where { AppointmentTable.id inList ids }
+                .map {
+                    AppointmentStatusChange(
+                        businessId = it[AppointmentTable.businessId].value,
+                        clientId = it[AppointmentTable.clientId],
+                        from = it[AppointmentTable.status],
+                        to = AppointmentStatus.CANCELLED,
+                    )
+                }
             AppointmentTable.update(where = { AppointmentTable.id inList ids }) {
                 it[status] = AppointmentStatus.CANCELLED
                 it[cancellationReason] = reason
                 it[updatedAt] = Clock.System.now()
             }
+            changes
         }
     }
 

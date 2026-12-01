@@ -94,7 +94,8 @@ flowchart TD
     Write{status was SCHEDULED or NO_SHOW?}
     Write -- Yes --> Mark[AppointmentDataSource.markCompletedByUser id - sets COMPLETED and completedBy = USER]
     Write -- No, already COMPLETED --> Adjust
-    Mark --> Adjust{adjustment resolved?}
+    Mark --> Count["ClientAppointmentStatsDataSource.record locked status to COMPLETED - takes a no-show off the client's client_appointment_stats"]
+    Count --> Adjust{adjustment resolved?}
     Adjust -- No --> R200([200 Completed Appointment])
     Adjust -- Yes --> Store[AppointmentDataSource.adjustPrice id adjustment - deletes previous appointment_price_adjustment row, inserts new one with one appointment_price_adjustment_services row per service and its count]
     Store --> R200a([200 Completed Appointment with priceAdjustment])

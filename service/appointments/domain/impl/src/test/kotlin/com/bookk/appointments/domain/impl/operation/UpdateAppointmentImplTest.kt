@@ -4,6 +4,7 @@ import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentCompletedBy
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.AppointmentStatusError
 import com.bookk.appointments.domain.api.entity.AppointmentUpdate
 import com.bookk.appointments.domain.api.entity.BookedRange
@@ -17,6 +18,7 @@ import com.bookk.appointments.domain.api.operation.UpdateAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentRescheduleContext
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.service.entity.Service
@@ -61,6 +63,7 @@ internal class UpdateAppointmentImplTest {
             coEvery { getEmployeeBookings(any(), any(), any()) } returns emptyList()
         }
         val settingsDataSource = mockk<AppointmentSettingsDataSource>()
+        val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
         val businessClient = mockk<BusinessClient>()
         val transactionManager = mockk<TransactionManager>()
@@ -72,6 +75,7 @@ internal class UpdateAppointmentImplTest {
         val sut = UpdateAppointmentImpl(
             appointmentDataSource,
             settingsDataSource,
+            statsDataSource,
             appointmentPermissionDataSource,
             businessClient,
             transactionManager,
@@ -1024,4 +1028,44 @@ internal class UpdateAppointmentImplTest {
             assertEquals(stored.copy(note = "Updated note"), result.getOrNull())
             coVerify(exactly = 0) { fixture.appointmentDataSource.getEmployeeBookings(any(), any(), any()) }
         }
+
+    @Test
+    fun `should record the reopening of a rescheduled no-show in the client's appointment counts`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = Clock.System.now() - 1.days).copy(status = AppointmentStatus.NO_SHOW)
+        fixture.givenValidUpdate(userId, stored)
+
+        whenn()
+        fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        val reopening = AppointmentStatusChange(
+            stored.businessId,
+            stored.client.id,
+            from = AppointmentStatus.NO_SHOW,
+            to = AppointmentStatus.SCHEDULED,
+        )
+        coVerifyOrder {
+            fixture.appointmentDataSource.reopen(stored.id)
+            fixture.appointmentDataSource.update(any<Appointment>())
+            fixture.statsDataSource.record(reopening)
+        }
+    }
+
+    @Test
+    fun `should not record a change in the client's appointment counts when the time is kept`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        fixture.givenValidUpdate(userId, stored)
+
+        whenn()
+        fixture.sut(userId, keepingEverything(stored, date = stored.date))
+
+        then()
+        coVerify(exactly = 0) { fixture.statsDataSource.record(any()) }
+    }
 }

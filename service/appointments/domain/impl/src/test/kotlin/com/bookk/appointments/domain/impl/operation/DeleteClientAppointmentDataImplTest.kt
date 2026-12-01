@@ -6,6 +6,7 @@ import com.bookk.appointments.domain.api.entity.PendingRequestRef
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -36,6 +37,7 @@ internal class DeleteClientAppointmentDataImplTest {
         val deletedClientDataSource = mockk<DeletedClientDataSource>()
         val appointmentDataSource = mockk<AppointmentDataSource>()
         val requestDataSource = mockk<AppointmentRequestDataSource>()
+        val statsDataSource = mockk<ClientAppointmentStatsDataSource>()
         val subscriptionDataSource = mockk<AppointmentSubscriptionDataSource>()
         val eventProducer = mockk<StandardEventProducer>()
         val transactionManager = mockk<TransactionManager>()
@@ -47,6 +49,7 @@ internal class DeleteClientAppointmentDataImplTest {
             deletedClientDataSource,
             appointmentDataSource,
             requestDataSource,
+            statsDataSource,
             subscriptionDataSource,
             eventProducer,
             subjectKeys,
@@ -66,8 +69,12 @@ internal class DeleteClientAppointmentDataImplTest {
                 appointmentDataSource.getUpcomingIdsOfClientForUpdate(businessId, clientId, any())
             } returns upcoming.map { it.id }
             coEvery { appointmentDataSource.getAllByIds(upcoming.map { it.id }) } returns upcoming
-            coEvery { appointmentDataSource.cancelAll(any(), any()) } coAnswers { recordWrite() }
+            coEvery { appointmentDataSource.cancelAll(any(), any()) } coAnswers {
+                recordWrite()
+                emptyList()
+            }
             coEvery { appointmentDataSource.anonymizeClient(businessId, clientId) } coAnswers { recordWrite() }
+            coEvery { statsDataSource.deleteForClient(businessId, clientId) } coAnswers { recordWrite() }
             coEvery { requestDataSource.deleteForClient(businessId, clientId) } coAnswers { recordWrite() }
             coEvery { eventProducer.send(any<AppointmentEvent>(), any()) } coAnswers {
                 sentEvents += firstArg<AppointmentEvent>()
@@ -106,7 +113,7 @@ internal class DeleteClientAppointmentDataImplTest {
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) { fixture.appointmentDataSource.anonymizeClient(businessId, clientId) }
         coVerify(exactly = 1) { fixture.requestDataSource.deleteForClient(businessId, clientId) }
-        assertEquals(listOf(true, true, true, true), fixture.writesInTransaction)
+        assertEquals(listOf(true, true, true, true, true), fixture.writesInTransaction)
     }
 
     @Test
@@ -131,6 +138,7 @@ internal class DeleteClientAppointmentDataImplTest {
             fixture.subscriptionDataSource.getBusinessSnapshot(business.id)
             fixture.appointmentDataSource.cancelAll(listOf(upcoming.id), any())
             fixture.appointmentDataSource.anonymizeClient(business.id, clientId)
+            fixture.statsDataSource.deleteForClient(business.id, clientId)
             fixture.requestDataSource.deleteForClient(business.id, clientId)
         }
     }
@@ -352,5 +360,25 @@ internal class DeleteClientAppointmentDataImplTest {
 
         then()
         assertEquals(setOf(clientId), fixture.subjectKeys.shreddedInTransaction)
+    }
+
+    @Test
+    fun `should delete the client's appointment counts after erasing their appointments`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val clientId = Uuid.random()
+        fixture.stubErasure(businessId, clientId)
+
+        whenn()
+        val result = fixture.sut(businessId, clientId)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerifyOrder {
+            fixture.appointmentDataSource.anonymizeClient(businessId, clientId)
+            fixture.statsDataSource.deleteForClient(businessId, clientId)
+        }
+        coVerify(exactly = 0) { fixture.statsDataSource.recordAll(any()) }
     }
 }

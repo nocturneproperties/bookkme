@@ -4,12 +4,14 @@ import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentRepresentation
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.operation.CreateAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -31,6 +33,7 @@ private val createAppointmentLogger = LoggerFactory.getLogger(CreateAppointmentI
 internal class CreateAppointmentImpl(
     private val appointmentDataSource: AppointmentDataSource,
     private val requestDataSource: AppointmentRequestDataSource,
+    private val statsDataSource: ClientAppointmentStatsDataSource,
     private val settingsDataSource: AppointmentSettingsDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
     private val subscriptionDataSource: AppointmentSubscriptionDataSource,
@@ -96,6 +99,7 @@ internal class CreateAppointmentImpl(
     ): Appointment {
         verifyAppointment(request, settings, employeeSchedule)
         return appointmentDataSource.create(request).also {
+            statsDataSource.record(AppointmentStatusChange.created(it))
             requestDataSource.approve(request)
             eventProducer.send(
                 AppointmentEvent.ClientVisitBooked(request.businessId, request.client.id, request.dateEnd),

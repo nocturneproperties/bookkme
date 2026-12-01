@@ -144,7 +144,9 @@ flowchart TD
     EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
     EmployeeBusy -- No --> Reopen{update.reschedules locked?}
     Reopen -- Yes --> Reopened[AppointmentDataSource.reopen id - SCHEDULED, completedBy null, checkout adjustment deleted]
-    Reopened --> Write
+    Reopened --> Rewrite[AppointmentDataSource.update rescheduled - replaces services, never status or checkout]
+    Rewrite --> Count["ClientAppointmentStatsDataSource.record locked status to SCHEDULED - a no-show taken off the client's client_appointment_stats"]
+    Count --> Visit
     Reopen -- No --> Write[AppointmentDataSource.update rescheduled - replaces services, never status or checkout]
     Write --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id rescheduled dateEnd]
     Visit --> R200([200 Stored Appointment])

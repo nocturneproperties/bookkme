@@ -2,6 +2,7 @@ package com.bookk.appointments.domain.impl.operation
 
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.AppointmentUpdate
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
@@ -9,6 +10,7 @@ import com.bookk.appointments.domain.api.operation.UpdateAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentRescheduleContext
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.service.entity.Service
@@ -28,6 +30,7 @@ import kotlin.uuid.Uuid
 internal class UpdateAppointmentImpl(
     private val appointmentDataSource: AppointmentDataSource,
     private val settingsDataSource: AppointmentSettingsDataSource,
+    private val statsDataSource: ClientAppointmentStatsDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
     private val businessClient: BusinessClient,
     private val transactionManager: TransactionManager,
@@ -59,6 +62,7 @@ internal class UpdateAppointmentImpl(
             }
             if (reschedules) appointmentDataSource.reopen(update.id)
             appointmentDataSource.update(rescheduled).also {
+                if (reschedules) statsDataSource.record(AppointmentStatusChange.between(locked, it))
                 eventProducer.send(AppointmentEvent.ClientVisitBooked(it.businessId, it.client.id, it.dateEnd))
             }
         }

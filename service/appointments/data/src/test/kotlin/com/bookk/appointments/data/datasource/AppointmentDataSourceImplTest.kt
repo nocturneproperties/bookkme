@@ -15,6 +15,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentHistoryFilter
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingPeriod
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
@@ -1191,6 +1192,49 @@ internal class AppointmentDataSourceImplTest {
         assertEquals(AppointmentStatus.CANCELLED, found.status)
         assertEquals("User deleted their account", found.cancellationReason)
         assertEquals(AppointmentStatus.SCHEDULED, suspendTransaction { fixture.sut.get(kept.id) }.status)
+    }
+
+    @Test
+    fun `should return the status change of each appointment cancelled in bulk`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val scheduled = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val noShow = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        suspendTransaction { fixture.sut.markNoShow(noShow.id) }
+
+        whenn()
+        val changes = suspendTransaction { fixture.sut.cancelAll(listOf(scheduled.id, noShow.id), "reason") }
+
+        then()
+        val expected = setOf(
+            AppointmentStatusChange(
+                fixture.businessId,
+                scheduled.client.id,
+                AppointmentStatus.SCHEDULED,
+                AppointmentStatus.CANCELLED,
+            ),
+            AppointmentStatusChange(
+                fixture.businessId,
+                noShow.client.id,
+                AppointmentStatus.NO_SHOW,
+                AppointmentStatus.CANCELLED,
+            ),
+        )
+        assertEquals(expected, changes.toSet())
+    }
+
+    @Test
+    fun `should return no status changes when no appointment is cancelled in bulk`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+
+        whenn()
+        val changes = suspendTransaction { fixture.sut.cancelAll(emptyList(), "reason") }
+
+        then()
+        assertEquals(emptyList<AppointmentStatusChange>(), changes)
     }
 
     @Test
