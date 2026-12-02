@@ -27,7 +27,7 @@ internal val AppointmentEvent.Cancelled.notification: NotificationParameters
                     whenText,
                     reasonText(language),
                 ),
-                subject = appointmentId?.let { appointmentPushSubject(it, KEY_PREFIX) },
+                subject = appointmentId?.let { appointmentPushSubject(it, businessId, KEY_PREFIX) },
             )
         },
         email = { language ->

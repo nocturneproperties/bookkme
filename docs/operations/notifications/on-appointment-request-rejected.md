@@ -5,7 +5,7 @@ Kafka topic `AppointmentEvent.RequestRejected` â†’ `NotificationEventHandler` â†
 Produced by [Decline appointment request](../appointments/decline-appointment-request.md).
 Notifies the client their request was declined.
 
-The push is identified by the request (`appointment_request:<requestId>`, `type` `appointment.request_rejected`) so the app can open it; an event without `requestId` sends it without a subject. See [Push notifications](../../push-notifications.md).
+The push is identified by the request (`appointment_request:<requestId>`, `type` `appointment.request_rejected`, data `appointmentRequestId` and `businessId`) so the app can open it; an event without `requestId` sends it without a subject, and one without `businessId` leaves that key out. See [Push notifications](../../push-notifications.md).
 
 ```mermaid
 flowchart TD

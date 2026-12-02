@@ -291,7 +291,7 @@ internal class CancelAppointmentImplTest {
     }
 
     @Test
-    fun `should name the cancelled appointment in its cancellation event`() = runUnitTest {
+    fun `should name the cancelled appointment and its business in its cancellation event`() = runUnitTest {
         val fixture = SutFixture()
         given()
         fixture.transactionManager.mockTransaction()
@@ -313,6 +313,7 @@ internal class CancelAppointmentImplTest {
 
         then()
         assertEquals(appointment.id, eventSlot.captured.appointmentId)
+        assertEquals(testBusinessId, eventSlot.captured.businessId)
     }
 
     @Test

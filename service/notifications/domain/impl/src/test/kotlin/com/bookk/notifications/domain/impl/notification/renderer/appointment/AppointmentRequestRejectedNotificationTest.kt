@@ -20,6 +20,7 @@ internal class AppointmentRequestRejectedNotificationTest {
     private fun event(
         declineReason: String = "Fully booked",
         requestId: Uuid? = Uuid.random(),
+        businessId: Uuid? = Uuid.random(),
     ) = AppointmentEvent.RequestRejected(
         clientUserId = Uuid.random(),
         employeeUserId = Uuid.random(),
@@ -30,12 +31,16 @@ internal class AppointmentRequestRejectedNotificationTest {
         price = "USD 20.00",
         declineReason = declineReason,
         requestId = requestId,
+        businessId = businessId,
     )
 
     @Test
     fun `should identify the push by the request id`() = runUnitTest {
         given()
-        val event = event(requestId = Uuid.parse("0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44"))
+        val event = event(
+            requestId = Uuid.parse("0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44"),
+            businessId = Uuid.parse("5f1d2a3b-8c4e-4f6a-9b7d-1e2f3a4b5c6d"),
+        )
 
         whenn()
         val subject = event.notification.push(Language.EN).subject
@@ -46,6 +51,7 @@ internal class AppointmentRequestRejectedNotificationTest {
             mapOf(
                 "type" to "appointment.request_rejected",
                 "appointmentRequestId" to "0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44",
+                "businessId" to "5f1d2a3b-8c4e-4f6a-9b7d-1e2f3a4b5c6d",
             ),
             subject?.data,
         )

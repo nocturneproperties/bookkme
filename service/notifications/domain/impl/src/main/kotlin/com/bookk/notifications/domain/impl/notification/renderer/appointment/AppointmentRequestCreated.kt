@@ -19,7 +19,7 @@ internal val AppointmentEvent.RequestCreated.notification: NotificationParameter
             PushNotification(
                 title = message(language, "$KEY_PREFIX.push.title"),
                 body = message(language, "$KEY_PREFIX.push.body", whenText),
-                subject = requestId?.let { appointmentRequestPushSubject(it, KEY_PREFIX) },
+                subject = requestId?.let { appointmentRequestPushSubject(it, businessId, KEY_PREFIX) },
             )
         },
         email = { language ->

@@ -134,6 +134,7 @@ internal class CreateAppointmentImpl(
                 address = business.address,
                 price = moneyFormatter.print(request.totalAmount),
                 appointmentId = appointmentId,
+                businessId = request.businessId,
             ),
         )
     }
