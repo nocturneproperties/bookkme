@@ -15,6 +15,8 @@ address) gets it on
 Telegram as well, even with the Telegram channel off. The status route
 (`GET /api/business/{businessId}/export`) reports the same.
 
+The push is identified by the business (`business_data_export:<businessId>`, `type` `account.business_data_export_ready`). See [Push notifications](../../push-notifications.md).
+
 ```mermaid
 flowchart TD
     Start([Consume BusinessEvent.ExportReady]) --> Dedup{idempotencyKey already processed by notifications?}

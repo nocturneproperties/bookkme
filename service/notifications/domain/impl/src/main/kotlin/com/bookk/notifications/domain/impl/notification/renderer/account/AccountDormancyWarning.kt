@@ -7,8 +7,11 @@ import com.bookk.notifications.domain.impl.notification.PushNotification
 import com.bookk.notifications.domain.impl.notification.TextNotification
 import com.bookk.notifications.domain.impl.notification.renderer.formatLocalized
 import com.bookk.notifications.domain.impl.notification.renderer.message
+import com.bookk.notifications.domain.impl.notification.renderer.pushSubject
 import com.bookk.server.auth.client.AuthEvent
 import kotlinx.datetime.TimeZone
+
+private const val PUSH_KEY = "account_dormancy"
 
 private val AuthEvent.AccountDormancyWarning.keyPrefix: String
     get() = if (final) "account.dormancy_final_warning" else "account.dormancy_warning"
@@ -20,6 +23,7 @@ internal val AuthEvent.AccountDormancyWarning.notification: NotificationParamete
             PushNotification(
                 title = message(language, "$keyPrefix.push.title"),
                 body = message(language, "$keyPrefix.push.body", deletesAt.formatLocalized(TimeZone.UTC, language)),
+                subject = pushSubject(PUSH_KEY, keyPrefix),
             )
         },
         email = { language ->

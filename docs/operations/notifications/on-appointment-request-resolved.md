@@ -27,7 +27,7 @@ flowchart TD
     Allowed -- No --> Suppressed([Marked processed - nothing sent])
     Allowed -- Yes --> Devices[transaction - DeviceDataSource.getByUserId employeeUserId]
     Devices --> Each[For each device with a push token, outside that transaction]
-    Each --> Send["FirebaseMessaging.send - data type appointment_request_resolved and appointmentRequestId, no notification, Android priority normal, APNs content-available 1, apns-push-type background, apns-priority 5"]
+    Each --> Send["FirebaseMessaging.send - data type appointment.request_resolved and appointmentRequestId, no notification, Android priority normal, APNs content-available 1, apns-push-type background, apns-priority 5"]
     Send -- UNREGISTERED --> Clear[transaction - DeviceDataSource.updateToken null]
     Send -- other failure --> Log[Log error]
     Send -- ok --> Ack([Marked processed])

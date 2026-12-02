@@ -5,6 +5,8 @@ Kafka topic `AppointmentEvent.Cancelled` → `NotificationEventHandler` → `Sen
 Produced by [Cancel appointment](../appointments/cancel-appointment.md) with the reason the staff typed (`reasonKind = STATED`), by [React to client deletion](../appointments/on-client-deleted.md) for a client with an account (`reasonKind = CLIENT_REMOVED`), and by [React to user deletion](../appointments/on-user-deleted.md) for a client with an account whose employee deleted theirs (`reasonKind = EMPLOYEE_DELETED`).
 Notifies the client their appointment was cancelled. A stated reason is shown as typed, or as `appointment.reason.missing` when blank; the other kinds show the translated `appointment.reason.client_removed` or `appointment.reason.employee_deleted` instead of the stored English reason.
 
+The push is identified by the appointment (`appointment:<appointmentId>`, `type` `appointment.cancelled`) so the app can open it; an event without `appointmentId` sends it without a subject. See [Push notifications](../../push-notifications.md).
+
 ```mermaid
 flowchart TD
     Start([Consume AppointmentEvent.Cancelled]) --> Dedup{idempotencyKey already processed?}

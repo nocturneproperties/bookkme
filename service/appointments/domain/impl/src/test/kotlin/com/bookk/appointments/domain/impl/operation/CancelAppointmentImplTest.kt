@@ -291,6 +291,31 @@ internal class CancelAppointmentImplTest {
     }
 
     @Test
+    fun `should name the cancelled appointment in its cancellation event`() = runUnitTest {
+        val fixture = SutFixture()
+        given()
+        fixture.transactionManager.mockTransaction()
+        val clientUserId = Uuid.random()
+        val appointment = Appointment.stub(id = testCancellation.id, businessId = testBusinessId, date = upcoming)
+            .let { it.copy(client = it.client.copy(userId = clientUserId), status = AppointmentStatus.SCHEDULED) }
+        val eventSlot = slot<AppointmentEvent.Cancelled>()
+
+        coEvery { fixture.appointmentPermissionDataSource.getPermission(testUserId, testBusinessId) } returns
+            ResourcePermission(view = false, update = true, delete = false)
+        coEvery { fixture.appointmentDataSource.getForUpdate(testCancellation.id) } returns appointment
+        coEvery { fixture.appointmentDataSource.cancel(testCancellation.id, testCancellation.reason) } returns
+            appointment.copy(status = AppointmentStatus.CANCELLED)
+        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(testBusinessId) } returns BusinessSnapshot.stub()
+        coEvery { fixture.eventProducer.send(capture(eventSlot), any()) } returns Unit
+
+        whenn()
+        fixture.sut.invoke(testUserId, testCancellation)
+
+        then()
+        assertEquals(appointment.id, eventSlot.captured.appointmentId)
+    }
+
+    @Test
     fun `should name no client account on the cancellation of a client without one`() = runUnitTest {
         val fixture = SutFixture()
         given()

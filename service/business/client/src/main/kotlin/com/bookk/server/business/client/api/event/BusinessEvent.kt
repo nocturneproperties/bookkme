@@ -66,6 +66,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(3) val employeeName: String,
         @ProtoNumber(4) val businessId: Uuid,
         @ProtoNumber(5) val businessName: String,
+        @ProtoNumber(8) val employeeId: Uuid?,
         @ProtoNumber(6) override val idempotencyKey: String = Uuid.random().toString(),
     ) : BusinessEvent, PersonalEvent {
         @ProtoNumber(7)

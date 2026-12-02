@@ -23,7 +23,7 @@ internal class AppointmentRequestResolvedPushTest {
         then()
         assertEquals(
             mapOf(
-                "type" to "appointment_request_resolved",
+                "type" to "appointment.request_resolved",
                 "appointmentRequestId" to "0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44",
             ),
             push.data,

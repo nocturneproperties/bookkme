@@ -12,6 +12,7 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -25,6 +26,17 @@ private data class LegacyEmployeePermissionsChanged(
 ) {
     val topic: String = BusinessEvent.EmployeePermissionsChanged.TOPIC
 }
+
+@Serializable
+private data class PinnedEmployeeInvitationRedeemedBefore022(
+    @ProtoNumber(1) val inviterUserId: Uuid,
+    @ProtoNumber(2) val employeeUserId: Uuid,
+    @ProtoNumber(3) val employeeName: String,
+    @ProtoNumber(4) val businessId: Uuid,
+    @ProtoNumber(5) val businessName: String,
+    @ProtoNumber(6) val idempotencyKey: String,
+    @ProtoNumber(7) val topic: String,
+)
 
 internal class BusinessEventTest {
 
@@ -241,6 +253,52 @@ internal class BusinessEventTest {
     }
 
     @Test
+    fun `should carry the employee id in a redeemed invitation`() = runUnitTest {
+        given()
+        val event = BusinessEvent.EmployeeInvitationRedeemed(
+            inviterUserId = Uuid.random(),
+            employeeUserId = Uuid.random(),
+            employeeName = "Alice",
+            businessId = businessId,
+            businessName = "Barbershop",
+            employeeId = Uuid.random(),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            BusinessEvent.EmployeeInvitationRedeemed.serializer(),
+            protoBuf.encodeToByteArray(BusinessEvent.EmployeeInvitationRedeemed.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+    }
+
+    @Test
+    fun `should decode a redeemed invitation written without the employee id`() = runUnitTest {
+        given()
+        val pinned = PinnedEmployeeInvitationRedeemedBefore022(
+            inviterUserId = Uuid.random(),
+            employeeUserId = Uuid.random(),
+            employeeName = "Alice",
+            businessId = businessId,
+            businessName = "Barbershop",
+            idempotencyKey = "key",
+            topic = BusinessEvent.EmployeeInvitationRedeemed.TOPIC,
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            BusinessEvent.EmployeeInvitationRedeemed.serializer(),
+            protoBuf.encodeToByteArray(PinnedEmployeeInvitationRedeemedBefore022.serializer(), pinned),
+        )
+
+        then()
+        assertEquals(pinned.employeeUserId, decoded.employeeUserId)
+        assertNull(decoded.employeeId)
+    }
+
+    @Test
     fun `should name the employee as the data subject of a redeemed invitation`() = runUnitTest {
         given()
         val employeeUserId = Uuid.random()
@@ -250,6 +308,7 @@ internal class BusinessEventTest {
             employeeName = "Alice",
             businessId = businessId,
             businessName = "Barbershop",
+            employeeId = Uuid.random(),
         )
 
         whenn()

@@ -9,6 +9,7 @@ import com.bookk.notifications.domain.impl.notification.renderer.formatLocalized
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
 import kotlinx.datetime.TimeZone
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Instant
@@ -16,7 +17,10 @@ import kotlin.uuid.Uuid
 
 internal class AppointmentRequestRejectedNotificationTest {
 
-    private fun event(declineReason: String = "Fully booked") = AppointmentEvent.RequestRejected(
+    private fun event(
+        declineReason: String = "Fully booked",
+        requestId: Uuid? = Uuid.random(),
+    ) = AppointmentEvent.RequestRejected(
         clientUserId = Uuid.random(),
         employeeUserId = Uuid.random(),
         from = Instant.parse("2026-03-05T14:30:00Z"),
@@ -25,7 +29,39 @@ internal class AppointmentRequestRejectedNotificationTest {
         businessName = "Barbershop",
         price = "USD 20.00",
         declineReason = declineReason,
+        requestId = requestId,
     )
+
+    @Test
+    fun `should identify the push by the request id`() = runUnitTest {
+        given()
+        val event = event(requestId = Uuid.parse("0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44"))
+
+        whenn()
+        val subject = event.notification.push(Language.EN).subject
+
+        then()
+        assertEquals("appointment_request:0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44", subject?.key)
+        assertEquals(
+            mapOf(
+                "type" to "appointment.request_rejected",
+                "appointmentRequestId" to "0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44",
+            ),
+            subject?.data,
+        )
+    }
+
+    @Test
+    fun `should leave the push unidentified for an event without the request id`() = runUnitTest {
+        given()
+        val event = event(requestId = null)
+
+        whenn()
+        val subject = event.notification.push(Language.EN).subject
+
+        then()
+        assertNull(subject)
+    }
 
     @Test
     fun `should render English push content including the decline reason`() = runUnitTest {

@@ -121,6 +121,7 @@ internal class DeleteUserAppointmentDataImpl(
             to = appointment.dateEnd,
             timeZone = business.timeZone,
             businessName = business.name,
+            appointmentId = appointment.id,
         )
     }
 
@@ -138,6 +139,7 @@ internal class DeleteUserAppointmentDataImpl(
             businessName = business.name,
             price = moneyFormatter.print(appointment.totalAmount),
             reason = EMPLOYEE_DELETED_CANCELLATION_REASON,
+            appointmentId = appointment.id,
             reasonKind = CancellationReasonKind.EMPLOYEE_DELETED,
         )
     }
