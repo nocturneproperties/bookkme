@@ -38,6 +38,7 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var updatedAt by BusinessTable.updatedAt
     var workingDays by BusinessTable.workingDays
     var demo by BusinessTable.demo
+    var scheduleSet by BusinessTable.scheduleSet
     val workingHours by BusinessWorkingHourEntity referrersOn BusinessWorkingHoursTable.businessId
     val dayOffs by BusinessDayOffEntity referrersOn BusinessDayOffTable.businessId
 
@@ -71,6 +72,7 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         clientId = null,
         clientDataRetentionMonths = clientDataRetentionMonths,
         demo = demo,
+        scheduleSet = scheduleSet,
     )
 
     private fun replaceSchedule(schedule: Schedule) {
@@ -102,6 +104,7 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         ): BusinessEntity = new {
             this.userId = userId
             this.demo = demo
+            scheduleSet = false
             this.name = name
             currency = currencyCode
             description = ""
@@ -129,7 +132,10 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             model.timeZone?.let { timezone -> it.timezone = timezone.id }
             model.currencyCode?.let { currencyCode -> it.currency = currencyCode }
             model.socials?.let { socials -> it.updateSocials(socials) }
-            model.schedule?.let { schedule -> it.replaceSchedule(schedule) }
+            model.schedule?.let { schedule ->
+                it.replaceSchedule(schedule)
+                it.scheduleSet = true
+            }
             model.clientDataRetentionMonths?.let { months -> it.clientDataRetentionMonths = months }
             it.updatedAt = updatedAt
         }

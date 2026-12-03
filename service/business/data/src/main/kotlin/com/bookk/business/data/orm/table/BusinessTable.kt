@@ -35,6 +35,7 @@ object BusinessTable : UuidTable("business") {
     val maxServices = integer("max_services").nullable()
     val maxServiceGroups = integer("max_service_groups").nullable()
     val demo = bool("demo").default(false)
+    val scheduleSet = bool("schedule_set").default(false)
     val createdAt = timestamp("created_at").clientDefault { Clock.System.now() }
     val updatedAt = timestamp("updated_at").clientDefault { Clock.System.now() }
 }
