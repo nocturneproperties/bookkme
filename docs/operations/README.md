@@ -122,6 +122,7 @@ Reactions to cross-service events:
 |---|---|
 | `PUT /api/notification/settings` | [Update notification settings](notifications/update-notification-settings.md) |
 | `PUT /api/notifications/{deviceUuid}/token` | [Update push notification token](notifications/update-push-token.md) |
+| `DELETE /api/notifications/{deviceUuid}/token` | [Remove push notification token](notifications/delete-push-token.md) |
 
 Reactions to cross-service events (all handled by the same
 `NotificationEventHandler`):

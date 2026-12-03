@@ -2,7 +2,7 @@
 
 ## 0.22.0
 
-Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, stores each client's appointment and no-show counts, and identifies every push so the app can open what it is about.
+Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, stores each client's appointment and no-show counts, identifies every push so the app can open what it is about, and lets the app remove its push token.
 
 ### Clients
 
@@ -20,6 +20,7 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - Every shown push now has a subject: FCM data `type` plus the ids to open (`appointmentId`, `appointmentRequestId`, `businessId`, `employeeId`), with a matching Android tag and APNs collapse id; the keys and values are listed in `docs/push-notifications.md`, and the app opens the matching screen on tap.
 - The new-request push's data also has `type` `appointment.request_created`; its tag and `appointmentRequestId` are unchanged.
 - The data-only push that removes a handled request push now has `type` `appointment.request_resolved` instead of `appointment_request_resolved`; match the new value, or the app leaves handled request pushes in the tray.
+- New `DELETE /api/notifications/{deviceUuid}/token` removes the caller's push token from that device and answers 204, so it gets no pushes until it sends a token again with `PUT`; a device the caller isn't signed in on gets 404.
 
 ### Services
 
