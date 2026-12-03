@@ -6,6 +6,9 @@ import com.bookk.notifications.domain.impl.notification.NotificationType
 import com.bookk.notifications.domain.impl.notification.PushNotification
 import com.bookk.notifications.domain.impl.notification.PushSubject
 import com.bookk.notifications.domain.impl.notification.TextNotification
+import com.bookk.notifications.domain.impl.notification.renderer.BUSINESS_DATA_EXPORT_PUSH_KEY_PREFIX
+import com.bookk.notifications.domain.impl.notification.renderer.BUSINESS_ID_DATA_KEY
+import com.bookk.notifications.domain.impl.notification.renderer.DATA_EXPORT_PUSH_KEY
 import com.bookk.notifications.domain.impl.notification.renderer.formatLocalized
 import com.bookk.notifications.domain.impl.notification.renderer.message
 import com.bookk.notifications.domain.impl.notification.renderer.pushSubject
@@ -16,13 +19,12 @@ import kotlin.time.Instant
 
 private const val PERSONAL_KEY_PREFIX = "account.data_export_ready"
 private const val BUSINESS_KEY_PREFIX = "account.business_data_export_ready"
-private const val BUSINESS_ID_DATA_KEY = "businessId"
 
 internal val UserEvent.DataExportReady.notification: NotificationParameters
     get() = exportReadyNotification(
         keyPrefix = PERSONAL_KEY_PREFIX,
         expiresAt = expiresAt,
-        subject = pushSubject(key = "data_export", type = PERSONAL_KEY_PREFIX),
+        subject = pushSubject(key = DATA_EXPORT_PUSH_KEY, type = PERSONAL_KEY_PREFIX),
     )
 
 internal val BusinessEvent.ExportReady.notification: NotificationParameters
@@ -30,7 +32,7 @@ internal val BusinessEvent.ExportReady.notification: NotificationParameters
         keyPrefix = BUSINESS_KEY_PREFIX,
         expiresAt = expiresAt,
         subject = pushSubject(
-            key = "business_data_export:$businessId",
+            key = "$BUSINESS_DATA_EXPORT_PUSH_KEY_PREFIX$businessId",
             type = BUSINESS_KEY_PREFIX,
             data = mapOf(BUSINESS_ID_DATA_KEY to businessId.toString()),
         ),

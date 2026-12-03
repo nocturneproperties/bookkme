@@ -246,6 +246,7 @@ internal class DeleteUserAppointmentDataImplTest {
                 timeZone = business.timeZone,
                 businessName = business.name,
                 appointmentId = it.id,
+                businessId = business.id,
                 idempotencyKey = "",
             )
         }
@@ -279,6 +280,7 @@ internal class DeleteUserAppointmentDataImplTest {
             price = moneyFormatter.print(appointment.totalAmount),
             reason = "Employee deleted their account",
             appointmentId = appointment.id,
+            businessId = business.id,
             idempotencyKey = "",
             reasonKind = CancellationReasonKind.EMPLOYEE_DELETED,
         )

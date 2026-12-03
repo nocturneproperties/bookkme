@@ -371,7 +371,7 @@ internal class CreateAppointmentImplTest {
     }
 
     @Test
-    fun `should name the created appointment in the approval event`() = runUnitTest {
+    fun `should name the created appointment and its business in the approval event`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val approverId = Uuid.random()
@@ -405,6 +405,7 @@ internal class CreateAppointmentImplTest {
         then()
         assertTrue(result.isSuccess)
         assertEquals(appointment.id, eventSlot.captured.appointmentId)
+        assertEquals(businessId, eventSlot.captured.businessId)
     }
 
     // invoke(userId, appointmentRequestId: Uuid) - staff approving a pending request someone else

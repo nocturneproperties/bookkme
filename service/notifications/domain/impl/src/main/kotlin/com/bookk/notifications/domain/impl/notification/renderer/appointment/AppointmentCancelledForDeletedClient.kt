@@ -19,7 +19,7 @@ internal val AppointmentEvent.CancelledForDeletedClient.notification: Notificati
             PushNotification(
                 title = message(language, "$KEY_PREFIX.push.title"),
                 body = message(language, "$KEY_PREFIX.push.body", businessName, whenText),
-                subject = appointmentId?.let { appointmentPushSubject(it, KEY_PREFIX) },
+                subject = appointmentId?.let { appointmentPushSubject(it, businessId, KEY_PREFIX) },
             )
         },
         email = { language ->

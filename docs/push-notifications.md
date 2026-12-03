@@ -32,11 +32,11 @@ the account deletion was scheduled.
 
 | Push | Sent to | Key | `type` | Other data |
 |---|---|---|---|---|
-| New appointment request | The assigned employee | `appointment_request:<requestId>` | `appointment.request_created` | `appointmentRequestId` |
-| Request approved | The client | `appointment:<appointmentId>` | `appointment.request_approved` | `appointmentId` |
-| Request declined | The client | `appointment_request:<requestId>` | `appointment.request_rejected` | `appointmentRequestId` |
-| Appointment cancelled | The client | `appointment:<appointmentId>` | `appointment.cancelled` | `appointmentId` |
-| Appointment cancelled because the client deleted their account | The assigned employee | `appointment:<appointmentId>` | `appointment.cancelled_for_deleted_client` | `appointmentId` |
+| New appointment request | The assigned employee | `appointment_request:<requestId>` | `appointment.request_created` | `appointmentRequestId`, `businessId` |
+| Request approved | The client | `appointment:<appointmentId>` | `appointment.request_approved` | `appointmentId`, `businessId` |
+| Request declined | The client | `appointment_request:<requestId>` | `appointment.request_rejected` | `appointmentRequestId`, `businessId` |
+| Appointment cancelled | The client | `appointment:<appointmentId>` | `appointment.cancelled` | `appointmentId`, `businessId` |
+| Appointment cancelled because the client deleted their account | The assigned employee | `appointment:<appointmentId>` | `appointment.cancelled_for_deleted_client` | `appointmentId`, `businessId` |
 | Employee joined through an invitation | Whoever sent the invitation | `employee:<employeeId>` | `employee.invitation_redeemed` | `businessId`, `employeeId` |
 | Business data export ready | The business owner | `business_data_export:<businessId>` | `account.business_data_export_ready` | `businessId` |
 | Personal data export ready | The account holder | `data_export` | `account.data_export_ready` | none |
@@ -49,14 +49,17 @@ the account deletion was scheduled.
 Ids are in their standard 36-character form, the same ids the routes return:
 `appointmentId` for `GET /api/appointments/{id}`, `appointmentRequestId` for
 the request routes, `businessId` and `employeeId` for
-`GET /api/business/{businessId}/employee/{id}`. The thing a push points to
+`GET /api/business/{businessId}/employee/{id}`. On an appointment or request
+push, `businessId` is the business it belongs to, so a user working for several
+businesses opens it in the right one. The thing a push points to
 may be gone by the time the user taps it (an appointment of a client the
 business removed, an employee removed again), so the app handles a 404 there.
 
 An event published by an older server has no id for its push, which then goes
 out without a subject: the new-request push from a server older than 0.21.0,
 and the approved, declined, cancelled and employee-joined pushes from a server
-older than 0.22.0.
+older than 0.22.0. A new-request push from a 0.21.0 server has its
+`appointmentRequestId` but no `businessId`.
 
 A `type` is the push's message key in the server's translation files, the same
 name its title and body come from, so renaming a message key changes the

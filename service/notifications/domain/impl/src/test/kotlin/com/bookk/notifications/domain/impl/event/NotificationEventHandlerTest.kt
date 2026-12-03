@@ -186,6 +186,7 @@ internal class NotificationEventHandlerTest {
             price = "10 USD",
             reason = "changed plans",
             appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
         )
         fixture.start(this)
 

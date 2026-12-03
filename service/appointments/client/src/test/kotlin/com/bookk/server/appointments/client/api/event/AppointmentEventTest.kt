@@ -27,6 +27,7 @@ internal class AppointmentEventTest {
         timeZone = TimeZone.of("Europe/Kyiv"),
         businessName = "Barbershop",
         appointmentId = Uuid.random(),
+        businessId = Uuid.random(),
     )
 
     @Test
@@ -66,7 +67,7 @@ internal class AppointmentEventTest {
         )
 
         then()
-        assertEquals(event.copy(idempotencyKey = "key", appointmentId = null), decoded)
+        assertEquals(event.copy(idempotencyKey = "key", appointmentId = null, businessId = null), decoded)
     }
 
     @Test
@@ -91,7 +92,7 @@ internal class AppointmentEventTest {
         )
 
         then()
-        assertEquals(event.copy(idempotencyKey = "key", appointmentId = null), decoded)
+        assertEquals(event.copy(idempotencyKey = "key", appointmentId = null, businessId = null), decoded)
     }
 
     @Test
@@ -105,6 +106,7 @@ internal class AppointmentEventTest {
             timeZone = TimeZone.of("Europe/Kyiv"),
             price = "100 UAH",
             requestId = null,
+            businessId = null,
             serviceNames = listOf("Haircut", "Beard trim", "Beard trim"),
         )
 
@@ -145,6 +147,7 @@ internal class AppointmentEventTest {
         assertEquals(CancellationReasonKind.STATED, decoded.reasonKind)
         assertEquals("Staff unavailable", decoded.reason)
         assertNull(decoded.appointmentId)
+        assertNull(decoded.businessId)
     }
 
     @Test
@@ -160,6 +163,7 @@ internal class AppointmentEventTest {
             price = "100 UAH",
             reason = "Client was removed by the business",
             appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
             reasonKind = CancellationReasonKind.CLIENT_REMOVED,
         )
 
@@ -248,6 +252,7 @@ internal class AppointmentEventTest {
             timeZone = pinned.timeZone,
             price = pinned.price,
             requestId = null,
+            businessId = null,
             idempotencyKey = "key",
         )
         assertEquals(expected, decoded)
@@ -264,6 +269,7 @@ internal class AppointmentEventTest {
             timeZone = TimeZone.of("Europe/Kyiv"),
             price = "100 UAH",
             requestId = Uuid.random(),
+            businessId = Uuid.random(),
         )
 
         whenn()
@@ -311,6 +317,7 @@ internal class AppointmentEventTest {
             address = pinned.address,
             price = pinned.price,
             appointmentId = null,
+            businessId = null,
             idempotencyKey = "key",
         )
         assertEquals(expected, decoded)
@@ -353,6 +360,7 @@ internal class AppointmentEventTest {
             price = pinned.price,
             declineReason = pinned.declineReason,
             requestId = null,
+            businessId = null,
             idempotencyKey = "key",
         )
         assertEquals(expected, decoded)
@@ -372,6 +380,7 @@ internal class AppointmentEventTest {
             address = "Main street 1",
             price = "100 UAH",
             appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
         )
 
         whenn()
@@ -397,6 +406,7 @@ internal class AppointmentEventTest {
             price = "100 UAH",
             declineReason = "Fully booked",
             requestId = Uuid.random(),
+            businessId = Uuid.random(),
         )
 
         whenn()
@@ -451,6 +461,7 @@ internal class AppointmentEventTest {
             timeZone = TimeZone.of("Europe/Kyiv"),
             price = "100 UAH",
             requestId = Uuid.random(),
+            businessId = Uuid.random(),
         )
 
         whenn()

@@ -211,6 +211,7 @@ internal class NotificationEventHandlerEventTest {
         timeZone = TimeZone.UTC,
         price = "10 USD",
         requestId = Uuid.random(),
+        businessId = Uuid.random(),
     )
 
     private fun requestApproved(clientUserId: Uuid, employeeUserId: Uuid) = AppointmentEvent.RequestApproved(
@@ -223,6 +224,7 @@ internal class NotificationEventHandlerEventTest {
         address = "1 Main St",
         price = "10 USD",
         appointmentId = Uuid.random(),
+        businessId = Uuid.random(),
     )
 
     private fun requestRejected(clientUserId: Uuid, employeeUserId: Uuid) = AppointmentEvent.RequestRejected(
@@ -235,6 +237,7 @@ internal class NotificationEventHandlerEventTest {
         price = "10 USD",
         declineReason = "busy",
         requestId = Uuid.random(),
+        businessId = Uuid.random(),
     )
 
     private fun cancelled(clientUserId: Uuid, employeeUserId: Uuid) = AppointmentEvent.Cancelled(
@@ -247,6 +250,7 @@ internal class NotificationEventHandlerEventTest {
         price = "10 USD",
         reason = "changed plans",
         appointmentId = Uuid.random(),
+        businessId = Uuid.random(),
     )
 
     @Test
@@ -427,6 +431,7 @@ internal class NotificationEventHandlerEventTest {
                 timeZone = TimeZone.UTC,
                 businessName = "Salon",
                 appointmentId = Uuid.random(),
+                businessId = Uuid.random(),
             ),
             typeOf<AppointmentEvent.CancelledForDeletedClient>(),
         )

@@ -5,13 +5,13 @@ import com.bookk.notifications.domain.impl.notification.NotificationParameters
 import com.bookk.notifications.domain.impl.notification.NotificationType
 import com.bookk.notifications.domain.impl.notification.PushNotification
 import com.bookk.notifications.domain.impl.notification.TextNotification
+import com.bookk.notifications.domain.impl.notification.renderer.ACCOUNT_DELETION_PUSH_KEY
 import com.bookk.notifications.domain.impl.notification.renderer.formatLocalized
 import com.bookk.notifications.domain.impl.notification.renderer.message
 import com.bookk.notifications.domain.impl.notification.renderer.pushSubject
 import com.bookk.server.auth.client.AuthEvent
 import kotlinx.datetime.TimeZone
 
-private const val PUSH_KEY = "account_deletion"
 private const val CANCELLED_KEY_PREFIX = "account.deletion_cancelled"
 
 private val AuthEvent.AccountDeletionScheduled.keyPrefix: String
@@ -24,7 +24,7 @@ internal val AuthEvent.AccountDeletionScheduled.notification: NotificationParame
             PushNotification(
                 title = message(language, "$keyPrefix.push.title"),
                 body = message(language, "$keyPrefix.push.body", deletesAt.formatLocalized(TimeZone.UTC, language)),
-                subject = pushSubject(PUSH_KEY, keyPrefix),
+                subject = pushSubject(ACCOUNT_DELETION_PUSH_KEY, keyPrefix),
             )
         },
         email = { language ->
@@ -48,7 +48,7 @@ internal val AuthEvent.AccountDeletionCancelled.notification: NotificationParame
             PushNotification(
                 title = message(language, "$CANCELLED_KEY_PREFIX.push.title"),
                 body = message(language, "$CANCELLED_KEY_PREFIX.push.body"),
-                subject = pushSubject(PUSH_KEY, CANCELLED_KEY_PREFIX),
+                subject = pushSubject(ACCOUNT_DELETION_PUSH_KEY, CANCELLED_KEY_PREFIX),
             )
         },
         email = { language ->

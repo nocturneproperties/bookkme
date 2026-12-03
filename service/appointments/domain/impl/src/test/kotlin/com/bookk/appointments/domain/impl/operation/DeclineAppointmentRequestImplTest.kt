@@ -271,7 +271,7 @@ internal class DeclineAppointmentRequestImplTest {
     }
 
     @Test
-    fun `should name the declined request in the rejection event`() = runUnitTest {
+    fun `should name the declined request and its business in the rejection event`() = runUnitTest {
         val fixture = SutFixture()
         given()
         fixture.transactionManager.mockTransaction()
@@ -293,6 +293,7 @@ internal class DeclineAppointmentRequestImplTest {
 
         then()
         assertEquals(request.id, eventSlot.captured.requestId)
+        assertEquals(testBusinessId, eventSlot.captured.businessId)
     }
 
     @Test
