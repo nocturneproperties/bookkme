@@ -103,6 +103,91 @@ internal class BusinessDataSourceImplTest {
     }
 
     @Test
+    fun `should create a business whose schedule is not set`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val regular = suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Salon", "EUR", TimeZone.UTC) }
+        val demo =
+            suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Demo", "EUR", TimeZone.UTC, demo = true) }
+
+        then()
+        assertFalse(regular.scheduleSet)
+        assertEquals(false, suspendTransaction { fixture.sut.getBusinessById(regular.id) }?.scheduleSet)
+        assertEquals(false, suspendTransaction { fixture.sut.getBusinessById(demo.id) }?.scheduleSet)
+    }
+
+    @Test
+    fun `should mark the schedule set when an update saves the default hours again`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val created = suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Salon", "EUR", TimeZone.UTC) }
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.updateBusiness(updateModel(created.id, schedule = Schedule()), Clock.System.now())
+        }
+
+        then()
+        assertTrue(updated.scheduleSet)
+        assertEquals(true, suspendTransaction { fixture.sut.getBusinessById(created.id) }?.scheduleSet)
+    }
+
+    @Test
+    fun `should leave the schedule not set when an update carries no schedule`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val created = suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Salon", "EUR", TimeZone.UTC) }
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.updateBusiness(updateModel(created.id, name = "Renamed"), Clock.System.now())
+        }
+
+        then()
+        assertFalse(updated.scheduleSet)
+        assertEquals(false, suspendTransaction { fixture.sut.getBusinessById(created.id) }?.scheduleSet)
+    }
+
+    @Test
+    fun `should keep the schedule set when a later update carries no schedule`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val created = suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Salon", "EUR", TimeZone.UTC) }
+        suspendTransaction {
+            fixture.sut.updateBusiness(updateModel(created.id, schedule = Schedule()), Clock.System.now())
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.updateBusiness(updateModel(created.id, name = "Renamed"), Clock.System.now()) }
+
+        then()
+        assertEquals(true, suspendTransaction { fixture.sut.getBusinessById(created.id) }?.scheduleSet)
+    }
+
+    @Test
+    fun `should return whether the schedule is set in the user businesses and the businesses by ids`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val ownerId = Uuid.random()
+        val set = suspendTransaction { fixture.sut.createBusiness(ownerId, "Set", "EUR", TimeZone.UTC) }
+        val notSet = suspendTransaction { fixture.sut.createBusiness(ownerId, "Not set", "EUR", TimeZone.UTC) }
+        suspendTransaction {
+            fixture.sut.updateBusiness(updateModel(set.id, schedule = Schedule()), Clock.System.now())
+        }
+
+        whenn()
+        val owned = suspendTransaction { fixture.sut.getUserBusinesses(ownerId) }.businesses
+        val byIds = suspendTransaction { fixture.sut.getBusinessesByIds(listOf(set.id, notSet.id)) }
+
+        then()
+        val expected = mapOf(set.id to true, notSet.id to false)
+        assertEquals(expected, owned.associate { it.id to it.scheduleSet })
+        assertEquals(expected, byIds.associate { it.id to it.scheduleSet })
+    }
+
+    @Test
     fun `should end the demo of only the given owner's businesses`() = runUnitTest {
         given()
         val fixture = SutFixture()

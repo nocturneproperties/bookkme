@@ -2,7 +2,7 @@
 
 ## 0.22.0
 
-Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, stores each client's appointment and no-show counts, identifies every push so the app can open what it is about, and lets the app remove its push token.
+Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, stores each client's appointment and no-show counts, identifies every push so the app can open what it is about, lets the app remove its push token, turns email notifications on for new email accounts, and records whether a business's work hours were saved.
 
 ### Clients
 
@@ -22,12 +22,15 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - Every appointment and request push also carries the `businessId` it belongs to, so the app opens it in the right business.
 - The data-only push that removes a handled request push now has `type` `appointment.request_resolved` instead of `appointment_request_resolved`; match the new value, or the app leaves handled request pushes in the tray.
 - New `DELETE /api/notifications/{deviceUuid}/token` removes the caller's push token from that device and answers 204, so it gets no pushes until it sends a token again with `PUT`; a device the caller isn't signed in on gets 404.
+- A new account created with an email now starts with the EMAIL notification channel on (before, every channel started off); an account created through Telegram still starts with only TELEGRAM on, and existing accounts keep their settings.
+- `Business` has a new `scheduleSet` (field 16), `false` for a new business until a `PUT /api/business/{id}` carries a `schedule`, even one equal to the stored hours; it never goes back to `false`.
 
 ### Services
 
 - Events `appointment.request_approved` (`appointmentId`, field 13), `appointment.request_rejected` (`requestId`, field 14), `appointment.cancelled` (`appointmentId`, field 15), `appointment.cancelled_for_deleted_client` (`appointmentId`, field 9) and `business.employee_invitation_redeemed` (`employeeId`, field 8) carry the id their push points to; events published before the upgrade send their push without a subject.
 - Events `appointment.request_created` (field 16), `appointment.request_approved` (field 14), `appointment.request_rejected` (field 15), `appointment.cancelled` (field 16) and `appointment.cancelled_for_deleted_client` (field 10) carry `businessId`; a new-request event published before the upgrade sends its push without it.
 - Business migration `V23` adds the nullable `employee.label_encrypted`; the label is encrypted under the employee's key like their name.
+- Business migration `V23` also adds `business.schedule_set` and sets it for every business whose stored hours, working days or days off differ from the default Monday to Friday, 9:00 to 17:00.
 - Appointments migration `V15` adds `client_appointment_stats` and fills it from the existing appointments of clients that weren't erased; every appointment change keeps it current, a client merge adds the merged clients' counts, and a client erasure or account deletion deletes the row.
 
 ### Upgrade

@@ -19,6 +19,9 @@ owner-employee row and `JoinBusiness.Error.EmployeeExist` fires. The owner
 starts on the new business's working week (`business.schedule.workingWeek()`,
 Monday to Friday 9 to 17 by default), since bookings check the employee's
 schedule as well as the business's.
+The business itself starts with that default week and `scheduleSet = false`,
+demo businesses included, until the owner saves its hours with
+[Update business](update-business.md).
 
 A demo account (the access token's `demo` claim) may own one business
 (`UserLimits.DEMO_MAX_BUSINESSES`) instead of its stored limit, so it can't
