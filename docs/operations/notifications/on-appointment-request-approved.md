@@ -10,6 +10,8 @@ request](../appointments/create-appointment-request.md) (when the business
 has `automaticApproval` on). Notifies the client their request was
 accepted.
 
+The push is identified by the new appointment (`appointment:<appointmentId>`, `type` `appointment.request_approved`) so the app can open it; an event without `appointmentId` sends it without a subject. See [Push notifications](../../push-notifications.md).
+
 ```mermaid
 flowchart TD
     Start([Consume AppointmentEvent.RequestApproved]) --> Dedup{idempotencyKey already processed?}

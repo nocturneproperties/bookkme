@@ -248,6 +248,7 @@ internal class DeleteClientAppointmentDataImplTest {
             businessName = business.name,
             price = moneyFormatter.print(appointment.totalAmount),
             reason = "Client was removed by the business",
+            appointmentId = appointment.id,
             idempotencyKey = "",
             reasonKind = CancellationReasonKind.CLIENT_REMOVED,
         )

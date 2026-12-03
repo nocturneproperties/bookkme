@@ -43,7 +43,13 @@ internal class AppointmentRequestCreatedNotificationTest {
 
         then()
         assertEquals("appointment_request:0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44", subject?.key)
-        assertEquals(mapOf("appointmentRequestId" to "0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44"), subject?.data)
+        assertEquals(
+            mapOf(
+                "type" to "appointment.request_created",
+                "appointmentRequestId" to "0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44",
+            ),
+            subject?.data,
+        )
     }
 
     @Test

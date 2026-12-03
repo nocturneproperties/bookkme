@@ -88,6 +88,7 @@ internal class JoinBusinessImpl(
                 employeeName = employee.name,
                 businessId = business.id,
                 businessName = business.name,
+                employeeId = employee.id,
             ),
         )
         eventProducer.send(

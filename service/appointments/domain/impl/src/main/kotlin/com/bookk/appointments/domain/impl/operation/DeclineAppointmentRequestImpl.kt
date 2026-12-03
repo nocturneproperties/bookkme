@@ -55,6 +55,7 @@ internal class DeclineAppointmentRequestImpl(
                 businessName = business.name,
                 price = moneyFormatter.print(appointment.totalAmount),
                 declineReason = appointment.declineReason,
+                requestId = appointment.id,
             ),
         )
     }

@@ -87,6 +87,7 @@ internal class DeleteClientAppointmentDataImpl(
             businessName = business.name,
             price = moneyFormatter.print(appointment.totalAmount),
             reason = CLIENT_REMOVED_CANCELLATION_REASON,
+            appointmentId = appointment.id,
             reasonKind = CancellationReasonKind.CLIENT_REMOVED,
         )
     }

@@ -25,6 +25,45 @@ internal class AccountDeletionNotificationTest {
     }
 
     @Test
+    fun `should identify the scheduled deletion push by its type`() = runUnitTest {
+        given()
+        val event = scheduled(reminder = false)
+
+        whenn()
+        val subject = event.notification.push(Language.EN).subject
+
+        then()
+        assertEquals("account_deletion", subject?.key)
+        assertEquals(mapOf("type" to "account.deletion_scheduled"), subject?.data)
+    }
+
+    @Test
+    fun `should identify the deletion reminder push under the same key`() = runUnitTest {
+        given()
+        val event = scheduled(reminder = true)
+
+        whenn()
+        val subject = event.notification.push(Language.EN).subject
+
+        then()
+        assertEquals("account_deletion", subject?.key)
+        assertEquals(mapOf("type" to "account.deletion_reminder"), subject?.data)
+    }
+
+    @Test
+    fun `should identify the cancelled deletion push under the same key`() = runUnitTest {
+        given()
+        val event = AuthEvent.AccountDeletionCancelled(userId = Uuid.random())
+
+        whenn()
+        val subject = event.notification.push(Language.EN).subject
+
+        then()
+        assertEquals("account_deletion", subject?.key)
+        assertEquals(mapOf("type" to "account.deletion_cancelled"), subject?.data)
+    }
+
+    @Test
     fun `should send every deletion notice as an account notification the user cannot switch off`() = runUnitTest {
         given()
         val events = listOf(

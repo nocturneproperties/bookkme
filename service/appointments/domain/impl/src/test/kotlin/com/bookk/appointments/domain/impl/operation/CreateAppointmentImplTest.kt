@@ -370,6 +370,43 @@ internal class CreateAppointmentImplTest {
         assertEquals(clientUserId, eventSlot.captured.clientUserId)
     }
 
+    @Test
+    fun `should name the created appointment in the approval event`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val approverId = Uuid.random()
+        val bookingUserId = Uuid.random()
+        val businessId = Uuid.random()
+        val clientUserId = Uuid.random()
+        val request = AppointmentRequest.stub(
+            initiatorUserId = bookingUserId,
+            businessId = businessId,
+            date = futureDate,
+        )
+            .let { it.copy(client = it.client.copy(userId = clientUserId)) }
+        val appointment = Appointment.stub(initiatorUserId = bookingUserId, businessId = businessId, date = futureDate)
+        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val eventSlot = slot<AppointmentEvent.RequestApproved>()
+
+        with(fixture) {
+            coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
+            every { settings.requireBookable(appointment.date, appointment.dateEnd, any()) } just Runs
+            coEvery { appointmentDataSource.create(request) } returns appointment
+            coEvery { requestDataSource.approve(request) } returns Unit
+            coEvery { subscriptionDataSource.getBusinessSnapshot(businessId) } returns BusinessSnapshot.stub()
+            coEvery { eventProducer.send(capture(eventSlot), any()) } returns Unit
+            coEvery { eventProducer.send(any<AppointmentEvent.ClientVisitBooked>(), any()) } returns Unit
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        val result = fixture.sut.createBypassingPermissions(request, employeeSchedule = Schedule())
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(appointment.id, eventSlot.captured.appointmentId)
+    }
+
     // invoke(userId, appointmentRequestId: Uuid) - staff approving a pending request someone else
     // submitted, so this is the one call path that still requires a business-permission check.
 

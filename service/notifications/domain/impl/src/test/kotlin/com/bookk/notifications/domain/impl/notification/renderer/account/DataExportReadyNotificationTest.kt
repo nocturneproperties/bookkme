@@ -21,10 +21,42 @@ internal class DataExportReadyNotificationTest {
     private val expiresAt = Instant.parse("2026-11-06T14:30:00Z")
     private val personal = UserEvent.DataExportReady(userId = Uuid.random(), expiresAt = expiresAt)
     private val business = BusinessEvent.ExportReady(
-        businessId = Uuid.random(),
+        businessId = Uuid.parse("5d1f3a2b-8c4e-4f6a-9b7d-1e2f3a4b5c6d"),
         ownerUserId = Uuid.random(),
         expiresAt = expiresAt,
     )
+
+    @Test
+    fun `should identify the personal export push by its type`() = runUnitTest {
+        given()
+        val event = personal
+
+        whenn()
+        val subject = event.notification.push(Language.EN).subject
+
+        then()
+        assertEquals("data_export", subject?.key)
+        assertEquals(mapOf("type" to "account.data_export_ready"), subject?.data)
+    }
+
+    @Test
+    fun `should identify the business export push by its business`() = runUnitTest {
+        given()
+        val event = business
+
+        whenn()
+        val subject = event.notification.push(Language.EN).subject
+
+        then()
+        assertEquals("business_data_export:5d1f3a2b-8c4e-4f6a-9b7d-1e2f3a4b5c6d", subject?.key)
+        assertEquals(
+            mapOf(
+                "type" to "account.business_data_export_ready",
+                "businessId" to "5d1f3a2b-8c4e-4f6a-9b7d-1e2f3a4b5c6d",
+            ),
+            subject?.data,
+        )
+    }
 
     @Test
     fun `should be account notifications the user cannot switch off`() = runUnitTest {

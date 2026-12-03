@@ -9,6 +9,8 @@ themselves. The notification type is `ACCOUNT`, delivered like the
 [scheduled deletion notice](on-account-deletion-scheduled.md): every enabled
 channel plus email, and Telegram for an account with no real address.
 
+The push has the key `account_deletion` and `type` `account.deletion_cancelled`, so it replaces the scheduled notice or reminder. See [Push notifications](../../push-notifications.md).
+
 ```mermaid
 flowchart TD
     Start([Consume AuthEvent.AccountDeletionCancelled]) --> Dedup{idempotencyKey already processed by notifications?}

@@ -104,7 +104,7 @@ internal class CreateAppointmentImpl(
             eventProducer.send(
                 AppointmentEvent.ClientVisitBooked(request.businessId, request.client.id, request.dateEnd),
             )
-            sendRequestApprovedNotification(request)
+            sendRequestApprovedNotification(request, it.id)
         }
     }
 
@@ -118,7 +118,7 @@ internal class CreateAppointmentImpl(
         employeeBookings.requireFree(appointment, settings)
     }
 
-    private suspend fun sendRequestApprovedNotification(request: AppointmentRequest) {
+    private suspend fun sendRequestApprovedNotification(request: AppointmentRequest, appointmentId: Uuid) {
         val business = subscriptionDataSource.getBusinessSnapshot(request.businessId) ?: run {
             createAppointmentLogger.error("No business with id ${request.businessId} exists")
             throw Error.NotFound()
@@ -133,6 +133,7 @@ internal class CreateAppointmentImpl(
                 businessName = business.name,
                 address = business.address,
                 price = moneyFormatter.print(request.totalAmount),
+                appointmentId = appointmentId,
             ),
         )
     }

@@ -2,7 +2,7 @@
 
 ## 0.22.0
 
-Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, and stores each client's appointment and no-show counts.
+Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, stores each client's appointment and no-show counts, and identifies every push so the app can open what it is about.
 
 ### Clients
 
@@ -17,14 +17,19 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - When such a client books from their own account, their profile's Telegram username replaces the one staff entered, even when the profile has none.
 - Creating, updating and importing clients check the body before access, so an invalid body answers 422 even to a caller without access.
 - New `GET /api/appointments/client-stats/{businessId}/{clientId}` returns `ClientAppointmentStats`: the client's appointments in any status except cancelled (`appointmentCount`, field 2) and their no-shows (`noShowCount`, field 3), zeros for a client without appointments; callers without appointment view access get 404, a suspended employee 403 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` (200034).
+- Every shown push now has a subject: FCM data `type` plus the ids to open (`appointmentId`, `appointmentRequestId`, `businessId`, `employeeId`), with a matching Android tag and APNs collapse id; the keys and values are listed in `docs/push-notifications.md`, and the app opens the matching screen on tap.
+- The new-request push's data also has `type` `appointment.request_created`; its tag and `appointmentRequestId` are unchanged.
+- The data-only push that removes a handled request push now has `type` `appointment.request_resolved` instead of `appointment_request_resolved`; match the new value, or the app leaves handled request pushes in the tray.
 
 ### Services
 
+- Events `appointment.request_approved` (`appointmentId`, field 13), `appointment.request_rejected` (`requestId`, field 14), `appointment.cancelled` (`appointmentId`, field 15), `appointment.cancelled_for_deleted_client` (`appointmentId`, field 9) and `business.employee_invitation_redeemed` (`employeeId`, field 8) carry the id their push points to; events published before the upgrade send their push without a subject.
 - Business migration `V23` adds the nullable `employee.label_encrypted`; the label is encrypted under the employee's key like their name.
 - Appointments migration `V15` adds `client_appointment_stats` and fills it from the existing appointments of clients that weren't erased; every appointment change keeps it current, a client merge adds the merged clients' counts, and a client erasure or account deletion deletes the row.
 
 ### Upgrade
 
+- Release the app version that matches `appointment.request_resolved` with this one; older apps stop removing handled request pushes.
 - The BookkMe DPA and record of processing list what bookable employees show to signed-in users; add the label there before clients show it.
 - The BookkMe privacy policy, DPA and record of processing now say businesses may enter a client's Telegram username themselves; publish them with this release.
 - Deploy with `make deploy v=0.22.0 stop_first=1`: an old copy still running after `V15` backfills the counts would change appointments without counting them.

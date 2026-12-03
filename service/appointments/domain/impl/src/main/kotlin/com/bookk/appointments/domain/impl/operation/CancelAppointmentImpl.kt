@@ -59,6 +59,7 @@ internal class CancelAppointmentImpl(
                 employeeUserId = appointment.employee.userId,
                 price = moneyFormatter.print(appointment.totalAmount),
                 reason = appointment.cancellationReason,
+                appointmentId = appointment.id,
             ),
         )
     }

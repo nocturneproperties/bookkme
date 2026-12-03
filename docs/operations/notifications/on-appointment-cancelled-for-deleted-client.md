@@ -16,6 +16,8 @@ business ([React to client deletion](../appointments/on-client-deleted.md)
 tells only the client). The event carries no client name: the client's
 details are already erased when it is sent.
 
+The push is identified by the appointment (`appointment:<appointmentId>`, `type` `appointment.cancelled_for_deleted_client`) so the app can open it; an event without `appointmentId` sends it without a subject. See [Push notifications](../../push-notifications.md).
+
 ```mermaid
 flowchart TD
     Start([Consume AppointmentEvent.CancelledForDeletedClient]) --> Claim{"IdempotentDelivery.claim event:notifications:topic:idempotencyKey"}

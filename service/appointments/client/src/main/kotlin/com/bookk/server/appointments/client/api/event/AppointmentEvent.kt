@@ -53,6 +53,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(8) val businessName: String,
         @ProtoNumber(9) val address: String,
         @ProtoNumber(10) val price: String,
+        @ProtoNumber(13) val appointmentId: Uuid?,
         @ProtoNumber(11) override val idempotencyKey: String = Uuid.random().toString(),
     ) : AppointmentEvent {
         @ProtoNumber(12)
@@ -73,6 +74,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(9) val businessName: String,
         @ProtoNumber(10) val price: String,
         @ProtoNumber(11) val declineReason: String,
+        @ProtoNumber(14) val requestId: Uuid?,
         @ProtoNumber(12) override val idempotencyKey: String = Uuid.random().toString(),
     ) : AppointmentEvent {
         @ProtoNumber(13)
@@ -93,6 +95,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(9) val businessName: String,
         @ProtoNumber(10) val price: String,
         @ProtoNumber(11) val reason: String,
+        @ProtoNumber(15) val appointmentId: Uuid?,
         @ProtoNumber(12) override val idempotencyKey: String = Uuid.random().toString(),
         @ProtoNumber(14) val reasonKind: CancellationReasonKind = CancellationReasonKind.STATED,
     ) : AppointmentEvent {
@@ -111,6 +114,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(3) val to: Instant,
         @ProtoNumber(4) val timeZone: TimeZone,
         @ProtoNumber(5) val businessName: String,
+        @ProtoNumber(9) val appointmentId: Uuid?,
         @ProtoNumber(6) override val idempotencyKey: String = Uuid.random().toString(),
     ) : AppointmentEvent {
         @ProtoNumber(7)

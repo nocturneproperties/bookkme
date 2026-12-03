@@ -18,6 +18,8 @@ channel off, so it is warned before deletion. Push rarely
 arrives, because devices and their push tokens are deleted after 30 days
 without sign-in, so email is what reaches a dormant user.
 
+The push has the key `account_dormancy` and `type` `account.dormancy_warning`, or `account.dormancy_final_warning` for the last one. See [Push notifications](../../push-notifications.md).
+
 ```mermaid
 flowchart TD
     Start([Consume AuthEvent.AccountDormancyWarning]) --> Dedup{idempotencyKey already processed by notifications?}

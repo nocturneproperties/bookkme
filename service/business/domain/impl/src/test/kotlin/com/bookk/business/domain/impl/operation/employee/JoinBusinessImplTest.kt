@@ -182,6 +182,7 @@ internal class JoinBusinessImplTest {
         assertEquals("Alice", event.captured.employeeName)
         assertEquals(invitation.businessId, event.captured.businessId)
         assertEquals("Barbershop", event.captured.businessName)
+        assertEquals(employee.id, event.captured.employeeId)
     }
 
     @Test

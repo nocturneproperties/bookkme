@@ -107,7 +107,7 @@ internal class FirebaseNotificationSenderTest {
         )
         val push = DataPush(
             type = NotificationType.APPOINTMENT,
-            data = mapOf("type" to "appointment_request_resolved", "appointmentRequestId" to "42"),
+            data = mapOf("type" to "appointment.request_resolved", "appointmentRequestId" to "42"),
         )
         val sent = mutableListOf<Message>()
         with(fixture) {
@@ -126,7 +126,7 @@ internal class FirebaseNotificationSenderTest {
         val apns = message["apns"]?.jsonObject
         val aps = apns?.get("payload")?.jsonObject?.get("aps")?.jsonObject
         assertNull(message["notification"])
-        assertEquals("appointment_request_resolved", message["data"]?.jsonObject?.get("type")?.jsonPrimitive?.content)
+        assertEquals("appointment.request_resolved", message["data"]?.jsonObject?.get("type")?.jsonPrimitive?.content)
         assertEquals("42", message["data"]?.jsonObject?.get("appointmentRequestId")?.jsonPrimitive?.content)
         assertEquals("normal", message["android"]?.jsonObject?.get("priority")?.jsonPrimitive?.content)
         assertEquals("1", aps?.get("content-available")?.jsonPrimitive?.content)
@@ -152,7 +152,7 @@ internal class FirebaseNotificationSenderTest {
         }
 
         whenn()
-        val push = DataPush(type = NotificationType.APPOINTMENT, data = mapOf("type" to "appointment_request_resolved"))
+        val push = DataPush(type = NotificationType.APPOINTMENT, data = mapOf("type" to "appointment.request_resolved"))
         val result = fixture.sut.sendData(userId, push)
 
         then()

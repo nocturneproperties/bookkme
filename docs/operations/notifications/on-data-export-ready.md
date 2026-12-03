@@ -16,6 +16,8 @@ Telegram as well, even with the Telegram channel off. The app's
 status route (`GET /api/user/export`) reports the same, for a user who
 doesn't get the push.
 
+The push has the key `data_export` and `type` `account.data_export_ready`. See [Push notifications](../../push-notifications.md).
+
 ```mermaid
 flowchart TD
     Start([Consume UserEvent.DataExportReady]) --> Dedup{idempotencyKey already processed by notifications?}

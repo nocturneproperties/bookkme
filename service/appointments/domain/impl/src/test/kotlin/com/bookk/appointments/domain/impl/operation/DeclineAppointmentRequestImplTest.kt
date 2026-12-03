@@ -271,6 +271,31 @@ internal class DeclineAppointmentRequestImplTest {
     }
 
     @Test
+    fun `should name the declined request in the rejection event`() = runUnitTest {
+        val fixture = SutFixture()
+        given()
+        fixture.transactionManager.mockTransaction()
+        val clientUserId = Uuid.random()
+        val request = AppointmentRequest.stub(id = testCancellation.id, businessId = testBusinessId)
+            .let { it.copy(client = it.client.copy(userId = clientUserId), status = AppointmentRequestStatus.PENDING) }
+        val eventSlot = slot<AppointmentEvent.RequestRejected>()
+
+        coEvery { fixture.appointmentPermissionDataSource.getPermission(testUserId, testBusinessId) } returns
+            ResourcePermission(view = false, update = true, delete = false)
+        coEvery { fixture.requestDataSource.getForUpdate(testCancellation.id) } returns request
+        coEvery { fixture.requestDataSource.decline(testCancellation.id, testCancellation.reason) } returns
+            request.copy(status = AppointmentRequestStatus.DECLINED)
+        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(testBusinessId) } returns BusinessSnapshot.stub()
+        coEvery { fixture.eventProducer.send(capture(eventSlot), any()) } returns Unit
+
+        whenn()
+        fixture.sut.invoke(testUserId, testCancellation)
+
+        then()
+        assertEquals(request.id, eventSlot.captured.requestId)
+    }
+
+    @Test
     fun `should check permission against the stored request business`() = runUnitTest {
         val fixture = SutFixture()
         given()
