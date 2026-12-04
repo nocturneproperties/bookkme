@@ -4,6 +4,7 @@ import com.bookk.appointments.domain.api.operation.DeleteExpiredRequests
 import com.bookk.appointments.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.appointments.domain.api.operation.DeleteOutdatedRequests
 import com.bookk.appointments.domain.api.operation.MarkAppointmentsCompleted
+import com.bookk.appointments.domain.api.operation.ReportOnboardingStages
 import com.bookk.appointments.domain.impl.di.AppointmentsScope
 import com.bookk.core.service.test.routeTest
 import com.bookk.core.service.test.startScopedApplication
@@ -31,6 +32,7 @@ internal class AppointmentsJobsTest {
         val deleteOutdatedRequests = mockk<DeleteOutdatedRequests>()
         val deleteExpiredRequests = mockk<DeleteExpiredRequests>()
         val deleteExpiredTombstones = mockk<DeleteExpiredTombstones>()
+        val reportOnboardingStages = mockk<ReportOnboardingStages>()
         val scheduler = SchedulerConfiguration()
 
         suspend fun registerJobs(builder: ApplicationTestBuilder) {
@@ -39,6 +41,7 @@ internal class AppointmentsJobsTest {
                 scoped { deleteOutdatedRequests }
                 scoped { deleteExpiredRequests }
                 scoped { deleteExpiredTombstones }
+                scoped { reportOnboardingStages }
             }
             application.registerAppointmentsJobs(scheduler)
         }
@@ -59,6 +62,7 @@ internal class AppointmentsJobsTest {
                 "appointments-deleteOutdatedRequests" to 1.hours,
                 "appointments-deleteExpiredRequests" to 1.days,
                 "appointments-deleteExpiredTombstones" to 1.days,
+                "appointments-reportOnboardingStages" to 30.minutes,
             ),
             fixture.scheduler.registeredJobs(),
         )
@@ -175,6 +179,35 @@ internal class AppointmentsJobsTest {
 
         whenn()
         val result = runCatching { fixture.scheduler.runJob("appointments-deleteExpiredTombstones") }
+
+        then()
+        assertSame(error, result.exceptionOrNull())
+    }
+
+    @Test
+    fun `should report how many businesses reached each appointments onboarding stage`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.reportOnboardingStages.invoke() } returns Result.success(Unit)
+        fixture.registerJobs(this)
+
+        whenn()
+        fixture.scheduler.runJob("appointments-reportOnboardingStages")
+
+        then()
+        coVerify(exactly = 1) { fixture.reportOnboardingStages.invoke() }
+    }
+
+    @Test
+    fun `should surface a failed onboarding stage report`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        val error = RuntimeException("reportOnboardingStages failed")
+        coEvery { fixture.reportOnboardingStages.invoke() } returns Result.failure(error)
+        fixture.registerJobs(this)
+
+        whenn()
+        val result = runCatching { fixture.scheduler.runJob("appointments-reportOnboardingStages") }
 
         then()
         assertSame(error, result.exceptionOrNull())

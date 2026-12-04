@@ -46,6 +46,7 @@ import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.dsl.module
 import kotlin.uuid.Uuid
@@ -270,6 +271,34 @@ internal class BusinessCrudTest {
         val business = response.body<Business>()
         assertEquals(employeeId, business.employeeId)
         assertEquals(clientId, business.clientId)
+    }
+
+    @Test
+    fun `should return whether the business schedule was saved`() = routeTest {
+        given()
+        val useCase: GetBusinessById = mockk()
+        coEvery { useCase.invoke(businessId, userId) } returns
+            Result.success(Business.stub(id = businessId, scheduleSet = true))
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module {
+                single { useCase }
+            },
+            routeUnderTest = { businessCrud() },
+        )
+
+        whenn()
+        val response = createTestClient().get(BusinessRouting.Api.Business.Id(id = businessId))
+
+        then()
+        assertTrue(response.body<Business>().scheduleSet)
     }
 
     @Test

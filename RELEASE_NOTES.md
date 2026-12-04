@@ -2,7 +2,7 @@
 
 ## 0.22.0
 
-Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, as their only contact if need be, stores each client's appointment and no-show counts, identifies every push so the app can open what it is about, lets the app remove its push token, and lets a person accept the data processing agreement, which creating a business and starting a demo then require.
+Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, as their only contact if need be, stores each client's appointment and no-show counts, identifies every push so the app can open what it is about, lets the app remove its push token, turns email notifications on for new email accounts, records whether a business's work hours were saved, reports how many businesses reached each onboarding stage, and lets a person accept the data processing agreement, which creating a business and starting a demo then require.
 
 ### Clients
 
@@ -27,6 +27,8 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - `GET /api/user/legal` and `GET /api/user/me/legal` also return `LegalDocument.DATA_PROCESSING_AGREEMENT` (2) once a version is published; show it only to people who run a business, in the privacy section and on the create-business screen.
 - `AcceptedLegalDocuments` has `dataProcessingAgreement` (field 3), accepted through `POST /api/user/me/legal` and optional at sign-up and Telegram sign-in.
 - `POST /api/auth/demo` must also name the data processing agreement version in effect in `acceptedDocuments`, else 422 `LEGAL_DOCUMENTS_NOT_ACCEPTED` (100004).
+- A new account created with an email now starts with the EMAIL notification channel on (before, every channel started off); an account created through Telegram still starts with only TELEGRAM on, and existing accounts keep their settings.
+- `Business` has a new `scheduleSet` (field 16), `false` for a new business until a `PUT /api/business/{id}` carries a `schedule`, even one equal to the stored hours; it never goes back to `false`.
 
 ### Services
 
@@ -35,7 +37,11 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - Events `appointment.request_approved` (`appointmentId`, field 13), `appointment.request_rejected` (`requestId`, field 14), `appointment.cancelled` (`appointmentId`, field 15), `appointment.cancelled_for_deleted_client` (`appointmentId`, field 9) and `business.employee_invitation_redeemed` (`employeeId`, field 8) carry the id their push points to; events published before the upgrade send their push without a subject.
 - Events `appointment.request_created` (field 16), `appointment.request_approved` (field 14), `appointment.request_rejected` (field 15), `appointment.cancelled` (field 16) and `appointment.cancelled_for_deleted_client` (field 10) carry `businessId`; a new-request event published before the upgrade sends its push without it.
 - Business migration `V23` adds the nullable `employee.label_encrypted`; the label is encrypted under the employee's key like their name.
+- Business migration `V23` also adds `business.schedule_set` and sets it for every business whose stored hours, working days or days off differ from the default Monday to Friday, 9:00 to 17:00.
 - Appointments migration `V15` adds `client_appointment_stats` and fills it from the existing appointments of clients that weren't erased; every appointment change keeps it current, a client merge adds the merged clients' counts, and a client erasure or account deletion deletes the row.
+- New jobs `business-reportOnboardingStages` and `appointments-reportOnboardingStages` count, every 30 minutes, the non-demo businesses at each setup stage into the gauge `onboarding_businesses{stage}`, shown in the Application dashboard's new Onboarding row; it holds totals only.
+- `BusinessDTO` (the internal business read and `business.updated`) has `demo` (field 7), and appointments now consumes `auth.demo_upgraded` to clear it on the upgraded user's businesses.
+- Appointments migration `V15` also adds `business_has_appointments.demo`; demo businesses created before this release count as real in the appointments stages until they are erased, at most 21 days after the deploy.
 
 ### Upgrade
 
@@ -46,6 +52,7 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - The database restarts once on this deploy (`monolith-mariadb-users-init-v7`) so NocoDB can read `appointments.client_appointment_stats`.
 - Publish the data processing agreement by inserting a `DATA_PROCESSING_AGREEMENT` row into `user.legal_document_version` (`docs/legal-documents.md`) only once the app that knows this document is out: an older app may fail to read `GET /api/user/legal` when it meets the new value, and from that moment nobody can create a business or start a demo without accepting it, and existing owners see it as not accepted in `GET /api/user/me/legal`.
 - The BookkMe DPA, privacy policy and record of processing should say that the owner's acceptance of the DPA is recorded with its version, time and user; update them before publishing the DPA version.
+- Run `make infra tags=monitoring` for the Onboarding row (`grafana_dashboard_application-v2`).
 
 ## 0.21.0
 

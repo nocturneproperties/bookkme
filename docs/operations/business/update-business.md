@@ -29,6 +29,12 @@ validation existed, e.g. `usd`) does not lock: its prices cannot be in that
 currency, and without this the business could neither price services nor
 repair its currency.
 
+A request that carries `schedule` also sets `business.schedule_set`
+(`Business.scheduleSet`), even when the hours sent equal the stored ones:
+keeping the default week on purpose counts as setting it. A request without
+`schedule` leaves the flag as it is, and nothing ever clears it, so the app
+can tell hours the owner chose from the default nobody looked at.
+
 A saved schedule never changes an employee's schedule, not even one with no
 working days: an owner may leave an employee without working days on purpose
 so they can't be booked. Employees get the business's working week only when
@@ -83,7 +89,7 @@ flowchart TD
     HasServices -- Yes --> R422d([422 BUSINESS_CURRENCY_LOCKED 200036])
     HasServices -- No --> Truncate
     Truncate[Truncate name/description/address/socials to max length]
-    Truncate --> Update[BusinessDataSource.updateBusiness updatedModel updatedAt]
+    Truncate --> Update[BusinessDataSource.updateBusiness updatedModel updatedAt - replaces the schedule and sets schedule_set = true when body.schedule is present]
     Update --> Event[eventProducer.send BusinessEvent.Updated]
     Event --> R204([204 No Content])
 ```

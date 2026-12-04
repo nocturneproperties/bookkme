@@ -32,6 +32,7 @@ import com.bookk.appointments.domain.api.operation.IsAppointmentsEnabled
 import com.bookk.appointments.domain.api.operation.MarkAppointmentNoShow
 import com.bookk.appointments.domain.api.operation.MarkAppointmentsCompleted
 import com.bookk.appointments.domain.api.operation.RemoveSavedBusiness
+import com.bookk.appointments.domain.api.operation.ReportOnboardingStages
 import com.bookk.appointments.domain.api.operation.SaveBusiness
 import com.bookk.appointments.domain.api.operation.SeedDemoAppointments
 import com.bookk.appointments.domain.api.operation.UpdateAppointment
@@ -51,6 +52,7 @@ import com.bookk.appointments.domain.impl.operation.DeleteOutdatedRequestsImpl
 import com.bookk.appointments.domain.impl.operation.DeleteUserAppointmentDataImpl
 import com.bookk.appointments.domain.impl.operation.EditSettingsImpl
 import com.bookk.appointments.domain.impl.operation.EnableAppointmentsForBusinessImpl
+import com.bookk.appointments.domain.impl.operation.EndAppointmentsDemo
 import com.bookk.appointments.domain.impl.operation.ExportBusinessAppointmentsImpl
 import com.bookk.appointments.domain.impl.operation.ExportUserAppointmentsImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentHistoryImpl
@@ -71,6 +73,7 @@ import com.bookk.appointments.domain.impl.operation.LinkClientUser
 import com.bookk.appointments.domain.impl.operation.MarkAppointmentNoShowImpl
 import com.bookk.appointments.domain.impl.operation.MarkAppointmentsCompletedImpl
 import com.bookk.appointments.domain.impl.operation.RemoveSavedBusinessImpl
+import com.bookk.appointments.domain.impl.operation.ReportOnboardingStagesImpl
 import com.bookk.appointments.domain.impl.operation.SaveBusinessImpl
 import com.bookk.appointments.domain.impl.operation.SeedDemoAppointmentsImpl
 import com.bookk.appointments.domain.impl.operation.SyncEmployeePermission
@@ -80,6 +83,7 @@ import com.bookk.appointments.domain.impl.operation.WithdrawAppointmentRequestIm
 import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.server.appointments.client.api.export.ExportBusinessAppointments
 import com.bookk.server.appointments.client.api.export.ExportUserAppointments
+import com.bookk.server.business.client.api.onboarding.OnboardingStageGauges
 import org.koin.core.module.dsl.scopedOf
 import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
@@ -111,6 +115,7 @@ fun appointmentsDomainModule() = module {
         scopedOf(::MarkAppointmentNoShowImpl) bind MarkAppointmentNoShow::class
         scopedOf(::CompleteAppointmentImpl) bind CompleteAppointment::class
         scopedOf(::UpdateBusinessInformation)
+        scopedOf(::EndAppointmentsDemo)
         scopedOf(::SyncEmployeePermission)
         scopedOf(::LinkClientUser)
         scopedOf(::DeclineAppointmentRequestImpl) bind DeclineAppointmentRequest::class
@@ -125,6 +130,8 @@ fun appointmentsDomainModule() = module {
         scopedOf(::SaveBusinessImpl) bind SaveBusiness::class
         scopedOf(::RemoveSavedBusinessImpl) bind RemoveSavedBusiness::class
         scopedOf(::MarkAppointmentsCompletedImpl) bind MarkAppointmentsCompleted::class
+        scoped { OnboardingStageGauges(get()) }
+        scopedOf(::ReportOnboardingStagesImpl) bind ReportOnboardingStages::class
         scopedOf(::DeleteOutdatedRequestsImpl) bind DeleteOutdatedRequests::class
         scopedOf(::DeleteExpiredRequestsImpl) bind DeleteExpiredRequests::class
         scopedOf(::DeleteExpiredTombstonesImpl) bind DeleteExpiredTombstones::class

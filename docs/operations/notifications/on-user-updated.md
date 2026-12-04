@@ -13,7 +13,10 @@ settings first when the user has none, and offers the Telegram channel to
 the app (`availableToClients = true`). The event that saves the account's
 first Telegram target also turns the channel on; a later event leaves
 `enabled` as it is, so a channel the user or the server turned off stays
-off. Both targets are written in one
+off. The same goes for email: the event that saves the account's first
+email target turns the EMAIL channel on, unless that address is a Telegram
+or demo placeholder. An account created with an email therefore starts with
+only EMAIL on, and one created through Telegram with only TELEGRAM on. Both targets are written in one
 transaction. The Telegram user id never changes, so its target has no
 `updatedAt` ordering: an existing row is overwritten with the same id. An update that arrives
 after the account was deleted (`SubjectKeys.isShredded`) creates neither
@@ -52,7 +55,12 @@ flowchart TD
     UpdateEmail -- No, stale or missing --> HasEmail{NotificationTargetDataSource.hasEmail userId - row exists?}
     HasEmail -- No --> Insert[NotificationTargetDataSource.insertEmail userId email updatedAt - encrypted under the user's key]
     HasEmail -- Yes, stale or inserted concurrently --> HasTelegramId
-    Insert --> HasTelegramId{event.telegramUserId set?}
+    Insert --> Placeholder{"PlaceholderEmail.isPlaceholder email - Telegram or demo account?"}
+    Placeholder -- Yes --> HasTelegramId
+    Placeholder -- No --> EmailOn{"NotificationSettingsDataSource.getByUserId userId - EMAIL channel already enabled?"}
+    EmailOn -- Yes --> HasTelegramId
+    EmailOn -- No --> TurnOnEmail[NotificationSettingsDataSource.upsert EMAIL channel enabled true]
+    TurnOnEmail --> HasTelegramId{event.telegramUserId set?}
     HasTelegramId -- No --> Ack([Marked processed])
     HasTelegramId -- Yes --> UpdateTelegram{NotificationTargetDataSource.updateTelegram userId telegramUserId - encrypted, row matched?}
     UpdateTelegram -- Yes --> Offered

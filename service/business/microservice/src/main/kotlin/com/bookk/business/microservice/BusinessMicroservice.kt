@@ -4,6 +4,7 @@ import com.bookk.business.data.di.businessDataModule
 import com.bookk.business.domain.api.BUSINESS_SERVICE_NAME
 import com.bookk.business.domain.api.business.operation.DeleteDayOffsInThePast
 import com.bookk.business.domain.api.business.operation.DeleteReleasedBusinessLinks
+import com.bookk.business.domain.api.business.operation.ReportOnboardingStages
 import com.bookk.business.domain.api.client.operation.DeleteInactiveClients
 import com.bookk.business.domain.api.client.operation.IndexClientContacts
 import com.bookk.business.domain.api.employee.operation.DeleteProcessedEmployeeInvitations
@@ -111,5 +112,8 @@ fun Application.registerBusinessJobs(scheduler: SchedulerConfiguration) {
     }
     scheduler.job("$BUSINESS_SERVICE_NAME-indexClientContacts", interval = 10.minutes) {
         scope.get<IndexClientContacts>().invoke().getOrThrow()
+    }
+    scheduler.job("$BUSINESS_SERVICE_NAME-reportOnboardingStages", interval = 30.minutes) {
+        scope.get<ReportOnboardingStages>().invoke().getOrThrow()
     }
 }

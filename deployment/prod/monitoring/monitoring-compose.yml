@@ -45,7 +45,7 @@ configs:
     name: grafana_dashboards-v1
     file: grafana/dashboards.yml
   grafana_dashboard_application:
-    name: grafana_dashboard_application-v1
+    name: grafana_dashboard_application-v2
     file: grafana/dashboards/application.json
   grafana_dashboard_infrastructure:
     name: grafana_dashboard_infrastructure-v3

@@ -55,7 +55,7 @@ fun Route.businessCrud() {
          * Update business
          *
          * Summary: Update business
-         * Description: Partially update business. The currency can only change while the business has no services, sending the stored currency again is always accepted. clientDataRetentionMonths sets how long the business keeps client details on ended appointments and requests before they are anonymized or deleted (12 to 120 months, default 36)
+         * Description: Partially update business. The currency can only change while the business has no services, sending the stored currency again is always accepted. Any request with a schedule sets the business's scheduleSet to true, even when the hours are unchanged, and it never goes back to false. clientDataRetentionMonths sets how long the business keeps client details on ended appointments and requests before they are anonymized or deleted (12 to 120 months, default 36)
          * Tag: business
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.business.domain.api.business.entity.BusinessUpdateModel] Non-null fields will be updated
@@ -114,7 +114,7 @@ fun Route.businessCrud() {
          * Get business by id
          *
          * Summary: Get business by id
-         * Description: Get business info with the caller's permissions, employee id and client id in it. Employee id is empty while the caller's employee access is suspended
+         * Description: Get business info with the caller's permissions, employee id and client id in it. Employee id is empty while the caller's employee access is suspended. scheduleSet is false until the business's work hours are saved with an update that carries a schedule
          * Tag: business
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.business.domain.api.business.entity.Business] Business info

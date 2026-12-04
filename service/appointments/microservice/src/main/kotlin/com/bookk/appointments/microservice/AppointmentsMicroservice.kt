@@ -6,6 +6,7 @@ import com.bookk.appointments.domain.api.operation.DeleteExpiredRequests
 import com.bookk.appointments.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.appointments.domain.api.operation.DeleteOutdatedRequests
 import com.bookk.appointments.domain.api.operation.MarkAppointmentsCompleted
+import com.bookk.appointments.domain.api.operation.ReportOnboardingStages
 import com.bookk.appointments.domain.impl.di.AppointmentsScope
 import com.bookk.appointments.domain.impl.di.appointmentsDomainModule
 import com.bookk.appointments.microservice.route.appointmentsRoute
@@ -80,5 +81,8 @@ fun Application.registerAppointmentsJobs(scheduler: SchedulerConfiguration) {
     }
     scheduler.job("$APPOINTMENTS_SERVICE_NAME-deleteExpiredTombstones", interval = 1.days) {
         scope.get<DeleteExpiredTombstones>().invoke().getOrThrow()
+    }
+    scheduler.job("$APPOINTMENTS_SERVICE_NAME-reportOnboardingStages", interval = 30.minutes) {
+        scope.get<ReportOnboardingStages>().invoke().getOrThrow()
     }
 }
