@@ -61,6 +61,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - Personal data encrypted with a key per person, so erasing someone also makes their data unreadable in backups
 - Personal-data tools for GDPR: data export, account and client erasure, dormant account clean-up and retention rules (see [Privacy and GDPR](#privacy-and-gdpr))
 - Draft privacy policy and terms of service templates for self-hosting businesses in English, Polish and Ukrainian (`docs/legal/template`)
+- An onboarding report: every 30 minutes the server counts how many businesses got through each setup step (created, appointments turned on, a service added, work hours saved, a business link set, a first client booking, a first appointment), demos left out, and shows the counts on the Application dashboard; it holds only totals, never who the businesses are
 - Prometheus metrics and structured logs, with alerts for signs of misuse: sign-in and email code abuse, reused refresh tokens, probing of other businesses' data, unusual export and response volumes, failed database and cache logins, admin panel and SSH logins, and deleted backups
 - An OpenAPI description of the whole API, served with Swagger UI
 

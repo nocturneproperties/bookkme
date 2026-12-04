@@ -107,4 +107,42 @@ internal class UpdateBusinessInformationTest {
             fixture.subscriptionDataSource.updateBusiness(match { it.ownerUserId == ownerUserId }, updatedAt)
         }
     }
+
+    @Test
+    fun `should pass on whether the business is still a demo`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val dto = BusinessDTO.stub(demo = false)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { subscriptionDataSource.updateBusiness(any(), any()) } returns Unit
+        }
+
+        whenn()
+        fixture.sut.invoke(dto, updatedAt)
+
+        then()
+        coVerify(exactly = 1) {
+            fixture.subscriptionDataSource.updateBusiness(match { !it.demo }, updatedAt)
+        }
+    }
+
+    @Test
+    fun `should pass on that the business is a demo`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val dto = BusinessDTO.stub(demo = true)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { subscriptionDataSource.updateBusiness(any(), any()) } returns Unit
+        }
+
+        whenn()
+        fixture.sut.invoke(dto, updatedAt)
+
+        then()
+        coVerify(exactly = 1) {
+            fixture.subscriptionDataSource.updateBusiness(match { it.demo }, updatedAt)
+        }
+    }
 }

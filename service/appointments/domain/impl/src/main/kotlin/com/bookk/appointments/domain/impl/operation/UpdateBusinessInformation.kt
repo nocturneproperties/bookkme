@@ -24,6 +24,7 @@ internal class UpdateBusinessInformation(
                 isEnabled = true,
                 schedule = business.schedule,
                 ownerUserId = business.ownerUserId,
+                demo = business.demo,
             ),
             updatedAt = updatedAt,
         )

@@ -2,6 +2,7 @@ package com.bookk.business.microservice
 
 import com.bookk.business.domain.api.business.operation.DeleteDayOffsInThePast
 import com.bookk.business.domain.api.business.operation.DeleteReleasedBusinessLinks
+import com.bookk.business.domain.api.business.operation.ReportOnboardingStages
 import com.bookk.business.domain.api.client.operation.DeleteInactiveClients
 import com.bookk.business.domain.api.client.operation.IndexClientContacts
 import com.bookk.business.domain.api.employee.operation.DeleteProcessedEmployeeInvitations
@@ -46,6 +47,7 @@ internal class BusinessJobsTest {
         val deleteExpiredDataExports = mockk<DeleteExpiredDataExports>()
         val deleteReleasedBusinessLinks = mockk<DeleteReleasedBusinessLinks>()
         val indexClientContacts = mockk<IndexClientContacts>()
+        val reportOnboardingStages = mockk<ReportOnboardingStages>()
         val scheduler = SchedulerConfiguration()
 
         suspend fun registerJobs(builder: ApplicationTestBuilder) {
@@ -61,6 +63,7 @@ internal class BusinessJobsTest {
                 scoped { deleteExpiredDataExports }
                 scoped { deleteReleasedBusinessLinks }
                 scoped { indexClientContacts }
+                scoped { reportOnboardingStages }
             }
             application.registerBusinessJobs(scheduler)
         }
@@ -88,6 +91,7 @@ internal class BusinessJobsTest {
                 "business-deleteExpiredDataExports" to 1.hours,
                 "business-deleteReleasedBusinessLinks" to 1.days,
                 "business-indexClientContacts" to 10.minutes,
+                "business-reportOnboardingStages" to 30.minutes,
             ),
             fixture.scheduler.registeredJobs(),
         )
@@ -419,6 +423,35 @@ internal class BusinessJobsTest {
 
         whenn()
         val result = runCatching { fixture.scheduler.runJob("business-indexClientContacts") }
+
+        then()
+        assertSame(error, result.exceptionOrNull())
+    }
+
+    @Test
+    fun `should report how many businesses reached each onboarding stage`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.reportOnboardingStages.invoke() } returns Result.success(Unit)
+        fixture.registerJobs(this)
+
+        whenn()
+        fixture.scheduler.runJob("business-reportOnboardingStages")
+
+        then()
+        coVerify(exactly = 1) { fixture.reportOnboardingStages.invoke() }
+    }
+
+    @Test
+    fun `should surface a failed onboarding stage report`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        val error = RuntimeException("reportOnboardingStages failed")
+        coEvery { fixture.reportOnboardingStages.invoke() } returns Result.failure(error)
+        fixture.registerJobs(this)
+
+        whenn()
+        val result = runCatching { fixture.scheduler.runJob("business-reportOnboardingStages") }
 
         then()
         assertSame(error, result.exceptionOrNull())

@@ -17,6 +17,7 @@ import com.bookk.business.domain.api.business.operation.GetBusinessPermission
 import com.bookk.business.domain.api.business.operation.GetBusinessesByIds
 import com.bookk.business.domain.api.business.operation.GetDashboardBusiness
 import com.bookk.business.domain.api.business.operation.GetUserBusinesses
+import com.bookk.business.domain.api.business.operation.ReportOnboardingStages
 import com.bookk.business.domain.api.business.operation.ResolveBusinessLink
 import com.bookk.business.domain.api.business.operation.SeedDemoBusiness
 import com.bookk.business.domain.api.business.operation.SetBusinessLink
@@ -79,6 +80,7 @@ import com.bookk.business.domain.impl.operation.business.GetBusinessPermissionIm
 import com.bookk.business.domain.impl.operation.business.GetBusinessesByIdsImpl
 import com.bookk.business.domain.impl.operation.business.GetDashboardBusinessImpl
 import com.bookk.business.domain.impl.operation.business.GetUserBusinessesImpl
+import com.bookk.business.domain.impl.operation.business.ReportOnboardingStagesImpl
 import com.bookk.business.domain.impl.operation.business.ResolveBusinessLinkImpl
 import com.bookk.business.domain.impl.operation.business.SetBusinessLinkImpl
 import com.bookk.business.domain.impl.operation.business.SetDashboardBusinessImpl
@@ -125,6 +127,7 @@ import com.bookk.business.domain.impl.operation.user.DeleteUserBusinessDataImpl
 import com.bookk.business.domain.impl.operation.user.SyncUserProfileImpl
 import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.server.appointments.client.di.appointmentsClientModule
+import com.bookk.server.business.client.api.onboarding.OnboardingStageGauges
 import com.bookk.server.user.client.di.userClientModule
 import library.export.DataExportAssembler
 import org.koin.core.module.dsl.scopedOf
@@ -160,6 +163,8 @@ fun businessDomainModule() = module {
         scopedOf(::GetBusinessLinkImpl) bind GetBusinessLink::class
         scoped<ResolveBusinessLink> { ResolveBusinessLinkImpl(get(), get(), Clock.System) }
         scoped<DeleteReleasedBusinessLinks> { DeleteReleasedBusinessLinksImpl(get(), get(), Clock.System) }
+        scoped { OnboardingStageGauges(get()) }
+        scopedOf(::ReportOnboardingStagesImpl) bind ReportOnboardingStages::class
         scopedOf(::BusinessEventHandlerImpl) bind EventHandler::class
         scopedOf(::CreateClientImpl) bind CreateClient::class
         scopedOf(::ImportClientsImpl) bind ImportClients::class

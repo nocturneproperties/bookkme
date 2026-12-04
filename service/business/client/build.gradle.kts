@@ -9,6 +9,7 @@ dependencies {
     api(projects.core.data.eventstreaming.api)
     api(projects.service.business.domain.api)
     api(projects.library.schedule)
+    api(libs.micrometer.core)
 
     testImplementation(testFixtures(projects.core))
     testImplementation(libs.ktor.client.mock)

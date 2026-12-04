@@ -51,6 +51,7 @@ erDiagram
         byte working_days
         timestamp source_updated_at
         uuid owner_user_id "indexed, business.user_id, set on enable, kept by BusinessEvent.Updated"
+        bool demo "default false; business.demo, set on enable or demo seeding, cleared by AuthEvent.DemoUpgraded or BusinessEvent.Updated, never set by an update; left out of the onboarding report"
         timestamp createdAt
         timestamp updatedAt
     }
