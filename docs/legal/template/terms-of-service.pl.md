@@ -2,7 +2,7 @@
 
 **Wersja:** {{VERSION}} · **Obowiązuje od:** {{EFFECTIVE_DATE}}
 
-Ten regulamin stanowi umowę między Tobą a {{BUSINESS_LEGAL_NAME}}, {{BUSINESS_COUNTRY}} („my”), dotyczącą korzystania z {{SERVICE_NAME}}, naszej usługi rezerwacji online. Nasz adres pocztowy znajduje się w [sekcji 12](#section-12). Akceptujesz go podczas tworzenia konta.
+Ten regulamin stanowi umowę między Tobą a {{BUSINESS_LEGAL_NAME}}, {{BUSINESS_COUNTRY}} („my”), dotyczącą korzystania z {{SERVICE_NAME}}, naszej usługi rezerwacji online. Nasz adres pocztowy znajduje się w [punkcie 12](#section-12). Akceptujesz go podczas tworzenia konta.
 
 Regulamin jest dostępny po angielsku, polsku i ukraińsku. Każda wersja opisuje tę samą umowę; żaden język nie ma automatycznego pierwszeństwa ani nie ogranicza praw wynikających z bezwzględnie obowiązujących przepisów lokalnych. [Zgłoś nam](#section-12) zauważone rozbieżności.
 
@@ -30,7 +30,7 @@ Przetwarzanie danych osobowych opisuje [Polityka prywatności {{SERVICE_NAME}}](
 
 {{SERVICE_NAME}} pozwala przeglądać nasze usługi, ceny i dostępne terminy oraz rezerwować, zmieniać i anulować wizyty. Same usługi świadczymy zgodnie z {{SERVICE_TERMS_REFERENCE}}.
 
-Jeśli dla nas pracujesz, korzystanie z {{SERVICE_NAME}} w pracy podlega również umowie o pracę lub świadczenie usług oraz naszym przepisom wewnętrznym; punkty [2](#section-2), [6](#section-6) i [8](#section-8) regulaminu nadal mają zastosowanie.
+Jeśli dla nas pracujesz, korzystanie z {{SERVICE_NAME}} w pracy podlega również umowie o pracę lub o świadczenie usług oraz naszym przepisom wewnętrznym; punkty [2](#section-2), [6](#section-6) i [8](#section-8) regulaminu nadal mają zastosowanie.
 
 ---
 
@@ -69,7 +69,7 @@ Do rezerwacji możesz dodać notatkę. Podawaj tylko informacje potrzebne do org
 Nie wolno:
 
 - podawać nieprawdziwych informacji ani rezerwować bez zamiaru przybycia;
-- nękać, grozić lub obrażać pracowników lub innych klientów;
+- nękać ani obrażać pracowników lub innych klientów ani im grozić;
 - uzyskiwać dostępu do cudzych kont lub danych, sondować lub zakłócać działania usługi, obchodzić limitów żądań ani zbierać danych narzędziami automatycznymi;
 - używać {{SERVICE_NAME}} do działań niezgodnych z prawem.
 
@@ -95,7 +95,7 @@ Wyłącznie wobec użytkowników działających w ramach działalności gospodar
 
 ## <a id="section-9"></a>9. Zakończenie umowy
 
-Możesz zakończyć umowę w dowolnym momencie, usuwając konto; umowa wygasa, gdy usunięcie następuje: 7 dni po żądaniu złożonym w aplikacji albo po potwierdzeniu żądania wysłanego e-mailem. Możemy zakończyć umowę dla konta naruszającego regulamin lub nieużywanego przez 3 lata, jak opisano w [Polityce prywatności]({{PRIVACY_POLICY_URL}}#section-7). Po zakończeniu umowy usuwamy dane zgodnie z [Polityką prywatności]({{PRIVACY_POLICY_URL}}#section-7).
+Możesz zakończyć umowę w dowolnym momencie, usuwając konto; umowa wygasa, gdy usunięcie staje się skuteczne: 7 dni po żądaniu złożonym w aplikacji albo po potwierdzeniu żądania wysłanego e-mailem. Możemy rozwiązać umowę w przypadku konta naruszającego regulamin lub nieużywanego przez 3 lata, jak opisano w [Polityce prywatności]({{PRIVACY_POLICY_URL}}#section-7). Po zakończeniu umowy usuwamy dane zgodnie z [Polityką prywatności]({{PRIVACY_POLICY_URL}}#section-7).
 
 ---
 
