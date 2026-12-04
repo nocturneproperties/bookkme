@@ -1098,4 +1098,35 @@ internal class BusinessCrudTest {
         assertEquals(HttpStatusCode.Unauthorized, response.status)
         coVerify(exactly = 0) { useCase.invoke(any(), any()) }
     }
+
+    @Test
+    fun `should return unprocessable entity when the owner has not accepted the legal documents`() = routeTest {
+        given()
+        val useCase: CreateBusiness = mockk()
+        coEvery { useCase.invoke(userId, any(), false) } returns
+            Result.failure(CreateBusiness.Error.LegalDocumentsNotAccepted())
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { businessCrud() },
+        )
+
+        whenn()
+        val response = createTestClient().post(BusinessRouting.Api.Business()) {
+            setBody(BusinessCreateRequest("Name", "USD", TimeZone.UTC))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_LEGAL_DOCUMENTS_NOT_ACCEPTED,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
 }

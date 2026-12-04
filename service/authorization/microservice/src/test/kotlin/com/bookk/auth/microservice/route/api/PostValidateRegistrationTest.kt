@@ -47,7 +47,11 @@ class PostValidateRegistrationTest {
 
     private fun createSimpleRequest(
         acceptedDocuments: AcceptedLegalDocuments =
-            AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = "2025-06-01"),
+            AcceptedLegalDocuments(
+                privacyPolicy = "2026-01-01",
+                termsOfService = "2025-06-01",
+                dataProcessingAgreement = null,
+            ),
     ): VerifyAccountCreationRequest = VerifyAccountCreationRequest(
         requestId = "user_id",
         deviceInfo = VerifyAccountCreationRequest.DeviceInfo(
@@ -67,7 +71,13 @@ class PostValidateRegistrationTest {
         val useCase: FinishRegistration = mockk()
         val client = createTestClient()
         val request =
-            createSimpleRequest(AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = "2025-06-01"))
+            createSimpleRequest(
+                AcceptedLegalDocuments(
+                    privacyPolicy = "2026-01-01",
+                    termsOfService = "2025-06-01",
+                    dataProcessingAgreement = null,
+                ),
+            )
         coEvery { useCase.invoke(any(), any()) } returns Result.success(AuthTokens("access", "refresh"))
         setupApplication(
             diModule = module {
@@ -117,7 +127,10 @@ class PostValidateRegistrationTest {
         given()
         val useCase: FinishRegistration = mockk()
         val client = createTestClient()
-        val request = createSimpleRequest(AcceptedLegalDocuments(privacyPolicy = null, termsOfService = null))
+        val request =
+            createSimpleRequest(
+                AcceptedLegalDocuments(privacyPolicy = null, termsOfService = null, dataProcessingAgreement = null),
+            )
         coEvery { useCase.invoke(any(), any()) } returns Result.failure(CreateUser.Error.LegalDocumentsNotAccepted())
         setupApplication(
             diModule = module {
@@ -139,7 +152,14 @@ class PostValidateRegistrationTest {
         given()
         val useCase: FinishRegistration = mockk()
         val client = createTestClient()
-        val request = createSimpleRequest(AcceptedLegalDocuments(privacyPolicy = "unpublished", termsOfService = null))
+        val request =
+            createSimpleRequest(
+                AcceptedLegalDocuments(
+                    privacyPolicy = "unpublished",
+                    termsOfService = null,
+                    dataProcessingAgreement = null,
+                ),
+            )
         coEvery { useCase.invoke(any(), any()) } returns Result.failure(LegalDocumentError.VersionUnknown())
         setupApplication(
             diModule = module {

@@ -112,7 +112,7 @@ The [self-hosting permission](LICENSE-SELF-HOSTING.md) lets you run BookkMe to t
 2. **Create the databases.** The server keeps its data in five schemas (`authorization`, `user`, `business`, `appointments`, `notifications`) and each person's encryption key in four more (`user_short_retention`, `business_short_retention`, `appointments_short_retention`, `notifications_short_retention`). It needs one user with full rights on all nine. Create the first five yourself; the server creates the key schemas and every table on first start, but its user must already have the rights on them. `deployment/dev/db/init.sql` shows the statements.
 3. **Configure it.** Set the [environment variables](#configuration) and mount the two secret files.
 4. **Start it** behind your reverse proxy, on HTTPS. Passkeys only work on the domain in `APPLICATION_DOMAIN_NAME`.
-5. **Publish your legal texts.** Fill in the templates in `docs/legal/template` for your business, have them reviewed, and publish them as described in [`docs/legal-documents.md`](docs/legal-documents.md).
+5. **Publish your legal texts.** Fill in the templates in `docs/legal/template` for your business, have them reviewed, and publish them as described in [`docs/legal-documents.md`](docs/legal-documents.md). If you run BookkMe for other businesses, also publish your data processing agreement there: from then on a person must accept its current version, together with the current privacy policy and terms, before they can create a business or start a demo, and the server records it with their other acceptances. People who only book appointments are never asked. A business running its own copy needs none.
 
 `deployment/prod` and `deployment/ansible` contain the production setup we run ourselves on Docker Swarm, with backups, monitoring and a VPN. Use them as a reference; they are written for our own infrastructure and will need adapting.
 
@@ -193,7 +193,7 @@ BookkMe is made of five services:
 | Service | Responsibility |
 |---|---|
 | `auth` | Accounts, sign-up and email changes with email verification, passkey and Telegram sign-in, access tokens, devices |
-| `user` | Profiles, legal document acceptance, data export |
+| `user` | Profiles, legal document versions and acceptance, data export |
 | `business` | Businesses, services, staff and invitations, permissions, clients, price quotes |
 | `appointments` | Booking requests, approvals, appointments, schedules and history |
 | `notifications` | Push, email and Telegram notifications, device tokens, notification settings |
@@ -259,7 +259,7 @@ The single server uses exactly the same producers, outbox and consumers, with an
 - **Short-lived tokens.** Access tokens live 5 minutes. Refresh tokens belong to one device and are replaced on every use; an old refresh token that comes back signs its device out and raises a metric for alerts.
 - **No notifications after sign-out.** Signing out, or being signed out by a reused refresh token, removes the device's push token, so a shared or handed-over phone stops showing the previous user's notifications. The app sends its token again after the next sign-in. The app can also remove its push token itself, for example when the user turns notifications off on the phone. A session that just runs out, after 7 days without opening the app, keeps its push token until the device is removed 30 days after its last sign-in, so sign out before handing a phone over.
 - **Rotating signing keys.** Token signing keys rotate daily and are published as a JWKS, so old keys stop being trusted on their own. The private keys are stored encrypted. Every token type has its own audience, so one kind of token cannot be used as another.
-- **Confirmation for sensitive actions.** Deleting an account, deleting a client and exporting personal data each need a fresh passkey confirmation, not only a signed-in session.
+- **Confirmation for sensitive actions.** Deleting an account, deleting a client and exporting data each need a fresh passkey confirmation, not only a signed-in session.
 
 **Access control**
 
@@ -296,7 +296,7 @@ BookkMe is built to help whoever runs it meet the GDPR. It handles personal data
 - **Storage limitation.** An account unused for 3 years is deleted after three warnings by email (on Telegram for an account created through Telegram with no real address). A demo account that was not kept is deleted 7 days after its 14 days end. Each business sets how long it keeps inactive clients (12 to 120 months, 36 by default), and older ones are deleted automatically. Booking requests are deleted 60 days after their time slot, and failed events after 30 days.
 - **Encryption per person.** Each person's data is encrypted with a key of their own: profiles, client and staff details, appointment snapshots and notes, stored events and data exports. Erasing a person deletes their key, so every copy of their data left in the database or in a backup can no longer be read once the backups of that key have expired. The keys live in their own schemas, which never enter the binary log, so they can be backed up on a shorter schedule than the data (we keep them 7 days). Back them up: without its key, a person's data cannot be recovered.
 - **Erasure survives backups.** Every erasure is recorded, and restoring an older backup runs the erasures made since then again and deletes the keys erased since then, so a deleted person does not come back.
-- **Recorded acceptance.** The server records which version of the privacy policy and terms each user accepted.
+- **Recorded acceptance.** The server records which version of the privacy policy, the terms and, for people who run a business, the data processing agreement each user accepted, and refuses to create a business until all current versions are accepted.
 - **Data minimisation.** Staff see only what their permissions allow, clients see a staff member's name, services and working hours but never their contact details or permissions, and notification emails go only to verified addresses, never to the placeholder of an account created through Telegram.
 - **Policy templates.** `docs/legal/template` contains a draft privacy policy and terms of service for a business running its own copy, in English, Polish and Ukrainian.
 

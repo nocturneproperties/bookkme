@@ -56,7 +56,7 @@ internal class CreateUserImplTest {
 
         whenn()
         val result = fixture.sut.invoke(
-            NewUser("Ann", "Lee", "ann@example.com", AcceptedLegalDocuments(null, null), null, null),
+            NewUser("Ann", "Lee", "ann@example.com", AcceptedLegalDocuments(null, null, null), null, null),
         )
 
         then()
@@ -82,7 +82,7 @@ internal class CreateUserImplTest {
         }
 
         whenn()
-        val newUser = newUser(AcceptedLegalDocuments(null, null))
+        val newUser = newUser(AcceptedLegalDocuments(null, null, null))
         val result = fixture.sut.invoke(newUser.copy(telegramUserId = 123456789, telegramUsername = "ann_lee"))
 
         then()
@@ -109,7 +109,7 @@ internal class CreateUserImplTest {
         }
 
         whenn()
-        val result = fixture.sut.invoke(newUser(AcceptedLegalDocuments(policy.version, terms.version)))
+        val result = fixture.sut.invoke(newUser(AcceptedLegalDocuments(policy.version, terms.version, null)))
 
         then()
         assertTrue(result.isSuccess)
@@ -138,7 +138,7 @@ internal class CreateUserImplTest {
 
         whenn()
         val result = fixture.sut.invoke(
-            NewUser("Ann", "Lee", "ann@example.com", AcceptedLegalDocuments(null, null), null, null),
+            NewUser("Ann", "Lee", "ann@example.com", AcceptedLegalDocuments(null, null, null), null, null),
         )
 
         then()
@@ -160,7 +160,7 @@ internal class CreateUserImplTest {
         }
 
         whenn()
-        val result = fixture.sut.invoke(newUser(AcceptedLegalDocuments(null, null)))
+        val result = fixture.sut.invoke(newUser(AcceptedLegalDocuments(null, null, null)))
 
         then()
         assertTrue(result.exceptionOrNull() is CreateUser.Error.LegalDocumentsNotAccepted)
@@ -179,7 +179,13 @@ internal class CreateUserImplTest {
 
         whenn()
         val result = fixture.sut.invoke(
-            newUser(AcceptedLegalDocuments(privacyPolicy = policy.version, termsOfService = null)),
+            newUser(
+                AcceptedLegalDocuments(
+                    privacyPolicy = policy.version,
+                    termsOfService = null,
+                    dataProcessingAgreement = null,
+                ),
+            ),
         )
 
         then()
@@ -202,7 +208,13 @@ internal class CreateUserImplTest {
 
         whenn()
         val result = fixture.sut.invoke(
-            newUser(AcceptedLegalDocuments(privacyPolicy = earlierPolicy.version, termsOfService = null)),
+            newUser(
+                AcceptedLegalDocuments(
+                    privacyPolicy = earlierPolicy.version,
+                    termsOfService = null,
+                    dataProcessingAgreement = null,
+                ),
+            ),
         )
 
         then()
@@ -222,7 +234,13 @@ internal class CreateUserImplTest {
 
         whenn()
         val result = fixture.sut.invoke(
-            newUser(AcceptedLegalDocuments(privacyPolicy = "unpublished", termsOfService = null)),
+            newUser(
+                AcceptedLegalDocuments(
+                    privacyPolicy = "unpublished",
+                    termsOfService = null,
+                    dataProcessingAgreement = null,
+                ),
+            ),
         )
 
         then()
@@ -242,7 +260,7 @@ internal class CreateUserImplTest {
         }
 
         whenn()
-        val result = fixture.sut.invoke(newUser(AcceptedLegalDocuments(null, null)))
+        val result = fixture.sut.invoke(newUser(AcceptedLegalDocuments(null, null, null)))
 
         then()
         assertTrue(result.isFailure)
@@ -256,4 +274,71 @@ internal class CreateUserImplTest {
         telegramUserId = null,
         telegramUsername = null,
     )
+
+    @Test
+    fun `should create the user without the data processing agreement when they start no business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val created = User.stub()
+        val agreement = LegalDocumentVersion.stub(document = LegalDocument.DATA_PROCESSING_AGREEMENT)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { legalDocumentDataSource.getVersionsInEffect(any()) } returns listOf(policy, agreement)
+            coEvery { legalDocumentDataSource.getVersion(policy.document, policy.version) } returns policy
+            coEvery { userDataSource.insertNewUser(any()) } returns created
+            coEvery { legalDocumentDataSource.recordAcceptance(created.id, any()) } just runs
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(newUser(AcceptedLegalDocuments(policy.version, null, null)))
+
+        then()
+        assertEquals(created.id, result.getOrNull()?.id)
+        coVerify(exactly = 1) { fixture.legalDocumentDataSource.recordAcceptance(created.id, any()) }
+    }
+
+    @Test
+    fun `should refuse a user starting a business who did not accept the data processing agreement`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val agreement = LegalDocumentVersion.stub(document = LegalDocument.DATA_PROCESSING_AGREEMENT)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { legalDocumentDataSource.getVersionsInEffect(any()) } returns listOf(policy, agreement)
+            coEvery { legalDocumentDataSource.getVersion(policy.document, policy.version) } returns policy
+        }
+
+        whenn()
+        val newUser = newUser(AcceptedLegalDocuments(policy.version, null, null)).copy(startsBusiness = true)
+        val result = fixture.sut.invoke(newUser)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateUser.Error.LegalDocumentsNotAccepted)
+        coVerify(exactly = 0) { fixture.userDataSource.insertNewUser(any()) }
+    }
+
+    @Test
+    fun `should record the data processing agreement accepted by a user starting a business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val created = User.stub()
+        val agreement = LegalDocumentVersion.stub(document = LegalDocument.DATA_PROCESSING_AGREEMENT)
+        val recorded = mutableListOf<LegalDocumentAcceptance>()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { legalDocumentDataSource.getVersionsInEffect(any()) } returns listOf(policy, agreement)
+            coEvery { legalDocumentDataSource.getVersion(policy.document, policy.version) } returns policy
+            coEvery { legalDocumentDataSource.getVersion(agreement.document, agreement.version) } returns agreement
+            coEvery { userDataSource.insertNewUser(any()) } returns created
+            coEvery { legalDocumentDataSource.recordAcceptance(created.id, capture(recorded)) } just runs
+        }
+
+        whenn()
+        val accepted = AcceptedLegalDocuments(policy.version, null, agreement.version)
+        val result = fixture.sut.invoke(newUser(accepted).copy(startsBusiness = true))
+
+        then()
+        assertEquals(created.id, result.getOrNull()?.id)
+        assertEquals(setOf(policy.document, agreement.document), recorded.map { it.document }.toSet())
+    }
 }

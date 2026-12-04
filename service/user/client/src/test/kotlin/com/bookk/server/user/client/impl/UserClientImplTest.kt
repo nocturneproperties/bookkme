@@ -6,12 +6,14 @@ import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import com.bookk.server.user.client.api.CreateUserRequest
 import com.bookk.user.domain.api.entity.AcceptedLegalDocuments
+import com.bookk.user.domain.api.entity.FounderProfile
 import com.bookk.user.domain.api.entity.NewUser
 import com.bookk.user.domain.api.entity.ProfileName
 import com.bookk.user.domain.api.entity.UserId
 import com.bookk.user.domain.api.operation.ChangeTelegramUsername
 import com.bookk.user.domain.api.operation.ChangeUserEmail
 import com.bookk.user.domain.api.operation.CreateUser
+import com.bookk.user.domain.api.operation.GetFounderProfile
 import com.bookk.user.domain.api.operation.UpgradeDemoProfile
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -29,8 +31,16 @@ internal class UserClientImplTest {
         val changeUserEmail = mockk<ChangeUserEmail>()
         val changeTelegramUsername = mockk<ChangeTelegramUsername>()
         val upgradeDemoProfile = mockk<UpgradeDemoProfile>()
-        val sut =
-            UserClientImpl(mockk(), mockk(), createUser, changeUserEmail, changeTelegramUsername, upgradeDemoProfile)
+        val getFounderProfile = mockk<GetFounderProfile>()
+        val sut = UserClientImpl(
+            mockk(),
+            mockk(),
+            createUser,
+            changeUserEmail,
+            changeTelegramUsername,
+            upgradeDemoProfile,
+            getFounderProfile,
+        )
     }
 
     @Test
@@ -38,7 +48,12 @@ internal class UserClientImplTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
-        val accepted = AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = "2025-06-01")
+        val accepted =
+            AcceptedLegalDocuments(
+                privacyPolicy = "2026-01-01",
+                termsOfService = "2025-06-01",
+                dataProcessingAgreement = null,
+            )
         val sent = slot<NewUser>()
         coEvery { fixture.createUser.invoke(capture(sent)) } returns Result.success(UserId(userId))
 
@@ -48,6 +63,22 @@ internal class UserClientImplTest {
         then()
         assertEquals(userId, result.getOrNull())
         assertEquals(NewUser("Ann", "Lee", "ann@example.com", accepted, 42, "ann_lee"), sent.captured)
+    }
+
+    @Test
+    fun `should tell the user service that the new user starts a business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val accepted = AcceptedLegalDocuments("2026-01-01", "2025-06-01", "2027-01-01")
+        val sent = slot<NewUser>()
+        coEvery { fixture.createUser.invoke(capture(sent)) } returns Result.success(UserId(Uuid.random()))
+        val request = CreateUserRequest("Ann", "", "demo@example.com", accepted, null, null, startsBusiness = true)
+
+        whenn()
+        fixture.sut.createUser(request)
+
+        then()
+        assertTrue(sent.captured.startsBusiness)
     }
 
     @Test
@@ -94,5 +125,21 @@ internal class UserClientImplTest {
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) { fixture.upgradeDemoProfile.invoke(userId, "new@example.com", name) }
+    }
+
+    @Test
+    fun `should return the founder's profile with their legal document acceptance`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val profile = FounderProfile.stub(legalDocumentsAccepted = false)
+        coEvery { fixture.getFounderProfile.invoke(profile.user.id) } returns Result.success(profile)
+
+        whenn()
+        val result = fixture.sut.getFounder(profile.user.id).getOrThrow()
+
+        then()
+        assertEquals(profile.user.id, result.user.id)
+        assertEquals(profile.user.email, result.user.email)
+        assertEquals(false, result.legalDocumentsAccepted)
     }
 }

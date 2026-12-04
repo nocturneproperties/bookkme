@@ -24,7 +24,7 @@ erDiagram
     }
 
     LEGAL_DOCUMENT_VERSION {
-        string document PK "PRIVACY_POLICY | TERMS_OF_SERVICE, stored by name"
+        string document PK "PRIVACY_POLICY | TERMS_OF_SERVICE | DATA_PROCESSING_AGREEMENT, stored by name"
         string version PK
         string url
         timestamp effective_at

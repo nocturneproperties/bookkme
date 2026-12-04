@@ -2,8 +2,8 @@
 
 `POST /api/user/me/legal` → `AcceptLegalDocuments`
 
-Records that the caller accepted a version of the privacy policy and/or
-the terms of service. The body (`AcceptedLegalDocuments`) has one
+Records that the caller accepted a version of the privacy policy, the terms
+of service and/or the data processing agreement. The body (`AcceptedLegalDocuments`) has one
 nullable version per document; a missing document is left as it is. Only
 a version that is published (a `legal_document_version` row, see
 [Legal documents](../../legal-documents.md)) and already in effect can be
@@ -15,8 +15,13 @@ The app finds out what to show from the two read routes, which don't
 mutate and have no diagram: `GET /api/user/legal` (public, the version in
 effect of each document, with its link) and `GET /api/user/me/legal` (the
 same versions with the caller's `acceptedAt`, null when the caller still
-has to accept it). The server never blocks a caller who hasn't accepted;
-the app enforces it. Sign-up records the same acceptances through
+has to accept it). The server blocks a caller who hasn't accepted only when
+they create a business, which needs every version in effect, the data
+processing agreement included ([Create
+business](../business/create-business.md)); everywhere else the app enforces
+it. Only people who run a business need the data processing agreement, so
+the app shows it to them alone, in the privacy section and on the
+create-business screen. Sign-up records the same acceptances through
 [Create user (internal)](create-user-internal.md).
 
 ```mermaid

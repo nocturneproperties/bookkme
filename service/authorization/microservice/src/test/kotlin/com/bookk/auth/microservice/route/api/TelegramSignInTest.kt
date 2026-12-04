@@ -37,7 +37,11 @@ internal class TelegramSignInTest {
     private fun requestWithDocuments(): TelegramSignInRequest {
         return TelegramSignInRequest.stub(
             initData = "auth_date=1&signature=abc&user=%7B%22id%22%3A1%7D",
-            acceptedDocuments = AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = "2025-06-01"),
+            acceptedDocuments = AcceptedLegalDocuments(
+                privacyPolicy = "2026-01-01",
+                termsOfService = "2025-06-01",
+                dataProcessingAgreement = null,
+            ),
         )
     }
 

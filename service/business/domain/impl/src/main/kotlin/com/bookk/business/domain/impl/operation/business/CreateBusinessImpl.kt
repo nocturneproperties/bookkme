@@ -7,7 +7,10 @@ import com.bookk.business.domain.api.user.entity.UserLimits
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.UserLimitsDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
+import com.bookk.core.domain.datasource.transaction.transactionOrThrow
+import com.bookk.core.domain.entity.runSuspendCatching
 import com.bookk.server.user.client.UserClient
+import com.bookk.server.user.client.api.UserSnapshot
 import library.validation.CurrencyValidator
 import library.validation.NameValidator
 import kotlin.uuid.Uuid
@@ -26,14 +29,22 @@ internal class CreateBusinessImpl(
         if (!CurrencyValidator.isValid(request.currencyCode)) {
             return Result.failure(CreateBusiness.Error.InvalidCurrency())
         }
-        return transactionManager.transaction {
-            val limits = userLimitsDataSource.lockForUser(userId)
-            val maxBusinesses = if (isDemo) UserLimits.DEMO_MAX_BUSINESSES else limits.maxBusinesses
-            if (businessDataSource.countBusinessesOwnedBy(userId) >= maxBusinesses) {
+        return runSuspendCatching {
+            val founder = userClient.getFounder(userId).getOrThrow()
+            if (!founder.legalDocumentsAccepted) throw CreateBusiness.Error.LegalDocumentsNotAccepted()
+            create(founder.user, request, isDemo)
+        }
+    }
+
+    private suspend fun create(owner: UserSnapshot, request: BusinessCreateRequest, demo: Boolean): Business {
+        val plan = BusinessPlan(request.name, request.currencyCode, request.timeZone, demo)
+        return transactionManager.transactionOrThrow {
+            val limits = userLimitsDataSource.lockForUser(owner.id)
+            val maxBusinesses = if (demo) UserLimits.DEMO_MAX_BUSINESSES else limits.maxBusinesses
+            if (businessDataSource.countBusinessesOwnedBy(owner.id) >= maxBusinesses) {
                 throw CreateBusiness.Error.OwnedBusinessesLimitReached()
             }
-            val owner = userClient.getUserById(userId).getOrThrow()
-            businessFounder.found(owner, BusinessPlan(request.name, request.currencyCode, request.timeZone, isDemo))
+            businessFounder.found(owner, plan)
         }
     }
 }

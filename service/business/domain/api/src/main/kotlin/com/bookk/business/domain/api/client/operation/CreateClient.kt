@@ -26,7 +26,7 @@ interface CreateClient {
         class MissingContactInfo : BusinessError(
             statusCode = HttpStatusCode.UnprocessableEntity.value,
             code = BusinessErrorCodes.BUSINESS_CLIENT_MISSING_CONTACT_INFO,
-            message = "Client must have at least a phone or an email",
+            message = "Client must have a phone, an email or a Telegram username",
         )
 
         class TelegramUsernameInvalid :

@@ -105,6 +105,7 @@ internal class StartDemoImpl(
             acceptedDocuments = request.acceptedDocuments,
             telegramUserId = null,
             telegramUsername = null,
+            startsBusiness = true,
         )
     }
 

@@ -31,9 +31,11 @@ internal fun Client.validatedFields(): ClientFields {
     val validEmail = email?.takeIf { it.isNotBlank() }?.also { email ->
         if (!EmailValidator.isValid(email)) throw CreateClient.Error.ClientValidationError()
     }
-    if (validPhone == null && validEmail == null) throw CreateClient.Error.MissingContactInfo()
     val validTelegramUsername = telegramUsername?.takeIf { it.isNotBlank() }?.let { username ->
         username.toTelegramUsername() ?: throw CreateClient.Error.TelegramUsernameInvalid()
+    }
+    if (validPhone == null && validEmail == null && validTelegramUsername == null) {
+        throw CreateClient.Error.MissingContactInfo()
     }
 
     return ClientFields(

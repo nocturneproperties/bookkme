@@ -22,7 +22,7 @@ data class DemoStartRequest(
     companion object {
         fun stub(
             deviceInfo: DeviceInfo = DeviceInfo(Uuid.random(), "Pixel 9"),
-            acceptedDocuments: AcceptedLegalDocuments = AcceptedLegalDocuments("2026-01-01", "2025-06-01"),
+            acceptedDocuments: AcceptedLegalDocuments = AcceptedLegalDocuments("2026-01-01", "2025-06-01", null),
             timeZone: String = "Europe/Warsaw",
             businessKind: DemoBusinessKind? = null,
         ): DemoStartRequest {
