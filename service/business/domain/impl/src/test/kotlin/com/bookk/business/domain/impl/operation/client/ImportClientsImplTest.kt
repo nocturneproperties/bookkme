@@ -201,6 +201,22 @@ internal class ImportClientsImplTest {
     }
 
     @Test
+    fun `should create a client that has only a telegram username`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val clients = listOf(
+            Client.Detached.stub(name = "Tg", phone = null, email = null, telegramUsername = "@client_tg"),
+        )
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, clients).getOrThrow()
+
+        then()
+        assertEquals(listOf("client_tg"), result.created.map { it.telegramUsername })
+        assertEquals(emptyList<RejectedClient>(), result.rejected)
+    }
+
+    @Test
     fun `should reject clients whose email already exists in the business`() = runUnitTest {
         given()
         val fixture = SutFixture()

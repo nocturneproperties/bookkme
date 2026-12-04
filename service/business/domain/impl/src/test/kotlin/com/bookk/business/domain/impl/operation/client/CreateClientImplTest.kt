@@ -202,7 +202,41 @@ internal class CreateClientImplTest {
     }
 
     @Test
-    fun `should return error when neither phone nor email is provided`() = runUnitTest {
+    fun `should create detached client successfully when only a telegram username is provided`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val client = Client.Detached.stub(phone = null, email = null, telegramUsername = "client_tg")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.createDetachedClient(businessId, client) } returns client
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, client)
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals("client_tg", result.getOrNull()?.telegramUsername)
+    }
+
+    @Test
+    fun `should return error when phone and email are missing and the telegram username is blank`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val client = Client.Detached.stub(phone = null, email = null, telegramUsername = "   ")
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, client)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateClient.Error.MissingContactInfo)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should return error when neither phone, email nor telegram username is provided`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val businessId = Uuid.random()

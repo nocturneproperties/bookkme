@@ -10,8 +10,9 @@ only through that user's own first booking with the business, which takes
 the detached row over ([Get appointment booking
 context](get-appointment-booking-context.md)). The business service never
 looks the phone or email up in the user service either, so creating a
-client reveals nothing about which contacts have an app account. Both `phone`
-and `email` are optional, but at least one must be present. The email is
+client reveals nothing about which contacts have an app account. `phone`,
+`email` and `telegramUsername` are each optional, but at least one must be
+present, so a client reached only on Telegram needs neither. The email is
 unique per business across every client, detached or integrated, enforced
 only by the unique index `client_business_id_email_unique`; several clients
 may share a phone. The insert that violates the index is mapped
@@ -42,11 +43,11 @@ flowchart TD
     NameCheck -- No --> R422a([422 BUSINESS_CLIENT_NAME_VALIDATION_ERROR 200005])
     NameCheck -- Yes --> FormatCheck{PhoneValidator / EmailValidator accept the given phone and email?}
     FormatCheck -- No --> R422a
-    FormatCheck -- Yes --> ContactCheck{phone or email present?}
-    ContactCheck -- No --> R422c([422 BUSINESS_CLIENT_MISSING_CONTACT_INFO 200025])
-    ContactCheck -- Yes --> TelegramCheck{telegramUsername blank, or valid without its leading at sign?}
+    FormatCheck -- Yes --> TelegramCheck{telegramUsername blank, or valid without its leading at sign?}
     TelegramCheck -- No --> R422t([422 BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID 200056])
-    TelegramCheck -- Yes --> Tx[[Begin transaction]]
+    TelegramCheck -- Yes --> ContactCheck{phone, email or telegramUsername present?}
+    ContactCheck -- No --> R422c([422 BUSINESS_CLIENT_MISSING_CONTACT_INFO 200025])
+    ContactCheck -- Yes --> Tx[[Begin transaction]]
     Tx --> Lock[BusinessDataSource.lockBusiness businessId EXCLUSIVE - first statement, gives LockedBusiness.limits]
     Lock -- not found --> R404nf([404 Error.NotFound])
     Lock -- locked --> Suspended{BusinessPermissionDataSource.getPermission - caller is a suspended employee of the business?}
