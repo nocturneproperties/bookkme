@@ -2,7 +2,7 @@
 
 ## 0.22.0
 
-Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, stores each client's appointment and no-show counts, identifies every push so the app can open what it is about, lets the app remove its push token, turns email notifications on for new email accounts, and records whether a business's work hours were saved.
+Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, stores each client's appointment and no-show counts, identifies every push so the app can open what it is about, lets the app remove its push token, turns email notifications on for new email accounts, records whether a business's work hours were saved, and reports how many businesses reached each onboarding stage.
 
 ### Clients
 
@@ -32,6 +32,9 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - Business migration `V23` adds the nullable `employee.label_encrypted`; the label is encrypted under the employee's key like their name.
 - Business migration `V23` also adds `business.schedule_set` and sets it for every business whose stored hours, working days or days off differ from the default Monday to Friday, 9:00 to 17:00.
 - Appointments migration `V15` adds `client_appointment_stats` and fills it from the existing appointments of clients that weren't erased; every appointment change keeps it current, a client merge adds the merged clients' counts, and a client erasure or account deletion deletes the row.
+- New jobs `business-reportOnboardingStages` and `appointments-reportOnboardingStages` count, every 30 minutes, the non-demo businesses at each setup stage into the gauge `onboarding_businesses{stage}`, shown in the Application dashboard's new Onboarding row; it holds totals only.
+- `BusinessDTO` (the internal business read and `business.updated`) has `demo` (field 7), and appointments now consumes `auth.demo_upgraded` to clear it on the upgraded user's businesses.
+- Appointments migration `V15` also adds `business_has_appointments.demo`; demo businesses created before this release count as real in the appointments stages until they are erased, at most 21 days after the deploy.
 
 ### Upgrade
 
@@ -40,6 +43,7 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - The BookkMe privacy policy, DPA and record of processing now say businesses may enter a client's Telegram username themselves; publish them with this release.
 - Deploy with `make deploy v=0.22.0 stop_first=1`: an old copy still running after `V15` backfills the counts would change appointments without counting them.
 - The database restarts once on this deploy (`monolith-mariadb-users-init-v7`) so NocoDB can read `appointments.client_appointment_stats`.
+- Run `make infra tags=monitoring` for the Onboarding row (`grafana_dashboard_application-v2`).
 
 ## 0.21.0
 

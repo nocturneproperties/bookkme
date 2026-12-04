@@ -15,6 +15,7 @@ object AppointmentBusinessTable : BaseUUIDTable("business_has_appointments") {
 
     val sourceUpdatedAt = timestamp("source_updated_at").nullable()
     val ownerUserId = uuid("owner_user_id").index()
+    val demo = bool("demo").default(false)
 }
 
 private val MONDAY_TO_FRIDAY: Byte = DayOfWeek.entries

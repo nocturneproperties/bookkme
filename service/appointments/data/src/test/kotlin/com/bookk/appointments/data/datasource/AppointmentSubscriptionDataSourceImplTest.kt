@@ -340,4 +340,74 @@ internal class AppointmentSubscriptionDataSourceImplTest {
         assertNull(suspendTransaction { fixture.sut.getBusinessSnapshot(second.id) })
         assertNotNull(suspendTransaction { fixture.sut.getBusinessSnapshot(other.id) })
     }
+
+    @Test
+    fun `should keep whether the business is a demo`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val demo = BusinessSnapshot.stub(demo = true)
+        val real = BusinessSnapshot.stub(demo = false)
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.attachBusiness(demo)
+            fixture.sut.attachBusiness(real)
+        }
+
+        then()
+        assertTrue(suspendTransaction { fixture.sut.getBusinessSnapshot(demo.id) }!!.demo)
+        assertFalse(suspendTransaction { fixture.sut.getBusinessSnapshot(real.id) }!!.demo)
+    }
+
+    @Test
+    fun `should end the demo of a business with an update that is no longer a demo`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val snapshot = BusinessSnapshot.stub(demo = true)
+        suspendTransaction { fixture.sut.attachBusiness(snapshot) }
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.updateBusiness(snapshot.copy(demo = false), Instant.fromEpochMilliseconds(1000))
+        }
+
+        then()
+        assertFalse(suspendTransaction { fixture.sut.getBusinessSnapshot(snapshot.id) }!!.demo)
+    }
+
+    @Test
+    fun `should never make a business a demo with an update`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val snapshot = BusinessSnapshot.stub(demo = false)
+        suspendTransaction { fixture.sut.attachBusiness(snapshot) }
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.updateBusiness(snapshot.copy(demo = true), Instant.fromEpochMilliseconds(1000))
+        }
+
+        then()
+        assertFalse(suspendTransaction { fixture.sut.getBusinessSnapshot(snapshot.id) }!!.demo)
+    }
+
+    @Test
+    fun `should end the demo of the owner's businesses only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val ownerUserId = Uuid.random()
+        val owned = BusinessSnapshot.stub(ownerUserId = ownerUserId, demo = true)
+        val other = BusinessSnapshot.stub(demo = true)
+        suspendTransaction {
+            fixture.sut.attachBusiness(owned)
+            fixture.sut.attachBusiness(other)
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.endDemoOfBusinessesOwnedBy(ownerUserId) }
+
+        then()
+        assertFalse(suspendTransaction { fixture.sut.getBusinessSnapshot(owned.id) }!!.demo)
+        assertTrue(suspendTransaction { fixture.sut.getBusinessSnapshot(other.id) }!!.demo)
+    }
 }

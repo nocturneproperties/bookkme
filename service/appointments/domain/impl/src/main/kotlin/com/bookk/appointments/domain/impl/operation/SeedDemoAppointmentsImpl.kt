@@ -84,6 +84,7 @@ internal class SeedDemoAppointmentsImpl(
                 isEnabled = true,
                 schedule = business.schedule,
                 ownerUserId = business.ownerUserId,
+                demo = business.demo,
             ),
         )
         appointmentPermissionDataSource.setPermission(

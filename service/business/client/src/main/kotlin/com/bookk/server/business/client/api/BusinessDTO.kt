@@ -15,6 +15,7 @@ data class BusinessDTO(
     @ProtoNumber(4) val timeZone: TimeZone,
     @ProtoNumber(5) val schedule: Schedule,
     @ProtoNumber(6) val ownerUserId: Uuid,
+    @ProtoNumber(7) val demo: Boolean = false,
 ) {
     companion object {
         fun stub(
@@ -24,6 +25,7 @@ data class BusinessDTO(
             timeZone: TimeZone = TimeZone.UTC,
             schedule: Schedule = Schedule(),
             ownerUserId: Uuid = Uuid.random(),
+            demo: Boolean = false,
         ): BusinessDTO {
             return BusinessDTO(
                 id = id,
@@ -32,6 +34,7 @@ data class BusinessDTO(
                 timeZone = timeZone,
                 schedule = schedule,
                 ownerUserId = ownerUserId,
+                demo = demo,
             )
         }
 
@@ -43,6 +46,7 @@ data class BusinessDTO(
                 timeZone = business.timeZone,
                 schedule = business.schedule,
                 ownerUserId = business.ownerId,
+                demo = business.demo,
             )
         }
     }

@@ -8,13 +8,16 @@ schedule) in sync so date/time validation and cancellation notifications
 use current business data without an inline call to the business service.
 It also keeps `owner_user_id` (`BusinessDTO.ownerUserId`), which account
 deletion uses to find the businesses a user owns, so that a future business
-transfer moves it. An update never creates a business row.
+transfer moves it. `demo` (`BusinessDTO.demo`) can only be cleared by an
+update, never set, since a business only ever stops being a demo
+([React to a demo upgrade](on-demo-upgraded.md)). An update never creates a
+business row.
 
 ```mermaid
 flowchart TD
     Start([Consume BusinessEvent.Updated]) --> Dedup{idempotencyKey already processed?}
     Dedup -- Yes --> Skip([Skip - already handled])
-    Dedup -- No --> Update["AppointmentSubscriptionDataSource.updateBusiness snapshot updatedAt - applied only when newer than source_updated_at; owner_user_id = business.ownerUserId"]
+    Dedup -- No --> Update["AppointmentSubscriptionDataSource.updateBusiness snapshot updatedAt - applied only when newer than source_updated_at; owner_user_id = business.ownerUserId; demo = demo AND business.demo"]
     Update -- throws --> Dlt([Sent to BusinessEvent.Updated_dlt topic, logged - no auto-retry])
     Update -- ok --> Ack([Marked processed])
 ```
