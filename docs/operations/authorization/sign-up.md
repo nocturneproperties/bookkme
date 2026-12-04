@@ -23,7 +23,8 @@ The user is created in the user service through [Create user
 (internal)](../user/create-user-internal.md), which also records the legal
 document versions the app sent in `acceptedDocuments`. The field is
 required: an older app that sends none gets 400. It must name the version in
-effect of every published document, otherwise the user service answers 422
+effect of the privacy policy and terms (a data processing agreement version
+may be sent too, but sign-up doesn't require it), otherwise the user service answers 422
 `LEGAL_DOCUMENTS_NOT_ACCEPTED` (100004), or `LEGAL_DOCUMENT_VERSION_UNKNOWN`
 (100003) for a version that isn't published or in effect, and nothing is
 created. The local `Authentication` record, the passkey credential, the

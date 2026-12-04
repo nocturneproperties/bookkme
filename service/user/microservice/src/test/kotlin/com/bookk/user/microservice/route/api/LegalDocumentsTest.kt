@@ -111,7 +111,12 @@ internal class LegalDocumentsTest {
         given()
         val userId = Uuid.random()
         val useCase: AcceptLegalDocuments = mockk()
-        val accepted = AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = "2025-06-01")
+        val accepted =
+            AcceptedLegalDocuments(
+                privacyPolicy = "2026-01-01",
+                termsOfService = "2025-06-01",
+                dataProcessingAgreement = null,
+            )
         coEvery { useCase.invoke(userId, accepted) } returns Result.success(Unit)
         setupApplication(
             extension = { authenticateAs(userId) },
@@ -128,6 +133,36 @@ internal class LegalDocumentsTest {
     }
 
     @Test
+    fun `should record an accepted data processing agreement version`() = routeTest {
+        given()
+        val userId = Uuid.random()
+        val useCase: AcceptLegalDocuments = mockk()
+        val accepted =
+            AcceptedLegalDocuments(privacyPolicy = null, termsOfService = null, dataProcessingAgreement = "2027-01-01")
+        coEvery { useCase.invoke(userId, any()) } returns Result.success(Unit)
+        setupApplication(
+            extension = { authenticateAs(userId) },
+            diModule = module { single { useCase } },
+            routeUnderTest = { legalDocuments() },
+        )
+
+        whenn()
+        val response = createTestClient().post(UserRouting.Api.User.Me.Legal()) { setBody(accepted) }
+
+        then()
+        assertEquals(HttpStatusCode.NoContent, response.status)
+        coVerify(exactly = 1) {
+            useCase.invoke(
+                userId,
+                match {
+                    it.versions() ==
+                        mapOf(LegalDocument.DATA_PROCESSING_AGREEMENT to "2027-01-01")
+                },
+            )
+        }
+    }
+
+    @Test
     fun `should return 422 when an accepted version is not published`() = routeTest {
         given()
         val userId = Uuid.random()
@@ -141,7 +176,13 @@ internal class LegalDocumentsTest {
 
         whenn()
         val response = createTestClient().post(UserRouting.Api.User.Me.Legal()) {
-            setBody(AcceptedLegalDocuments(privacyPolicy = "unpublished", termsOfService = null))
+            setBody(
+                AcceptedLegalDocuments(
+                    privacyPolicy = "unpublished",
+                    termsOfService = null,
+                    dataProcessingAgreement = null,
+                ),
+            )
         }
 
         then()
@@ -163,7 +204,13 @@ internal class LegalDocumentsTest {
 
         whenn()
         val response = createTestClient().post(UserRouting.Api.User.Me.Legal()) {
-            setBody(AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = null))
+            setBody(
+                AcceptedLegalDocuments(
+                    privacyPolicy = "2026-01-01",
+                    termsOfService = null,
+                    dataProcessingAgreement = null,
+                ),
+            )
         }
 
         then()
@@ -182,7 +229,13 @@ internal class LegalDocumentsTest {
 
         whenn()
         val response = createTestClient().post(UserRouting.Api.User.Me.Legal()) {
-            setBody(AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = null))
+            setBody(
+                AcceptedLegalDocuments(
+                    privacyPolicy = "2026-01-01",
+                    termsOfService = null,
+                    dataProcessingAgreement = null,
+                ),
+            )
         }
 
         then()

@@ -114,4 +114,30 @@ internal class GetLegalDocumentStatusImplTest {
         then()
         assertTrue(result.getOrThrow().isEmpty())
     }
+
+    @Test
+    fun `should include the data processing agreement for the privacy section`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val policy = LegalDocumentVersion.stub(version = "2026-01-01")
+        val agreement = LegalDocumentVersion.stub(document = LegalDocument.DATA_PROCESSING_AGREEMENT)
+        val agreementAcceptedAt = Instant.fromEpochSeconds(1_800_000_000)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { legalDocumentDataSource.getVersionsInEffect(any()) } returns listOf(policy, agreement)
+            coEvery { legalDocumentDataSource.getAcceptances(userId) } returns listOf(
+                LegalDocumentAcceptance.stub(agreement.document, agreement.version, agreementAcceptedAt),
+            )
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId)
+
+        then()
+        assertEquals(
+            listOf(LegalDocumentStatus(policy, acceptedAt = null), LegalDocumentStatus(agreement, agreementAcceptedAt)),
+            result.getOrNull(),
+        )
+    }
 }

@@ -65,7 +65,11 @@ internal class FinishRegistrationImplTest {
             verifiedEmail: String = VERIFIED_EMAIL,
             deviceId: Uuid = Uuid.random(),
             acceptedDocuments: AcceptedLegalDocuments =
-                AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = "2025-06-01"),
+                AcceptedLegalDocuments(
+                    privacyPolicy = "2026-01-01",
+                    termsOfService = "2025-06-01",
+                    dataProcessingAgreement = null,
+                ),
             purpose: String = EmailPurpose.SIGN_UP,
             name: String = "John Doe",
         ): VerifyAccountCreationRequest {
@@ -125,7 +129,12 @@ internal class FinishRegistrationImplTest {
     fun `should create the user with the verified email and the legal documents accepted at sign-up`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val accepted = AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = "2025-06-01")
+        val accepted =
+            AcceptedLegalDocuments(
+                privacyPolicy = "2026-01-01",
+                termsOfService = "2025-06-01",
+                dataProcessingAgreement = null,
+            )
         val request = fixture.signUpRequest(acceptedDocuments = accepted)
         val sent = slot<CreateUserRequest>()
         fixture.registrationSucceeds(request)
@@ -303,7 +312,11 @@ internal class FinishRegistrationImplTest {
         given()
         val fixture = SutFixture()
         val request = fixture.signUpRequest(
-            acceptedDocuments = AcceptedLegalDocuments(privacyPolicy = "unpublished", termsOfService = null),
+            acceptedDocuments = AcceptedLegalDocuments(
+                privacyPolicy = "unpublished",
+                termsOfService = null,
+                dataProcessingAgreement = null,
+            ),
         )
         with(fixture) {
             transactionManager.mockTransaction()

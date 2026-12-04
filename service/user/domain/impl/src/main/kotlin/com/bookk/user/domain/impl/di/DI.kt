@@ -14,6 +14,7 @@ import com.bookk.user.domain.api.operation.CreateUser
 import com.bookk.user.domain.api.operation.DeleteUser
 import com.bookk.user.domain.api.operation.DownloadPersonalDataExport
 import com.bookk.user.domain.api.operation.EditUser
+import com.bookk.user.domain.api.operation.GetFounderProfile
 import com.bookk.user.domain.api.operation.GetLegalDocumentStatus
 import com.bookk.user.domain.api.operation.GetLegalDocuments
 import com.bookk.user.domain.api.operation.GetPersonalDataExport
@@ -30,6 +31,7 @@ import com.bookk.user.domain.impl.operation.CreateUserImpl
 import com.bookk.user.domain.impl.operation.DeleteUserImpl
 import com.bookk.user.domain.impl.operation.DownloadPersonalDataExportImpl
 import com.bookk.user.domain.impl.operation.EditUserImpl
+import com.bookk.user.domain.impl.operation.GetFounderProfileImpl
 import com.bookk.user.domain.impl.operation.GetLegalDocumentStatusImpl
 import com.bookk.user.domain.impl.operation.GetLegalDocumentsImpl
 import com.bookk.user.domain.impl.operation.GetPersonalDataExportImpl
@@ -66,6 +68,7 @@ fun userDomainModule() = module {
         scopedOf(::GetUserByIdImpl) bind GetUserById::class
         scopedOf(::GetLegalDocumentsImpl) bind GetLegalDocuments::class
         scopedOf(::GetLegalDocumentStatusImpl) bind GetLegalDocumentStatus::class
+        scopedOf(::GetFounderProfileImpl) bind GetFounderProfile::class
         scopedOf(::AcceptLegalDocumentsImpl) bind AcceptLegalDocuments::class
         scopedOf(::UserEventHandler) bind EventHandler::class
         scopedOf(::StartPersonalDataExportImpl) bind StartPersonalDataExport::class

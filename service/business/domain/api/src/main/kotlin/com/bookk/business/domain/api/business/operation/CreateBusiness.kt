@@ -32,5 +32,13 @@ interface CreateBusiness {
                 message = "You already own the maximum number of businesses",
             ),
             Error
+
+        class LegalDocumentsNotAccepted :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_LEGAL_DOCUMENTS_NOT_ACCEPTED,
+                message = "Accept the current legal documents, the data processing agreement included",
+            ),
+            Error
     }
 }

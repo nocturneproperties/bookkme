@@ -60,7 +60,11 @@ internal class SignInWithTelegramImplTest {
         val tokens = AuthTokens(accessToken = "access", refreshToken = "refresh")
         val telegramUser = TelegramUser.stub()
         val request = TelegramSignInRequest.stub(
-            acceptedDocuments = AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = "2025-06-01"),
+            acceptedDocuments = AcceptedLegalDocuments(
+                privacyPolicy = "2026-01-01",
+                termsOfService = "2025-06-01",
+                dataProcessingAgreement = null,
+            ),
         )
         val deviceUuid = request.deviceInfo.deviceUUID
 

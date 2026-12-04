@@ -12,4 +12,5 @@ class CreateUserRequest(
     @ProtoNumber(4) val acceptedDocuments: AcceptedLegalDocuments,
     @ProtoNumber(5) val telegramUserId: Long?,
     @ProtoNumber(6) val telegramUsername: String?,
+    @ProtoNumber(7) val startsBusiness: Boolean = false,
 )

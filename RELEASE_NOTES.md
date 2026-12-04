@@ -2,7 +2,7 @@
 
 ## 0.22.0
 
-Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, stores each client's appointment and no-show counts, identifies every push so the app can open what it is about, and lets the app remove its push token.
+Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, as their only contact if need be, stores each client's appointment and no-show counts, identifies every push so the app can open what it is about, lets the app remove its push token, and lets a person accept the data processing agreement, which creating a business and starting a demo then require.
 
 ### Clients
 
@@ -13,6 +13,7 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - New `GET /api/business/{businessId}/clients/{id}` returns one `ClientRemote` to callers who can read clients; a client of another business, a deleted one or a caller without access gets 404 (`BUSINESS_CLIENT_NOT_EXISTS` (200006) when the client is missing), a suspended employee 403 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` (200034).
 - New `GET /api/business/{businessId}/employee/{id}` returns one `Employee`, suspended ones included, to callers who can read employees; an employee of another business, a removed one or a caller without access gets 404 (`BUSINESS_EMPLOYEE_NOT_EXISTS` (200024) when the employee is missing), a suspended caller 403 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` (200034).
 - `POST /api/business/{businessId}/clients`, the client import (`ClientImportEntry.telegramUsername`, field 6) and `PATCH /api/business/{businessId}/clients/{id}` (`ClientUpdateModel.telegramUsername`, field 7) take a Telegram username for clients without an account, stored without a leading `@`; an invalid one answers 422 `BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID` (200056), and in an import rejects only that client.
+- A client created or imported with only a Telegram username, no phone or email, is now accepted; 422 `BUSINESS_CLIENT_MISSING_CONTACT_INFO` (200025) now means none of the three was given.
 - On update an absent `telegramUsername` keeps the stored one and a blank one removes it; changing it on a client linked to an account answers 422 `BUSINESS_CLIENT_PERSONAL_INFO_NOT_EDITABLE` (200026).
 - When such a client books from their own account, their profile's Telegram username replaces the one staff entered, even when the profile has none.
 - Creating, updating and importing clients check the body before access, so an invalid body answers 422 even to a caller without access.
@@ -22,9 +23,15 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - Every appointment and request push also carries the `businessId` it belongs to, so the app opens it in the right business.
 - The data-only push that removes a handled request push now has `type` `appointment.request_resolved` instead of `appointment_request_resolved`; match the new value, or the app leaves handled request pushes in the tray.
 - New `DELETE /api/notifications/{deviceUuid}/token` removes the caller's push token from that device and answers 204, so it gets no pushes until it sends a token again with `PUT`; a device the caller isn't signed in on gets 404.
+- `POST /api/business` answers 422 `BUSINESS_LEGAL_DOCUMENTS_NOT_ACCEPTED` (200057) until the caller has accepted the version in effect of every published document, the data processing agreement included; send them to `POST /api/user/me/legal` and retry.
+- `GET /api/user/legal` and `GET /api/user/me/legal` also return `LegalDocument.DATA_PROCESSING_AGREEMENT` (2) once a version is published; show it only to people who run a business, in the privacy section and on the create-business screen.
+- `AcceptedLegalDocuments` has `dataProcessingAgreement` (field 3), accepted through `POST /api/user/me/legal` and optional at sign-up and Telegram sign-in.
+- `POST /api/auth/demo` must also name the data processing agreement version in effect in `acceptedDocuments`, else 422 `LEGAL_DOCUMENTS_NOT_ACCEPTED` (100004).
 
 ### Services
 
+- New internal `GET /api/internal/user/{id}/founder` returns the profile and whether every legal document in effect is accepted; business creation now calls it instead of `GET /api/internal/user/{id}`, and fails while the user service is unreachable as before.
+- Internal `CreateUserRequest`/`NewUser` have `startsBusiness` (fields 7/9, default false); deploy user before auth in the microservice stack, or demo starts skip the agreement check.
 - Events `appointment.request_approved` (`appointmentId`, field 13), `appointment.request_rejected` (`requestId`, field 14), `appointment.cancelled` (`appointmentId`, field 15), `appointment.cancelled_for_deleted_client` (`appointmentId`, field 9) and `business.employee_invitation_redeemed` (`employeeId`, field 8) carry the id their push points to; events published before the upgrade send their push without a subject.
 - Events `appointment.request_created` (field 16), `appointment.request_approved` (field 14), `appointment.request_rejected` (field 15), `appointment.cancelled` (field 16) and `appointment.cancelled_for_deleted_client` (field 10) carry `businessId`; a new-request event published before the upgrade sends its push without it.
 - Business migration `V23` adds the nullable `employee.label_encrypted`; the label is encrypted under the employee's key like their name.
@@ -37,6 +44,8 @@ Changes since `monolith/0.21.0`. Gives each employee an optional label for their
 - The BookkMe privacy policy, DPA and record of processing now say businesses may enter a client's Telegram username themselves; publish them with this release.
 - Deploy with `make deploy v=0.22.0 stop_first=1`: an old copy still running after `V15` backfills the counts would change appointments without counting them.
 - The database restarts once on this deploy (`monolith-mariadb-users-init-v7`) so NocoDB can read `appointments.client_appointment_stats`.
+- Publish the data processing agreement by inserting a `DATA_PROCESSING_AGREEMENT` row into `user.legal_document_version` (`docs/legal-documents.md`) only once the app that knows this document is out: an older app may fail to read `GET /api/user/legal` when it meets the new value, and from that moment nobody can create a business or start a demo without accepting it, and existing owners see it as not accepted in `GET /api/user/me/legal`.
+- The BookkMe DPA, privacy policy and record of processing should say that the owner's acceptance of the DPA is recorded with its version, time and user; update them before publishing the DPA version.
 
 ## 0.21.0
 

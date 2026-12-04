@@ -22,7 +22,7 @@ internal fun Route.legalDocuments() {
      * Get legal documents
      *
      * Summary: Get legal documents
-     * Description: The version of each legal document (privacy policy, terms of service) currently in effect, with its link. A document with no published version is left out.
+     * Description: The version of each legal document (privacy policy, terms of service, data processing agreement) currently in effect, with its link. A document with no published version is left out.
      * Tag: user
      * Response: 200 application/protobuf [com.bookk.user.domain.api.entity.LegalDocumentVersion]+ Legal document versions in effect
      */
@@ -37,7 +37,7 @@ internal fun Route.legalDocuments() {
          * Get legal document acceptance
          *
          * Summary: Get legal document acceptance
-         * Description: Each legal document version currently in effect, with the time the caller accepted it, or no time when the caller still has to accept it.
+         * Description: Each legal document version currently in effect (privacy policy, terms of service, data processing agreement), with the time the caller accepted it, or no time when the caller still has to accept it. Only a business owner has to accept the data processing agreement, and creating a business is refused until the caller accepted every document listed here.
          * Tag: user
          * Security: jwt
          * Response: 200 application/protobuf [com.bookk.user.domain.api.entity.LegalDocumentStatus]+ Legal document versions in effect and when the caller accepted them
@@ -53,7 +53,7 @@ internal fun Route.legalDocuments() {
          * Accept legal documents
          *
          * Summary: Accept legal documents
-         * Description: Records that the caller accepted the sent version of each document. Only a published version already in effect can be accepted. Accepting the same version again changes nothing.
+         * Description: Records that the caller accepted the sent version of each document, the data processing agreement included. Only a published version already in effect can be accepted. Accepting the same version again changes nothing.
          * Tag: user
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.user.domain.api.entity.AcceptedLegalDocuments] Accepted version of each document, a missing document is left as it is
