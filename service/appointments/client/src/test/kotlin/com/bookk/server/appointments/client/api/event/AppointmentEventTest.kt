@@ -11,6 +11,7 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -25,6 +26,8 @@ internal class AppointmentEventTest {
         to = Instant.parse("2099-03-05T15:00:00Z"),
         timeZone = TimeZone.of("Europe/Kyiv"),
         businessName = "Barbershop",
+        appointmentId = Uuid.random(),
+        businessId = Uuid.random(),
     )
 
     @Test
@@ -64,7 +67,7 @@ internal class AppointmentEventTest {
         )
 
         then()
-        assertEquals(event.copy(idempotencyKey = "key"), decoded)
+        assertEquals(event.copy(idempotencyKey = "key", appointmentId = null, businessId = null), decoded)
     }
 
     @Test
@@ -89,7 +92,7 @@ internal class AppointmentEventTest {
         )
 
         then()
-        assertEquals(event.copy(idempotencyKey = "key"), decoded)
+        assertEquals(event.copy(idempotencyKey = "key", appointmentId = null, businessId = null), decoded)
     }
 
     @Test
@@ -103,6 +106,7 @@ internal class AppointmentEventTest {
             timeZone = TimeZone.of("Europe/Kyiv"),
             price = "100 UAH",
             requestId = null,
+            businessId = null,
             serviceNames = listOf("Haircut", "Beard trim", "Beard trim"),
         )
 
@@ -142,6 +146,8 @@ internal class AppointmentEventTest {
         then()
         assertEquals(CancellationReasonKind.STATED, decoded.reasonKind)
         assertEquals("Staff unavailable", decoded.reason)
+        assertNull(decoded.appointmentId)
+        assertNull(decoded.businessId)
     }
 
     @Test
@@ -156,6 +162,8 @@ internal class AppointmentEventTest {
             businessName = "Barbershop",
             price = "100 UAH",
             reason = "Client was removed by the business",
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
             reasonKind = CancellationReasonKind.CLIENT_REMOVED,
         )
 
@@ -244,6 +252,7 @@ internal class AppointmentEventTest {
             timeZone = pinned.timeZone,
             price = pinned.price,
             requestId = null,
+            businessId = null,
             idempotencyKey = "key",
         )
         assertEquals(expected, decoded)
@@ -260,6 +269,7 @@ internal class AppointmentEventTest {
             timeZone = TimeZone.of("Europe/Kyiv"),
             price = "100 UAH",
             requestId = Uuid.random(),
+            businessId = Uuid.random(),
         )
 
         whenn()
@@ -306,6 +316,8 @@ internal class AppointmentEventTest {
             businessName = pinned.businessName,
             address = pinned.address,
             price = pinned.price,
+            appointmentId = null,
+            businessId = null,
             idempotencyKey = "key",
         )
         assertEquals(expected, decoded)
@@ -347,10 +359,64 @@ internal class AppointmentEventTest {
             businessName = pinned.businessName,
             price = pinned.price,
             declineReason = pinned.declineReason,
+            requestId = null,
+            businessId = null,
             idempotencyKey = "key",
         )
         assertEquals(expected, decoded)
         assertEquals(AppointmentEvent.RequestRejected.TOPIC, decoded.topic)
+    }
+
+    @Test
+    fun `should carry the appointment id in the request approved event`() = runUnitTest {
+        given()
+        val event = AppointmentEvent.RequestApproved(
+            clientUserId = Uuid.random(),
+            employeeUserId = Uuid.random(),
+            from = Instant.parse("2099-03-05T14:30:00Z"),
+            to = Instant.parse("2099-03-05T15:00:00Z"),
+            timeZone = TimeZone.of("Europe/Kyiv"),
+            businessName = "Barbershop",
+            address = "Main street 1",
+            price = "100 UAH",
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            AppointmentEvent.RequestApproved.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.RequestApproved.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+    }
+
+    @Test
+    fun `should carry the request id in the request rejected event`() = runUnitTest {
+        given()
+        val event = AppointmentEvent.RequestRejected(
+            clientUserId = Uuid.random(),
+            employeeUserId = Uuid.random(),
+            from = Instant.parse("2099-03-05T14:30:00Z"),
+            to = Instant.parse("2099-03-05T15:00:00Z"),
+            timeZone = TimeZone.of("Europe/Kyiv"),
+            businessName = "Barbershop",
+            price = "100 UAH",
+            declineReason = "Fully booked",
+            requestId = Uuid.random(),
+            businessId = Uuid.random(),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            AppointmentEvent.RequestRejected.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.RequestRejected.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
     }
 
     @Test
@@ -395,6 +461,7 @@ internal class AppointmentEventTest {
             timeZone = TimeZone.of("Europe/Kyiv"),
             price = "100 UAH",
             requestId = Uuid.random(),
+            businessId = Uuid.random(),
         )
 
         whenn()

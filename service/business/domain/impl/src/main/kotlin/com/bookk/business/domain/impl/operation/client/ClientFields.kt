@@ -5,6 +5,7 @@ import com.bookk.business.domain.api.client.operation.CreateClient
 import library.validation.EmailValidator
 import library.validation.NameValidator
 import library.validation.PhoneValidator
+import library.validation.TelegramUsernameValidator
 
 internal class ClientFields(
     val name: String,
@@ -12,6 +13,7 @@ internal class ClientFields(
     val phone: String?,
     val email: String?,
     val description: String?,
+    val telegramUsername: String?,
 )
 
 internal const val MAX_CLIENT_NAME_LENGTH = 512
@@ -29,7 +31,12 @@ internal fun Client.validatedFields(): ClientFields {
     val validEmail = email?.takeIf { it.isNotBlank() }?.also { email ->
         if (!EmailValidator.isValid(email)) throw CreateClient.Error.ClientValidationError()
     }
-    if (validPhone == null && validEmail == null) throw CreateClient.Error.MissingContactInfo()
+    val validTelegramUsername = telegramUsername?.takeIf { it.isNotBlank() }?.let { username ->
+        username.toTelegramUsername() ?: throw CreateClient.Error.TelegramUsernameInvalid()
+    }
+    if (validPhone == null && validEmail == null && validTelegramUsername == null) {
+        throw CreateClient.Error.MissingContactInfo()
+    }
 
     return ClientFields(
         name = name.trim(),
@@ -37,5 +44,11 @@ internal fun Client.validatedFields(): ClientFields {
         phone = validPhone?.trim(),
         email = validEmail?.trim(),
         description = description?.trim()?.take(Client.MAX_DESCRIPTION_LENGTH),
+        telegramUsername = validTelegramUsername,
     )
+}
+
+internal fun String.toTelegramUsername(): String? {
+    val username = trim().removePrefix("@")
+    return username.takeIf { TelegramUsernameValidator.isValid(it) }
 }

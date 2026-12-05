@@ -1,12 +1,14 @@
 package com.bookk.appointments.domain.impl.operation
 
 import com.bookk.appointments.domain.api.entity.Appointment
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.entity.PendingRequestRef
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.appointments.domain.datasource.SavedBusinessDataSource
 import com.bookk.core.data.eventstreaming.StandardEventProducer
@@ -42,6 +44,7 @@ internal class DeleteUserAppointmentDataImplTest {
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
         val subscriptionDataSource = mockk<AppointmentSubscriptionDataSource>()
         val savedBusinessDataSource = mockk<SavedBusinessDataSource>()
+        val statsDataSource = mockk<ClientAppointmentStatsDataSource>()
         val eventProducer = mockk<StandardEventProducer>()
         val transactionManager = mockk<TransactionManager>()
         val writesInTransaction = mutableListOf<Boolean>()
@@ -55,6 +58,7 @@ internal class DeleteUserAppointmentDataImplTest {
             appointmentPermissionDataSource,
             subscriptionDataSource,
             savedBusinessDataSource,
+            statsDataSource,
             eventProducer,
             subjectKeys,
             transactionManager,
@@ -79,13 +83,18 @@ internal class DeleteUserAppointmentDataImplTest {
             coEvery { subscriptionDataSource.getBusinessIdsOwnedByForUpdate(userId) } returns ownedBusinessIds
             coEvery { subscriptionDataSource.getClientIdsForUpdate(ownedBusinessIds) } returns ownedBusinessClientIds
             coEvery { appointmentDataSource.getAllByIds(upcoming.map { it.id }) } returns upcoming
-            coEvery { appointmentDataSource.cancelAll(any(), any()) } coAnswers { recordWrite() }
+            coEvery { appointmentDataSource.cancelAll(any(), any()) } coAnswers {
+                recordWrite()
+                emptyList()
+            }
+            coEvery { statsDataSource.recordAll(any()) } coAnswers { recordWrite() }
             coEvery { appointmentDataSource.anonymizeClientUser(userId) } coAnswers { recordWrite() }
             coEvery { appointmentDataSource.unlinkInitiator(userId) } coAnswers { recordWrite() }
             coEvery { requestDataSource.deleteForUser(userId) } coAnswers { recordWrite() }
             coEvery { appointmentPermissionDataSource.deleteForUser(userId) } coAnswers { recordWrite() }
             coEvery { subscriptionDataSource.detachBusinesses(ownedBusinessIds) } coAnswers { recordWrite() }
             coEvery { savedBusinessDataSource.deleteForUser(userId) } coAnswers { recordWrite() }
+            coEvery { statsDataSource.deleteForClients(appointmentClientIds) } coAnswers { recordWrite() }
             coEvery { eventProducer.send(any<AppointmentEvent>(), any()) } coAnswers {
                 sentEvents += firstArg<AppointmentEvent>()
                 sentInTransaction += transactionManager.isInTransaction()
@@ -161,6 +170,8 @@ internal class DeleteUserAppointmentDataImplTest {
             fixture.subscriptionDataSource.getClientIdsForUpdate(ownedBusinessIds)
             fixture.appointmentDataSource.getAllByIds(any())
             fixture.appointmentDataSource.anonymizeClientUser(userId)
+            fixture.statsDataSource.recordAll(emptyList())
+            fixture.statsDataSource.deleteForClients(emptySet())
             fixture.savedBusinessDataSource.deleteForUser(userId)
             fixture.subscriptionDataSource.detachBusinesses(ownedBusinessIds)
         }
@@ -234,6 +245,8 @@ internal class DeleteUserAppointmentDataImplTest {
                 to = it.dateEnd,
                 timeZone = business.timeZone,
                 businessName = business.name,
+                appointmentId = it.id,
+                businessId = business.id,
                 idempotencyKey = "",
             )
         }
@@ -266,6 +279,8 @@ internal class DeleteUserAppointmentDataImplTest {
             businessName = business.name,
             price = moneyFormatter.print(appointment.totalAmount),
             reason = "Employee deleted their account",
+            appointmentId = appointment.id,
+            businessId = business.id,
             idempotencyKey = "",
             reasonKind = CancellationReasonKind.EMPLOYEE_DELETED,
         )
@@ -377,6 +392,23 @@ internal class DeleteUserAppointmentDataImplTest {
     }
 
     @Test
+    fun `should delete the appointment counts of the user's clients`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val appointmentClientIds = setOf(Uuid.random(), Uuid.random())
+        fixture.stubErasure(userId, appointmentClientIds = appointmentClientIds)
+
+        whenn()
+        val result = fixture.sut(userId)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.statsDataSource.deleteForClients(appointmentClientIds) }
+        assertTrue(fixture.writesInTransaction.all { it })
+    }
+
+    @Test
     fun `should drop the businesses the user owned`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -443,4 +475,37 @@ internal class DeleteUserAppointmentDataImplTest {
             val expected = setOf(userId) + appointmentClientIds + requestClientIds + ownedBusinessClientIds
             assertEquals(expected, fixture.subjectKeys.shreddedInTransaction)
         }
+
+    @Test
+    fun `should uncount the cancelled appointments before deleting the counts of the user's clients`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val asClient = bookedBy(userId, businessId)
+        val asEmployee = assignedTo(userId, businessId)
+        val appointmentClientIds = setOf(asClient.client.id)
+        fixture.stubErasure(
+            userId,
+            upcoming = listOf(asClient, asEmployee),
+            appointmentClientIds = appointmentClientIds,
+        )
+        val clientCancellation = AppointmentStatusChange.stub(businessId, asClient.client.id)
+        val employeeCancellation = AppointmentStatusChange.stub(businessId, asEmployee.client.id)
+        coEvery { fixture.appointmentDataSource.cancelAll(listOf(asClient.id), any()) } returns
+            listOf(clientCancellation)
+        coEvery { fixture.appointmentDataSource.cancelAll(listOf(asEmployee.id), any()) } returns
+            listOf(employeeCancellation)
+        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(businessId) } returns BusinessSnapshot.stub()
+
+        whenn()
+        val result = fixture.sut(userId)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerifyOrder {
+            fixture.statsDataSource.recordAll(listOf(clientCancellation, employeeCancellation))
+            fixture.statsDataSource.deleteForClients(appointmentClientIds)
+        }
+    }
 }

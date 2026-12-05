@@ -151,6 +151,7 @@ internal class ClientCrudTest {
                     phone = clientRemote.phone,
                     email = clientRemote.email,
                     description = clientRemote.description,
+                    telegramUsername = clientRemote.telegramUsername,
                 ),
             )
         }
@@ -197,6 +198,7 @@ internal class ClientCrudTest {
         phone: String? = null,
         email: String? = null,
         description: String? = null,
+        telegramUsername: String? = null,
     ) = ClientUpdateModel(
         id = id,
         name = name,
@@ -204,6 +206,7 @@ internal class ClientCrudTest {
         phone = phone,
         email = email,
         description = description,
+        telegramUsername = telegramUsername,
     )
 
     @Test
@@ -800,6 +803,136 @@ internal class ClientCrudTest {
         assertEquals(HttpStatusCode.Forbidden, response.status)
         assertEquals(
             BusinessErrorCodes.BUSINESS_ACTION_CONFIRMATION_INVALID,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should pass the Telegram username of a new client to the use case`() = routeTest {
+        given()
+        val useCase: CreateClient = mockk()
+        val clientRemote = ClientRemote.stub(telegramUsername = "jane_doe")
+        coEvery { useCase.invoke(userId, businessId, any()) } returns Result.success(clientRemote)
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { clientCrud() },
+        )
+
+        whenn()
+        val response = createTestClient().post(BusinessRouting.Api.Clients(businessId = businessId)) {
+            setBody(clientRemote)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("jane_doe", response.body<ClientRemote>().telegramUsername)
+        coVerify(exactly = 1) {
+            useCase.invoke(userId, businessId, match { it.telegramUsername == "jane_doe" })
+        }
+    }
+
+    @Test
+    fun `should return unprocessable entity when the new client's Telegram username is invalid`() = routeTest {
+        given()
+        val useCase: CreateClient = mockk()
+        val clientRemote = ClientRemote.stub(telegramUsername = "jane doe")
+        coEvery { useCase.invoke(userId, businessId, any()) } returns
+            Result.failure(CreateClient.Error.TelegramUsernameInvalid())
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { clientCrud() },
+        )
+
+        whenn()
+        val response = createTestClient().post(BusinessRouting.Api.Clients(businessId = businessId)) {
+            setBody(clientRemote)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should pass the Telegram username of an updated client to the use case`() = routeTest {
+        given()
+        val useCase: UpdateClient = mockk()
+        val id = Uuid.random()
+        val body = updateModel(id = id, telegramUsername = "jane_doe")
+        coEvery { useCase.invoke(userId, businessId, body) } returns
+            Result.success(ClientRemote.stub(id = id, telegramUsername = "jane_doe"))
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { clientCrud() },
+        )
+
+        whenn()
+        val response = createTestClient().patch(
+            BusinessRouting.Api.Clients.Id(BusinessRouting.Api.Clients(businessId = businessId), id),
+        ) {
+            setBody(body)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("jane_doe", response.body<ClientRemote>().telegramUsername)
+    }
+
+    @Test
+    fun `should return unprocessable entity when the updated Telegram username is invalid`() = routeTest {
+        given()
+        val useCase: UpdateClient = mockk()
+        val id = Uuid.random()
+        val body = updateModel(id = id, telegramUsername = "abc")
+        coEvery { useCase.invoke(userId, businessId, body) } returns
+            Result.failure(UpdateClient.Error.TelegramUsernameInvalid())
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { clientCrud() },
+        )
+
+        whenn()
+        val response = createTestClient().patch(
+            BusinessRouting.Api.Clients.Id(BusinessRouting.Api.Clients(businessId = businessId), id),
+        ) {
+            setBody(body)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID,
             response.body<SimpleServerError>().errorCode,
         )
     }

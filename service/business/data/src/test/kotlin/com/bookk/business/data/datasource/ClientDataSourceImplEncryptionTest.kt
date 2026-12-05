@@ -76,7 +76,15 @@ internal class ClientDataSourceImplEncryptionTest {
     }
 
     private fun nameEdit(id: Uuid, name: String): ClientUpdateModel {
-        return ClientUpdateModel(id = id, name = name, lastName = null, phone = null, email = null, description = null)
+        return ClientUpdateModel(
+            id = id,
+            name = name,
+            lastName = null,
+            phone = null,
+            email = null,
+            description = null,
+            telegramUsername = null,
+        )
     }
 
     private fun fullClient(): Client.Detached {
@@ -94,7 +102,15 @@ internal class ClientDataSourceImplEncryptionTest {
     }
 
     private fun emailEdit(id: Uuid, email: String): ClientUpdateModel {
-        return ClientUpdateModel(id = id, name = null, lastName = null, phone = null, email = email, description = null)
+        return ClientUpdateModel(
+            id = id,
+            name = null,
+            lastName = null,
+            phone = null,
+            email = email,
+            description = null,
+            telegramUsername = null,
+        )
     }
 
     @Test
@@ -239,6 +255,7 @@ internal class ClientDataSourceImplEncryptionTest {
                     phone = null,
                     email = null,
                     description = null,
+                    telegramUsername = null,
                 ),
             )
         }

@@ -3,6 +3,7 @@ package com.bookk.appointments.domain.impl.operation
 import com.bookk.appointments.domain.api.entity.AdditionalService
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
 import com.bookk.appointments.domain.api.entity.PriceAdjustmentDraft
 import com.bookk.appointments.domain.api.entity.RequestedService
@@ -10,6 +11,7 @@ import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.appointments.domain.api.operation.CompleteAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.business.domain.api.service.entity.Service
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.entity.runSuspendCatching
@@ -20,6 +22,7 @@ import kotlin.uuid.Uuid
 
 internal class CompleteAppointmentImpl(
     private val appointmentDataSource: AppointmentDataSource,
+    private val statsDataSource: ClientAppointmentStatsDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
     private val businessClient: BusinessClient,
     private val transactionManager: TransactionManager,
@@ -43,7 +46,10 @@ internal class CompleteAppointmentImpl(
 
             val completed = when (appointment.status) {
                 AppointmentStatus.COMPLETED -> appointment
-                else -> appointmentDataSource.markCompletedByUser(appointmentId)
+
+                else -> appointmentDataSource.markCompletedByUser(appointmentId).also {
+                    statsDataSource.record(AppointmentStatusChange.between(appointment, it))
+                }
             }
             val adjusted = adjustment?.let {
                 appointmentDataSource.adjustPrice(appointmentId, it)

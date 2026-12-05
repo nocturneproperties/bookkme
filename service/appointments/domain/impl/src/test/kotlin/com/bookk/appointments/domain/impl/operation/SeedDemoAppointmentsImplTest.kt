@@ -5,6 +5,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
@@ -12,6 +13,7 @@ import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
 import com.bookk.business.domain.api.business.operation.GetBusinessById
@@ -52,6 +54,7 @@ internal class SeedDemoAppointmentsImplTest {
         val settingsDataSource = mockk<AppointmentSettingsDataSource>()
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>(relaxUnitFun = true)
         val appointmentDataSource = mockk<AppointmentDataSource>()
+        val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
         val requestDataSource = mockk<AppointmentRequestDataSource>()
         val deletedUserDataSource = mockk<DeletedUserDataSource>()
         val eventProducer = mockk<StandardEventProducer>(relaxed = true)
@@ -62,13 +65,14 @@ internal class SeedDemoAppointmentsImplTest {
             settingsDataSource,
             appointmentPermissionDataSource,
             appointmentDataSource,
+            statsDataSource,
             requestDataSource,
             deletedUserDataSource,
             eventProducer,
             transactionManager,
         )
         val timeZone = TimeZone.of("Europe/Kyiv")
-        val business = BusinessDTO.stub(timeZone = timeZone)
+        val business = BusinessDTO.stub(timeZone = timeZone, demo = true)
         val settings = AppointmentSettings(business.id, timeZone)
         val employee = Employee.stub(
             businessId = business.id,
@@ -124,7 +128,8 @@ internal class SeedDemoAppointmentsImplTest {
             fixture.subscriptionDataSource.attachBusiness(
                 match<BusinessSnapshot> {
                     it.id == fixture.business.id &&
-                        it.isEnabled
+                        it.isEnabled &&
+                        it.demo
                 },
             )
         }
@@ -285,5 +290,22 @@ internal class SeedDemoAppointmentsImplTest {
         then()
         assertTrue(result.isSuccess) { result.toString() }
         coVerify(exactly = 0) { fixture.businessClient.getBusinessById(any()) }
+    }
+
+    @Test
+    fun `should count every sample appointment in its client's appointment counts`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        fixture.seed()
+
+        then()
+        assertTrue(fixture.createdAppointments.isNotEmpty())
+        val countedChanges = fixture.createdAppointments.map(AppointmentStatusChange::created).groupingBy { it }
+        countedChanges.eachCount().forEach { (change, times) ->
+            coVerify(exactly = times) { fixture.statsDataSource.record(change) }
+        }
+        coVerify(exactly = fixture.createdAppointments.size) { fixture.statsDataSource.record(any()) }
     }
 }

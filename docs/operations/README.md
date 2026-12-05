@@ -57,6 +57,7 @@ Reactions to cross-service events:
 | `BusinessEvent.ClientLinked` | [React to a client getting an account](appointments/on-client-linked.md) |
 | `BusinessEvent.ClientDeleted` | [React to client deletion](appointments/on-client-deleted.md) |
 | `BusinessEvent.DemoBusinessSeeded` | [React to a seeded demo business](appointments/on-demo-business-seeded.md) |
+| `AuthEvent.DemoUpgraded` | [React to a demo upgrade](appointments/on-demo-upgraded.md) |
 
 ## Authorization service
 
@@ -122,6 +123,7 @@ Reactions to cross-service events:
 |---|---|
 | `PUT /api/notification/settings` | [Update notification settings](notifications/update-notification-settings.md) |
 | `PUT /api/notifications/{deviceUuid}/token` | [Update push notification token](notifications/update-push-token.md) |
+| `DELETE /api/notifications/{deviceUuid}/token` | [Remove push notification token](notifications/delete-push-token.md) |
 
 Reactions to cross-service events (all handled by the same
 `NotificationEventHandler`):
@@ -186,7 +188,7 @@ the operation committed, and reaches its consumers at least once. See
 | `AuthEvent.DeviceDeleted` | [`auth-deleteInactiveDevices`, `auth-handleScheduledDeletions`, `auth-handleDormantAccounts` and `auth-reapplyErasures` jobs](scheduled-jobs.md) | [notifications](notifications/on-device-deleted.md) |
 | `AuthEvent.DemoAccountCreated` | [Start a demo account](authorization/demo-start.md) | [business](business/on-demo-account-created.md) |
 | `BusinessEvent.DemoBusinessSeeded` | [React to a new demo account](business/on-demo-account-created.md) | [appointments](appointments/on-demo-business-seeded.md) |
-| `AuthEvent.DemoUpgraded` | [Upgrade a demo account](authorization/demo-upgrade.md) | [business](business/on-demo-upgraded.md) |
+| `AuthEvent.DemoUpgraded` | [Upgrade a demo account](authorization/demo-upgrade.md) | [business](business/on-demo-upgraded.md), [appointments](appointments/on-demo-upgraded.md) |
 | `AuthEvent.DeviceCreated` | [Verify sign-up](authorization/sign-up.md), [Verify sign-in](authorization/sign-in.md), [Sign in with Telegram](authorization/telegram-sign-in.md), [Start a demo account](authorization/demo-start.md) | [notifications](notifications/on-device-created.md) |
 | `AuthEvent.DeviceLanguageUpdated` | [Verify sign-in](authorization/sign-in.md), [Sign in with Telegram](authorization/telegram-sign-in.md) | [notifications](notifications/on-device-language-updated.md) |
 | `AuthEvent.DeviceSignedOut` | [Sign out](authorization/sign-out.md), [Refresh access token](authorization/refresh-token.md) (reused refresh token) | [notifications](notifications/on-device-signed-out.md) |

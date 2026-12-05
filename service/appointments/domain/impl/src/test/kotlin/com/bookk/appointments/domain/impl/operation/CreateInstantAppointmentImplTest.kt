@@ -7,6 +7,7 @@ import com.auth0.jwt.interfaces.DecodedJWT
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingQuoteError
@@ -21,6 +22,7 @@ import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
@@ -64,6 +66,7 @@ internal class CreateInstantAppointmentImplTest {
         val requestDataSource = mockk<AppointmentRequestDataSource>()
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
         val appointmentDataSource = mockk<AppointmentDataSource>()
+        val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
         val settingsDataSource = mockk<AppointmentSettingsDataSource>()
         val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
         val transactionManager = mockk<TransactionManager>()
@@ -97,6 +100,7 @@ internal class CreateInstantAppointmentImplTest {
             requestDataSource,
             appointmentPermissionDataSource,
             appointmentDataSource,
+            statsDataSource,
             settingsDataSource,
             transactionManager,
             tokenValidatorFactory,
@@ -599,5 +603,21 @@ internal class CreateInstantAppointmentImplTest {
         then()
         assertTrue(result.exceptionOrNull() is BookingConflictError.EmployeeBusy)
         assertTrue(fixture.stored.isEmpty())
+    }
+
+    @Test
+    fun `should count the booked appointment in the client's appointment counts`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, fixture.draft)
+
+        then()
+        val appointment = result.getOrThrow()
+        coVerifyOrder {
+            fixture.appointmentDataSource.create(appointment)
+            fixture.statsDataSource.record(AppointmentStatusChange.created(appointment))
+        }
     }
 }

@@ -23,6 +23,7 @@ internal class GetBookableEmployeesImpl(
             lastName = lastName,
             services = services,
             schedule = schedule,
+            label = label,
         )
     }
 }

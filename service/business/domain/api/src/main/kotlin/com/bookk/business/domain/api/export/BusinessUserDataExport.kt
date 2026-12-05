@@ -83,6 +83,7 @@ data class BusinessUserDataExport(
         @ProtoNumber(8) val permissions: List<PermissionExport>,
         @ProtoNumber(9) val workingHours: List<WorkingHoursExport>,
         @ProtoNumber(10) val daysOff: List<DayOffExport>,
+        @ProtoNumber(11) val label: String?,
     ) {
         companion object {
             fun stub(
@@ -96,6 +97,7 @@ data class BusinessUserDataExport(
                 permissions: List<PermissionExport> = emptyList(),
                 workingHours: List<WorkingHoursExport> = emptyList(),
                 daysOff: List<DayOffExport> = emptyList(),
+                label: String? = null,
             ): EmploymentExport {
                 return EmploymentExport(
                     businessId,
@@ -108,6 +110,7 @@ data class BusinessUserDataExport(
                     permissions,
                     workingHours,
                     daysOff,
+                    label,
                 )
             }
         }

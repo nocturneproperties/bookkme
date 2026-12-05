@@ -211,6 +211,24 @@ internal class EnableAppointmentsForBusinessImplTest {
     }
 
     @Test
+    fun `should mark the replica of a demo business as a demo`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            acceptAttach()
+            coEvery { businessClient.getBusinessById(testBusinessId) } returns
+                Result.success(BusinessDTO.stub(id = testBusinessId, demo = true))
+        }
+
+        whenn()
+        fixture.sut.invoke(testUserId, testBusinessId)
+
+        then()
+        assertEquals(listOf(true), fixture.attached.map { it.demo })
+    }
+
+    @Test
     fun `should keep the business owner, not the caller, on the replica`() = runUnitTest {
         given()
         val fixture = SutFixture()

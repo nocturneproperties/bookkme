@@ -120,6 +120,7 @@ internal class SeedDemoBusinessImpl(
             email = owner.email,
             services = services,
             schedule = business.schedule.workingWeek(),
+            label = null,
         )
     }
 

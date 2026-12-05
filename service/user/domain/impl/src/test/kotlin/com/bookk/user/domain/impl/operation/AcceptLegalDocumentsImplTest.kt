@@ -58,7 +58,7 @@ internal class AcceptLegalDocumentsImplTest {
         val before = Clock.System.now()
 
         whenn()
-        val result = fixture.sut.invoke(userId, AcceptedLegalDocuments(policy.version, terms.version))
+        val result = fixture.sut.invoke(userId, AcceptedLegalDocuments(policy.version, terms.version, null))
 
         then()
         assertTrue(result.isSuccess)
@@ -68,6 +68,28 @@ internal class AcceptLegalDocumentsImplTest {
         )
         assertTrue(recorded.all { it.acceptedAt >= before })
         assertEquals(listOf(true, true), recordedInTransaction)
+    }
+
+    @Test
+    fun `should record an acceptance of the data processing agreement`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val agreement = LegalDocumentVersion.stub(LegalDocument.DATA_PROCESSING_AGREEMENT, version = "2027-01-01")
+        val recorded = mutableListOf<LegalDocumentAcceptance>()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { userDataSource.getUserById(userId) } returns User.stub(id = userId)
+            coEvery { legalDocumentDataSource.getVersion(agreement.document, agreement.version) } returns agreement
+            coEvery { legalDocumentDataSource.recordAcceptance(userId, capture(recorded)) } just runs
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, AcceptedLegalDocuments(null, null, agreement.version))
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(agreement.document to agreement.version), recorded.map { it.document to it.version })
     }
 
     @Test
@@ -87,7 +109,11 @@ internal class AcceptLegalDocumentsImplTest {
         whenn()
         val result = fixture.sut.invoke(
             userId,
-            AcceptedLegalDocuments(privacyPolicy = null, termsOfService = terms.version),
+            AcceptedLegalDocuments(
+                privacyPolicy = null,
+                termsOfService = terms.version,
+                dataProcessingAgreement = null,
+            ),
         )
 
         then()
@@ -110,7 +136,11 @@ internal class AcceptLegalDocumentsImplTest {
         whenn()
         val result = fixture.sut.invoke(
             userId,
-            AcceptedLegalDocuments(privacyPolicy = "unpublished", termsOfService = null),
+            AcceptedLegalDocuments(
+                privacyPolicy = "unpublished",
+                termsOfService = null,
+                dataProcessingAgreement = null,
+            ),
         )
 
         then()
@@ -133,7 +163,11 @@ internal class AcceptLegalDocumentsImplTest {
         whenn()
         val result = fixture.sut.invoke(
             userId,
-            AcceptedLegalDocuments(privacyPolicy = upcoming.version, termsOfService = null),
+            AcceptedLegalDocuments(
+                privacyPolicy = upcoming.version,
+                termsOfService = null,
+                dataProcessingAgreement = null,
+            ),
         )
 
         then()
@@ -157,7 +191,11 @@ internal class AcceptLegalDocumentsImplTest {
         whenn()
         val result = fixture.sut.invoke(
             userId,
-            AcceptedLegalDocuments(privacyPolicy = policy.version, termsOfService = "unpublished"),
+            AcceptedLegalDocuments(
+                privacyPolicy = policy.version,
+                termsOfService = "unpublished",
+                dataProcessingAgreement = null,
+            ),
         )
 
         then()
@@ -178,7 +216,7 @@ internal class AcceptLegalDocumentsImplTest {
         whenn()
         val result = fixture.sut.invoke(
             userId,
-            AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = null),
+            AcceptedLegalDocuments(privacyPolicy = "2026-01-01", termsOfService = null, dataProcessingAgreement = null),
         )
 
         then()
@@ -197,7 +235,10 @@ internal class AcceptLegalDocumentsImplTest {
         }
 
         whenn()
-        val result = fixture.sut.invoke(userId, AcceptedLegalDocuments(privacyPolicy = null, termsOfService = null))
+        val result = fixture.sut.invoke(
+            userId,
+            AcceptedLegalDocuments(privacyPolicy = null, termsOfService = null, dataProcessingAgreement = null),
+        )
 
         then()
         assertTrue(result.isSuccess)

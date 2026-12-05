@@ -1,8 +1,9 @@
 # Push notifications
 
 Pushes go out through Firebase Cloud Messaging. A visible push has a title and
-a body. A push the app needs to find again later, for example to remove it once
-it is out of date, also carries a subject: a key and some data. A data-only
+a body, and a subject: a key and some data. The app uses the subject to find a
+shown push again, for example to remove it once it is out of date, and to open
+what the push is about when the user taps it. A data-only
 push shows nothing and only tells the app something changed. The server and the
 apps both follow this page, so a tag format, data key or `type` value changes
 here first, together with the apps.
@@ -22,16 +23,49 @@ these fields.
 
 ## Subjects
 
-| Push | Key | Data |
-|---|---|---|
-| New appointment request, to the assigned employee | `appointment_request:<requestId>` | `appointmentRequestId` = `<requestId>` |
+Every shown push has a subject. Its data always has `type`, which says what
+the push is about, plus the ids the app needs to open the matching screen when
+the user taps it. Pushes about the same thing share a key, so a later one
+replaces the earlier one: a cancellation replaces the approval of the same
+appointment, and a deletion reminder or cancellation replaces the notice that
+the account deletion was scheduled.
 
-`<requestId>` is the request's id in its standard 36-character form, the same
-id the appointment request routes return. A request-created event published
-by a server older than 0.21.0 sends the push without a subject.
+| Push | Sent to | Key | `type` | Other data |
+|---|---|---|---|---|
+| New appointment request | The assigned employee | `appointment_request:<requestId>` | `appointment.request_created` | `appointmentRequestId`, `businessId` |
+| Request approved | The client | `appointment:<appointmentId>` | `appointment.request_approved` | `appointmentId`, `businessId` |
+| Request declined | The client | `appointment_request:<requestId>` | `appointment.request_rejected` | `appointmentRequestId`, `businessId` |
+| Appointment cancelled | The client | `appointment:<appointmentId>` | `appointment.cancelled` | `appointmentId`, `businessId` |
+| Appointment cancelled because the client deleted their account | The assigned employee | `appointment:<appointmentId>` | `appointment.cancelled_for_deleted_client` | `appointmentId`, `businessId` |
+| Employee joined through an invitation | Whoever sent the invitation | `employee:<employeeId>` | `employee.invitation_redeemed` | `businessId`, `employeeId` |
+| Business data export ready | The business owner | `business_data_export:<businessId>` | `account.business_data_export_ready` | `businessId` |
+| Personal data export ready | The account holder | `data_export` | `account.data_export_ready` | none |
+| Account deletion scheduled | The account holder | `account_deletion` | `account.deletion_scheduled` | none |
+| Account deletion reminder | The account holder | `account_deletion` | `account.deletion_reminder` | none |
+| Account deletion cancelled | The account holder | `account_deletion` | `account.deletion_cancelled` | none |
+| Dormancy warning | The account holder | `account_dormancy` | `account.dormancy_warning` | none |
+| Final dormancy warning | The account holder | `account_dormancy` | `account.dormancy_final_warning` | none |
 
-Every other push (approved, rejected and cancelled appointments, account
-notices) has no subject.
+Ids are in their standard 36-character form, the same ids the routes return:
+`appointmentId` for `GET /api/appointments/{id}`, `appointmentRequestId` for
+the request routes, `businessId` and `employeeId` for
+`GET /api/business/{businessId}/employee/{id}`. On an appointment or request
+push, `businessId` is the business it belongs to, so a user working for several
+businesses opens it in the right one. The thing a push points to
+may be gone by the time the user taps it (an appointment of a client the
+business removed, an employee removed again), so the app handles a 404 there.
+
+An event published by an older server has no id for its push, which then goes
+out without a subject: the new-request push from a server older than 0.21.0,
+and the approved, declined, cancelled and employee-joined pushes from a server
+older than 0.22.0. A new-request push from a 0.21.0 server has its
+`appointmentRequestId` but no `businessId`.
+
+A `type` is the push's message key in the server's translation files, the same
+name its title and body come from, so renaming a message key changes the
+`type` and needs the apps changed too. The app tells a shown push from a
+data-only one by its `notification` part, not by `type`: the data-only `type`
+values below never appear on a shown push.
 
 ## Data-only pushes
 
@@ -39,7 +73,7 @@ A data-only push has no title or body and is never shown. It goes to every
 device of the user that has a push token, and never by email or Telegram. It
 follows the same notification settings as the shown push it belongs to: it is
 not sent when the user turned off push notifications or that kind of
-notification (appointment notifications for `appointment_request_resolved`),
+notification (appointment notifications for `appointment.request_resolved`),
 since no shown push was sent either.
 
 | Field | Value |
@@ -52,7 +86,7 @@ since no shown push was sent either.
 
 | `type` | Sent to | Other data | When |
 |---|---|---|---|
-| `appointment_request_resolved` | The request's assigned employee | `appointmentRequestId` = `<requestId>` | The request stopped being pending: approved, declined, withdrawn by the client, cancelled once its slot passed, or deleted with its client or the client's account. Not sent when the deleted account is the employee's own |
+| `appointment.request_resolved` | The request's assigned employee | `appointmentRequestId` = `<requestId>` | The request stopped being pending: approved, declined, withdrawn by the client, cancelled once its slot passed, or deleted with its client or the client's account. Not sent when the deleted account is the employee's own |
 
 On receiving it, the app removes the shown push whose Android tag or APNs
 collapse id is `appointment_request:<requestId>`. Delivery is not guaranteed:

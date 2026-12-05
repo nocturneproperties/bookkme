@@ -125,7 +125,7 @@ internal class UserDataExportDataSourceImplTest {
     }
 
     @Test
-    fun `should export the user's employee rows, suspended too, with permissions, hours and days off`() = runUnitTest {
+    fun `should export the user's employee rows, suspended too, with label, grants, hours, days off`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val workplace = fixture.business(name = "Barber")
@@ -139,6 +139,7 @@ internal class UserDataExportDataSourceImplTest {
                     lastName = "Koval",
                     phone = "+380501112233",
                     email = "olena@example.com",
+                    label = "Senior stylist",
                     schedule = Schedule(
                         workingDays = listOf(DayOfWeek.MONDAY),
                         workingHours = mapOf(DayOfWeek.MONDAY to listOf(WorkHour(LocalTime(9, 0), LocalTime(13, 0)))),
@@ -169,6 +170,7 @@ internal class UserDataExportDataSourceImplTest {
                 phone = "+380501112233",
                 email = "olena@example.com",
                 suspendedAt = suspendedAt,
+                label = "Senior stylist",
                 permissions = employment.permissions,
                 workingHours = listOf(
                     BusinessUserDataExport.WorkingHoursExport("MONDAY", LocalTime(9, 0), LocalTime(13, 0)),

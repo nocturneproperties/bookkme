@@ -16,6 +16,16 @@ The same holds for the additional services of an `APPOINTMENT_PRICE_ADJUSTMENT`
 (resolved through `GetServicesByIds` when an appointment is completed, see
 [complete-appointment](../operations/appointments/complete-appointment.md)).
 Both adjustment tables cascade-delete with their appointment.
+`CLIENT_APPOINTMENT_STATS` holds each business client's appointment and no-show
+counts so `GET /api/appointments/client-stats/{businessId}/{clientId}` reads one
+row instead of counting the history. Every operation that inserts, re-statuses
+or re-assigns an appointment adds the change to the row through
+`ClientAppointmentStatsDataSource` in the same transaction, so it can't drift
+from `APPOINTMENT`; V15 backfilled it from the existing appointments, skipping
+clients with an erased appointment (`client_name_encrypted` NULL). Erasing a
+client or deleting their account deletes the row (account deletion by
+`client_id`, indexed), and a status change never creates one, so an erased
+client gets no counts back.
 
 ```mermaid
 erDiagram
@@ -26,6 +36,7 @@ erDiagram
     BUSINESS_HAS_APPOINTMENTS ||--o{ WORKING_HOURS : "has"
     BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT_PERMISSION_GRANTS : "grants"
     BUSINESS_HAS_APPOINTMENTS ||--o{ SAVED_BUSINESS : "saved by clients"
+    BUSINESS_HAS_APPOINTMENTS ||--o{ CLIENT_APPOINTMENT_STATS : "counts per client"
     APPOINTMENT ||--o{ APPOINTMENT_SERVICES : "line items"
     APPOINTMENT ||--o| APPOINTMENT_PRICE_ADJUSTMENT : "checkout price"
     APPOINTMENT_PRICE_ADJUSTMENT ||--o{ APPOINTMENT_PRICE_ADJUSTMENT_SERVICES : "additional services"
@@ -40,6 +51,7 @@ erDiagram
         byte working_days
         timestamp source_updated_at
         uuid owner_user_id "indexed, business.user_id, set on enable, kept by BusinessEvent.Updated"
+        bool demo "default false; business.demo, set on enable or demo seeding, cleared by AuthEvent.DemoUpgraded or BusinessEvent.Updated, never set by an update; left out of the onboarding report"
         timestamp createdAt
         timestamp updatedAt
     }
@@ -190,6 +202,13 @@ erDiagram
         uuid user_id PK "logical FK -> user.profile.id; deleted with the account"
         uuid business_id PK,FK "indexed; -> business_has_appointments.id, ON DELETE CASCADE"
         timestamp saved_at
+    }
+
+    CLIENT_APPOINTMENT_STATS {
+        uuid business_id PK,FK "-> business_has_appointments.id, ON DELETE CASCADE"
+        uuid client_id PK "logical FK -> business.client.id, indexed; deleted when the client is erased or their account deleted, merged clients' counts added to the surviving client"
+        int appointment_count "the client's appointments in any status except CANCELLED"
+        int no_show_count "the client's NO_SHOW appointments"
     }
 
     EXHAUSTED_EVENT {

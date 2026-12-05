@@ -2,6 +2,7 @@ package com.bookk.appointments.domain.impl.operation
 
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookingQuoteError
 import com.bookk.appointments.domain.api.entity.InstantAppointmentDraft
 import com.bookk.appointments.domain.api.operation.CreateInstantAppointment
@@ -9,6 +10,7 @@ import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
@@ -35,6 +37,7 @@ internal class CreateInstantAppointmentImpl(
     private val requestDataSource: AppointmentRequestDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
     private val appointmentDataSource: AppointmentDataSource,
+    private val statsDataSource: ClientAppointmentStatsDataSource,
     private val settingsDataSource: AppointmentSettingsDataSource,
     private val transactionManager: TransactionManager,
     tokenValidatorFactory: TokenValidatorFactory,
@@ -84,6 +87,7 @@ internal class CreateInstantAppointmentImpl(
             }
             requireBookable(appointment, context.employee.schedule)
             appointmentDataSource.create(appointment).also {
+                statsDataSource.record(AppointmentStatusChange.created(it))
                 eventProducer.send(AppointmentEvent.ClientVisitBooked(it.businessId, it.client.id, it.dateEnd))
             }
         }

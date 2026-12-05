@@ -16,6 +16,8 @@ email channel off. An account with no real email address (an account created
 through Telegram sign-in, until it sets a real address) gets it on Telegram as
 well, even with the Telegram channel off.
 
+The push has the key `account_deletion` and `type` `account.deletion_scheduled`, or `account.deletion_reminder` for a reminder, so a reminder replaces the earlier notice. See [Push notifications](../../push-notifications.md).
+
 ```mermaid
 flowchart TD
     Start([Consume AuthEvent.AccountDeletionScheduled]) --> Dedup{idempotencyKey already processed by notifications?}

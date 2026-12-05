@@ -2,10 +2,12 @@ package com.bookk.appointments.domain.impl.operation
 
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentCancellation
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.operation.CancelAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -21,6 +23,7 @@ private val declineAppointmentLogger = LoggerFactory.getLogger(CancelAppointment
 
 internal class CancelAppointmentImpl(
     private val appointmentDataSource: AppointmentDataSource,
+    private val statsDataSource: ClientAppointmentStatsDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
     private val subscriptionDataSource: AppointmentSubscriptionDataSource,
     private val eventProducer: StandardEventProducer,
@@ -36,6 +39,7 @@ internal class CancelAppointmentImpl(
             .assertOrSelf(PermissionAction.UPDATE, actorId = userId, assigneeId = appointment.employee.userId)
         appointment.requireEditable()
         val cancelled = appointmentDataSource.cancel(cancellation.id, cancellation.reason)
+        statsDataSource.record(AppointmentStatusChange.between(appointment, cancelled))
         sendAppointmentCancelledEvent(cancelled)
         cancelled
     }
@@ -55,6 +59,8 @@ internal class CancelAppointmentImpl(
                 employeeUserId = appointment.employee.userId,
                 price = moneyFormatter.print(appointment.totalAmount),
                 reason = appointment.cancellationReason,
+                appointmentId = appointment.id,
+                businessId = appointment.businessId,
             ),
         )
     }

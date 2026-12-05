@@ -1,7 +1,7 @@
 {
   "uid": "bookk-application",
   "title": "Application",
-  "description": "Monolith traffic, errors, latency, JVM and error logs.",
+  "description": "Monolith traffic, errors, latency, business onboarding, JVM and error logs.",
   "tags": [
     "bookk"
   ],
@@ -569,7 +569,7 @@
     {
       "type": "timeseries",
       "title": "Response time",
-      "description": "Average and 95th percentile over all requests, and the slowest single request of the last ~2 minutes (Micrometer's decaying max). The p95 is interpolated within histogram buckets (5ms \u2026 10s).",
+      "description": "Average and 95th percentile over all requests, and the slowest single request of the last ~2 minutes (Micrometer's decaying max). The p95 is interpolated within histogram buckets (5ms … 10s).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -905,6 +905,211 @@
       }
     },
     {
+      "id": 29,
+      "type": "row",
+      "title": "Onboarding",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "panels": []
+    },
+    {
+      "type": "bargauge",
+      "title": "Businesses by onboarding stage",
+      "description": "Businesses, demo ones left out, that reached each setup stage, in setup order. Counted every 30 minutes; aggregate numbers only.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(onboarding_businesses{job=\"monolith\", stage=\"created\"})",
+          "legendFormat": "created",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(onboarding_businesses{job=\"monolith\", stage=\"appointments_enabled\"})",
+          "legendFormat": "appointments_enabled",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(onboarding_businesses{job=\"monolith\", stage=\"has_service\"})",
+          "legendFormat": "has_service",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(onboarding_businesses{job=\"monolith\", stage=\"work_hours_set\"})",
+          "legendFormat": "work_hours_set",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(onboarding_businesses{job=\"monolith\", stage=\"has_link\"})",
+          "legendFormat": "has_link",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(onboarding_businesses{job=\"monolith\", stage=\"booking_requested\"})",
+          "legendFormat": "booking_requested",
+          "range": false,
+          "instant": true
+        },
+        {
+          "refId": "G",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(onboarding_businesses{job=\"monolith\", stage=\"has_appointment\"})",
+          "legendFormat": "has_appointment",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto"
+      },
+      "id": 30,
+      "gridPos": {
+        "h": 8,
+        "w": 10,
+        "x": 0,
+        "y": 24
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Onboarding over time",
+      "description": "The same counts over time, one line per stage.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (stage) (onboarding_businesses{job=\"monolith\"})",
+          "legendFormat": "{{stage}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "gradientMode": "none",
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 31,
+      "gridPos": {
+        "h": 8,
+        "w": 14,
+        "x": 10,
+        "y": 24
+      }
+    },
+    {
       "id": 11,
       "type": "row",
       "title": "Resources",
@@ -913,7 +1118,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 23
+        "y": 32
       },
       "panels": []
     },
@@ -1036,7 +1241,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 24
+        "y": 33
       }
     },
     {
@@ -1099,7 +1304,7 @@
         "h": 8,
         "w": 6,
         "x": 6,
-        "y": 24
+        "y": 33
       }
     },
     {
@@ -1170,7 +1375,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 24
+        "y": 33
       }
     },
     {
@@ -1241,7 +1446,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 24
+        "y": 33
       }
     },
     {
@@ -1253,7 +1458,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 32
+        "y": 41
       },
       "panels": []
     },
@@ -1340,7 +1545,7 @@
         "h": 4,
         "w": 4,
         "x": 0,
-        "y": 33
+        "y": 42
       }
     },
     {
@@ -1408,7 +1613,7 @@
         "h": 4,
         "w": 4,
         "x": 4,
-        "y": 33
+        "y": 42
       }
     },
     {
@@ -1477,7 +1682,7 @@
         "h": 4,
         "w": 4,
         "x": 8,
-        "y": 33
+        "y": 42
       }
     },
     {
@@ -1563,7 +1768,7 @@
         "h": 4,
         "w": 4,
         "x": 12,
-        "y": 33
+        "y": 42
       }
     },
     {
@@ -1631,7 +1836,7 @@
         "h": 4,
         "w": 4,
         "x": 16,
-        "y": 33
+        "y": 42
       }
     },
     {
@@ -1691,7 +1896,7 @@
         "h": 4,
         "w": 4,
         "x": 20,
-        "y": 33
+        "y": 42
       }
     },
     {
@@ -1778,7 +1983,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 37
+        "y": 46
       }
     },
     {
@@ -1865,7 +2070,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 37
+        "y": 46
       }
     },
     {
@@ -1936,7 +2141,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 37
+        "y": 46
       }
     },
     {
@@ -1948,7 +2153,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 45
+        "y": 54
       },
       "panels": []
     },
@@ -2101,7 +2306,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 46
+        "y": 55
       }
     },
     {
@@ -2139,7 +2344,7 @@
         "h": 14,
         "w": 24,
         "x": 0,
-        "y": 52
+        "y": 61
       }
     }
   ]

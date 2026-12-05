@@ -3,6 +3,7 @@ package com.bookk.business.microservice.route.api
 import com.bookk.business.domain.api.business.entity.BusinessResource
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
 import com.bookk.business.domain.api.employee.operation.GetBookableEmployees
+import com.bookk.business.domain.api.employee.operation.GetEmployee
 import com.bookk.business.domain.api.employee.operation.GetEmployees
 import com.bookk.business.domain.api.employee.operation.SetEmployeePermissions
 import com.bookk.business.domain.api.employee.operation.SetEmployeeSuspension
@@ -69,10 +70,28 @@ fun Route.employeeCrud() {
         }
 
         /**
+         * Get employee
+         *
+         * Summary: Get employee
+         * Description: Returns one employee of the business by id, suspended or not, with the same fields as the employee list, their own current view/update/delete grants included; only users who can view the employees resource may read it
+         * Tag: employee
+         * Security: jwt
+         * Response: 200 application/x-protobuf [com.bookk.business.domain.api.employee.entity.Employee] Employee entity
+         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Employee not found in this business or removed, or user is not allowed to read employees of this business<br>BUSINESS_EMPLOYEE_NOT_EXISTS (200024) Employee not found
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         */
+        get<Api.Employee.Id> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val getEmployee by application.injectScoped<GetEmployee>(BusinessScope)
+
+            call.respondWith(getEmployee(userId = principal.userId, businessId = it.parent.businessId, id = it.id))
+        }
+
+        /**
          * Get bookable employees
          *
          * Summary: Get bookable employees
-         * Description: Returns the employees a client can book with in the business, every employee who is not suspended, with only their name, provided services and schedule; any signed in user may list them
+         * Description: Returns the employees a client can book with in the business, every employee who is not suspended, with only their name, label, provided services and schedule; any signed in user may list them
          * Tag: employee
          * Security: jwt
          * Response: 200 application/protobuf [com.bookk.business.domain.api.employee.entity.BookableEmployee]+ List of bookable employees
@@ -87,13 +106,13 @@ fun Route.employeeCrud() {
          * Update employee
          *
          * Summary: Update employee
-         * Description: Updates the employee profile, schedule and provided services. Permissions are not part of the body and are changed only through the set employee permission endpoint. name takes 2 to 512 characters, lastName 0 to 512, so it may be empty or a single letter
+         * Description: Updates the employee profile, label, schedule and provided services. Permissions are not part of the body and are changed only through the set employee permission endpoint. name takes 2 to 512 characters, lastName 0 to 512, so it may be empty or a single letter. label is the employee's role, such as Senior stylist, trimmed, a blank one stored as none, at most 100 characters; a body without a label clears it
          * Tag: employee
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel]
          * Response: 200 application/x-protobuf [com.bookk.business.domain.api.employee.entity.Employee] Updated employee
          * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Employee is not found or the caller has no rights to edit it
-         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Update employee errors<br>BUSINESS_EMPLOYEE_VALIDATION_ERROR (200021) Invalid employee name, last name, phone or email<br>BUSINESS_EMPLOYEE_ACTIVE_DAY_WITHOUT_WORK_HOURS (200022) Active day must have at least one work hour<br>BUSINESS_EMPLOYEE_EMPTY_WORK_HOUR_RANGE (200043) Working range must not start and end at the same time<br>BUSINESS_EMPLOYEE_INVALID_DAY_OFF_RANGE (200023) Day off range start date must not be after end date
+         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Update employee errors<br>BUSINESS_EMPLOYEE_VALIDATION_ERROR (200021) Invalid employee name, last name, phone, email or label<br>BUSINESS_EMPLOYEE_ACTIVE_DAY_WITHOUT_WORK_HOURS (200022) Active day must have at least one work hour<br>BUSINESS_EMPLOYEE_EMPTY_WORK_HOUR_RANGE (200043) Working range must not start and end at the same time<br>BUSINESS_EMPLOYEE_INVALID_DAY_OFF_RANGE (200023) Day off range start date must not be after end date
          * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
          * See: docs/operations/business/update-employee.md
          */

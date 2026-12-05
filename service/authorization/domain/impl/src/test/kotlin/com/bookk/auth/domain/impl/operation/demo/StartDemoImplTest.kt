@@ -100,6 +100,18 @@ internal class StartDemoImplTest {
     }
 
     @Test
+    fun `should create the demo user as one starting a business so the agreement is required`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        fixture.sut.invoke(fixture.request, Language.PL)
+
+        then()
+        assertTrue(fixture.createdUser.captured.startsBusiness)
+    }
+
+    @Test
     fun `should register the device and sign it in with the device uuid`() = runUnitTest {
         given()
         val fixture = SutFixture()

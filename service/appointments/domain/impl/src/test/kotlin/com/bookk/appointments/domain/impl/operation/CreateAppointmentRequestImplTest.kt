@@ -924,7 +924,7 @@ internal class CreateAppointmentRequestImplTest {
     }
 
     @Test
-    fun `should carry the stored request id in the request created event`() = runUnitTest {
+    fun `should carry the stored request id and its business in the request created event`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
@@ -959,6 +959,7 @@ internal class CreateAppointmentRequestImplTest {
         then()
         assertTrue(result.isSuccess)
         assertEquals(stored.single().id, eventSlot.captured.requestId)
+        assertEquals(businessId, eventSlot.captured.businessId)
     }
 
     @Test

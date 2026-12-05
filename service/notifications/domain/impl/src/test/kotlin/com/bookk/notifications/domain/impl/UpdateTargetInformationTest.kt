@@ -20,6 +20,7 @@ import io.mockk.coVerifyOrder
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.spyk
+import library.email.PlaceholderEmail
 import library.encryption.test.InMemorySubjectKeys
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -46,12 +47,15 @@ internal class UpdateTargetInformationTest {
     private val userId = Uuid.random()
     private val updatedAt = Instant.fromEpochMilliseconds(1000)
 
-    private fun SutFixture.settingsFound(telegram: NotificationChannelSettings = offeredTelegram()) {
+    private fun SutFixture.settingsFound(
+        telegram: NotificationChannelSettings = offeredTelegram(),
+        email: NotificationChannelSettings = NotificationChannelSettings.stub(channel = CommunicationChannel.EMAIL),
+    ) {
         transactionManager.mockTransaction()
         coEvery { getNotificationSettings.invoke(userId) } returns
             Result.success(NotificationSettings.stub(userId = userId))
         coEvery { notificationSettingsDataSource.getByUserId(userId) } returns
-            NotificationSettings.stub(userId = userId, channels = listOf(telegram))
+            NotificationSettings.stub(userId = userId, channels = listOf(telegram, email))
         coEvery { notificationSettingsDataSource.upsert(any<NotificationChannelSettings>()) } just Runs
     }
 
@@ -295,6 +299,128 @@ internal class UpdateTargetInformationTest {
         with(fixture) {
             settingsFound(offeredTelegram().copy(availableToClients = false))
             coEvery { targetDataSource.updateEmail(userId, "user@example.com", updatedAt) } returns true
+        }
+
+        whenn()
+        fixture.sut.invoke(userId, listOf(Target.Email("user@example.com")), updatedAt)
+
+        then()
+        coVerify(exactly = 0) { fixture.notificationSettingsDataSource.upsert(any<NotificationChannelSettings>()) }
+    }
+
+    @Test
+    fun `should turn on the email channel when the first email target of an email account is saved`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val email = NotificationChannelSettings.stub(channel = CommunicationChannel.EMAIL, enabled = false)
+        with(fixture) {
+            settingsFound(email = email)
+            coEvery { targetDataSource.updateEmail(userId, "user@example.com", updatedAt) } returns false
+            coEvery { targetDataSource.hasEmail(userId) } returns false
+            coEvery { targetDataSource.insertEmail(userId, "user@example.com", updatedAt) } just Runs
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, listOf(Target.Email("user@example.com")), updatedAt)
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 1) { fixture.notificationSettingsDataSource.upsert(email.copy(enabled = true)) }
+    }
+
+    @Test
+    fun `should turn on only the Telegram channel for an account created through Telegram`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val placeholder = PlaceholderEmail.forTelegramUser(123456789)
+        val telegram = offeredTelegram().copy(enabled = false)
+        val email = NotificationChannelSettings.stub(channel = CommunicationChannel.EMAIL, enabled = false)
+        with(fixture) {
+            settingsFound(telegram = telegram, email = email)
+            coEvery { targetDataSource.updateEmail(userId, placeholder, updatedAt) } returns false
+            coEvery { targetDataSource.hasEmail(userId) } returns false
+            coEvery { targetDataSource.insertEmail(userId, placeholder, updatedAt) } just Runs
+            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns false
+            coEvery { targetDataSource.hasTelegram(userId) } returns false
+            coEvery { targetDataSource.insertTelegram(userId, "123456789") } just Runs
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(
+            userId,
+            listOf(Target.Email(placeholder), Target.Telegram(123456789)),
+            updatedAt,
+        )
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 1) { fixture.notificationSettingsDataSource.upsert(telegram.copy(enabled = true)) }
+        coVerify(exactly = 1) { fixture.notificationSettingsDataSource.upsert(any<NotificationChannelSettings>()) }
+    }
+
+    @Test
+    fun `should not turn on the email channel for a demo account's placeholder email`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val placeholder = PlaceholderEmail.forDemoUser(Uuid.random())
+        with(fixture) {
+            settingsFound()
+            coEvery { targetDataSource.updateEmail(userId, placeholder, updatedAt) } returns false
+            coEvery { targetDataSource.hasEmail(userId) } returns false
+            coEvery { targetDataSource.insertEmail(userId, placeholder, updatedAt) } just Runs
+        }
+
+        whenn()
+        fixture.sut.invoke(userId, listOf(Target.Email(placeholder)), updatedAt)
+
+        then()
+        coVerify(exactly = 0) { fixture.notificationSettingsDataSource.upsert(any<NotificationChannelSettings>()) }
+    }
+
+    @Test
+    fun `should not turn the email channel back on when the email target is updated`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        with(fixture) {
+            settingsFound(email = NotificationChannelSettings.stub(channel = CommunicationChannel.EMAIL))
+            coEvery { targetDataSource.updateEmail(userId, "new@example.com", updatedAt) } returns true
+        }
+
+        whenn()
+        fixture.sut.invoke(userId, listOf(Target.Email("new@example.com")), updatedAt)
+
+        then()
+        coVerify(exactly = 0) { fixture.notificationSettingsDataSource.upsert(any<NotificationChannelSettings>()) }
+    }
+
+    @Test
+    fun `should not turn the email channel on when a stored email target was not updated`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        with(fixture) {
+            settingsFound()
+            coEvery { targetDataSource.updateEmail(userId, "stale@example.com", updatedAt) } returns false
+            coEvery { targetDataSource.hasEmail(userId) } returns true
+        }
+
+        whenn()
+        fixture.sut.invoke(userId, listOf(Target.Email("stale@example.com")), updatedAt)
+
+        then()
+        coVerify(exactly = 0) { fixture.notificationSettingsDataSource.upsert(any<NotificationChannelSettings>()) }
+    }
+
+    @Test
+    fun `should not rewrite an email channel that is already turned on`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        with(fixture) {
+            settingsFound(
+                email = NotificationChannelSettings.stub(channel = CommunicationChannel.EMAIL, enabled = true),
+            )
+            coEvery { targetDataSource.updateEmail(userId, "user@example.com", updatedAt) } returns false
+            coEvery { targetDataSource.hasEmail(userId) } returns false
+            coEvery { targetDataSource.insertEmail(userId, "user@example.com", updatedAt) } just Runs
         }
 
         whenn()

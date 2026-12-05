@@ -68,4 +68,5 @@ and stays a demo; the next attempt may use that same email, which the start
 step accepts because it already belongs to this user.
 
 **Consumed by:** `AuthEvent.DemoUpgraded` → [business: clear the demo
-flag and limits](../business/on-demo-upgraded.md).
+flag and limits](../business/on-demo-upgraded.md), [appointments: clear the
+demo flag of the business copies](../appointments/on-demo-upgraded.md).

@@ -4,12 +4,14 @@ import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentCancellation
 import com.bookk.appointments.domain.api.entity.AppointmentCompletedBy
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.AppointmentStatusError
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
@@ -21,6 +23,7 @@ import com.bookk.core.test.whenn
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.datetime.TimeZone
@@ -39,6 +42,7 @@ internal class CancelAppointmentImplTest {
 
     private class SutFixture {
         val appointmentDataSource = mockk<AppointmentDataSource>()
+        val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
         val subscriptionDataSource = mockk<AppointmentSubscriptionDataSource>()
         val eventProducer = mockk<StandardEventProducer>(relaxed = true)
@@ -46,6 +50,7 @@ internal class CancelAppointmentImplTest {
 
         val sut = CancelAppointmentImpl(
             appointmentDataSource,
+            statsDataSource,
             appointmentPermissionDataSource,
             subscriptionDataSource,
             eventProducer,
@@ -286,6 +291,32 @@ internal class CancelAppointmentImplTest {
     }
 
     @Test
+    fun `should name the cancelled appointment and its business in its cancellation event`() = runUnitTest {
+        val fixture = SutFixture()
+        given()
+        fixture.transactionManager.mockTransaction()
+        val clientUserId = Uuid.random()
+        val appointment = Appointment.stub(id = testCancellation.id, businessId = testBusinessId, date = upcoming)
+            .let { it.copy(client = it.client.copy(userId = clientUserId), status = AppointmentStatus.SCHEDULED) }
+        val eventSlot = slot<AppointmentEvent.Cancelled>()
+
+        coEvery { fixture.appointmentPermissionDataSource.getPermission(testUserId, testBusinessId) } returns
+            ResourcePermission(view = false, update = true, delete = false)
+        coEvery { fixture.appointmentDataSource.getForUpdate(testCancellation.id) } returns appointment
+        coEvery { fixture.appointmentDataSource.cancel(testCancellation.id, testCancellation.reason) } returns
+            appointment.copy(status = AppointmentStatus.CANCELLED)
+        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(testBusinessId) } returns BusinessSnapshot.stub()
+        coEvery { fixture.eventProducer.send(capture(eventSlot), any()) } returns Unit
+
+        whenn()
+        fixture.sut.invoke(testUserId, testCancellation)
+
+        then()
+        assertEquals(appointment.id, eventSlot.captured.appointmentId)
+        assertEquals(testBusinessId, eventSlot.captured.businessId)
+    }
+
+    @Test
     fun `should name no client account on the cancellation of a client without one`() = runUnitTest {
         val fixture = SutFixture()
         given()
@@ -480,5 +511,52 @@ internal class CancelAppointmentImplTest {
         assertTrue(result.exceptionOrNull() is Error.NotFound)
         assertTrue(rolledBack)
         coVerify(exactly = 0) { fixture.eventProducer.send(any(), any()) }
+    }
+
+    @Test
+    fun `should record the cancellation in the client's appointment counts`() = runUnitTest {
+        val fixture = SutFixture()
+        given()
+        fixture.transactionManager.mockTransaction()
+        val appointment = Appointment.stub(id = testCancellation.id, businessId = testBusinessId, date = upcoming)
+        coEvery { fixture.appointmentPermissionDataSource.getPermission(testUserId, testBusinessId) } returns
+            ResourcePermission(view = false, update = true, delete = false)
+        coEvery { fixture.appointmentDataSource.getForUpdate(testCancellation.id) } returns appointment
+        coEvery { fixture.appointmentDataSource.cancel(testCancellation.id, testCancellation.reason) } returns
+            appointment.copy(status = AppointmentStatus.CANCELLED)
+        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(testBusinessId) } returns mockk(relaxed = true)
+
+        whenn()
+        fixture.sut.invoke(testUserId, testCancellation)
+
+        then()
+        val cancellation = AppointmentStatusChange(
+            testBusinessId,
+            appointment.client.id,
+            from = AppointmentStatus.SCHEDULED,
+            to = AppointmentStatus.CANCELLED,
+        )
+        coVerifyOrder {
+            fixture.appointmentDataSource.cancel(testCancellation.id, testCancellation.reason)
+            fixture.statsDataSource.record(cancellation)
+        }
+    }
+
+    @Test
+    fun `should not record a change in the client's appointment counts when cancelling is rejected`() = runUnitTest {
+        val fixture = SutFixture()
+        given()
+        fixture.transactionManager.mockTransaction()
+        val appointment = Appointment.stub(id = testCancellation.id, businessId = testBusinessId, date = upcoming)
+            .copy(status = AppointmentStatus.CANCELLED)
+        coEvery { fixture.appointmentPermissionDataSource.getPermission(testUserId, testBusinessId) } returns
+            ResourcePermission(view = false, update = true, delete = false)
+        coEvery { fixture.appointmentDataSource.getForUpdate(testCancellation.id) } returns appointment
+
+        whenn()
+        fixture.sut.invoke(testUserId, testCancellation)
+
+        then()
+        coVerify(exactly = 0) { fixture.statsDataSource.record(any()) }
     }
 }

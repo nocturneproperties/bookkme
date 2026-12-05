@@ -24,7 +24,7 @@ flowchart TD
     OwnerGone -- deleted --> R404
     OwnerGone -- has an account --> AssertOwner{permission covers FULL?}
     AssertOwner -- No --> R404([404 Error.OperationNotAllowed])
-    AssertOwner -- Yes --> Attach["AppointmentSubscriptionDataSource.attachBusiness BusinessSnapshot - owner_user_id = business.ownerUserId, not the caller"]
+    AssertOwner -- Yes --> Attach["AppointmentSubscriptionDataSource.attachBusiness BusinessSnapshot - owner_user_id = business.ownerUserId, not the caller; demo = business.demo"]
     Attach --> SetPerm[AppointmentPermissionDataSource.setPermission userId businessId FULL]
     SetPerm --> CreateSettings[AppointmentSettingsDataSource.create default AppointmentSettings]
     CreateSettings --> Constraint{Unique constraint violated?}

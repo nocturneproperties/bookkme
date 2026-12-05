@@ -40,6 +40,7 @@ internal class EnableAppointmentsForBusinessImpl(
                     isEnabled = true,
                     schedule = business.schedule,
                     ownerUserId = business.ownerUserId,
+                    demo = business.demo,
                 ),
             )
             appointmentPermissionDataSource.setPermission(

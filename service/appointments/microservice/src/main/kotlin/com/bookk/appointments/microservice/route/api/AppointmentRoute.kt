@@ -14,6 +14,7 @@ import com.bookk.appointments.domain.api.operation.CreateInstantAppointment
 import com.bookk.appointments.domain.api.operation.GetAppointment
 import com.bookk.appointments.domain.api.operation.GetAppointmentHistory
 import com.bookk.appointments.domain.api.operation.GetAppointmentsForDate
+import com.bookk.appointments.domain.api.operation.GetClientAppointmentStats
 import com.bookk.appointments.domain.api.operation.MarkAppointmentNoShow
 import com.bookk.appointments.domain.api.operation.UpdateAppointment
 import com.bookk.appointments.domain.impl.di.AppointmentsScope
@@ -112,6 +113,24 @@ fun Routing.appointment() {
             val getAppointments by application.injectScoped<GetAppointmentsForDate>(AppointmentsScope)
 
             call.respondWith(getAppointments(principal.userId, it.businessId, it.date, it.employeeId))
+        }
+
+        /**
+         * Get client appointment stats
+         *
+         * Summary: Get client appointment stats
+         * Description: How many appointments the business's client with this clientId has, in any status except cancelled (scheduled, completed, no-show and unresolved), and how many of them are no-shows. Stored and updated with every appointment change, so the read costs the same for any history. A client without appointments, or an id that isn't a client of this business, gets zeros
+         * Tag: appointment
+         * Security: jwt
+         * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.ClientAppointmentStats] The client's appointment and no-show counts
+         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller has no appointments view permission in this business
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         */
+        get<Api.Appointment.ClientStats> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val getClientAppointmentStats by application.injectScoped<GetClientAppointmentStats>(AppointmentsScope)
+
+            call.respondWith(getClientAppointmentStats(principal.userId, it.businessId, it.clientId))
         }
 
         /**

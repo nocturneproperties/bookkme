@@ -2,6 +2,7 @@ package com.bookk.user.microservice.route
 
 import com.bookk.user.microservice.route.api.getCurrentUser
 import com.bookk.user.microservice.route.api.getHealthCheck
+import com.bookk.user.microservice.route.api.internal.getFounderProfile
 import com.bookk.user.microservice.route.api.internal.getUserByEmail
 import com.bookk.user.microservice.route.api.internal.getUserById
 import com.bookk.user.microservice.route.api.internal.postChangeTelegramUsername
@@ -21,6 +22,7 @@ fun Routing.userRoute() {
     postChangeUserEmail()
     postChangeTelegramUsername()
     postUpgradeDemoProfile()
+    getFounderProfile()
     getCurrentUser()
     patchUser()
     legalDocuments()

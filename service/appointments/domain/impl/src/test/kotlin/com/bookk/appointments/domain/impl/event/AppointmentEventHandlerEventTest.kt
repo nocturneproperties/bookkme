@@ -4,6 +4,7 @@ import com.bookk.appointments.domain.api.operation.DeleteBusinessAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteClientAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteUserAppointmentData
 import com.bookk.appointments.domain.api.operation.SeedDemoAppointments
+import com.bookk.appointments.domain.impl.operation.EndAppointmentsDemo
 import com.bookk.appointments.domain.impl.operation.LinkClientUser
 import com.bookk.appointments.domain.impl.operation.SyncEmployeePermission
 import com.bookk.appointments.domain.impl.operation.UpdateBusinessInformation
@@ -60,6 +61,7 @@ internal class AppointmentEventHandlerEventTest {
             KafkaTestBroker.createTopic(BusinessEvent.ClientLinked.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(BusinessEvent.ClientDeleted.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(BusinessEvent.DemoBusinessSeeded.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AuthEvent.DemoUpgraded.TOPIC, partitions = 3)
         }
     }
 
@@ -71,6 +73,7 @@ internal class AppointmentEventHandlerEventTest {
         val linkClientUser = mockk<LinkClientUser>()
         val deleteClientAppointmentData = mockk<DeleteClientAppointmentData>()
         val seedDemoAppointments = mockk<SeedDemoAppointments>()
+        val endAppointmentsDemo = mockk<EndAppointmentsDemo>()
         val transactionManager = mockedTransactionManager()
         val consumer = KafkaEventConsumer(
             servers = KafkaTestBroker.servers,
@@ -90,6 +93,7 @@ internal class AppointmentEventHandlerEventTest {
             linkClientUser,
             deleteClientAppointmentData,
             seedDemoAppointments,
+            endAppointmentsDemo,
         )
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -383,5 +387,28 @@ internal class AppointmentEventHandlerEventTest {
                 event.clientIds,
             )
         }
+    }
+
+    @Test
+    fun `should end the demo of the user's businesses when the auth service upgrades the demo`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val arrived = CountDownLatch(1)
+        coEvery { fixture.endAppointmentsDemo(userId) } answers {
+            arrived.countDown()
+            Result.success(Unit)
+        }
+
+        whenn()
+        withContext(Dispatchers.IO) {
+            fixture.start()
+            producer().send(AuthEvent.DemoUpgraded(userId = userId))
+            arrived.await(20, TimeUnit.SECONDS)
+        }
+        fixture.stop()
+
+        then()
+        coVerify(exactly = 1) { fixture.endAppointmentsDemo(userId) }
     }
 }

@@ -149,6 +149,7 @@ internal class CreateAppointmentRequestImpl(
                 timeZone = business.timeZone,
                 price = moneyFormatter.print(request.totalAmount),
                 requestId = request.id,
+                businessId = request.businessId,
                 serviceNames = request.services.map { it.name },
             ),
         )

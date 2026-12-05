@@ -202,20 +202,52 @@ internal class CreateClientImplTest {
     }
 
     @Test
-    fun `should return error when neither phone nor email is provided`() = runUnitTest {
+    fun `should create detached client successfully when only a telegram username is provided`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val businessId = Uuid.random()
-        val client = Client.Detached.stub(phone = null, email = null)
-        fixture.transactionManager.mockTransaction()
+        val client = Client.Detached.stub(phone = null, email = null, telegramUsername = "client_tg")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.createDetachedClient(businessId, client) } returns client
+        }
 
         whenn()
         val result = fixture.sut(requestUserId, businessId, client)
 
         then()
-        assertTrue(result.isFailure)
+        assertTrue(result.isSuccess)
+        assertEquals("client_tg", result.getOrNull()?.telegramUsername)
+    }
+
+    @Test
+    fun `should return error when phone and email are missing and the telegram username is blank`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val client = Client.Detached.stub(phone = null, email = null, telegramUsername = "   ")
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, client)
+
+        then()
         assertTrue(result.exceptionOrNull() is CreateClient.Error.MissingContactInfo)
-        coVerify(exactly = 0) { fixture.clientDataSource.createDetachedClient(any(), any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should return error when neither phone, email nor telegram username is provided`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val client = Client.Detached.stub(phone = null, email = null)
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, client)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateClient.Error.MissingContactInfo)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test
@@ -243,14 +275,13 @@ internal class CreateClientImplTest {
         val fixture = SutFixture()
         val businessId = Uuid.random()
         val client = Client.Detached.stub(name = "A".repeat(513))
-        fixture.transactionManager.mockTransaction()
 
         whenn()
         val result = fixture.sut(requestUserId, businessId, client)
 
         then()
-        assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is CreateClient.Error.ClientValidationError)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test
@@ -318,14 +349,13 @@ internal class CreateClientImplTest {
         val fixture = SutFixture()
         val businessId = Uuid.random()
         val client = Client.Detached.stub(lastName = "A".repeat(513))
-        fixture.transactionManager.mockTransaction()
 
         whenn()
         val result = fixture.sut(requestUserId, businessId, client)
 
         then()
-        assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is CreateClient.Error.ClientValidationError)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test
@@ -334,14 +364,13 @@ internal class CreateClientImplTest {
         val fixture = SutFixture()
         val businessId = Uuid.random()
         val client = Client.Detached.stub(phone = "call-me-maybe")
-        fixture.transactionManager.mockTransaction()
 
         whenn()
         val result = fixture.sut(requestUserId, businessId, client)
 
         then()
-        assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is CreateClient.Error.ClientValidationError)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test
@@ -350,14 +379,13 @@ internal class CreateClientImplTest {
         val fixture = SutFixture()
         val businessId = Uuid.random()
         val client = Client.Detached.stub(phone = "12")
-        fixture.transactionManager.mockTransaction()
 
         whenn()
         val result = fixture.sut(requestUserId, businessId, client)
 
         then()
-        assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is CreateClient.Error.ClientValidationError)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test
@@ -445,15 +473,13 @@ internal class CreateClientImplTest {
         val fixture = SutFixture()
         val businessId = Uuid.random()
         val client = Client.Detached.stub(phone = "   ", email = "   ")
-        fixture.transactionManager.mockTransaction()
 
         whenn()
         val result = fixture.sut(requestUserId, businessId, client)
 
         then()
-        assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is CreateClient.Error.MissingContactInfo)
-        coVerify(exactly = 0) { fixture.clientDataSource.createDetachedClient(any(), any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test
@@ -462,16 +488,66 @@ internal class CreateClientImplTest {
         val fixture = SutFixture()
         val businessId = Uuid.random()
         val client = Client.Detached.stub(email = "not-an-email")
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, client)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateClient.Error.ClientValidationError)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should store the Telegram username of a detached client without its leading at sign`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val client = Client.Detached.stub(telegramUsername = "  @jane_doe  ")
+        val normalized = client.copy(telegramUsername = "jane_doe")
         with(fixture) {
             transactionManager.mockTransaction()
+            coEvery { clientDataSource.createDetachedClient(businessId, normalized) } returns normalized
         }
 
         whenn()
         val result = fixture.sut(requestUserId, businessId, client)
 
         then()
-        assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull() is CreateClient.Error.ClientValidationError)
-        coVerify(exactly = 0) { fixture.clientDataSource.createDetachedClient(any(), any()) }
+        assertEquals("jane_doe", result.getOrThrow().telegramUsername)
+        coVerify(exactly = 1) { fixture.clientDataSource.createDetachedClient(businessId, normalized) }
+    }
+
+    @Test
+    fun `should store no Telegram username when a blank one is given`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val client = Client.Detached.stub(telegramUsername = "   ")
+        val normalized = client.copy(telegramUsername = null)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.createDetachedClient(businessId, normalized) } returns normalized
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, client)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.clientDataSource.createDetachedClient(businessId, normalized) }
+    }
+
+    @Test
+    fun `should reject an invalid Telegram username before opening a transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val client = Client.Detached.stub(telegramUsername = "jane doe")
+
+        whenn()
+        val result = fixture.sut(requestUserId, Uuid.random(), client)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateClient.Error.TelegramUsernameInvalid)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 }

@@ -23,6 +23,32 @@ internal class AccountDormancyWarningNotificationTest {
     )
 
     @Test
+    fun `should identify the dormancy warning push by its type`() = runUnitTest {
+        given()
+        val event = event(final = false)
+
+        whenn()
+        val subject = event.notification.push(Language.EN).subject
+
+        then()
+        assertEquals("account_dormancy", subject?.key)
+        assertEquals(mapOf("type" to "account.dormancy_warning"), subject?.data)
+    }
+
+    @Test
+    fun `should identify the final dormancy warning push under the same key`() = runUnitTest {
+        given()
+        val event = event(final = true)
+
+        whenn()
+        val subject = event.notification.push(Language.EN).subject
+
+        then()
+        assertEquals("account_dormancy", subject?.key)
+        assertEquals(mapOf("type" to "account.dormancy_final_warning"), subject?.data)
+    }
+
+    @Test
     fun `should be an account notification the user cannot switch off`() = runUnitTest {
         given()
         val event = event()

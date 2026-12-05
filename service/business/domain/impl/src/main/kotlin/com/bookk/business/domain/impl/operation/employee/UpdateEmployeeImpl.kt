@@ -22,13 +22,14 @@ internal class UpdateEmployeeImpl(
     private val transactionManager: TransactionManager,
 ) : UpdateEmployee {
     override suspend fun invoke(requestUserId: Uuid, employee: EmployeeUpdateModel): Result<Employee> {
-        val inputError = employee.inputError()
+        val normalized = employee.copy(label = employee.label?.trim()?.ifEmpty { null })
+        val inputError = normalized.inputError()
         if (inputError != null) return Result.failure(inputError)
         return transactionManager.transaction {
-            businessPermissionDataSource.getPermission(requestUserId, employee.businessId, BusinessResource.EMPLOYEES)
+            businessPermissionDataSource.getPermission(requestUserId, normalized.businessId, BusinessResource.EMPLOYEES)
                 .assert(PermissionAction.UPDATE)
-            employeeDataSource.getEmployee(employee.businessId, employee.id) ?: throw Error.NotFound()
-            employeeDataSource.updateEmployee(employee)
+            employeeDataSource.getEmployee(normalized.businessId, normalized.id) ?: throw Error.NotFound()
+            employeeDataSource.updateEmployee(normalized)
         }
     }
 
@@ -36,8 +37,11 @@ internal class UpdateEmployeeImpl(
         val hasInvalidName = !NameValidator.isValid(name) || !NameValidator.isValid(lastName, minLength = 0)
         val hasInvalidPhone = phone?.let { !PhoneValidator.isValid(it) } == true
         val hasInvalidEmail = email?.let { !EmailValidator.isValid(it) } == true
+        val hasInvalidLabel =
+            label?.let { !NameValidator.isValid(it, minLength = 1, Employee.LABEL_MAX_LENGTH) } == true
         return when {
-            hasInvalidName || hasInvalidPhone || hasInvalidEmail -> UpdateEmployee.Error.ValidationError()
+            hasInvalidName || hasInvalidPhone || hasInvalidEmail || hasInvalidLabel ->
+                UpdateEmployee.Error.ValidationError()
 
             schedule.days.values.any { it.isActive && it.workingTime.isEmpty() } ->
                 UpdateEmployee.Error.ActiveDayWithoutWorkHours()

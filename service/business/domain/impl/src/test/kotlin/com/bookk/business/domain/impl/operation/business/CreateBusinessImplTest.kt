@@ -17,10 +17,12 @@ import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import com.bookk.server.user.client.UserClient
+import com.bookk.server.user.client.api.FounderSnapshot
 import com.bookk.server.user.client.api.UserSnapshot
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
+import io.mockk.confirmVerified
 import io.mockk.mockk
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -42,7 +44,9 @@ internal class CreateBusinessImplTest {
         val businessLinkDataSource = mockk<BusinessLinkDataSource>(relaxUnitFun = true) {
             coEvery { getLinkByNameForUpdate(any()) } returns null
         }
-        val userClient = mockk<UserClient>()
+        val userClient = mockk<UserClient> {
+            coEvery { getFounder(any()) } answers { Result.success(founder(firstArg(), accepted = true)) }
+        }
         val transactionManager = mockk<TransactionManager>()
         val sut = CreateBusinessImpl(
             businessDataSource,
@@ -51,6 +55,20 @@ internal class CreateBusinessImplTest {
             userClient,
             transactionManager,
         )
+
+        fun ownerAcceptedDocuments(userId: Uuid, accepted: Boolean) {
+            coEvery { userClient.getFounder(userId) } returns Result.success(founder(userId, accepted))
+        }
+
+        private fun founder(userId: Uuid, accepted: Boolean): FounderSnapshot {
+            return FounderSnapshot.stub(UserSnapshot.stub(id = userId), legalDocumentsAccepted = accepted)
+        }
+
+        fun creates(userId: Uuid, business: Business) {
+            transactionManager.mockTransaction()
+            coEvery { businessDataSource.createBusiness(userId, any(), any(), any(), any()) } returns business
+            coEvery { employeeDataSource.createEmployee(any()) } returns Employee.stub(businessId = business.id)
+        }
     }
 
     @Test
@@ -65,11 +83,7 @@ internal class CreateBusinessImplTest {
         }
 
         whenn()
-        val result = fixture.sut(
-            userId,
-            BusinessCreateRequest(name = "Name", currencyCode = "USD", timeZone = TimeZone.UTC),
-            isDemo = false,
-        )
+        val result = fixture.sut(userId, request(), isDemo = false)
 
         then()
         assertTrue(result.exceptionOrNull() is CreateBusiness.Error.OwnedBusinessesLimitReached)
@@ -86,17 +100,12 @@ internal class CreateBusinessImplTest {
             transactionManager.mockTransaction()
             coEvery { userLimitsDataSource.lockForUser(userId) } returns UserLimits.stub(userId, maxBusinesses = 2)
             coEvery { businessDataSource.countBusinessesOwnedBy(userId) } returns 1
-            coEvery { userClient.getUserById(userId) } returns Result.success(UserSnapshot.stub(id = userId))
             coEvery { businessDataSource.createBusiness(userId, "Name", "USD", TimeZone.UTC) } returns business
             coEvery { employeeDataSource.createEmployee(any()) } returns Employee.stub(businessId = business.id)
         }
 
         whenn()
-        val result = fixture.sut(
-            userId,
-            BusinessCreateRequest(name = "Name", currencyCode = "USD", timeZone = TimeZone.UTC),
-            isDemo = false,
-        )
+        val result = fixture.sut(userId, request(), isDemo = false)
 
         then()
         assertTrue(result.isSuccess)
@@ -105,6 +114,28 @@ internal class CreateBusinessImplTest {
             fixture.businessDataSource.countBusinessesOwnedBy(userId)
             fixture.businessDataSource.createBusiness(userId, "Name", "USD", TimeZone.UTC)
         }
+    }
+
+    @Test
+    fun `should read the owner from the user service outside the transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        var readInTransaction: Boolean? = null
+        with(fixture) {
+            creates(userId, Business.stub())
+            coEvery { userClient.getFounder(userId) } coAnswers {
+                readInTransaction = transactionManager.isInTransaction()
+                Result.success(FounderSnapshot.stub(UserSnapshot.stub(id = userId)))
+            }
+        }
+
+        whenn()
+        val result = fixture.sut(userId, request(), isDemo = false)
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(false, readInTransaction)
     }
 
     @Test
@@ -124,16 +155,12 @@ internal class CreateBusinessImplTest {
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { businessDataSource.createBusiness(userId, "Name", "USD", TimeZone.UTC) } returns business
-            coEvery { userClient.getUserById(userId) } returns Result.success(user)
+            coEvery { userClient.getFounder(userId) } returns Result.success(FounderSnapshot.stub(user))
             coEvery { employeeDataSource.createEmployee(any()) } returns ownerEmployee
         }
 
         whenn()
-        val result = fixture.sut(
-            userId,
-            BusinessCreateRequest(name = "Name", currencyCode = "USD", timeZone = TimeZone.UTC),
-            isDemo = false,
-        )
+        val result = fixture.sut(userId, request(), isDemo = false)
 
         then()
         assertTrue(result.isSuccess)
@@ -167,12 +194,11 @@ internal class CreateBusinessImplTest {
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { businessDataSource.createBusiness(userId, "Name", "USD", TimeZone.UTC) } returns business
-            coEvery { userClient.getUserById(userId) } returns Result.success(UserSnapshot.stub(id = userId))
             coEvery { employeeDataSource.createEmployee(any()) } returns Employee.stub(businessId = business.id)
         }
 
         whenn()
-        fixture.sut(userId, BusinessCreateRequest(name = "Name", currencyCode = "USD", timeZone = TimeZone.UTC), false)
+        fixture.sut(userId, request(), false)
 
         then()
         coVerify(exactly = 1) {
@@ -187,11 +213,7 @@ internal class CreateBusinessImplTest {
         fixture.transactionManager.mockTransaction()
 
         whenn()
-        val result = fixture.sut(
-            Uuid.random(),
-            BusinessCreateRequest(name = "A", currencyCode = "USD", timeZone = TimeZone.UTC),
-            isDemo = false,
-        )
+        val result = fixture.sut(Uuid.random(), request(name = "A"), isDemo = false)
 
         then()
         assertTrue(result.isFailure)
@@ -205,11 +227,7 @@ internal class CreateBusinessImplTest {
         fixture.transactionManager.mockTransaction()
 
         whenn()
-        val result = fixture.sut(
-            Uuid.random(),
-            BusinessCreateRequest(name = "A".repeat(513), currencyCode = "USD", timeZone = TimeZone.UTC),
-            isDemo = false,
-        )
+        val result = fixture.sut(Uuid.random(), request(name = "A".repeat(513)), isDemo = false)
 
         then()
         assertTrue(result.isFailure)
@@ -225,17 +243,12 @@ internal class CreateBusinessImplTest {
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { businessDataSource.countBusinessesOwnedBy(userId) } returns 1
-            coEvery { userClient.getUserById(userId) } returns Result.success(UserSnapshot.stub(id = userId))
             coEvery { businessDataSource.createBusiness(userId, "Name", "USD", TimeZone.UTC) } returns business
             coEvery { employeeDataSource.createEmployee(any()) } returns Employee.stub(businessId = business.id)
         }
 
         whenn()
-        val result = fixture.sut(
-            userId,
-            BusinessCreateRequest(name = "Name", currencyCode = "USD", timeZone = TimeZone.UTC),
-            isDemo = false,
-        )
+        val result = fixture.sut(userId, request(), isDemo = false)
 
         then()
         assertEquals(business.id, result.getOrNull()?.id)
@@ -249,11 +262,7 @@ internal class CreateBusinessImplTest {
         fixture.transactionManager.mockTransaction()
 
         whenn()
-        val result = fixture.sut(
-            userId,
-            BusinessCreateRequest(name = "Name", currencyCode = "ABC", timeZone = TimeZone.UTC),
-            isDemo = false,
-        )
+        val result = fixture.sut(userId, request(currencyCode = "ABC"), isDemo = false)
 
         then()
         assertTrue(result.exceptionOrNull() is CreateBusiness.Error.InvalidCurrency)
@@ -269,12 +278,11 @@ internal class CreateBusinessImplTest {
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { businessDataSource.createBusiness(userId, "Name", "USD", TimeZone.UTC, true) } returns business
-            coEvery { userClient.getUserById(userId) } returns Result.success(UserSnapshot.stub(id = userId))
             coEvery { employeeDataSource.createEmployee(any()) } returns Employee.stub(businessId = business.id)
         }
 
         whenn()
-        val result = fixture.sut(userId, BusinessCreateRequest("Name", "USD", TimeZone.UTC), isDemo = true)
+        val result = fixture.sut(userId, request(), isDemo = true)
 
         then()
         assertTrue(result.getOrThrow().demo)
@@ -292,12 +300,11 @@ internal class CreateBusinessImplTest {
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { businessDataSource.createBusiness(userId, "Name", "USD", TimeZone.UTC, false) } returns business
-            coEvery { userClient.getUserById(userId) } returns Result.success(UserSnapshot.stub(id = userId))
             coEvery { employeeDataSource.createEmployee(any()) } returns Employee.stub(businessId = business.id)
         }
 
         whenn()
-        fixture.sut(userId, BusinessCreateRequest("Name", "USD", TimeZone.UTC), isDemo = false)
+        fixture.sut(userId, request(), isDemo = false)
 
         then()
         coVerify(exactly = 0) { fixture.businessLinkDataSource.createLink(any(), any()) }
@@ -315,7 +322,7 @@ internal class CreateBusinessImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, BusinessCreateRequest("Name", "USD", TimeZone.UTC), isDemo = true)
+        val result = fixture.sut(userId, request(), isDemo = true)
 
         then()
         assertTrue(result.exceptionOrNull() is CreateBusiness.Error.OwnedBusinessesLimitReached) { result.toString() }
@@ -328,10 +335,78 @@ internal class CreateBusinessImplTest {
         val fixture = SutFixture()
 
         whenn()
-        val result = fixture.sut(Uuid.random(), BusinessCreateRequest("A", "USD", TimeZone.UTC), isDemo = false)
+        val result = fixture.sut(Uuid.random(), request(name = "A"), isDemo = false)
 
         then()
         assertTrue(result.exceptionOrNull() is CreateBusiness.Error.BusinessValidationError) { result.toString() }
         coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
+
+    @Test
+    fun `should refuse a business whose owner has not accepted every legal document in effect`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        fixture.ownerAcceptedDocuments(userId, accepted = false)
+
+        whenn()
+        val result = fixture.sut(userId, request(), isDemo = false)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateBusiness.Error.LegalDocumentsNotAccepted) { result.toString() }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should refuse a demo business whose owner has not accepted every legal document in effect`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        fixture.ownerAcceptedDocuments(userId, accepted = false)
+
+        whenn()
+        val result = fixture.sut(userId, request(), isDemo = true)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateBusiness.Error.LegalDocumentsNotAccepted) { result.toString() }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should read the owner's profile and acceptance in one call to the user service`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        fixture.creates(userId, Business.stub(ownerId = userId))
+
+        whenn()
+        val result = fixture.sut(userId, request(), isDemo = false)
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 1) { fixture.userClient.getFounder(userId) }
+        confirmVerified(fixture.userClient)
+    }
+
+    @Test
+    fun `should fail without creating a business when the user service cannot be reached`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        coEvery { fixture.userClient.getFounder(userId) } returns Result.failure(IllegalStateException("down"))
+
+        whenn()
+        val result = fixture.sut(userId, request(), isDemo = false)
+
+        then()
+        assertTrue(result.exceptionOrNull() is IllegalStateException) { result.toString() }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+}
+
+private fun request(
+    name: String = "Name",
+    currencyCode: String = "USD",
+): BusinessCreateRequest {
+    return BusinessCreateRequest(name, currencyCode, TimeZone.UTC)
 }

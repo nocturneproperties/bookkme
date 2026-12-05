@@ -326,6 +326,101 @@ internal class UpdateEmployeeImplTest {
         coVerify(exactly = 0) { fixture.employeeDataSource.updateEmployee(any()) }
     }
 
+    @Test
+    fun `should save the label trimmed`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        val employee = Employee.stub(label = "Senior stylist")
+        coEvery { fixture.employeeDataSource.updateEmployee(updateModel(employee)) } returns employee
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee).copy(label = "  Senior stylist  "))
+
+        then()
+        assertEquals(employee, result.getOrNull())
+        coVerify(exactly = 1) { fixture.employeeDataSource.updateEmployee(updateModel(employee)) }
+    }
+
+    @Test
+    fun `should clear the label when the request has none`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        val employee = Employee.stub(label = null)
+        coEvery { fixture.employeeDataSource.updateEmployee(updateModel(employee)) } returns employee
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 1) { fixture.employeeDataSource.updateEmployee(updateModel(employee)) }
+    }
+
+    @Test
+    fun `should clear the label when it is blank`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        val employee = Employee.stub(label = null)
+        coEvery { fixture.employeeDataSource.updateEmployee(updateModel(employee)) } returns employee
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee).copy(label = "   "))
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 1) { fixture.employeeDataSource.updateEmployee(updateModel(employee)) }
+    }
+
+    @Test
+    fun `should accept a label of 100 characters after trimming`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        val employee = Employee.stub(label = "a".repeat(100))
+        coEvery { fixture.employeeDataSource.updateEmployee(updateModel(employee)) } returns employee
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee).copy(label = " ${"a".repeat(100)} "))
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 1) { fixture.employeeDataSource.updateEmployee(updateModel(employee)) }
+    }
+
+    @Test
+    fun `should return failure when label is longer than 100 characters`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val employee = Employee.stub(label = "a".repeat(101))
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateEmployee.Error.ValidationError)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should not let an employee change their own label without the permission to manage employees`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.transactionManager.mockTransaction()
+            val employee = Employee.stub(userId = requestUserId, label = "Manager")
+            fixture.grantPermission(ResourcePermission(view = true, update = false, delete = false))
+
+            whenn()
+            val result = fixture.sut(requestUserId, updateModel(employee))
+
+            then()
+            assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+            coVerify(exactly = 0) { fixture.employeeDataSource.updateEmployee(any()) }
+        }
+
     private fun updateModel(employee: Employee) = EmployeeUpdateModel(
         id = employee.id,
         businessId = employee.businessId,
@@ -335,5 +430,6 @@ internal class UpdateEmployeeImplTest {
         email = employee.email,
         services = employee.services,
         schedule = employee.schedule,
+        label = employee.label,
     )
 }

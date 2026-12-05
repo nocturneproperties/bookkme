@@ -123,6 +123,7 @@ internal class ClientDataSourceImplPageTest {
             phone = phone,
             email = null,
             description = description,
+            telegramUsername = null,
         )
     }
 

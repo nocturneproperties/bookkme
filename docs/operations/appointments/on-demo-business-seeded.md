@@ -29,13 +29,14 @@ flowchart TD
     Deleted -- Yes --> Done2([Commit - nothing seeded])
     Deleted -- No --> Exists{AppointmentSettingsDataSource.get businessId exists?}
     Exists -- Yes --> Done3([Commit - already seeded or enabled by the owner])
-    Exists -- No --> Enable[attachBusiness snapshot, setPermission owner FULL, settingsDataSource.create - as Enable appointments]
+    Exists -- No --> Enable[attachBusiness snapshot with demo = business.demo, setPermission owner FULL, settingsDataSource.create - as Enable appointments]
     Enable --> Lock[AppointmentSettingsDataSource.getForUpdate businessId]
     Lock --> Plan[DemoBookingPlan - 10:00, 13:00, 15:30 on each day from 3 days ago to 3 days ahead, business time zone]
     Plan --> Check{requireBookable and requireFree?}
     Check -- No --> Plan
     Check -- Yes --> Create[AppointmentDataSource.create SCHEDULED - client and service rotate through the samples]
-    Create --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId clientId end]
+    Create --> Count["ClientAppointmentStatsDataSource.record created - counted in the client's client_appointment_stats"]
+    Count --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId clientId end]
     Visit --> Plan
     Plan -- done --> Requests[2 PENDING requests at 11:30 on the next bookable days - initiator and client account = owner]
     Requests --> Commit([Commit])

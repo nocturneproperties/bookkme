@@ -5,6 +5,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatusError
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
+import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
@@ -16,6 +17,7 @@ import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentRescheduleContext
 import com.bookk.business.domain.api.appointment.operation.GetAppointmentRescheduleContext
 import com.bookk.business.domain.api.employee.entity.Employee
@@ -66,6 +68,7 @@ internal class CreateAppointmentImplTest {
             coEvery { getEmployeeBookings(any(), any(), any()) } returns emptyList()
         }
         val requestDataSource = mockk<AppointmentRequestDataSource>()
+        val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
         val settingsDataSource = mockk<AppointmentSettingsDataSource>()
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
         val subscriptionDataSource = mockk<AppointmentSubscriptionDataSource>()
@@ -76,6 +79,7 @@ internal class CreateAppointmentImplTest {
         val sut = CreateAppointmentImpl(
             appointmentDataSource,
             requestDataSource,
+            statsDataSource,
             settingsDataSource,
             appointmentPermissionDataSource,
             subscriptionDataSource,
@@ -364,6 +368,44 @@ internal class CreateAppointmentImplTest {
         then()
         assertTrue(result.isSuccess)
         assertEquals(clientUserId, eventSlot.captured.clientUserId)
+    }
+
+    @Test
+    fun `should name the created appointment and its business in the approval event`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val approverId = Uuid.random()
+        val bookingUserId = Uuid.random()
+        val businessId = Uuid.random()
+        val clientUserId = Uuid.random()
+        val request = AppointmentRequest.stub(
+            initiatorUserId = bookingUserId,
+            businessId = businessId,
+            date = futureDate,
+        )
+            .let { it.copy(client = it.client.copy(userId = clientUserId)) }
+        val appointment = Appointment.stub(initiatorUserId = bookingUserId, businessId = businessId, date = futureDate)
+        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val eventSlot = slot<AppointmentEvent.RequestApproved>()
+
+        with(fixture) {
+            coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
+            every { settings.requireBookable(appointment.date, appointment.dateEnd, any()) } just Runs
+            coEvery { appointmentDataSource.create(request) } returns appointment
+            coEvery { requestDataSource.approve(request) } returns Unit
+            coEvery { subscriptionDataSource.getBusinessSnapshot(businessId) } returns BusinessSnapshot.stub()
+            coEvery { eventProducer.send(capture(eventSlot), any()) } returns Unit
+            coEvery { eventProducer.send(any<AppointmentEvent.ClientVisitBooked>(), any()) } returns Unit
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        val result = fixture.sut.createBypassingPermissions(request, employeeSchedule = Schedule())
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(appointment.id, eventSlot.captured.appointmentId)
+        assertEquals(businessId, eventSlot.captured.businessId)
     }
 
     // invoke(userId, appointmentRequestId: Uuid) - staff approving a pending request someone else
@@ -1096,5 +1138,32 @@ internal class CreateAppointmentImplTest {
         assertTrue(result.exceptionOrNull() is Error.NotFound)
         assertTrue(rolledBack)
         coVerify(exactly = 0) { fixture.eventProducer.send(any(AppointmentEvent.RequestApproved::class), any()) }
+    }
+
+    @Test
+    fun `should count the new appointment in the client's appointment counts`() = runUnitTest {
+        given()
+        val request = AppointmentRequest.stub(date = futureDate)
+        val appointment = Appointment.stub(businessId = request.businessId, date = request.date)
+        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val sutFixture = SutFixture()
+        with(sutFixture) {
+            every { settings.requireBookable(request.date, request.dateEnd, any()) } just Runs
+            coEvery { settingsDataSource.getForUpdate(request.businessId) } returns settings
+            coEvery { appointmentDataSource.create(request) } returns appointment
+            coEvery { requestDataSource.approve(request) } returns Unit
+            coEvery { subscriptionDataSource.getBusinessSnapshot(request.businessId) } returns mockk(relaxed = true)
+            coEvery { eventProducer.send(any(), any()) } returns Unit
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        sutFixture.sut.createBypassingPermissions(request, employeeSchedule = Schedule())
+
+        then()
+        coVerifyOrder {
+            sutFixture.appointmentDataSource.create(request)
+            sutFixture.statsDataSource.record(AppointmentStatusChange.created(appointment))
+        }
     }
 }

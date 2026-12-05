@@ -9,6 +9,7 @@ import com.bookk.notifications.domain.impl.notification.renderer.formatLocalized
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
 import kotlinx.datetime.TimeZone
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Instant
@@ -16,7 +17,10 @@ import kotlin.uuid.Uuid
 
 internal class AppointmentRequestApprovedNotificationTest {
 
-    private fun event() = AppointmentEvent.RequestApproved(
+    private fun event(
+        appointmentId: Uuid? = Uuid.random(),
+        businessId: Uuid? = Uuid.random(),
+    ) = AppointmentEvent.RequestApproved(
         clientUserId = Uuid.random(),
         employeeUserId = Uuid.random(),
         from = Instant.parse("2026-03-05T14:30:00Z"),
@@ -25,7 +29,44 @@ internal class AppointmentRequestApprovedNotificationTest {
         businessName = "Barbershop",
         address = "1 Main St",
         price = "USD 20.00",
+        appointmentId = appointmentId,
+        businessId = businessId,
     )
+
+    @Test
+    fun `should identify the push by the appointment id`() = runUnitTest {
+        given()
+        val event = event(
+            appointmentId = Uuid.parse("0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44"),
+            businessId = Uuid.parse("5f1d2a3b-8c4e-4f6a-9b7d-1e2f3a4b5c6d"),
+        )
+
+        whenn()
+        val subject = event.notification.push(Language.EN).subject
+
+        then()
+        assertEquals("appointment:0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44", subject?.key)
+        assertEquals(
+            mapOf(
+                "type" to "appointment.request_approved",
+                "appointmentId" to "0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44",
+                "businessId" to "5f1d2a3b-8c4e-4f6a-9b7d-1e2f3a4b5c6d",
+            ),
+            subject?.data,
+        )
+    }
+
+    @Test
+    fun `should leave the push unidentified for an event without the appointment id`() = runUnitTest {
+        given()
+        val event = event(appointmentId = null)
+
+        whenn()
+        val subject = event.notification.push(Language.EN).subject
+
+        then()
+        assertNull(subject)
+    }
 
     @Test
     fun `should render English push content`() = runUnitTest {

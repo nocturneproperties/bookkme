@@ -43,6 +43,7 @@ internal class BusinessFounder(
             createdAt = Clock.System.now(),
             permissions = BusinessPermissions.FULL,
             suspendedAt = null,
+            label = null,
         )
     }
 

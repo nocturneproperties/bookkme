@@ -6,6 +6,8 @@ Produced by [Join business](../business/join-business.md).
 Notifies the inviter (not the newly-joined employee) that their invitation
 was redeemed. Always allowed, channel selection only.
 
+The push is identified by the new employee (`employee:<employeeId>`, `type` `employee.invitation_redeemed`, data `businessId` and `employeeId`) so the app can open them; an event without `employeeId` sends it without a subject. See [Push notifications](../../push-notifications.md).
+
 ```mermaid
 flowchart TD
     Start([Consume BusinessEvent.EmployeeInvitationRedeemed]) --> Dedup{idempotencyKey already processed?}

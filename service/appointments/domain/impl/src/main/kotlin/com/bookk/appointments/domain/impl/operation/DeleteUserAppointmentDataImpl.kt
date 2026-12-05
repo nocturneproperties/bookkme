@@ -8,6 +8,7 @@ import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.appointments.domain.datasource.SavedBusinessDataSource
 import com.bookk.core.data.eventstreaming.StandardEventProducer
@@ -30,6 +31,7 @@ internal class DeleteUserAppointmentDataImpl(
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
     private val subscriptionDataSource: AppointmentSubscriptionDataSource,
     private val savedBusinessDataSource: SavedBusinessDataSource,
+    private val statsDataSource: ClientAppointmentStatsDataSource,
     private val eventProducer: StandardEventProducer,
     private val subjectKeys: SubjectKeys,
     private val transactionManager: TransactionManager,
@@ -45,8 +47,8 @@ internal class DeleteUserAppointmentDataImpl(
 
     private suspend fun select(userId: Uuid): UserErasure {
         val upcomingIds = appointmentDataSource.getUpcomingIdsOfUserForUpdate(userId, Clock.System.now())
-        val clientIds = appointmentDataSource.getClientIdsOfUserForUpdate(userId) +
-            requestDataSource.getClientIdsOfUserForUpdate(userId)
+        val appointmentClientIds = appointmentDataSource.getClientIdsOfUserForUpdate(userId)
+        val clientIds = appointmentClientIds + requestDataSource.getClientIdsOfUserForUpdate(userId)
         val pendingRequests = requestDataSource.getPendingOfClientUserForUpdate(userId)
         val ownedBusinessIds = subscriptionDataSource.getBusinessIdsOwnedByForUpdate(userId)
         val ownedBusinessClientIds = subscriptionDataSource.getClientIdsForUpdate(ownedBusinessIds)
@@ -56,6 +58,7 @@ internal class DeleteUserAppointmentDataImpl(
             businesses = businessesToNotify(userId, upcoming),
             ownedBusinessIds = ownedBusinessIds,
             pendingRequests = pendingRequests,
+            appointmentClientIds = appointmentClientIds,
             subjectIds = setOf(userId) + clientIds + ownedBusinessClientIds,
         )
     }
@@ -74,9 +77,13 @@ internal class DeleteUserAppointmentDataImpl(
 
     private suspend fun delete(userId: Uuid, erasure: UserErasure) {
         val (asClient, asEmployee) = erasure.upcoming.partition { it.client.userId == userId }
-        appointmentDataSource.cancelAll(asClient.map { it.id }, ACCOUNT_DELETED_CANCELLATION_REASON)
-        appointmentDataSource.cancelAll(asEmployee.map { it.id }, EMPLOYEE_DELETED_CANCELLATION_REASON)
+        val clientCancellations =
+            appointmentDataSource.cancelAll(asClient.map { it.id }, ACCOUNT_DELETED_CANCELLATION_REASON)
+        val employeeCancellations =
+            appointmentDataSource.cancelAll(asEmployee.map { it.id }, EMPLOYEE_DELETED_CANCELLATION_REASON)
         appointmentDataSource.anonymizeClientUser(userId)
+        statsDataSource.recordAll(clientCancellations + employeeCancellations)
+        statsDataSource.deleteForClients(erasure.appointmentClientIds)
         appointmentDataSource.unlinkInitiator(userId)
         requestDataSource.deleteForUser(userId)
         appointmentPermissionDataSource.deleteForUser(userId)
@@ -114,6 +121,8 @@ internal class DeleteUserAppointmentDataImpl(
             to = appointment.dateEnd,
             timeZone = business.timeZone,
             businessName = business.name,
+            appointmentId = appointment.id,
+            businessId = appointment.businessId,
         )
     }
 
@@ -131,6 +140,8 @@ internal class DeleteUserAppointmentDataImpl(
             businessName = business.name,
             price = moneyFormatter.print(appointment.totalAmount),
             reason = EMPLOYEE_DELETED_CANCELLATION_REASON,
+            appointmentId = appointment.id,
+            businessId = appointment.businessId,
             reasonKind = CancellationReasonKind.EMPLOYEE_DELETED,
         )
     }
@@ -140,6 +151,7 @@ internal class DeleteUserAppointmentDataImpl(
         val businesses: Map<Uuid, BusinessSnapshot>,
         val ownedBusinessIds: List<Uuid>,
         val pendingRequests: List<PendingRequestRef>,
+        val appointmentClientIds: Set<Uuid>,
         val subjectIds: Set<Uuid>,
     )
 

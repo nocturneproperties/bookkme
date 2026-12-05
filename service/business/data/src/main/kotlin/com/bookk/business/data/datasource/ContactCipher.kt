@@ -35,6 +35,7 @@ internal class ContactCipher(
             email = contact.email?.let(encryptor::encryptText),
             description = contact.description?.let(encryptor::encryptText),
             telegramUsername = contact.telegramUsername?.let(encryptor::encryptText),
+            label = contact.label?.let(encryptor::encryptText),
         )
     }
 
@@ -123,6 +124,7 @@ internal class ContactCipher(
                 current.telegramUsername,
                 edited.telegramUsername,
             ),
+            label = encryptOptionalTextIfChanged(stored.label, current.label, edited.label),
         )
     }
 
@@ -131,10 +133,15 @@ internal class ContactCipher(
         val encrypted = stored.encrypted
         val name = decryptText(subjectId, encrypted.name)
         val lastName = decryptText(subjectId, encrypted.lastName)
-        val optional = listOf(encrypted.phone, encrypted.email, encrypted.description, encrypted.telegramUsername)
-            .map { ciphertext -> ciphertext?.let { decryptText(subjectId, it) } }
-        val (phone, email, description, telegramUsername) = optional
-        val fields = listOfNotNull(name, lastName, phone, email, description, telegramUsername)
+        val optional = listOf(
+            encrypted.phone,
+            encrypted.email,
+            encrypted.description,
+            encrypted.telegramUsername,
+            encrypted.label,
+        ).map { ciphertext -> ciphertext?.let { decryptText(subjectId, it) } }
+        val (phone, email, description, telegramUsername, label) = optional
+        val fields = listOfNotNull(name, lastName, phone, email, description, telegramUsername, label)
         if (fields.any { it is Decrypted.Missing }) missingKeys.report(source)
         return Contact(
             name = name.valueOrNull().orEmpty(),
@@ -143,6 +150,7 @@ internal class ContactCipher(
             email = email?.valueOrNull(),
             description = description?.valueOrNull(),
             telegramUsername = telegramUsername?.valueOrNull(),
+            label = label?.valueOrNull(),
         )
     }
 

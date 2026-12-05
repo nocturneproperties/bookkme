@@ -3,8 +3,6 @@ package com.bookk.user.domain.impl.operation
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
-import com.bookk.user.domain.api.entity.LegalDocumentAcceptance
-import com.bookk.user.domain.api.entity.LegalDocumentVersion
 import com.bookk.user.domain.api.entity.NewUser
 import com.bookk.user.domain.api.entity.User
 import com.bookk.user.domain.api.entity.UserId
@@ -24,8 +22,9 @@ internal class CreateUserImpl(
     override suspend fun invoke(newUser: NewUser): Result<UserId> = transactionManager.transaction {
         val now = Clock.System.now()
         val acceptances = legalDocumentDataSource.publishedAcceptances(newUser.acceptedDocuments, now)
-        val versionsInEffect = legalDocumentDataSource.getVersionsInEffect(now)
-        if (!versionsInEffect.all { it.isAcceptedIn(acceptances) }) throw CreateUser.Error.LegalDocumentsNotAccepted()
+        val requiredVersions = legalDocumentDataSource.getVersionsInEffect(now)
+            .filter { it.document.isRequiredAtSignUp || newUser.startsBusiness }
+        if (!requiredVersions.all { it.isAcceptedIn(acceptances) }) throw CreateUser.Error.LegalDocumentsNotAccepted()
         val created = userDataSource.insertNewUser(
             User(
                 id = Uuid.random(),
@@ -40,9 +39,5 @@ internal class CreateUserImpl(
         acceptances.forEach { legalDocumentDataSource.recordAcceptance(created.id, it) }
         eventProducer.send(created.updatedEvent(now))
         UserId(created.id)
-    }
-
-    private fun LegalDocumentVersion.isAcceptedIn(acceptances: List<LegalDocumentAcceptance>): Boolean {
-        return acceptances.any { it.document == document && it.version == version }
     }
 }

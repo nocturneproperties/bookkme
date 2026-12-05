@@ -177,7 +177,7 @@ internal class BusinessDataExportAssemblerTest {
     }
 
     @Test
-    fun `should export every employee with role, services, schedule and permissions`() = runUnitTest {
+    fun `should export every employee with role, label, services, schedule and permissions`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val owner = Employee.stub(
@@ -197,6 +197,7 @@ internal class BusinessDataExportAssemblerTest {
             schedule = fixture.monday,
             createdAt = Instant.fromEpochMilliseconds(500),
             suspendedAt = suspendedAt,
+            label = "Senior stylist",
         )
         coEvery { fixture.employeeDataSource.getEmployees(fixture.business.id) } returns listOf(owner, stylist)
 
@@ -217,6 +218,7 @@ internal class BusinessDataExportAssemblerTest {
                 role = BusinessDataExport.Role.EMPLOYEE,
                 name = "Ivan",
                 lastName = "Petrenko",
+                label = "Senior stylist",
                 phone = "+380509998877",
                 email = "ivan@example.com",
                 joinedAt = Instant.fromEpochMilliseconds(500),

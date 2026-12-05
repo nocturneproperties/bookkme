@@ -29,65 +29,67 @@ internal class ImportClientsImpl(
         requestUserId: Uuid,
         businessId: Uuid,
         clients: List<Client.Detached>,
-    ): Result<ClientImportResult> = transactionManager.transaction {
-        val locked = businessDataSource.lockBusiness(businessId, RowLock.EXCLUSIVE) ?: throw Error.NotFound()
-        businessPermissionDataSource.getPermission(requestUserId, businessId, BusinessResource.CLIENTS)
-            .assert(PermissionAction.UPDATE)
-        if (clients.size > ImportClients.MAX_CLIENTS) throw ImportClients.Error.TooManyClients()
-
-        val rejected = mutableListOf<RejectedClient>()
+    ): Result<ClientImportResult> {
+        if (clients.size > ImportClients.MAX_CLIENTS) return Result.failure(ImportClients.Error.TooManyClients())
+        val invalid = mutableListOf<RejectedClient>()
         val validated = clients.withIndex().mapNotNull { (index, client) ->
             runCatching { IndexedValue(index, client.validatedFields()) }
                 .onFailure { failure ->
                     if (failure !is BusinessError) throw failure
-                    rejected += RejectedClient(index, failure.code)
+                    invalid += RejectedClient(index, failure.code)
                 }
                 .getOrNull()
         }
+        return transactionManager.transaction {
+            val locked = businessDataSource.lockBusiness(businessId, RowLock.EXCLUSIVE) ?: throw Error.NotFound()
+            businessPermissionDataSource.getPermission(requestUserId, businessId, BusinessResource.CLIENTS)
+                .assert(PermissionAction.UPDATE)
 
-        val takenEmails = clientDataSource.getClientsByEmails(
-            businessId,
-            validated.mapNotNull {
-                it.value.email
-            }.distinct(),
-        )
-            .mapNotNull { it.email?.lowercase() }
-            .toMutableSet()
-
-        val unique = validated.filter { (index, fields) ->
-            val email = fields.email?.lowercase()
-            val isDuplicate = email != null && !takenEmails.add(email)
-            if (isDuplicate) rejected += RejectedClient(index, BusinessErrorCodes.BUSINESS_CLIENT_EXISTS)
-            !isDuplicate
-        }
-
-        val freeSlots = (locked.limits.maxClients - clientDataSource.countClients(businessId))
-            .coerceIn(0L, unique.size.toLong())
-            .toInt()
-        rejected +=
-            unique.drop(freeSlots).map { RejectedClient(it.index, BusinessErrorCodes.BUSINESS_CLIENTS_LIMIT_REACHED) }
-        val accepted = unique.take(freeSlots).map { it.value.toDetachedClient() }
-
-        val created = if (accepted.isEmpty()) {
-            emptyList()
-        } else {
-            clientDataSource.createDetachedClients(
+            val rejected = invalid.toMutableList()
+            val takenEmails = clientDataSource.getClientsByEmails(
                 businessId,
-                accepted,
+                validated.mapNotNull { it.value.email }.distinct(),
             )
-        }
-        ClientImportResult(
-            created = created.map(Client::toRemote),
-            rejected = rejected.sortedBy(RejectedClient::index),
-        )
-    }.onConstraintFailure { throw ImportClients.Error.ClientExist() }
+                .mapNotNull { it.email?.lowercase() }
+                .toMutableSet()
 
-    private fun ClientFields.toDetachedClient() = Client.Detached(
-        id = Uuid.random(),
-        name = name,
-        lastName = lastName,
-        phone = phone,
-        email = email,
-        description = description,
-    )
+            val unique = validated.filter { (index, fields) ->
+                val email = fields.email?.lowercase()
+                val isDuplicate = email != null && !takenEmails.add(email)
+                if (isDuplicate) rejected += RejectedClient(index, BusinessErrorCodes.BUSINESS_CLIENT_EXISTS)
+                !isDuplicate
+            }
+
+            val freeSlots = (locked.limits.maxClients - clientDataSource.countClients(businessId))
+                .coerceIn(0L, unique.size.toLong())
+                .toInt()
+            rejected +=
+                unique.drop(freeSlots).map {
+                    RejectedClient(it.index, BusinessErrorCodes.BUSINESS_CLIENTS_LIMIT_REACHED)
+                }
+            val accepted = unique.take(freeSlots).map { it.value.toDetachedClient() }
+
+            val created = if (accepted.isEmpty()) {
+                emptyList()
+            } else {
+                clientDataSource.createDetachedClients(businessId, accepted)
+            }
+            ClientImportResult(
+                created = created.map(Client::toRemote),
+                rejected = rejected.sortedBy(RejectedClient::index),
+            )
+        }.onConstraintFailure { throw ImportClients.Error.ClientExist() }
+    }
+
+    private fun ClientFields.toDetachedClient(): Client.Detached {
+        return Client.Detached(
+            id = Uuid.random(),
+            name = name,
+            lastName = lastName,
+            phone = phone,
+            email = email,
+            description = description,
+            telegramUsername = telegramUsername,
+        )
+    }
 }

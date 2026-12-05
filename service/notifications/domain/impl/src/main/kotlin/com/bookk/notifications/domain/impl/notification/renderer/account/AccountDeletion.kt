@@ -5,10 +5,14 @@ import com.bookk.notifications.domain.impl.notification.NotificationParameters
 import com.bookk.notifications.domain.impl.notification.NotificationType
 import com.bookk.notifications.domain.impl.notification.PushNotification
 import com.bookk.notifications.domain.impl.notification.TextNotification
+import com.bookk.notifications.domain.impl.notification.renderer.ACCOUNT_DELETION_PUSH_KEY
 import com.bookk.notifications.domain.impl.notification.renderer.formatLocalized
 import com.bookk.notifications.domain.impl.notification.renderer.message
+import com.bookk.notifications.domain.impl.notification.renderer.pushSubject
 import com.bookk.server.auth.client.AuthEvent
 import kotlinx.datetime.TimeZone
+
+private const val CANCELLED_KEY_PREFIX = "account.deletion_cancelled"
 
 private val AuthEvent.AccountDeletionScheduled.keyPrefix: String
     get() = if (reminder) "account.deletion_reminder" else "account.deletion_scheduled"
@@ -20,6 +24,7 @@ internal val AuthEvent.AccountDeletionScheduled.notification: NotificationParame
             PushNotification(
                 title = message(language, "$keyPrefix.push.title"),
                 body = message(language, "$keyPrefix.push.body", deletesAt.formatLocalized(TimeZone.UTC, language)),
+                subject = pushSubject(ACCOUNT_DELETION_PUSH_KEY, keyPrefix),
             )
         },
         email = { language ->
@@ -41,17 +46,18 @@ internal val AuthEvent.AccountDeletionCancelled.notification: NotificationParame
         type = NotificationType.ACCOUNT,
         push = { language ->
             PushNotification(
-                title = message(language, "account.deletion_cancelled.push.title"),
-                body = message(language, "account.deletion_cancelled.push.body"),
+                title = message(language, "$CANCELLED_KEY_PREFIX.push.title"),
+                body = message(language, "$CANCELLED_KEY_PREFIX.push.body"),
+                subject = pushSubject(ACCOUNT_DELETION_PUSH_KEY, CANCELLED_KEY_PREFIX),
             )
         },
         email = { language ->
             EmailNotification(
-                subject = message(language, "account.deletion_cancelled.email.subject"),
-                body = message(language, "account.deletion_cancelled.email.body"),
+                subject = message(language, "$CANCELLED_KEY_PREFIX.email.subject"),
+                body = message(language, "$CANCELLED_KEY_PREFIX.email.body"),
             )
         },
         text = { language ->
-            TextNotification(message(language, "account.deletion_cancelled.text.body"))
+            TextNotification(message(language, "$CANCELLED_KEY_PREFIX.text.body"))
         },
     )

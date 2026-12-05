@@ -7,6 +7,7 @@ import com.bookk.appointments.domain.api.operation.DeleteClientAppointmentData
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
@@ -25,6 +26,7 @@ internal class DeleteClientAppointmentDataImpl(
     private val deletedClientDataSource: DeletedClientDataSource,
     private val appointmentDataSource: AppointmentDataSource,
     private val requestDataSource: AppointmentRequestDataSource,
+    private val statsDataSource: ClientAppointmentStatsDataSource,
     private val subscriptionDataSource: AppointmentSubscriptionDataSource,
     private val eventProducer: StandardEventProducer,
     private val subjectKeys: SubjectKeys,
@@ -64,6 +66,7 @@ internal class DeleteClientAppointmentDataImpl(
     private suspend fun delete(businessId: Uuid, clientId: Uuid, erasure: ClientErasure) {
         appointmentDataSource.cancelAll(erasure.upcoming.map { it.id }, CLIENT_REMOVED_CANCELLATION_REASON)
         appointmentDataSource.anonymizeClient(businessId, clientId)
+        statsDataSource.deleteForClient(businessId, clientId)
         requestDataSource.deleteForClient(businessId, clientId)
     }
 
@@ -84,6 +87,8 @@ internal class DeleteClientAppointmentDataImpl(
             businessName = business.name,
             price = moneyFormatter.print(appointment.totalAmount),
             reason = CLIENT_REMOVED_CANCELLATION_REASON,
+            appointmentId = appointment.id,
+            businessId = appointment.businessId,
             reasonKind = CancellationReasonKind.CLIENT_REMOVED,
         )
     }

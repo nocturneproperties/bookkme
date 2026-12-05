@@ -5,6 +5,7 @@ import com.bookk.notifications.domain.api.GetNotificationSettings
 import com.bookk.notifications.domain.api.entity.CommunicationChannel
 import com.bookk.notifications.domain.datasource.NotificationSettingsDataSource
 import com.bookk.notifications.domain.datasource.NotificationTargetDataSource
+import library.email.PlaceholderEmail
 import library.encryption.SubjectKeys
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -34,9 +35,16 @@ internal class UpdateTargetInformation(
 
     private suspend fun saveEmail(userId: Uuid, email: String, updatedAt: Instant) {
         if (targetDataSource.updateEmail(userId, email, updatedAt)) return
-        if (!targetDataSource.hasEmail(userId)) {
-            targetDataSource.insertEmail(userId, email, updatedAt)
-        }
+        if (targetDataSource.hasEmail(userId)) return
+        targetDataSource.insertEmail(userId, email, updatedAt)
+        if (!PlaceholderEmail.isPlaceholder(email)) turnOnEmail(userId)
+    }
+
+    private suspend fun turnOnEmail(userId: Uuid) {
+        val settings = notificationSettingsDataSource.getByUserId(userId) ?: return
+        val email = settings.channels.firstOrNull { it.channel == CommunicationChannel.EMAIL } ?: return
+        if (email.enabled) return
+        notificationSettingsDataSource.upsert(email.copy(enabled = true))
     }
 
     private suspend fun saveTelegram(userId: Uuid, telegramUserId: String) {

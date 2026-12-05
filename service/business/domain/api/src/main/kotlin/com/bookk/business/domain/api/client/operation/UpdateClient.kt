@@ -35,6 +35,14 @@ interface UpdateClient {
             ),
             Error
 
+        class TelegramUsernameInvalid :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID,
+                message = CreateClient.TELEGRAM_USERNAME_INVALID_MESSAGE,
+            ),
+            Error
+
         class PersonalInfoNotEditable :
             BusinessError(
                 statusCode = HttpStatusCode.UnprocessableEntity.value,

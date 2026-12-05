@@ -8,10 +8,13 @@ notification](#shared-send-notification-behavior) below). Notifies the
 employee a new request is waiting for them, with its date; the email also
 lists the services (a service booked more than once as `name ×count`) and the
 price. The push carries the request id as its subject (Android tag and APNs
-collapse id `appointment_request:<requestId>`, data `appointmentRequestId`), so
-the app can remove it once the request is handled; see [Push
+collapse id `appointment_request:<requestId>`, data `type`
+`appointment.request_created`, `appointmentRequestId` and `businessId`), so
+the app can remove it once the request is handled and open it in the right
+business; see [Push
 notifications](../../push-notifications.md). An event without `requestId`
-sends the push without them.
+sends the push without them, and one without `businessId` (published before
+0.22.0) leaves that key out.
 
 ```mermaid
 flowchart TD

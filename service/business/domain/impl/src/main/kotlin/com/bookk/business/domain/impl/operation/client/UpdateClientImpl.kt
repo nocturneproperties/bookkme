@@ -26,46 +26,65 @@ internal class UpdateClientImpl(
         requestUserId: Uuid,
         businessId: Uuid,
         model: ClientUpdateModel,
-    ): Result<ClientRemote> = transactionManager.transaction {
-        businessPermissionDataSource.getPermission(requestUserId, businessId, BusinessResource.CLIENTS)
-            .assert(PermissionAction.UPDATE)
-        val existing = clientDataSource.getClientById(businessId, model.id) ?: throw UpdateClient.Error.NotFound()
+    ): Result<ClientRemote> {
+        val validated = runCatching { model.validated() }.getOrElse { return Result.failure(it) }
+        return transactionManager.transaction {
+            businessPermissionDataSource.getPermission(requestUserId, businessId, BusinessResource.CLIENTS)
+                .assert(PermissionAction.UPDATE)
+            val existing = clientDataSource.getClientById(businessId, model.id) ?: throw UpdateClient.Error.NotFound()
+            if (existing is Client.Integrated && validated.changesPersonalInfoOf(existing)) {
+                throw UpdateClient.Error.PersonalInfoNotEditable()
+            }
+            (clientDataSource.updateClient(businessId, validated) ?: throw UpdateClient.Error.NotFound()).toRemote()
+        }.onConstraintFailure { throw UpdateClient.Error.ClientExist() }
+    }
 
-        val isNameChange = model.name != null && model.name != existing.name
-        val isLastNameChange = model.lastName != null && model.lastName != existing.lastName
-        val isPhoneChange = model.phone != null && model.phone != existing.phone
-        val isEmailChange = model.email != null && model.email != existing.email
-
-        val personalInfoRequested = isNameChange || isLastNameChange || isPhoneChange || isEmailChange
-        if (existing is Client.Integrated && personalInfoRequested) {
-            throw UpdateClient.Error.PersonalInfoNotEditable()
-        }
-
-        val name = model.name?.also { name ->
+    private fun ClientUpdateModel.validated(): ClientUpdateModel {
+        val name = name?.also { name ->
             if (!NameValidator.isValid(name, minLength = 0, maxLength = MAX_CLIENT_NAME_LENGTH)) {
                 throw UpdateClient.Error.ClientValidationError()
             }
         }
-        val lastName = model.lastName?.also { lastName ->
+        val lastName = lastName?.also { lastName ->
             if (!NameValidator.isValid(lastName, minLength = 0, maxLength = MAX_CLIENT_NAME_LENGTH)) {
                 throw UpdateClient.Error.ClientValidationError()
             }
         }
-        val phone = model.phone?.takeIf { it.isNotBlank() }?.also { phone ->
+        val phone = phone?.takeIf { it.isNotBlank() }?.also { phone ->
             if (!PhoneValidator.isValid(phone)) throw UpdateClient.Error.ClientValidationError()
         }
-        val email = model.email?.takeIf { it.isNotBlank() }?.also { email ->
+        val email = email?.takeIf { it.isNotBlank() }?.also { email ->
             if (!EmailValidator.isValid(email)) throw UpdateClient.Error.ClientValidationError()
         }
-
-        val trimmedModel = model.copy(
+        val telegramUsername = telegramUsername?.let { username ->
+            if (username.isBlank()) {
+                CLEARED_TELEGRAM_USERNAME
+            } else {
+                username.toTelegramUsername() ?: throw UpdateClient.Error.TelegramUsernameInvalid()
+            }
+        }
+        return copy(
             name = name?.trim(),
             lastName = lastName?.trim(),
             phone = phone?.trim(),
             email = email?.trim(),
-            description = model.description?.trim()?.take(Client.MAX_DESCRIPTION_LENGTH),
+            description = description?.trim()?.take(Client.MAX_DESCRIPTION_LENGTH),
+            telegramUsername = telegramUsername,
         )
+    }
 
-        (clientDataSource.updateClient(businessId, trimmedModel) ?: throw UpdateClient.Error.NotFound()).toRemote()
-    }.onConstraintFailure { throw UpdateClient.Error.ClientExist() }
+    private fun ClientUpdateModel.changesPersonalInfoOf(existing: Client): Boolean {
+        val isNameChange = name != null && name != existing.name
+        val isLastNameChange = lastName != null && lastName != existing.lastName
+        val isPhoneChange = phone != null && phone != existing.phone
+        val isEmailChange = email != null && email != existing.email
+        val requestedTelegramUsername = telegramUsername?.ifEmpty { null }
+        val isTelegramUsernameChange =
+            telegramUsername != null && requestedTelegramUsername != existing.telegramUsername
+        return isNameChange || isLastNameChange || isPhoneChange || isEmailChange || isTelegramUsernameChange
+    }
+
+    private companion object {
+        const val CLEARED_TELEGRAM_USERNAME = ""
+    }
 }

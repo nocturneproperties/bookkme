@@ -4,6 +4,7 @@ import com.bookk.appointments.domain.api.operation.DeleteBusinessAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteClientAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteUserAppointmentData
 import com.bookk.appointments.domain.api.operation.SeedDemoAppointments
+import com.bookk.appointments.domain.impl.operation.EndAppointmentsDemo
 import com.bookk.appointments.domain.impl.operation.LinkClientUser
 import com.bookk.appointments.domain.impl.operation.SyncEmployeePermission
 import com.bookk.appointments.domain.impl.operation.UpdateBusinessInformation
@@ -23,6 +24,7 @@ internal class AppointmentEventHandler(
     private val linkClientUser: LinkClientUser,
     private val deleteClientAppointmentData: DeleteClientAppointmentData,
     private val seedDemoAppointments: SeedDemoAppointments,
+    private val endAppointmentsDemo: EndAppointmentsDemo,
 ) : EventHandler {
     override fun start(scope: CoroutineScope) {
         consumer
@@ -61,6 +63,9 @@ internal class AppointmentEventHandler(
             }
             .registerResultReceiver(BusinessEvent.ClientDeleted.TOPIC) { event: BusinessEvent.ClientDeleted ->
                 deleteClientAppointmentData(event.businessId, event.clientId)
+            }
+            .registerResultReceiver(AuthEvent.DemoUpgraded.TOPIC) { event: AuthEvent.DemoUpgraded ->
+                endAppointmentsDemo(event.userId)
             }
             .start(scope)
     }

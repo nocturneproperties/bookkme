@@ -1,5 +1,59 @@
 # Release notes
 
+## 0.22.0
+
+Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, as their only contact if need be, stores each client's appointment and no-show counts, identifies every push so the app can open what it is about, lets the app remove its push token, turns email notifications on for new email accounts, records whether a business's work hours were saved, reports how many businesses reached each onboarding stage, and lets a person accept the data processing agreement, which creating a business and starting a demo then require.
+
+### Clients
+
+- `Employee` has a new `label` (field 13), the employee's role such as "Senior stylist", returned by every employee response; `BookableEmployee` from `GET /api/business/{businessId}/employee/bookable` has it as field 7.
+- `PUT /api/business/{businessId}/employee/{id}` takes `label` (field 13), trimmed, blank stored as none, at most 100 characters, else 422 `BUSINESS_EMPLOYEE_VALIDATION_ERROR` (200021); like every field of that body it is replaced, so send the current label with every update or it is cleared.
+- Setting a label needs the same `EMPLOYEES` update permission as the rest of the route, so an employee without it can't change their own.
+- The personal data export (`label`, field 11 of each employment) and the business data export include the label.
+- New `GET /api/business/{businessId}/clients/{id}` returns one `ClientRemote` to callers who can read clients; a client of another business, a deleted one or a caller without access gets 404 (`BUSINESS_CLIENT_NOT_EXISTS` (200006) when the client is missing), a suspended employee 403 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` (200034).
+- New `GET /api/business/{businessId}/employee/{id}` returns one `Employee`, suspended ones included, to callers who can read employees; an employee of another business, a removed one or a caller without access gets 404 (`BUSINESS_EMPLOYEE_NOT_EXISTS` (200024) when the employee is missing), a suspended caller 403 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` (200034).
+- `POST /api/business/{businessId}/clients`, the client import (`ClientImportEntry.telegramUsername`, field 6) and `PATCH /api/business/{businessId}/clients/{id}` (`ClientUpdateModel.telegramUsername`, field 7) take a Telegram username for clients without an account, stored without a leading `@`; an invalid one answers 422 `BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID` (200056), and in an import rejects only that client.
+- A client created or imported with only a Telegram username, no phone or email, is now accepted; 422 `BUSINESS_CLIENT_MISSING_CONTACT_INFO` (200025) now means none of the three was given.
+- On update an absent `telegramUsername` keeps the stored one and a blank one removes it; changing it on a client linked to an account answers 422 `BUSINESS_CLIENT_PERSONAL_INFO_NOT_EDITABLE` (200026).
+- When such a client books from their own account, their profile's Telegram username replaces the one staff entered, even when the profile has none.
+- Creating, updating and importing clients check the body before access, so an invalid body answers 422 even to a caller without access.
+- New `GET /api/appointments/client-stats/{businessId}/{clientId}` returns `ClientAppointmentStats`: the client's appointments in any status except cancelled (`appointmentCount`, field 2) and their no-shows (`noShowCount`, field 3), zeros for a client without appointments; callers without appointment view access get 404, a suspended employee 403 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` (200034).
+- Every shown push now has a subject: FCM data `type` plus the ids to open (`appointmentId`, `appointmentRequestId`, `businessId`, `employeeId`), with a matching Android tag and APNs collapse id; the keys and values are listed in `docs/push-notifications.md`, and the app opens the matching screen on tap.
+- The new-request push's data also has `type` `appointment.request_created`; its tag and `appointmentRequestId` are unchanged.
+- Every appointment and request push also carries the `businessId` it belongs to, so the app opens it in the right business.
+- The data-only push that removes a handled request push now has `type` `appointment.request_resolved` instead of `appointment_request_resolved`; match the new value, or the app leaves handled request pushes in the tray.
+- New `DELETE /api/notifications/{deviceUuid}/token` removes the caller's push token from that device and answers 204, so it gets no pushes until it sends a token again with `PUT`; a device the caller isn't signed in on gets 404.
+- `POST /api/business` answers 422 `BUSINESS_LEGAL_DOCUMENTS_NOT_ACCEPTED` (200057) until the caller has accepted the version in effect of every published document, the data processing agreement included; send them to `POST /api/user/me/legal` and retry.
+- `GET /api/user/legal` and `GET /api/user/me/legal` also return `LegalDocument.DATA_PROCESSING_AGREEMENT` (2) once a version is published; show it only to people who run a business, in the privacy section and on the create-business screen.
+- `AcceptedLegalDocuments` has `dataProcessingAgreement` (field 3), accepted through `POST /api/user/me/legal` and optional at sign-up and Telegram sign-in.
+- `POST /api/auth/demo` must also name the data processing agreement version in effect in `acceptedDocuments`, else 422 `LEGAL_DOCUMENTS_NOT_ACCEPTED` (100004).
+- A new account created with an email now starts with the EMAIL notification channel on (before, every channel started off); an account created through Telegram still starts with only TELEGRAM on, and existing accounts keep their settings.
+- `Business` has a new `scheduleSet` (field 16), `false` for a new business until a `PUT /api/business/{id}` carries a `schedule`, even one equal to the stored hours; it never goes back to `false`.
+
+### Services
+
+- New internal `GET /api/internal/user/{id}/founder` returns the profile and whether every legal document in effect is accepted; business creation now calls it instead of `GET /api/internal/user/{id}`, and fails while the user service is unreachable as before.
+- Internal `CreateUserRequest`/`NewUser` have `startsBusiness` (fields 7/9, default false); deploy user before auth in the microservice stack, or demo starts skip the agreement check.
+- Events `appointment.request_approved` (`appointmentId`, field 13), `appointment.request_rejected` (`requestId`, field 14), `appointment.cancelled` (`appointmentId`, field 15), `appointment.cancelled_for_deleted_client` (`appointmentId`, field 9) and `business.employee_invitation_redeemed` (`employeeId`, field 8) carry the id their push points to; events published before the upgrade send their push without a subject.
+- Events `appointment.request_created` (field 16), `appointment.request_approved` (field 14), `appointment.request_rejected` (field 15), `appointment.cancelled` (field 16) and `appointment.cancelled_for_deleted_client` (field 10) carry `businessId`; a new-request event published before the upgrade sends its push without it.
+- Business migration `V23` adds the nullable `employee.label_encrypted`; the label is encrypted under the employee's key like their name.
+- Business migration `V23` also adds `business.schedule_set` and sets it for every business whose stored hours, working days or days off differ from the default Monday to Friday, 9:00 to 17:00.
+- Appointments migration `V15` adds `client_appointment_stats` and fills it from the existing appointments of clients that weren't erased; every appointment change keeps it current, a client merge adds the merged clients' counts, and a client erasure or account deletion deletes the row.
+- New jobs `business-reportOnboardingStages` and `appointments-reportOnboardingStages` count, every 30 minutes, the non-demo businesses at each setup stage into the gauge `onboarding_businesses{stage}`, shown in the Application dashboard's new Onboarding row; it holds totals only.
+- `BusinessDTO` (the internal business read and `business.updated`) has `demo` (field 7), and appointments now consumes `auth.demo_upgraded` to clear it on the upgraded user's businesses.
+- Appointments migration `V15` also adds `business_has_appointments.demo`; demo businesses created before this release count as real in the appointments stages until they are erased, at most 21 days after the deploy.
+
+### Upgrade
+
+- Release the app version that matches `appointment.request_resolved` with this one; older apps stop removing handled request pushes.
+- The BookkMe DPA and record of processing list what bookable employees show to signed-in users; add the label there before clients show it.
+- The BookkMe privacy policy, DPA and record of processing now say businesses may enter a client's Telegram username themselves; publish them with this release.
+- Deploy with `make deploy v=0.22.0 stop_first=1`: an old copy still running after `V15` backfills the counts would change appointments without counting them.
+- The database restarts once on this deploy (`monolith-mariadb-users-init-v7`) so NocoDB can read every table except sensitive ones: new are `appointments.client_appointment_stats`, `appointments.saved_business`, `authorization.authentication`, `authorization.account_deletion` and each schema's `flyway_schema_history`; sync the NocoDB sources afterwards, and add an `authorization` source as `nocodb_reader` (SSL on).
+- Publish the data processing agreement by inserting a `DATA_PROCESSING_AGREEMENT` row into `user.legal_document_version` (`docs/legal-documents.md`) only once the app that knows this document is out: an older app may fail to read `GET /api/user/legal` when it meets the new value, and from that moment nobody can create a business or start a demo without accepting it, and existing owners see it as not accepted in `GET /api/user/me/legal`.
+- The BookkMe DPA, privacy policy and record of processing should say that the owner's acceptance of the DPA is recorded with its version, time and user; update them before publishing the DPA version.
+- Run `make infra tags=monitoring` for the Onboarding row (`grafana_dashboard_application-v2`).
+
 ## 0.21.0
 
 Changes since `monolith/0.20.0`. Takes the user's name as one field at sign-up, adds sign-in from a Telegram Mini App, which creates an account with a placeholder email on first use and keeps the Telegram username on the profile and on the user's business clients, sends notifications to those users through the Telegram bot, gives clients their upcoming bookings across businesses, a list of saved businesses, an employee's free slots and the business's note for clients, stops two bookings from taking the same employee at once, lets owners pick a booking link name for their business, stops push notifications to signed-out devices and identifies the new-request push and tells the employee's devices when the request is handled so the app can remove it, pages and filters the appointment and request histories, gives clients paged histories of their own appointments and requests, pages the client list with server-side client search, erases a deleted account 7 days after the request so the user can cancel, lets Telegram-only accounts confirm their account deletion and data export through the bot, gives clients what they need to remove deleted passkeys from the passkey provider, and adds 14-day demo accounts with a seeded sample business that the user can keep by adding an email and a passkey.

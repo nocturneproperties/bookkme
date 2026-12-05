@@ -64,6 +64,7 @@ internal data class BusinessDataExport(
         val role: Role,
         val name: String,
         val lastName: String,
+        val label: String?,
         val phone: String?,
         val email: String?,
         val joinedAt: Instant,

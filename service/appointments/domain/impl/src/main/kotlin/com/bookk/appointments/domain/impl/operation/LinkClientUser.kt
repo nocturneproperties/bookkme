@@ -4,6 +4,7 @@ import com.bookk.appointments.domain.api.operation.DeleteClientAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteUserAppointmentData
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -14,6 +15,7 @@ internal class LinkClientUser(
     private val deletedUserDataSource: DeletedUserDataSource,
     private val appointmentDataSource: AppointmentDataSource,
     private val appointmentRequestDataSource: AppointmentRequestDataSource,
+    private val statsDataSource: ClientAppointmentStatsDataSource,
     private val deleteUserAppointmentData: DeleteUserAppointmentData,
     private val deletedClientDataSource: DeletedClientDataSource,
     private val deleteClientAppointmentData: DeleteClientAppointmentData,
@@ -30,6 +32,7 @@ internal class LinkClientUser(
         val accountAlreadyDeleted = deletedUserDataSource.isDeletedForShare(userId)
         val clientAlreadyDeleted = deletedClientDataSource.isDeletedForShare(businessId, clientId)
         appointmentDataSource.reassignClients(businessId, mergedClientIds, clientId)
+        statsDataSource.mergeClients(businessId, mergedClientIds, clientId)
         appointmentRequestDataSource.reassignClients(businessId, mergedClientIds, clientId)
         appointmentDataSource.linkClientUser(businessId, clientId, userId)
         appointmentRequestDataSource.linkClientUser(businessId, clientId, userId)

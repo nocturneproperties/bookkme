@@ -17,6 +17,7 @@ import com.bookk.business.domain.api.business.operation.GetBusinessPermission
 import com.bookk.business.domain.api.business.operation.GetBusinessesByIds
 import com.bookk.business.domain.api.business.operation.GetDashboardBusiness
 import com.bookk.business.domain.api.business.operation.GetUserBusinesses
+import com.bookk.business.domain.api.business.operation.ReportOnboardingStages
 import com.bookk.business.domain.api.business.operation.ResolveBusinessLink
 import com.bookk.business.domain.api.business.operation.SeedDemoBusiness
 import com.bookk.business.domain.api.business.operation.SetBusinessLink
@@ -25,6 +26,7 @@ import com.bookk.business.domain.api.business.operation.UpdateBusiness
 import com.bookk.business.domain.api.client.operation.CreateClient
 import com.bookk.business.domain.api.client.operation.DeleteClient
 import com.bookk.business.domain.api.client.operation.DeleteInactiveClients
+import com.bookk.business.domain.api.client.operation.GetClient
 import com.bookk.business.domain.api.client.operation.GetClients
 import com.bookk.business.domain.api.client.operation.ImportClients
 import com.bookk.business.domain.api.client.operation.IndexClientContacts
@@ -34,6 +36,7 @@ import com.bookk.business.domain.api.employee.operation.CreateEmployeeInvitation
 import com.bookk.business.domain.api.employee.operation.DeleteProcessedEmployeeInvitations
 import com.bookk.business.domain.api.employee.operation.ExpireEmployeeInvitations
 import com.bookk.business.domain.api.employee.operation.GetBookableEmployees
+import com.bookk.business.domain.api.employee.operation.GetEmployee
 import com.bookk.business.domain.api.employee.operation.GetEmployeeInvitations
 import com.bookk.business.domain.api.employee.operation.GetEmployees
 import com.bookk.business.domain.api.employee.operation.GetOwnedBusinessMemberIds
@@ -77,6 +80,7 @@ import com.bookk.business.domain.impl.operation.business.GetBusinessPermissionIm
 import com.bookk.business.domain.impl.operation.business.GetBusinessesByIdsImpl
 import com.bookk.business.domain.impl.operation.business.GetDashboardBusinessImpl
 import com.bookk.business.domain.impl.operation.business.GetUserBusinessesImpl
+import com.bookk.business.domain.impl.operation.business.ReportOnboardingStagesImpl
 import com.bookk.business.domain.impl.operation.business.ResolveBusinessLinkImpl
 import com.bookk.business.domain.impl.operation.business.SetBusinessLinkImpl
 import com.bookk.business.domain.impl.operation.business.SetDashboardBusinessImpl
@@ -84,6 +88,7 @@ import com.bookk.business.domain.impl.operation.business.UpdateBusinessImpl
 import com.bookk.business.domain.impl.operation.client.CreateClientImpl
 import com.bookk.business.domain.impl.operation.client.DeleteClientImpl
 import com.bookk.business.domain.impl.operation.client.DeleteInactiveClientsImpl
+import com.bookk.business.domain.impl.operation.client.GetClientImpl
 import com.bookk.business.domain.impl.operation.client.GetClientsImpl
 import com.bookk.business.domain.impl.operation.client.ImportClientsImpl
 import com.bookk.business.domain.impl.operation.client.IndexClientContactsImpl
@@ -94,6 +99,7 @@ import com.bookk.business.domain.impl.operation.employee.CreateEmployeeInvitatio
 import com.bookk.business.domain.impl.operation.employee.DeleteProcessedEmployeeInvitationsImpl
 import com.bookk.business.domain.impl.operation.employee.ExpireEmployeeInvitationsImpl
 import com.bookk.business.domain.impl.operation.employee.GetBookableEmployeesImpl
+import com.bookk.business.domain.impl.operation.employee.GetEmployeeImpl
 import com.bookk.business.domain.impl.operation.employee.GetEmployeeInvitationsImpl
 import com.bookk.business.domain.impl.operation.employee.GetEmployeesImpl
 import com.bookk.business.domain.impl.operation.employee.GetOwnedBusinessMemberIdsImpl
@@ -121,6 +127,7 @@ import com.bookk.business.domain.impl.operation.user.DeleteUserBusinessDataImpl
 import com.bookk.business.domain.impl.operation.user.SyncUserProfileImpl
 import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.server.appointments.client.di.appointmentsClientModule
+import com.bookk.server.business.client.api.onboarding.OnboardingStageGauges
 import com.bookk.server.user.client.di.userClientModule
 import library.export.DataExportAssembler
 import org.koin.core.module.dsl.scopedOf
@@ -156,9 +163,12 @@ fun businessDomainModule() = module {
         scopedOf(::GetBusinessLinkImpl) bind GetBusinessLink::class
         scoped<ResolveBusinessLink> { ResolveBusinessLinkImpl(get(), get(), Clock.System) }
         scoped<DeleteReleasedBusinessLinks> { DeleteReleasedBusinessLinksImpl(get(), get(), Clock.System) }
+        scoped { OnboardingStageGauges(get()) }
+        scopedOf(::ReportOnboardingStagesImpl) bind ReportOnboardingStages::class
         scopedOf(::BusinessEventHandlerImpl) bind EventHandler::class
         scopedOf(::CreateClientImpl) bind CreateClient::class
         scopedOf(::ImportClientsImpl) bind ImportClients::class
+        scopedOf(::GetClientImpl) bind GetClient::class
         scopedOf(::GetClientsImpl) bind GetClients::class
         scopedOf(::IndexClientContactsImpl) bind IndexClientContacts::class
         scopedOf(::GetOwnedBusinessMemberIdsImpl) bind GetOwnedBusinessMemberIds::class
@@ -189,6 +199,7 @@ fun businessDomainModule() = module {
         scopedOf(::CreateEmployeeInvitationImpl) bind CreateEmployeeInvitation::class
         scopedOf(::JoinBusinessImpl) bind JoinBusiness::class
         scopedOf(::GetEmployeeInvitationsImpl) bind GetEmployeeInvitations::class
+        scopedOf(::GetEmployeeImpl) bind GetEmployee::class
         scopedOf(::GetEmployeesImpl) bind GetEmployees::class
         scopedOf(::GetBookableEmployeesImpl) bind GetBookableEmployees::class
         scopedOf(::UpdateEmployeeImpl) bind UpdateEmployee::class

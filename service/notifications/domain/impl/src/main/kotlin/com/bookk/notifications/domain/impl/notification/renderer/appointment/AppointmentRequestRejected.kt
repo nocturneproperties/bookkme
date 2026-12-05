@@ -25,6 +25,7 @@ internal val AppointmentEvent.RequestRejected.notification: NotificationParamete
                     whenText,
                     declineReason.orMissingReason(language),
                 ),
+                subject = requestId?.let { appointmentRequestPushSubject(it, businessId, KEY_PREFIX) },
             )
         },
         email = { language ->

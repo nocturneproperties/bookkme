@@ -46,6 +46,7 @@ import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.dsl.module
 import kotlin.uuid.Uuid
@@ -270,6 +271,34 @@ internal class BusinessCrudTest {
         val business = response.body<Business>()
         assertEquals(employeeId, business.employeeId)
         assertEquals(clientId, business.clientId)
+    }
+
+    @Test
+    fun `should return whether the business schedule was saved`() = routeTest {
+        given()
+        val useCase: GetBusinessById = mockk()
+        coEvery { useCase.invoke(businessId, userId) } returns
+            Result.success(Business.stub(id = businessId, scheduleSet = true))
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module {
+                single { useCase }
+            },
+            routeUnderTest = { businessCrud() },
+        )
+
+        whenn()
+        val response = createTestClient().get(BusinessRouting.Api.Business.Id(id = businessId))
+
+        then()
+        assertTrue(response.body<Business>().scheduleSet)
     }
 
     @Test
@@ -1068,5 +1097,36 @@ internal class BusinessCrudTest {
         then()
         assertEquals(HttpStatusCode.Unauthorized, response.status)
         coVerify(exactly = 0) { useCase.invoke(any(), any()) }
+    }
+
+    @Test
+    fun `should return unprocessable entity when the owner has not accepted the legal documents`() = routeTest {
+        given()
+        val useCase: CreateBusiness = mockk()
+        coEvery { useCase.invoke(userId, any(), false) } returns
+            Result.failure(CreateBusiness.Error.LegalDocumentsNotAccepted())
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { businessCrud() },
+        )
+
+        whenn()
+        val response = createTestClient().post(BusinessRouting.Api.Business()) {
+            setBody(BusinessCreateRequest("Name", "USD", TimeZone.UTC))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_LEGAL_DOCUMENTS_NOT_ACCEPTED,
+            response.body<SimpleServerError>().errorCode,
+        )
     }
 }

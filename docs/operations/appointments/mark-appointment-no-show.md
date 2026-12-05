@@ -44,7 +44,8 @@ flowchart TD
     Started -- No --> R422b([422 NOT_STARTED 300018])
     Started -- Yes, already NO_SHOW --> R200u([200 Appointment unchanged])
     Started -- Yes --> Mark[AppointmentDataSource.markNoShow id - sets NO_SHOW and clears completedBy]
-    Mark --> R200([200 No-show Appointment])
+    Mark --> Count["ClientAppointmentStatsDataSource.record locked status to NO_SHOW - adds one to the client's client_appointment_stats no_show_count"]
+    Count --> R200([200 No-show Appointment])
 ```
 
 No event is published.

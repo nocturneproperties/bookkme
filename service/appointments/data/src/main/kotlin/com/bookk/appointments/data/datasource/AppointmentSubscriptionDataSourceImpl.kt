@@ -8,6 +8,7 @@ import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
 import com.bookk.core.data.DataSource
 import com.bookk.core.data.forShare
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -29,6 +30,17 @@ internal class AppointmentSubscriptionDataSourceImpl : DataSource(), Appointment
 
     override suspend fun updateBusiness(snapshot: BusinessSnapshot, updatedAt: Instant) {
         dbQuery { AppointmentBusinessEntity.findByIdAndUpdate(snapshot, updatedAt) }
+    }
+
+    override suspend fun endDemoOfBusinessesOwnedBy(ownerUserId: Uuid) {
+        dbQuery {
+            AppointmentBusinessTable.update(
+                where = { (AppointmentBusinessTable.ownerUserId eq ownerUserId) and AppointmentBusinessTable.demo },
+            ) {
+                it[demo] = false
+                it[updatedAt] = Clock.System.now()
+            }
+        }
     }
 
     override suspend fun getBusinessIdsOwnedByForUpdate(ownerUserId: Uuid): List<Uuid> = dbQuery {

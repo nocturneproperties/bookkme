@@ -4,6 +4,7 @@ import com.bookk.appointments.domain.api.operation.DeleteClientAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteUserAppointmentData
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
+import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -28,6 +29,7 @@ internal class LinkClientUserTest {
         val deletedUserDataSource = mockk<DeletedUserDataSource>()
         val appointmentDataSource = mockk<AppointmentDataSource>()
         val appointmentRequestDataSource = mockk<AppointmentRequestDataSource>()
+        val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
         val deleteUserAppointmentData = mockk<DeleteUserAppointmentData>()
         val deletedClientDataSource = mockk<DeletedClientDataSource>()
         val deleteClientAppointmentData = mockk<DeleteClientAppointmentData>()
@@ -38,6 +40,7 @@ internal class LinkClientUserTest {
             deletedUserDataSource,
             appointmentDataSource,
             appointmentRequestDataSource,
+            statsDataSource,
             deleteUserAppointmentData,
             deletedClientDataSource,
             deleteClientAppointmentData,
@@ -249,5 +252,25 @@ internal class LinkClientUserTest {
 
         then()
         assertEquals(mergedClientIds.toSet(), fixture.subjectKeys.shreddedInTransaction)
+    }
+
+    @Test
+    fun `should move the merged clients' appointment counts onto the linked client`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val clientId = Uuid.random()
+        val userId = Uuid.random()
+        val merged = listOf(Uuid.random(), Uuid.random())
+        fixture.stubLink(businessId, clientId, userId, userDeleted = false)
+
+        whenn()
+        fixture.sut(businessId, clientId, userId, mergedClientIds = merged)
+
+        then()
+        coVerifyOrder {
+            fixture.appointmentDataSource.reassignClients(businessId, merged, clientId)
+            fixture.statsDataSource.mergeClients(businessId, merged, clientId)
+        }
     }
 }

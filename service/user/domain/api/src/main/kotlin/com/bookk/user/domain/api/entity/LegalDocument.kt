@@ -10,4 +10,14 @@ enum class LegalDocument {
 
     @ProtoNumber(1)
     TERMS_OF_SERVICE,
+
+    @ProtoNumber(2)
+    DATA_PROCESSING_AGREEMENT,
+
+    ;
+
+    val isRequiredAtSignUp: Boolean
+        get() {
+            return this != DATA_PROCESSING_AGREEMENT
+        }
 }

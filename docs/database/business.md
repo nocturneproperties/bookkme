@@ -43,6 +43,7 @@ erDiagram
         int max_services "nullable; operator override of the service limit, NULL means 300"
         int max_service_groups "nullable; operator override of the service group limit, NULL means 50"
         boolean demo "default false; set when a demo account creates the business (or business seeds the sample one), cleared on AuthEvent.DemoUpgraded; exposed as Business.demo for a Demo badge"
+        boolean schedule_set "default false; set when PUT /api/business/{id} carries a schedule, never cleared; exposed as Business.scheduleSet"
         string instagram
         string telegram
         string viber
@@ -118,7 +119,7 @@ erDiagram
         bytes phone_encrypted "nullable; not unique, several clients of a business may share it"
         bytes email_encrypted "nullable; at least one of phone/email required on create"
         bytes description_encrypted "nullable; business owner's notes about the client"
-        bytes telegram_username_encrypted "nullable; integrated clients only, copied from the user's profile and kept in sync"
+        bytes telegram_username_encrypted "nullable; integrated clients get it from the user's profile, kept in sync; detached ones from staff, replaced by the profile's on takeover"
         string email_index "nullable; HMAC of the trimmed, lowercased email; UK with business_id"
         string phone_index "nullable; HMAC of the phone's digits; indexed with business_id (search)"
         uuid user_id "logical FK -> user.profile.id, nullable; UK with business_id"
@@ -146,6 +147,7 @@ erDiagram
         timestamp source_updated_at
         byte working_days
         timestamp suspended_at "nullable; set = suspended, grants read as NONE"
+        bytes label_encrypted "nullable; role shown to staff and clients, up to 100 characters"
         timestamp created_at
         timestamp updated_at
     }

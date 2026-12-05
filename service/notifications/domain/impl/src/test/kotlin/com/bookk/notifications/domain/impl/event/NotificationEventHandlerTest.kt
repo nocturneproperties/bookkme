@@ -102,6 +102,7 @@ internal class NotificationEventHandlerTest {
             employeeName = "Alice",
             businessId = Uuid.random(),
             businessName = "Barbershop",
+            employeeId = Uuid.random(),
         )
         val params = slot<NotificationParameters>()
         coEvery { fixture.sendNotification.invoke(any(), capture(params)) } returns Result.success(Unit)
@@ -184,6 +185,8 @@ internal class NotificationEventHandlerTest {
             businessName = "Salon",
             price = "10 USD",
             reason = "changed plans",
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
         )
         fixture.start(this)
 

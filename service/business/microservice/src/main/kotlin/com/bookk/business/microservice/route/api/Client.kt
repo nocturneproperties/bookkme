@@ -6,6 +6,7 @@ import com.bookk.business.domain.api.client.entity.ClientUpdateModel
 import com.bookk.business.domain.api.client.entity.toDetachedClient
 import com.bookk.business.domain.api.client.operation.CreateClient
 import com.bookk.business.domain.api.client.operation.DeleteClient
+import com.bookk.business.domain.api.client.operation.GetClient
 import com.bookk.business.domain.api.client.operation.GetClients
 import com.bookk.business.domain.api.client.operation.ImportClients
 import com.bookk.business.domain.api.client.operation.UpdateClient
@@ -46,15 +47,19 @@ internal class ClientImportEntry(
     @ProtoNumber(3) val phone: String?,
     @ProtoNumber(4) val email: String?,
     @ProtoNumber(5) val description: String?,
+    @ProtoNumber(6) val telegramUsername: String?,
 ) {
-    fun toDetachedClient() = Client.Detached(
-        id = Uuid.random(),
-        name = name,
-        lastName = lastName,
-        phone = phone,
-        email = email,
-        description = description,
-    )
+    fun toDetachedClient(): Client.Detached {
+        return Client.Detached(
+            id = Uuid.random(),
+            name = name,
+            lastName = lastName,
+            phone = phone,
+            email = email,
+            description = description,
+            telegramUsername = telegramUsername,
+        )
+    }
 }
 
 fun Route.clientCrud() {
@@ -63,7 +68,7 @@ fun Route.clientCrud() {
          * Import clients
          *
          * Summary: Import clients
-         * Description: Create up to 500 detached clients at once, e.g. from the phone book. Valid clients are created, invalid ones or ones whose email already belongs to a client of the business (or to an earlier client of the same import) are skipped and returned in rejected with their position in the request and error code. Once the business reaches its client limit the remaining valid clients are rejected too<br>BUSINESS_CLIENT_NAME_VALIDATION_ERROR (200005) Client name, last name, phone or email is invalid<br>BUSINESS_CLIENT_MISSING_CONTACT_INFO (200025) Client must have at least a phone or an email<br>BUSINESS_CLIENT_EXISTS (200004) Client with this email already exists<br>BUSINESS_CLIENTS_LIMIT_REACHED (200046) Business already has the maximum number of clients
+         * Description: Create up to 500 detached clients at once, e.g. from the phone book. Valid clients are created, invalid ones or ones whose email already belongs to a client of the business (or to an earlier client of the same import) are skipped and returned in rejected with their position in the request and error code. Once the business reaches its client limit the remaining valid clients are rejected too<br>BUSINESS_CLIENT_NAME_VALIDATION_ERROR (200005) Client name, last name, phone or email is invalid<br>BUSINESS_CLIENT_MISSING_CONTACT_INFO (200025) Client must have a phone, an email or a Telegram username<br>BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID (200056) Telegram username must be 4 to 32 Latin letters, digits or underscores, with or without a leading @<br>BUSINESS_CLIENT_EXISTS (200004) Client with this email already exists<br>BUSINESS_CLIENTS_LIMIT_REACHED (200046) Business already has the maximum number of clients
          * Tag: business
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.business.microservice.route.api.ClientImportRequest]
@@ -91,13 +96,13 @@ fun Route.clientCrud() {
          * Create client
          *
          * Summary: Create client
-         * Description: Create a new detached client within the business. userId in the body is ignored, a client is linked to an app user only by that user's own first booking with the business
+         * Description: Create a new detached client within the business. userId in the body is ignored, a client is linked to an app user only by that user's own first booking with the business. telegramUsername is optional and stored without a leading @, a blank one is stored as none. When the client is later linked to an app user, the Telegram username of their profile replaces it, even when the profile has none
          * Tag: business
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.business.domain.api.client.entity.ClientRemote]
          * Response: 200 application/x-protobuf [com.bookk.business.domain.api.client.entity.ClientRemote] Created client entity
          * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] User is not allowed to create clients for this business
-         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Create client errors<br>BUSINESS_CLIENT_EXISTS (200004) Client with this email already exists<br>BUSINESS_CLIENT_NAME_VALIDATION_ERROR (200005) Client name, last name, phone or email is invalid<br>BUSINESS_CLIENT_MISSING_CONTACT_INFO (200025) Client must have at least a phone or an email<br>BUSINESS_CLIENTS_LIMIT_REACHED (200046) Business already has the maximum number of clients
+         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Create client errors<br>BUSINESS_CLIENT_EXISTS (200004) Client with this email already exists<br>BUSINESS_CLIENT_NAME_VALIDATION_ERROR (200005) Client name, last name, phone or email is invalid<br>BUSINESS_CLIENT_MISSING_CONTACT_INFO (200025) Client must have a phone, an email or a Telegram username<br>BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID (200056) Telegram username must be 4 to 32 Latin letters, digits or underscores, with or without a leading @<br>BUSINESS_CLIENTS_LIMIT_REACHED (200046) Business already has the maximum number of clients
          * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
          * See: docs/operations/business/create-client.md
          */
@@ -143,6 +148,30 @@ fun Route.clientCrud() {
         }
 
         /**
+         * Get client
+         *
+         * Summary: Get client
+         * Description: Get one client of the business by id, with the same fields as the client list. Allowed to the owner and to employees who can read clients
+         * Tag: business
+         * Security: jwt
+         * Response: 200 application/x-protobuf [com.bookk.business.domain.api.client.entity.ClientRemote] Client entity
+         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Client not found in this business or deleted, or user is not allowed to read clients of this business<br>BUSINESS_CLIENT_NOT_EXISTS (200006) Client not found
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         */
+        get<Api.Clients.Id> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val getClient by application.injectScoped<GetClient>(BusinessScope)
+
+            call.respondWith(
+                getClient(
+                    requestUserId = principal.userId,
+                    businessId = it.parent.businessId,
+                    id = it.id,
+                ),
+            )
+        }
+
+        /**
          * Delete client
          *
          * Summary: Delete client
@@ -174,14 +203,14 @@ fun Route.clientCrud() {
          * Update client
          *
          * Summary: Update client
-         * Description: Partially update a client's personal info and notes. Personal info (name, last name, phone, email) can only be changed for non-integrated (detached) clients<br>an integrated client's personal info is synced from its linked user profile, only its description can be edited
+         * Description: Partially update a client's personal info and notes. Personal info (name, last name, phone, email, Telegram username) can only be changed for non-integrated (detached) clients<br>an integrated client's personal info is synced from its linked user profile, only its description can be edited. An absent telegramUsername keeps the stored one, a blank one removes it, and the stored value has no leading @
          * Tag: business
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.business.domain.api.client.entity.ClientUpdateModel] Non-null fields will be updated
          * Response: 200 application/x-protobuf [com.bookk.business.domain.api.client.entity.ClientRemote] Updated client entity
          * Response: 400 application/x-protobuf Path id does not match body id
          * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Client not found or user is not allowed to update it
-         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Update client errors<br>BUSINESS_CLIENT_EXISTS (200004) Client with this email already exists<br>BUSINESS_CLIENT_NAME_VALIDATION_ERROR (200005) Client name, last name, phone or email is invalid<br>BUSINESS_CLIENT_PERSONAL_INFO_NOT_EDITABLE (200026) Personal info of an integrated client cannot be edited, only its description can
+         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Update client errors<br>BUSINESS_CLIENT_EXISTS (200004) Client with this email already exists<br>BUSINESS_CLIENT_NAME_VALIDATION_ERROR (200005) Client name, last name, phone or email is invalid<br>BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID (200056) Telegram username must be 4 to 32 Latin letters, digits or underscores, with or without a leading @<br>BUSINESS_CLIENT_PERSONAL_INFO_NOT_EDITABLE (200026) Personal info of an integrated client cannot be edited, only its description can
          * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
          * See: docs/operations/business/update-client.md
          */
