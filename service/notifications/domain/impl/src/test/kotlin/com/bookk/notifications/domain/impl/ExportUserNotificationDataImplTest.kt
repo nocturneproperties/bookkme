@@ -8,13 +8,17 @@ import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import com.bookk.notifications.client.api.export.NotificationsUserDataExport
+import com.bookk.notifications.client.api.export.NotificationsUserDataExport.BusinessExport
 import com.bookk.notifications.client.api.export.NotificationsUserDataExport.ChannelExport
 import com.bookk.notifications.client.api.export.NotificationsUserDataExport.DeviceExport
+import com.bookk.notifications.client.api.export.NotificationsUserDataExport.PersonalExport
 import com.bookk.notifications.client.api.export.NotificationsUserDataExport.SettingsExport
+import com.bookk.notifications.domain.api.entity.BusinessNotifications
 import com.bookk.notifications.domain.api.entity.CommunicationChannel
 import com.bookk.notifications.domain.api.entity.Device
 import com.bookk.notifications.domain.api.entity.NotificationChannelSettings
 import com.bookk.notifications.domain.api.entity.NotificationSettings
+import com.bookk.notifications.domain.api.entity.PersonalNotifications
 import com.bookk.notifications.domain.datasource.DeviceDataSource
 import com.bookk.notifications.domain.datasource.NotificationSettingsDataSource
 import com.bookk.notifications.domain.datasource.NotificationTargetDataSource
@@ -55,10 +59,11 @@ internal class ExportUserNotificationDataImplTest {
         val fixture = SutFixture()
         coEvery { fixture.settingsDataSource.getByUserId(fixture.userId) } returns
             NotificationSettings.stub(userId = fixture.userId).copy(
-                appointmentEnabled = true,
                 channels = listOf(
                     NotificationChannelSettings.stub(channel = CommunicationChannel.PUSH_NOTIFICATIONS, enabled = true),
                 ),
+                personal = PersonalNotifications.stub(appointments = true, reminders = false),
+                business = BusinessNotifications.stub(appointments = false, reminders = true, schedule = false),
             )
         coEvery { fixture.deviceDataSource.getByUserId(fixture.userId) } returns listOf(
             Device.stub(userId = fixture.userId, notificationToken = "fcm-token", language = Language.UK),
@@ -74,8 +79,9 @@ internal class ExportUserNotificationDataImplTest {
         assertEquals(
             NotificationsUserDataExport(
                 settings = SettingsExport(
-                    appointmentNotificationsEnabled = true,
                     channels = listOf(ChannelExport("PUSH_NOTIFICATIONS", enabled = true)),
+                    personal = PersonalExport(appointments = true, reminders = false),
+                    business = BusinessExport(appointments = false, reminders = true, schedule = false),
                 ),
                 devices = listOf(
                     DeviceExport("UK", pushNotificationsRegistered = true),

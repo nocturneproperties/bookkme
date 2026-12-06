@@ -8,14 +8,14 @@ import kotlin.uuid.Uuid
 data class NotificationSettings(
     @ProtoNumber(1) val id: Uuid,
     @ProtoNumber(2) val userId: Uuid,
-    @ProtoNumber(3) val appointmentEnabled: Boolean,
     @ProtoNumber(4) val channels: List<NotificationChannelSettings>,
+    @ProtoNumber(5) val personal: PersonalNotifications,
+    @ProtoNumber(6) val business: BusinessNotifications,
 ) {
 
     constructor(userId: Uuid) : this(
         id = Uuid.random(),
         userId = userId,
-        appointmentEnabled = true,
         channels = listOf(
             NotificationChannelSettings(
                 id = Uuid.random(),
@@ -36,14 +36,25 @@ data class NotificationSettings(
                 availableToClients = true,
             ),
         ),
+        personal = PersonalNotifications.DEFAULT,
+        business = BusinessNotifications.DEFAULT,
     )
 
     companion object {
         fun stub(
             id: Uuid = Uuid.random(),
             userId: Uuid = Uuid.random(),
-            appointmentEnabled: Boolean = true,
             channels: List<NotificationChannelSettings> = emptyList(),
-        ) = NotificationSettings(id, userId, appointmentEnabled, channels)
+            personal: PersonalNotifications = PersonalNotifications.DEFAULT,
+            business: BusinessNotifications = BusinessNotifications.DEFAULT,
+        ): NotificationSettings {
+            return NotificationSettings(
+                id = id,
+                userId = userId,
+                channels = channels,
+                personal = personal,
+                business = business,
+            )
+        }
     }
 }

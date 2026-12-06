@@ -289,7 +289,7 @@ internal class SwaggerTest {
                 schema.getValue("\$ref").jsonPrimitive.content,
             )
             assertEquals(
-                setOf("id", "appointmentEnabled", "channels"),
+                setOf("id", "channels", "personal", "business"),
                 resolveSchema(document, schema).getValue("properties").jsonObject.keys,
             )
         }

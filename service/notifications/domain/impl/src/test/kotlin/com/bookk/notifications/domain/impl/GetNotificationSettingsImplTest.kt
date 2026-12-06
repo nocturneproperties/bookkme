@@ -6,9 +6,11 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.notifications.domain.api.entity.BusinessNotifications
 import com.bookk.notifications.domain.api.entity.CommunicationChannel
 import com.bookk.notifications.domain.api.entity.NotificationChannelSettings
 import com.bookk.notifications.domain.api.entity.NotificationSettings
+import com.bookk.notifications.domain.api.entity.PersonalNotifications
 import com.bookk.notifications.domain.datasource.NotificationSettingsDataSource
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -56,13 +58,12 @@ internal class GetNotificationSettingsImplTest {
     }
 
     @Test
-    fun `should create default settings with appointments on and channels off when none exist`() = runUnitTest {
+    fun `should create default settings with the default switches and channels off when none exist`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
         val defaultSettings = NotificationSettings.stub(
             userId = userId,
-            appointmentEnabled = true,
             channels = listOf(
                 NotificationChannelSettings.stub(channel = CommunicationChannel.PUSH_NOTIFICATIONS, enabled = false),
                 NotificationChannelSettings.stub(channel = CommunicationChannel.EMAIL, enabled = false),
@@ -85,7 +86,7 @@ internal class GetNotificationSettingsImplTest {
         coVerify(exactly = 1) {
             fixture.notificationSettingsDataSource.upsert(
                 match<NotificationSettings> { s ->
-                    s.userId == userId && s.appointmentEnabled && s.channels.none { ch -> ch.enabled }
+                    s.userId == userId && s.hasDefaultSwitches() && s.channels.none { ch -> ch.enabled }
                 },
             )
         }
@@ -159,5 +160,9 @@ internal class GetNotificationSettingsImplTest {
         val email = result.getOrThrow().channels.single { it.channel == CommunicationChannel.EMAIL }
         assertTrue(email.availableToClients)
         assertFalse(email.enabled)
+    }
+
+    private fun NotificationSettings.hasDefaultSwitches(): Boolean {
+        return personal == PersonalNotifications.DEFAULT && business == BusinessNotifications.DEFAULT
     }
 }

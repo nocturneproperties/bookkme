@@ -13,7 +13,7 @@ private const val KEY_PREFIX = "appointment.request_rejected"
 
 internal val AppointmentEvent.RequestRejected.notification: NotificationParameters
     get() = NotificationParameters(
-        type = NotificationType.APPOINTMENT,
+        type = NotificationType.PERSONAL_APPOINTMENT,
         push = { language ->
             val whenText = from.formatLocalized(timeZone, language)
             PushNotification(

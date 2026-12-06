@@ -25,7 +25,7 @@ flowchart TD
     Claim -- held by another delivery --> Wait[Re-claim every second, up to the 1-minute claim TTL] --> Claim
     Claim -- claimed --> Send[SendNotification to=employeeUserId]
     Send --> GetSettings[transaction - NotificationSettingsDataSource.getByUserId employeeUserId]
-    GetSettings -- found --> TypeAllowed{settings.appointmentEnabled?}
+    GetSettings -- found --> TypeAllowed{settings.business.appointments?}
     TypeAllowed -- No --> Suppressed([markProcessed - notification suppressed])
     TypeAllowed -- Yes --> Channels["For each enabled channel, outside that transaction - senderMap.channel.send employeeUserId notification"]
     Channels --> Processed([markProcessed - kept 1 hour])
