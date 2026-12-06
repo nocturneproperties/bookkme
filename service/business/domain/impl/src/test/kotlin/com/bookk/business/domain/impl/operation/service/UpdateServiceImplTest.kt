@@ -1,12 +1,13 @@
 package com.bookk.business.domain.impl.operation.service
 
 import com.bookk.business.domain.api.business.entity.BusinessResource
+import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.service.entity.Service
 import com.bookk.business.domain.api.service.entity.ServiceGroup
-import com.bookk.business.domain.api.service.operation.CreateService
 import com.bookk.business.domain.api.service.operation.UpdateService
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.BusinessPermissionDataSource
+import com.bookk.business.domain.datasource.EmployeeDataSource
 import com.bookk.business.domain.datasource.LockedBusiness
 import com.bookk.business.domain.datasource.RowLock
 import com.bookk.business.domain.datasource.ServiceDataSource
@@ -34,15 +35,49 @@ internal class UpdateServiceImplTest {
         val serviceDataSource = mockk<ServiceDataSource>()
         val businessDataSource = mockk<BusinessDataSource>()
         val businessPermissionDataSource = mockk<BusinessPermissionDataSource>()
+        val employeeDataSource = mockk<EmployeeDataSource>()
         val transactionManager = mockk<TransactionManager>()
-        val sut =
-            UpdateServiceImpl(serviceDataSource, businessDataSource, businessPermissionDataSource, transactionManager)
+        val sut = UpdateServiceImpl(
+            serviceDataSource,
+            businessDataSource,
+            businessPermissionDataSource,
+            employeeDataSource,
+            transactionManager,
+        )
 
         fun allowServiceUpdates(userId: Uuid, businessId: Uuid) {
             coEvery {
                 businessPermissionDataSource.getPermission(userId, businessId, BusinessResource.SERVICES)
             } returns
                 ResourcePermission(view = false, update = true, delete = false)
+        }
+
+        fun givenServiceEdited(userId: Uuid, service: Service, providers: Set<Uuid>) {
+            transactionManager.mockTransaction()
+            allowServiceUpdates(userId, service.businessId)
+            coEvery { businessDataSource.lockBusiness(service.businessId, RowLock.SHARED) } returns
+                LockedBusiness.stub("USD")
+            coEvery { serviceDataSource.getServiceGroup(service.group.id, service.businessId) } returns service.group
+            coEvery { serviceDataSource.editService(service) } returns service
+            coEvery { employeeDataSource.getServiceEmployeeIds(service.businessId, service.id) } returns providers
+            coEvery { employeeDataSource.assignService(any(), any(), any()) } returns Unit
+            coEvery { employeeDataSource.unassignService(any(), any(), any()) } returns Unit
+        }
+
+        fun givenEmployeesPermission(userId: Uuid, businessId: Uuid, permission: ResourcePermission) {
+            coEvery {
+                businessPermissionDataSource.getPermission(userId, businessId, BusinessResource.EMPLOYEES)
+            } returns permission
+        }
+
+        fun givenCaller(userId: Uuid, businessId: Uuid, employee: Employee?) {
+            coEvery { employeeDataSource.getEmployeeByUserId(businessId, userId) } returns employee
+        }
+
+        fun givenExisting(businessId: Uuid, ids: Set<Uuid>) {
+            coEvery { employeeDataSource.getExistingEmployeeIds(businessId, any()) } answers {
+                secondArg<Set<Uuid>>() intersect ids
+            }
         }
     }
 
@@ -62,7 +97,7 @@ internal class UpdateServiceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, service)
+        val result = fixture.sut(userId, service, employeeIds = null)
 
         then()
         assertTrue(result.isSuccess)
@@ -86,7 +121,7 @@ internal class UpdateServiceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, service)
+        val result = fixture.sut(userId, service, employeeIds = null)
 
         then()
         assertEquals(priced, result.getOrNull())
@@ -107,7 +142,7 @@ internal class UpdateServiceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, service)
+        val result = fixture.sut(userId, service, employeeIds = null)
 
         then()
         assertTrue(result.exceptionOrNull() is UpdateService.Error.PricePrecisionInvalid)
@@ -127,7 +162,7 @@ internal class UpdateServiceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, service)
+        val result = fixture.sut(userId, service, employeeIds = null)
 
         then()
         assertTrue(result.exceptionOrNull() is Error.NotFound)
@@ -143,11 +178,11 @@ internal class UpdateServiceImplTest {
         val service = Service.stub(name = "")
 
         whenn()
-        val result = fixture.sut(userId, service)
+        val result = fixture.sut(userId, service, employeeIds = null)
 
         then()
         assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull() is CreateService.Error.ValidationError)
+        assertTrue(result.exceptionOrNull() is UpdateService.Error.ValidationError)
     }
 
     @Test
@@ -166,7 +201,7 @@ internal class UpdateServiceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, service)
+        val result = fixture.sut(userId, service, employeeIds = null)
 
         then()
         assertTrue(result.isFailure)
@@ -192,7 +227,7 @@ internal class UpdateServiceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, service)
+        val result = fixture.sut(userId, service, employeeIds = null)
 
         then()
         assertTrue(result.isFailure)
@@ -213,7 +248,7 @@ internal class UpdateServiceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, service)
+        val result = fixture.sut(userId, service, employeeIds = null)
 
         then()
         assertTrue(result.exceptionOrNull() is UpdateService.Error.BusinessCurrencyInvalid)
@@ -235,7 +270,7 @@ internal class UpdateServiceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, service)
+        val result = fixture.sut(userId, service, employeeIds = null)
 
         then()
         assertTrue(result.exceptionOrNull() is UpdateService.Error.ServiceGroupNotFound)
@@ -263,7 +298,7 @@ internal class UpdateServiceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, service)
+        val result = fixture.sut(userId, service, employeeIds = null)
 
         then()
         assertEquals(storedGroup, result.getOrNull()?.group)
@@ -286,7 +321,7 @@ internal class UpdateServiceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, service)
+        val result = fixture.sut(userId, service, employeeIds = null)
 
         then()
         assertTrue(result.isSuccess)
@@ -296,5 +331,197 @@ internal class UpdateServiceImplTest {
             fixture.serviceDataSource.getServiceGroup(service.group.id, service.businessId)
             fixture.serviceDataSource.editService(service)
         }
+    }
+
+    @Test
+    fun `should give the service to exactly the requested employees`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val service = Service.stub(price = Money.parse("USD 100"))
+        val leaving = Uuid.random()
+        val staying = Uuid.random()
+        val joining = Uuid.random()
+        with(fixture) {
+            givenServiceEdited(userId, service, providers = setOf(leaving, staying))
+            givenCaller(userId, service.businessId, Employee.stub(businessId = service.businessId))
+            givenEmployeesPermission(userId, service.businessId, ResourcePermission(false, update = true, false))
+            givenExisting(service.businessId, setOf(leaving, staying, joining))
+        }
+
+        whenn()
+        val result = fixture.sut(userId, service, employeeIds = listOf(staying, joining))
+
+        then()
+        assertEquals(service, result.getOrNull())
+        coVerify(exactly = 1) {
+            fixture.employeeDataSource.assignService(service.businessId, service.id, setOf(joining))
+            fixture.employeeDataSource.unassignService(service.businessId, service.id, setOf(leaving))
+        }
+    }
+
+    @Test
+    fun `should change nothing when the requested employees already provide the service`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val service = Service.stub(price = Money.parse("USD 100"))
+        val provider = Uuid.random()
+        fixture.givenServiceEdited(userId, service, providers = setOf(provider))
+
+        whenn()
+        val result = fixture.sut(userId, service, employeeIds = listOf(provider))
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) {
+            fixture.employeeDataSource.assignService(any(), any(), any())
+            fixture.employeeDataSource.unassignService(any(), any(), any())
+            fixture.businessPermissionDataSource.getPermission(userId, service.businessId, BusinessResource.EMPLOYEES)
+        }
+    }
+
+    @Test
+    fun `should keep the employees of the service when the request has no employee list`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val service = Service.stub(price = Money.parse("USD 100"))
+        fixture.givenServiceEdited(userId, service, providers = setOf(Uuid.random()))
+
+        whenn()
+        val result = fixture.sut(userId, service, employeeIds = null)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) { fixture.employeeDataSource.getServiceEmployeeIds(any(), any()) }
+        coVerify(exactly = 0) { fixture.employeeDataSource.unassignService(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should take the service from every employee when the request lists none`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val service = Service.stub(price = Money.parse("USD 100"))
+        val providers = setOf(Uuid.random(), Uuid.random())
+        with(fixture) {
+            givenServiceEdited(userId, service, providers = providers)
+            givenCaller(userId, service.businessId, null)
+            givenEmployeesPermission(userId, service.businessId, ResourcePermission(false, update = true, false))
+        }
+
+        whenn()
+        val result = fixture.sut(userId, service, employeeIds = emptyList())
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) {
+            fixture.employeeDataSource.unassignService(service.businessId, service.id, providers)
+        }
+        coVerify(exactly = 0) { fixture.employeeDataSource.assignService(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should refuse more employees than a service can be given at once before the transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val employeeIds = List(Service.MAX_EMPLOYEES + 1) { Uuid.random() }
+
+        whenn()
+        val result = fixture.sut(Uuid.random(), Service.stub(), employeeIds)
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateService.Error.EmployeesTooMany)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should refuse an employee who is not in the business and change nothing`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val service = Service.stub(price = Money.parse("USD 100"))
+        val provider = Uuid.random()
+        with(fixture) {
+            givenServiceEdited(userId, service, providers = setOf(provider))
+            givenCaller(userId, service.businessId, null)
+            givenEmployeesPermission(userId, service.businessId, ResourcePermission(false, update = true, false))
+            givenExisting(service.businessId, emptySet())
+        }
+
+        whenn()
+        val result = fixture.sut(userId, service, employeeIds = listOf(Uuid.random()))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateService.Error.EmployeeNotFound)
+        coVerify(exactly = 0) { fixture.employeeDataSource.assignService(any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.employeeDataSource.unassignService(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should refuse changing who provides the service without the employees update permission`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val service = Service.stub(price = Money.parse("USD 100"))
+        val provider = Uuid.random()
+        with(fixture) {
+            givenServiceEdited(userId, service, providers = setOf(provider))
+            givenCaller(userId, service.businessId, Employee.stub(businessId = service.businessId, userId = userId))
+            givenEmployeesPermission(userId, service.businessId, ResourcePermission(true, update = false, true))
+        }
+
+        whenn()
+        val result = fixture.sut(userId, service, employeeIds = emptyList())
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+        coVerify(exactly = 0) { fixture.employeeDataSource.unassignService(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should let a caller who can view employees stop providing the service`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val service = Service.stub(price = Money.parse("USD 100"))
+        val caller = Employee.stub(businessId = service.businessId, userId = userId)
+        val other = Uuid.random()
+        with(fixture) {
+            givenServiceEdited(userId, service, providers = setOf(caller.id, other))
+            givenCaller(userId, service.businessId, caller)
+            givenEmployeesPermission(userId, service.businessId, ResourcePermission(true, update = false, false))
+        }
+
+        whenn()
+        val result = fixture.sut(userId, service, employeeIds = listOf(other))
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) {
+            fixture.employeeDataSource.unassignService(service.businessId, service.id, setOf(caller.id))
+        }
+    }
+
+    @Test
+    fun `should refuse a caller without access to employees to stop providing the service`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val service = Service.stub(price = Money.parse("USD 100"))
+        val caller = Employee.stub(businessId = service.businessId, userId = userId)
+        with(fixture) {
+            givenServiceEdited(userId, service, providers = setOf(caller.id))
+            givenCaller(userId, service.businessId, caller)
+            givenEmployeesPermission(userId, service.businessId, ResourcePermission.NONE)
+        }
+
+        whenn()
+        val result = fixture.sut(userId, service, employeeIds = emptyList())
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+        coVerify(exactly = 0) { fixture.employeeDataSource.unassignService(any(), any(), any()) }
     }
 }

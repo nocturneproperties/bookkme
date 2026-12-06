@@ -7,7 +7,7 @@ import io.ktor.http.HttpStatusCode
 import kotlin.uuid.Uuid
 
 interface UpdateService {
-    suspend operator fun invoke(requestUserId: Uuid, service: Service): Result<Service>
+    suspend operator fun invoke(requestUserId: Uuid, service: Service, employeeIds: List<Uuid>?): Result<Service>
 
     sealed interface Error {
         class ServiceExist : BusinessError(
@@ -43,6 +43,22 @@ interface UpdateService {
                 statusCode = HttpStatusCode.UnprocessableEntity.value,
                 code = BusinessErrorCodes.BUSINESS_SERVICE_GROUP_NOT_EXISTS,
                 message = "Service group does not exist in this business",
+            ),
+            Error
+
+        class EmployeesTooMany :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_SERVICE_EMPLOYEES_TOO_MANY,
+                message = "A service can be given to at most ${Service.MAX_EMPLOYEES} employees at once",
+            ),
+            Error
+
+        class EmployeeNotFound :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_SERVICE_EMPLOYEE_NOT_EXISTS,
+                message = "Employee does not exist in this business",
             ),
             Error
     }

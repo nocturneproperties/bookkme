@@ -1,5 +1,17 @@
 # Release notes
 
+## 0.23.0
+
+Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited.
+
+### Clients
+
+- `POST /api/business/{businessId}/service` and `PUT /api/business/{businessId}/service/{id}` take an optional `employees` list (field 9, a message whose field 1 holds the employee ids); the body is otherwise the same `Service`, so older apps keep working.
+- On create the listed employees provide the new service; on update the list sets exactly who provides it, an empty list takes it from everyone and no list keeps the current staff.
+- Adding or removing anyone but the caller needs the `EMPLOYEES` update permission besides `SERVICES` update, and the caller alone needs `EMPLOYEES` view, else 404; suspended employees can be listed.
+- More than 500 ids answers 422 `BUSINESS_SERVICE_EMPLOYEES_TOO_MANY` (200058), an id that is not an employee of the business 422 `BUSINESS_SERVICE_EMPLOYEE_NOT_EXISTS` (200059), and nothing is saved.
+- The service response is unchanged; read who provides a service from the employees as before.
+
 ## 0.22.0
 
 Changes since `monolith/0.21.0`. Gives each employee an optional label for their role in the business, shown in the employee list and to clients picking a specialist, lets the app read one client or one employee by id, lets staff give clients without an account a Telegram username, as their only contact if need be, stores each client's appointment and no-show counts, identifies every push so the app can open what it is about, lets the app remove its push token, turns email notifications on for new email accounts, records whether a business's work hours were saved, reports how many businesses reached each onboarding stage, and lets a person accept the data processing agreement, which creating a business and starting a demo then require.
