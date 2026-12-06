@@ -10,12 +10,12 @@ data class BusinessNotifications(
     @ProtoNumber(3) val schedule: Boolean,
 ) {
     companion object {
-        val DEFAULT = BusinessNotifications(appointments = true, reminders = false, schedule = true)
+        val DEFAULT = BusinessNotifications(appointments = true, reminders = false, schedule = false)
 
         fun stub(
             appointments: Boolean = true,
             reminders: Boolean = false,
-            schedule: Boolean = true,
+            schedule: Boolean = false,
         ): BusinessNotifications {
             return BusinessNotifications(appointments, reminders, schedule)
         }

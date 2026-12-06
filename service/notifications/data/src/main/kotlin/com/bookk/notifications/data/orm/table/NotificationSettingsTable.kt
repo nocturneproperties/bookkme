@@ -8,5 +8,5 @@ object NotificationSettingsTable : BaseUUIDTable("notification_settings") {
     val personalReminders = bool("personal_reminders_enabled").default(true)
     val businessAppointments = bool("business_appointments_enabled").default(true)
     val businessReminders = bool("business_reminders_enabled").default(false)
-    val businessSchedule = bool("business_schedule_enabled").default(true)
+    val businessSchedule = bool("business_schedule_enabled").default(false)
 }

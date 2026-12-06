@@ -28,7 +28,7 @@ erDiagram
         bool personal_reminders_enabled "default true; as a client - reminders before an appointment"
         bool business_appointments_enabled "default true; as staff - new requests, request resolved, cancelled for a deleted client"
         bool business_reminders_enabled "default false; as staff - 15 minutes before each appointment"
-        bool business_schedule_enabled "default true; as staff - evening summary of tomorrow's appointments"
+        bool business_schedule_enabled "default false; as staff - evening summary of tomorrow's appointments"
         timestamp createdAt
         timestamp updatedAt
     }

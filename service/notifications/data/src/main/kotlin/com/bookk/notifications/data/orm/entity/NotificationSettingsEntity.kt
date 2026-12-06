@@ -20,24 +20,26 @@ internal class NotificationSettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var businessSchedule by NotificationSettingsTable.businessSchedule
     val channels by NotificationChannelsEntity referrersOn NotificationChannelsTable.settingsId
 
-    fun domain() = NotificationSettings(
-        id = id.value,
-        userId = userId,
-        channels = channels.map {
-            NotificationChannelSettings(
-                id = it.id.value,
-                channel = it.channel,
-                enabled = it.enabled,
-                availableToClients = it.availableToClients,
-            )
-        },
-        personal = PersonalNotifications(appointments = personalAppointments, reminders = personalReminders),
-        business = BusinessNotifications(
-            appointments = businessAppointments,
-            reminders = businessReminders,
-            schedule = businessSchedule,
-        ),
-    )
+    fun domain(): NotificationSettings {
+        return NotificationSettings(
+            id = id.value,
+            userId = userId,
+            channels = channels.map {
+                NotificationChannelSettings(
+                    id = it.id.value,
+                    channel = it.channel,
+                    enabled = it.enabled,
+                    availableToClients = it.availableToClients,
+                )
+            },
+            personal = PersonalNotifications(appointments = personalAppointments, reminders = personalReminders),
+            business = BusinessNotifications(
+                appointments = businessAppointments,
+                reminders = businessReminders,
+                schedule = businessSchedule,
+            ),
+        )
+    }
 
     companion object : DecoratorUuidEntityClass<NotificationSettingsEntity>(NotificationSettingsTable)
 }

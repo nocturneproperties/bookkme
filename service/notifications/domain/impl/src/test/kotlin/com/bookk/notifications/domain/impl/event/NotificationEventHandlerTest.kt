@@ -11,12 +11,14 @@ import com.bookk.core.test.whenn
 import com.bookk.notifications.domain.api.CreateDeviceEntry
 import com.bookk.notifications.domain.api.DeleteDeviceByUUID
 import com.bookk.notifications.domain.api.DeleteUserNotificationData
+import com.bookk.notifications.domain.api.entity.CommunicationChannel
 import com.bookk.notifications.domain.impl.ClearPushNotificationToken
 import com.bookk.notifications.domain.impl.UpdateDeviceLanguage
 import com.bookk.notifications.domain.impl.UpdateTargetInformation
 import com.bookk.notifications.domain.impl.notification.DataPush
 import com.bookk.notifications.domain.impl.notification.NotificationParameters
 import com.bookk.notifications.domain.impl.notification.NotificationType
+import com.bookk.notifications.domain.impl.notification.SendDataPush
 import com.bookk.notifications.domain.impl.notification.SendNotification
 import com.bookk.notifications.domain.impl.telegram.TelegramConfirmationChat
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
@@ -30,6 +32,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -47,6 +50,7 @@ internal class NotificationEventHandlerTest {
         val updateDeviceLanguage = mockk<UpdateDeviceLanguage>()
         val clearPushNotificationToken = mockk<ClearPushNotificationToken>()
         val sendNotification = mockk<SendNotification>()
+        val sendDataPush = mockk<SendDataPush>()
         val deleteUserNotificationData = mockk<DeleteUserNotificationData>()
         val telegramConfirmationChat = mockk<TelegramConfirmationChat>()
         val receivers = mutableMapOf<String, suspend (Any) -> Unit>()
@@ -58,6 +62,7 @@ internal class NotificationEventHandlerTest {
             updateDeviceLanguage,
             clearPushNotificationToken,
             sendNotification,
+            sendDataPush,
             deleteUserNotificationData,
             telegramConfirmationChat,
         )
@@ -245,7 +250,7 @@ internal class NotificationEventHandlerTest {
         val fixture = SutFixture()
         val event = AppointmentEvent.RequestResolved(requestId = Uuid.random(), employeeUserId = Uuid.random())
         val push = slot<DataPush>()
-        coEvery { fixture.sendNotification.data(event.employeeUserId, capture(push)) } returns Result.success(Unit)
+        coEvery { fixture.sendDataPush(event.employeeUserId, capture(push)) } returns Result.success(Unit)
         fixture.start(this)
 
         whenn()
@@ -253,7 +258,7 @@ internal class NotificationEventHandlerTest {
 
         then()
         assertEquals(event.requestId.toString(), push.captured.data["appointmentRequestId"])
-        assertEquals(NotificationType.APPOINTMENT, push.captured.type)
+        assertEquals(NotificationType.BUSINESS_APPOINTMENT, push.captured.type)
         coVerify(exactly = 0) { fixture.sendNotification.invoke(any(), any()) }
     }
 
@@ -396,5 +401,89 @@ internal class NotificationEventHandlerTest {
 
         then()
         coVerify(exactly = 1) { fixture.telegramConfirmationChat.markConfirmed(event.userId, event.challengeId) }
+    }
+
+    @Test
+    fun `should remind the client of an upcoming appointment`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = AppointmentEvent.Reminder(
+            clientUserId = Uuid.random(),
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = Instant.parse("2027-03-11T10:00:00Z"),
+            to = Instant.parse("2027-03-11T11:00:00Z"),
+            timeZone = TimeZone.UTC,
+            businessName = "Salon",
+            address = "Main street 1",
+        )
+        val params = slot<NotificationParameters>()
+        coEvery { fixture.sendNotification.invoke(any(), capture(params)) } returns Result.success(Unit)
+        fixture.start(this)
+
+        whenn()
+        fixture.dispatch(AppointmentEvent.Reminder.TOPIC, event)
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification.invoke(event.clientUserId, any()) }
+        assertEquals(NotificationType.PERSONAL_REMINDER, params.captured.type)
+    }
+
+    @Test
+    fun `should remind the employee of their next appointment preferring push and Telegram`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = AppointmentEvent.EmployeeReminder(
+            employeeUserId = Uuid.random(),
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = Instant.parse("2027-03-11T10:00:00Z"),
+            to = Instant.parse("2027-03-11T11:00:00Z"),
+            timeZone = TimeZone.UTC,
+            businessName = "Salon",
+        )
+        val params = slot<NotificationParameters>()
+        coEvery { fixture.sendNotification.invoke(any(), capture(params)) } returns Result.success(Unit)
+        fixture.start(this)
+
+        whenn()
+        fixture.dispatch(AppointmentEvent.EmployeeReminder.TOPIC, event)
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification.invoke(event.employeeUserId, any()) }
+        assertEquals(NotificationType.BUSINESS_REMINDER, params.captured.type)
+        assertEquals(
+            setOf(CommunicationChannel.PUSH_NOTIFICATIONS, CommunicationChannel.TELEGRAM),
+            params.captured.priorityChannels,
+        )
+    }
+
+    @Test
+    fun `should send the employee tomorrow's schedule preferring push and Telegram`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = AppointmentEvent.EmployeeDaySummary(
+            employeeUserId = Uuid.random(),
+            businessId = Uuid.random(),
+            businessName = "Salon",
+            timeZone = TimeZone.UTC,
+            date = LocalDate(2027, 3, 11),
+            appointmentCount = 3,
+            firstStart = Instant.parse("2027-03-11T09:00:00Z"),
+        )
+        val params = slot<NotificationParameters>()
+        coEvery { fixture.sendNotification.invoke(any(), capture(params)) } returns Result.success(Unit)
+        fixture.start(this)
+
+        whenn()
+        fixture.dispatch(AppointmentEvent.EmployeeDaySummary.TOPIC, event)
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification.invoke(event.employeeUserId, any()) }
+        assertEquals(NotificationType.BUSINESS_SCHEDULE, params.captured.type)
+        assertEquals(
+            setOf(CommunicationChannel.PUSH_NOTIFICATIONS, CommunicationChannel.TELEGRAM),
+            params.captured.priorityChannels,
+        )
     }
 }

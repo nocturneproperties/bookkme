@@ -32,6 +32,7 @@ import com.bookk.notifications.domain.impl.channel.telegram.TelegramMessenger
 import com.bookk.notifications.domain.impl.channel.telegram.telegramBotUsername
 import com.bookk.notifications.domain.impl.channel.telegram.telegramMessenger
 import com.bookk.notifications.domain.impl.event.NotificationEventHandler
+import com.bookk.notifications.domain.impl.notification.SendDataPush
 import com.bookk.notifications.domain.impl.notification.SendNotification
 import com.bookk.notifications.domain.impl.telegram.TelegramConfirmationChat
 import com.google.firebase.messaging.FirebaseMessaging
@@ -69,6 +70,7 @@ private fun notificationsDomainModule(
         scopedOf(::EmailNotificationSender) bind NotificationSender::class
         scopedOf(::TelegramNotificationSender) bind NotificationSender::class
         scopedOf(::SendNotification)
+        scopedOf(::SendDataPush)
         scopedOf(::UpdateTargetInformation)
         scopedOf(::UpdateDeviceLanguage)
         scopedOf(::ClearPushNotificationToken)

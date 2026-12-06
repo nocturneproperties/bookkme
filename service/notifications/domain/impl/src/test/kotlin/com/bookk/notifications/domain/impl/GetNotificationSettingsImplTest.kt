@@ -162,6 +162,27 @@ internal class GetNotificationSettingsImplTest {
         assertFalse(email.enabled)
     }
 
+    @Test
+    fun `should leave the evening summary and the 15-minute reminder off in newly created settings`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { notificationSettingsDataSource.getByUserId(userId) } returns null
+            coEvery { notificationSettingsDataSource.upsert(any<NotificationSettings>()) } answers { firstArg() }
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId)
+
+        then()
+        val business = result.getOrThrow().business
+        assertTrue(business.appointments)
+        assertFalse(business.reminders)
+        assertFalse(business.schedule)
+    }
+
     private fun NotificationSettings.hasDefaultSwitches(): Boolean {
         return personal == PersonalNotifications.DEFAULT && business == BusinessNotifications.DEFAULT
     }

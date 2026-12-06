@@ -36,5 +36,6 @@ object AppointmentTable : BaseUUIDTable("appointment") {
         index("appointment_employee_id_date_start", false, employeeId, dateStart)
         index("appointment_client_id_date_start", false, clientId, dateStart)
         index("appointment_client_user_id_date_start", false, clientUserId, dateStart)
+        index("appointment_status_date_start", false, status, dateStart)
     }
 }

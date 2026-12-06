@@ -176,6 +176,7 @@ internal class NotificationSettingsDataSourceImplTest {
         then()
         assertEquals(PersonalNotifications.DEFAULT, found!!.personal)
         assertEquals(BusinessNotifications.DEFAULT, found.business)
+        assertFalse(found.business.schedule)
     }
 
     @Test

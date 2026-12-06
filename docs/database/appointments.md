@@ -37,6 +37,8 @@ erDiagram
     BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT_PERMISSION_GRANTS : "grants"
     BUSINESS_HAS_APPOINTMENTS ||--o{ SAVED_BUSINESS : "saved by clients"
     BUSINESS_HAS_APPOINTMENTS ||--o{ CLIENT_APPOINTMENT_STATS : "counts per client"
+    BUSINESS_HAS_APPOINTMENTS ||--o{ EMPLOYEE_DAY_SUMMARY_SENT : "day summaries sent"
+    APPOINTMENT ||--o{ APPOINTMENT_REMINDER_SENT : "reminders sent"
     APPOINTMENT ||--o{ APPOINTMENT_SERVICES : "line items"
     APPOINTMENT ||--o| APPOINTMENT_PRICE_ADJUSTMENT : "checkout price"
     APPOINTMENT_PRICE_ADJUSTMENT ||--o{ APPOINTMENT_PRICE_ADJUSTMENT_SERVICES : "additional services"
@@ -69,7 +71,7 @@ erDiagram
         bytes client_phone_encrypted "nullable; under the client_id key"
         bytes client_email_encrypted "nullable; under the client_id key"
         string client_name_index "nullable; keyed HMAC of the trimmed, lowercased client name, non-unique index with business_id (search); NULL when erased"
-        timestamp date_start "indexed after business_id, after employee_id and after client_id (history pages)"
+        timestamp date_start "indexed after business_id, after employee_id, after client_id (history pages) and after status (reminders)"
         timestamp date_end
         bytes note_encrypted "nullable; under the client_id key, set whenever client_name_encrypted is"
         bytes client_note_encrypted "nullable; under the client_id key; the request's note, copied when the request becomes this appointment; NULL for instant appointments, rows before 0.21.0 and when erased"
@@ -172,6 +174,7 @@ erDiagram
         bool automatic_approval
         bool automatic_completion "default true; completes appointments after their business-local end day; unresolved expiry always runs"
         int max_pending_requests_per_client "nullable; operator override of the pending requests one user may hold at the business, NULL means 10"
+        byte client_reminders "default 4 (24 hours); bit set of the client reminder offsets, 1 = 1 hour, 2 = 2 hours, 4 = 24 hours, 8 = 48 hours, at most two set, 0 = none"
         timestamp createdAt
         timestamp updatedAt
     }
@@ -250,6 +253,18 @@ erDiagram
         timestamp created_at
         timestamp shredded_at "nullable; set when the key is shredded, the first time kept"
     }
+    APPOINTMENT_REMINDER_SENT {
+        uuid appointment_id PK,FK "ON DELETE CASCADE"
+        string kind PK "CLIENT_ONE_HOUR, CLIENT_TWO_HOURS, CLIENT_ONE_DAY, CLIENT_TWO_DAYS or EMPLOYEE_BEFORE_APPOINTMENT"
+        timestamp starts_at PK "the appointment's date_start when it was claimed, so a reschedule gets new reminders; indexed, deleted a day later by appointments-deleteSentReminders"
+    }
+
+    EMPLOYEE_DAY_SUMMARY_SENT {
+        uuid employee_user_id PK "logical FK -> user.profile.id"
+        uuid business_id PK,FK "indexed, ON DELETE CASCADE"
+        date day PK "the business-local day summarized; indexed, deleted after a day by appointments-deleteSentReminders"
+    }
+
     SHREDDED_SUBJECT {
         uuid subject_id PK "a person whose key in appointments_short_retention was shredded"
         timestamp shredded_at "the first shredding time"
@@ -257,6 +272,8 @@ erDiagram
 ```
 
 `SAVED_BUSINESS` lists the businesses a user saved to book again (`POST /api/appointments/businesses/{businessId}`, see [save-business](../operations/appointments/save-business.md)). Only a business that takes appointments can be saved, so every row references its `BUSINESS_HAS_APPOINTMENTS` copy and goes with it when the business is erased. A user saves at most 100 businesses, a soft cap: saves aren't serialized per user, so two at the same moment can end one over it. A repeated save is an `INSERT IGNORE` and keeps the first `saved_at`. Account deletion deletes the user's rows.
+
+`APPOINTMENT_REMINDER_SENT` and `EMPLOYEE_DAY_SUMMARY_SENT` are the claims of the [`appointments-sendReminders` job](../operations/scheduled-jobs.md#appointment-reminders): one `INSERT IGNORE` on the primary key per reminder before its event is written, so a reminder is sent at most once whatever the number of instances or retries. They hold ids and times only and live about a day.
 
 `DELETED_USER` records every account whose deletion appointments has handled, the user id and the time only. `AuthEvent.UserDeleted` erases by `client_user_id`, but `BusinessEvent.ClientLinked`, which fills `client_user_id` in after the fact, can arrive after the deletion on its own topic. It reads this table first with a shared lock and erases the rows it links when the account is already gone (see [React to a client getting an account](../operations/appointments/on-client-linked.md)). Both booking paths read it the same way and reject a deleted account. A row is inserted once (`INSERT IGNORE`) and keeps the first deletion time.
 

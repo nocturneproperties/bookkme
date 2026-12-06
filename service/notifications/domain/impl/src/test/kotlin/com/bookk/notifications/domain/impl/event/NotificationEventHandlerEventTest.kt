@@ -20,6 +20,7 @@ import com.bookk.notifications.domain.api.entity.Device
 import com.bookk.notifications.domain.impl.ClearPushNotificationToken
 import com.bookk.notifications.domain.impl.UpdateDeviceLanguage
 import com.bookk.notifications.domain.impl.UpdateTargetInformation
+import com.bookk.notifications.domain.impl.notification.SendDataPush
 import com.bookk.notifications.domain.impl.notification.SendNotification
 import com.bookk.notifications.domain.impl.telegram.TelegramConfirmationChat
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
@@ -34,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -62,6 +64,9 @@ internal class NotificationEventHandlerEventTest {
             KafkaTestBroker.createTopic(AppointmentEvent.Cancelled.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.CancelledForDeletedClient.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(BusinessEvent.EmployeeInvitationRedeemed.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AppointmentEvent.Reminder.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AppointmentEvent.EmployeeReminder.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AppointmentEvent.EmployeeDaySummary.TOPIC, partitions = 3)
         }
     }
 
@@ -72,6 +77,7 @@ internal class NotificationEventHandlerEventTest {
         val updateDeviceLanguage = mockk<UpdateDeviceLanguage>()
         val clearPushNotificationToken = mockk<ClearPushNotificationToken>()
         val sendNotification = mockk<SendNotification>()
+        val sendDataPush = mockk<SendDataPush>()
         val deleteUserNotificationData = mockk<DeleteUserNotificationData>()
         val telegramConfirmationChat = mockk<TelegramConfirmationChat>()
         val transactionManager = mockedTransactionManager()
@@ -92,6 +98,7 @@ internal class NotificationEventHandlerEventTest {
             updateDeviceLanguage,
             clearPushNotificationToken,
             sendNotification,
+            sendDataPush,
             deleteUserNotificationData,
             telegramConfirmationChat,
         )
@@ -491,5 +498,75 @@ internal class NotificationEventHandlerEventTest {
 
         then()
         coVerify(exactly = 1) { fixture.deleteUserNotificationData(userId) }
+    }
+
+    @Test
+    fun `should remind the client of a published appointment reminder`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val clientUserId = Uuid.random()
+        val arrived = fixture.awaitNotificationTo(clientUserId)
+        val event = AppointmentEvent.Reminder(
+            clientUserId = clientUserId,
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = from,
+            to = to,
+            timeZone = TimeZone.UTC,
+            businessName = "Salon",
+            address = "Main street 1",
+        )
+
+        whenn()
+        publishAndAwait(fixture, arrived, event, typeOf<AppointmentEvent.Reminder>())
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification(clientUserId, any()) }
+    }
+
+    @Test
+    fun `should remind the employee of a published employee reminder`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val employeeUserId = Uuid.random()
+        val arrived = fixture.awaitNotificationTo(employeeUserId)
+        val event = AppointmentEvent.EmployeeReminder(
+            employeeUserId = employeeUserId,
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = from,
+            to = to,
+            timeZone = TimeZone.UTC,
+            businessName = "Salon",
+        )
+
+        whenn()
+        publishAndAwait(fixture, arrived, event, typeOf<AppointmentEvent.EmployeeReminder>())
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification(employeeUserId, any()) }
+    }
+
+    @Test
+    fun `should send the employee a published day summary`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val employeeUserId = Uuid.random()
+        val arrived = fixture.awaitNotificationTo(employeeUserId)
+        val event = AppointmentEvent.EmployeeDaySummary(
+            employeeUserId = employeeUserId,
+            businessId = Uuid.random(),
+            businessName = "Salon",
+            timeZone = TimeZone.UTC,
+            date = LocalDate(2027, 3, 11),
+            appointmentCount = 2,
+            firstStart = from,
+        )
+
+        whenn()
+        publishAndAwait(fixture, arrived, event, typeOf<AppointmentEvent.EmployeeDaySummary>())
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification(employeeUserId, any()) }
     }
 }

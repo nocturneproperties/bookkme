@@ -16,7 +16,7 @@ notification follows exactly one switch:
 | `personal.reminders` | on | as a client: reminders before an appointment, at the times the business chose |
 | `business.appointments` | on | as staff: new booking requests, the request-resolved data push, an appointment cancelled because the client deleted their account |
 | `business.reminders` | off | as staff: a reminder 15 minutes before each appointment |
-| `business.schedule` | on | as staff: the evening summary of tomorrow's appointments |
+| `business.schedule` | off | as staff: the evening summary of tomorrow's appointments |
 
 Employee invitation and account notifications follow no switch. Channels are
 matched by `channel`, so the ids in the request and the request's own

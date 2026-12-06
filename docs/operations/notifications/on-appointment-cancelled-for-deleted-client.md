@@ -29,6 +29,7 @@ flowchart TD
     TypeAllowed -- No --> Suppressed([markProcessed - notification suppressed])
     TypeAllowed -- Yes --> Channels["For each enabled channel, outside that transaction - senderMap.channel.send employeeUserId notification"]
     Channels --> Processed([markProcessed - kept 1 hour])
-    GetSettings -- not found or throws --> Release[Release the claim] --> Dlt["Retried through appointment.cancelled_for_deleted_client_notifications_dlt, up to 3 attempts"]
+    GetSettings -- not found - account deleted --> Dropped([markProcessed - notification dropped, logged])
+    GetSettings -- throws --> Release[Release the claim] --> Dlt["Retried through appointment.cancelled_for_deleted_client_notifications_dlt, up to 3 attempts"]
     Dlt -- every attempt failed --> Parked(["Saved to exhausted_event - EventsExhausted alert, replayed on the next start or when replay_requested is set"])
 ```

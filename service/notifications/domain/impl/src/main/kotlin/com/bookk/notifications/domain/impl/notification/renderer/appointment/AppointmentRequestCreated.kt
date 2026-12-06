@@ -1,6 +1,7 @@
 package com.bookk.notifications.domain.impl.notification.renderer.appointment
 
 import com.bookk.notifications.domain.impl.notification.EmailNotification
+import com.bookk.notifications.domain.impl.notification.FREE_CHANNELS
 import com.bookk.notifications.domain.impl.notification.NotificationParameters
 import com.bookk.notifications.domain.impl.notification.NotificationType
 import com.bookk.notifications.domain.impl.notification.PushNotification
@@ -13,7 +14,7 @@ private const val KEY_PREFIX = "appointment.request_created"
 
 internal val AppointmentEvent.RequestCreated.notification: NotificationParameters
     get() = NotificationParameters(
-        type = NotificationType.APPOINTMENT,
+        type = NotificationType.BUSINESS_APPOINTMENT,
         push = { language ->
             val whenText = from.formatLocalized(timeZone, language)
             PushNotification(
@@ -33,10 +34,5 @@ internal val AppointmentEvent.RequestCreated.notification: NotificationParameter
             val whenText = from.formatLocalized(timeZone, language)
             TextNotification(message(language, "$KEY_PREFIX.text.body", whenText))
         },
+        priorityChannels = FREE_CHANNELS,
     )
-
-private fun List<String>.servicesText(): String {
-    return groupingBy { it }.eachCount().entries.joinToString(", ") { (name, count) ->
-        if (count == 1) name else "$name ×$count"
-    }
-}

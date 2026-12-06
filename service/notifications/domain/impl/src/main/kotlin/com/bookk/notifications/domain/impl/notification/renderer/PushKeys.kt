@@ -10,6 +10,8 @@ internal const val APPOINTMENT_REQUEST_ID_DATA_KEY = "appointmentRequestId"
 internal const val REQUEST_RESOLVED_PUSH_TYPE = "appointment.request_resolved"
 
 internal const val BUSINESS_ID_DATA_KEY = "businessId"
+internal const val DATE_DATA_KEY = "date"
+internal const val APPOINTMENT_DAY_PUSH_KEY_PREFIX = "appointment_day:"
 internal const val BUSINESS_DATA_EXPORT_PUSH_KEY_PREFIX = "business_data_export:"
 
 internal const val EMPLOYEE_PUSH_KEY_PREFIX = "employee:"

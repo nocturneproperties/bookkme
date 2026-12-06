@@ -2,6 +2,7 @@ package com.bookk.appointments.data.di
 
 import com.bookk.appointments.data.datasource.AppointmentDataSourceImpl
 import com.bookk.appointments.data.datasource.AppointmentPermissionDataSourceImpl
+import com.bookk.appointments.data.datasource.AppointmentReminderDataSourceImpl
 import com.bookk.appointments.data.datasource.AppointmentRequestDataSourceImpl
 import com.bookk.appointments.data.datasource.AppointmentSettingsDataSourceImpl
 import com.bookk.appointments.data.datasource.AppointmentSubscriptionDataSourceImpl
@@ -16,6 +17,7 @@ import com.bookk.appointments.domain.api.APPOINTMENTS_SCHEMA
 import com.bookk.appointments.domain.api.APPOINTMENTS_SHORT_RETENTION_SCHEMA
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
+import com.bookk.appointments.domain.datasource.AppointmentReminderDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
@@ -52,6 +54,7 @@ fun appointmentsDataModule(environment: (String) -> String? = System::getenv) = 
         scopedOf(::DeletedUserDataSourceImpl) bind DeletedUserDataSource::class
         scopedOf(::DeletedClientDataSourceImpl) bind DeletedClientDataSource::class
         scopedOf(::SavedBusinessDataSourceImpl) bind SavedBusinessDataSource::class
+        scopedOf(::AppointmentReminderDataSourceImpl) bind AppointmentReminderDataSource::class
         scopedOf(::ClientAppointmentStatsDataSourceImpl) bind ClientAppointmentStatsDataSource::class
         scoped { createDatabase(schemaName = APPOINTMENTS_SCHEMA) }
         scoped<TransactionManager> { ExposedTransactionManager(get()) }
