@@ -7,7 +7,7 @@ import io.ktor.http.HttpStatusCode
 import kotlin.uuid.Uuid
 
 interface CreateService {
-    suspend operator fun invoke(requestUserId: Uuid, service: Service): Result<Service>
+    suspend operator fun invoke(requestUserId: Uuid, service: Service, employeeIds: List<Uuid>?): Result<Service>
 
     sealed interface Error {
         class ServiceExist : BusinessError(
@@ -51,6 +51,22 @@ interface CreateService {
                 statusCode = HttpStatusCode.UnprocessableEntity.value,
                 code = BusinessErrorCodes.BUSINESS_SERVICES_LIMIT_REACHED,
                 message = "Business already has the maximum number of services",
+            ),
+            Error
+
+        class EmployeesTooMany :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_SERVICE_EMPLOYEES_TOO_MANY,
+                message = "A service can be given to at most ${Service.MAX_EMPLOYEES} employees at once",
+            ),
+            Error
+
+        class EmployeeNotFound :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_SERVICE_EMPLOYEE_NOT_EXISTS,
+                message = "Employee does not exist in this business",
             ),
             Error
     }

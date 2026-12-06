@@ -6,6 +6,7 @@ import com.bookk.appointments.domain.api.entity.RequestedService
 import com.bookk.appointments.domain.api.entity.TimeSlot
 import com.bookk.appointments.domain.api.operation.GetAvailableSlots
 import com.bookk.appointments.microservice.route.AppointmentsRouting.Api
+import com.bookk.appointments.microservice.route.api.model.AvailableSlotsRequest
 import com.bookk.business.domain.api.appointment.operation.GetAppointmentRescheduleContext
 import com.bookk.business.domain.api.error.BusinessErrorCodes
 import com.bookk.core.domain.entity.Error

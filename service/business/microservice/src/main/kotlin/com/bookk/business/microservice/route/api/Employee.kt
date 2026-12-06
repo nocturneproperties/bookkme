@@ -1,6 +1,5 @@
 package com.bookk.business.microservice.route.api
 
-import com.bookk.business.domain.api.business.entity.BusinessResource
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
 import com.bookk.business.domain.api.employee.operation.GetBookableEmployees
 import com.bookk.business.domain.api.employee.operation.GetEmployee
@@ -10,6 +9,8 @@ import com.bookk.business.domain.api.employee.operation.SetEmployeeSuspension
 import com.bookk.business.domain.api.employee.operation.UpdateEmployee
 import com.bookk.business.domain.impl.di.BusinessScope
 import com.bookk.business.microservice.route.BusinessRouting.Api
+import com.bookk.business.microservice.route.api.model.EmployeePermissionsRequest
+import com.bookk.business.microservice.route.api.model.EmployeeSuspensionRequest
 import com.bookk.core.service.di.injectScoped
 import com.bookk.core.service.enity.respondWith
 import com.bookk.server.auth.client.AppPrincipal
@@ -22,31 +23,6 @@ import io.ktor.server.resources.put
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.application
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.protobuf.ProtoNumber
-import library.permissions.ResourcePermission
-
-@Serializable
-internal class EmployeePermissionsRequest(
-    @ProtoNumber(1) val business: ResourcePermission?,
-    @ProtoNumber(2) val employees: ResourcePermission?,
-    @ProtoNumber(3) val clients: ResourcePermission?,
-    @ProtoNumber(4) val services: ResourcePermission?,
-    @ProtoNumber(5) val appointments: ResourcePermission?,
-) {
-    fun grants(): Map<BusinessResource, ResourcePermission> = buildMap {
-        business?.let { put(BusinessResource.BUSINESS, it) }
-        employees?.let { put(BusinessResource.EMPLOYEES, it) }
-        clients?.let { put(BusinessResource.CLIENTS, it) }
-        services?.let { put(BusinessResource.SERVICES, it) }
-        appointments?.let { put(BusinessResource.APPOINTMENTS, it) }
-    }
-}
-
-@Serializable
-internal class EmployeeSuspensionRequest(
-    @ProtoNumber(1) val suspended: Boolean,
-)
 
 fun Route.employeeCrud() {
     authenticate {
@@ -137,7 +113,7 @@ fun Route.employeeCrud() {
          * Description: Grants or revokes view/update/delete access to one or more business resources for an employee in a single request. The body has one optional field per business resource (business, employees, clients, services, appointments); an omitted field keeps that resource's current grant. Only the business owner can change employee permissions. The business owner always holds full access, so their permissions cannot be changed. A body with every field omitted changes nothing and returns the employee as is
          * Tag: employee
          * Security: jwt
-         * Body: application/x-protobuf [com.bookk.business.microservice.route.api.EmployeePermissionsRequest]
+         * Body: application/x-protobuf [com.bookk.business.microservice.route.api.model.EmployeePermissionsRequest]
          * Response: 200 application/x-protobuf [com.bookk.business.domain.api.employee.entity.Employee] Employee with updated permissions
          * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Employee is not found or the caller is not the business owner
          * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Set employee permissions errors<br>BUSINESS_OWNER_PERMISSIONS_IMMUTABLE (200030) Business owner always has full permissions
@@ -165,7 +141,7 @@ fun Route.employeeCrud() {
          * Description: Suspends an employee, or reinstates a suspended one. A suspended employee keeps their stored permissions but is treated as having none, and cannot be booked by clients, until reinstated. Only the business owner can suspend employees, and the business owner cannot be suspended. Requesting the state the employee is already in changes nothing and returns the employee as is. Suspended employees don't count toward the business's employee limit, so reinstating one is refused while the business is full
          * Tag: employee
          * Security: jwt
-         * Body: application/x-protobuf [com.bookk.business.microservice.route.api.EmployeeSuspensionRequest]
+         * Body: application/x-protobuf [com.bookk.business.microservice.route.api.model.EmployeeSuspensionRequest]
          * Response: 200 application/x-protobuf [com.bookk.business.domain.api.employee.entity.Employee] Employee with updated suspension state
          * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Employee is not found or the caller is not the business owner
          * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Set employee suspension errors<br>BUSINESS_OWNER_SUSPENSION_NOT_ALLOWED (200032) Business owner cannot be suspended<br>BUSINESS_EMPLOYEES_LIMIT_REACHED (200044) Reinstating would exceed the business's limit of active employees

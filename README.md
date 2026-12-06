@@ -33,7 +33,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 
 **For businesses**
 
-- Services and service groups, each with its own price and duration
+- Services and service groups, each with its own price and duration, and the staff who provide each service, chosen when the service is created or edited or on each staff member
 - Staff accounts with invite codes, an optional label for each person's role (such as "Senior stylist") shown to clients when they pick a specialist, and separate view, edit and delete permissions for business details, staff, clients, services and appointments, plus suspending access
 - Working hours, days off and schedules for every employee: a booking must fit both the business's hours and the employee's, a range ending before its start (such as 20:00 to 00:00) runs past midnight, a range can't start and end at the same time, and new employees (the owner included) start on the business's working days and hours; a new business starts on Monday to Friday, 9:00 to 17:00, and the app can tell whether the owner has saved its hours yet
 - A client list with import, notes, an optional Telegram username, search by the start of a first or last name, by email or by phone, and automatic matching to client accounts

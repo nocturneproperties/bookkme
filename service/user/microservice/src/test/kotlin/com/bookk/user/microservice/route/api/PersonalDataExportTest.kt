@@ -14,6 +14,7 @@ import com.bookk.user.domain.api.operation.DownloadPersonalDataExport
 import com.bookk.user.domain.api.operation.GetPersonalDataExport
 import com.bookk.user.domain.api.operation.StartPersonalDataExport
 import com.bookk.user.microservice.route.UserRouting
+import com.bookk.user.microservice.route.api.model.DataExportRequest
 import io.ktor.client.call.body
 import io.ktor.client.plugins.resources.get
 import io.ktor.client.plugins.resources.post

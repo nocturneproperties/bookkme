@@ -8,6 +8,8 @@ import com.bookk.business.domain.api.service.operation.DeleteService
 import com.bookk.business.domain.api.service.operation.GetServices
 import com.bookk.business.domain.api.service.operation.UpdateService
 import com.bookk.business.microservice.route.BusinessRouting
+import com.bookk.business.microservice.route.api.model.ServiceEmployees
+import com.bookk.business.microservice.route.api.model.ServiceRequest
 import com.bookk.core.domain.entity.CoreErrorCodes
 import com.bookk.core.domain.entity.Error
 import com.bookk.core.domain.entity.SimpleServerError
@@ -28,6 +30,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.bearer
+import io.ktor.server.testing.ApplicationTestBuilder
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -69,7 +72,7 @@ internal class ServiceCrudTest {
         val useCase: CreateService = mockk()
         val service = createTestService()
 
-        coEvery { useCase.invoke(userId, service) } returns Result.success(service)
+        coEvery { useCase.invoke(userId, service, null) } returns Result.success(service)
 
         setupApplication(
             extension = {
@@ -101,7 +104,7 @@ internal class ServiceCrudTest {
         val useCase: UpdateService = mockk()
         val service = createTestService()
 
-        coEvery { useCase.invoke(userId, service) } returns Result.success(service)
+        coEvery { useCase.invoke(userId, service, null) } returns Result.success(service)
 
         setupApplication(
             extension = {
@@ -196,7 +199,7 @@ internal class ServiceCrudTest {
         given()
         val useCase: CreateService = mockk()
         val service = createTestService()
-        coEvery { useCase.invoke(userId, service) } returns Result.failure(CreateService.Error.ServiceExist())
+        coEvery { useCase.invoke(userId, service, null) } returns Result.failure(CreateService.Error.ServiceExist())
 
         setupApplication(
             extension = {
@@ -226,7 +229,8 @@ internal class ServiceCrudTest {
         given()
         val useCase: CreateService = mockk()
         val service = createTestService()
-        coEvery { useCase.invoke(userId, service) } returns Result.failure(CreateService.Error.ServicesLimitReached())
+        coEvery { useCase.invoke(userId, service, null) } returns
+            Result.failure(CreateService.Error.ServicesLimitReached())
 
         setupApplication(
             extension = {
@@ -256,7 +260,7 @@ internal class ServiceCrudTest {
         given()
         val useCase: CreateService = mockk()
         val service = createTestService()
-        coEvery { useCase.invoke(userId, service) } returns Result.failure(CreateService.Error.ValidationError())
+        coEvery { useCase.invoke(userId, service, null) } returns Result.failure(CreateService.Error.ValidationError())
 
         setupApplication(
             extension = {
@@ -289,7 +293,7 @@ internal class ServiceCrudTest {
         given()
         val useCase: UpdateService = mockk()
         val service = createTestService()
-        coEvery { useCase.invoke(userId, service) } returns Result.failure(UpdateService.Error.ServiceExist())
+        coEvery { useCase.invoke(userId, service, null) } returns Result.failure(UpdateService.Error.ServiceExist())
 
         setupApplication(
             extension = {
@@ -321,7 +325,7 @@ internal class ServiceCrudTest {
         given()
         val useCase: UpdateService = mockk()
         val service = createTestService()
-        coEvery { useCase.invoke(userId, service) } returns Result.failure(CreateService.Error.ValidationError())
+        coEvery { useCase.invoke(userId, service, null) } returns Result.failure(UpdateService.Error.ValidationError())
 
         setupApplication(
             extension = {
@@ -441,7 +445,8 @@ internal class ServiceCrudTest {
         given()
         val useCase: CreateService = mockk()
         val service = Service.stub(businessId = businessId)
-        coEvery { useCase.invoke(userId, service) } returns Result.failure(CreateService.Error.PricePrecisionInvalid())
+        coEvery { useCase.invoke(userId, service, null) } returns
+            Result.failure(CreateService.Error.PricePrecisionInvalid())
 
         setupApplication(
             extension = {
@@ -474,7 +479,8 @@ internal class ServiceCrudTest {
         given()
         val useCase: UpdateService = mockk()
         val service = Service.stub(businessId = businessId)
-        coEvery { useCase.invoke(userId, service) } returns Result.failure(UpdateService.Error.PricePrecisionInvalid())
+        coEvery { useCase.invoke(userId, service, null) } returns
+            Result.failure(UpdateService.Error.PricePrecisionInvalid())
 
         setupApplication(
             extension = {
@@ -509,7 +515,7 @@ internal class ServiceCrudTest {
         given()
         val useCase: CreateService = mockk()
         val service = Service.stub(businessId = businessId)
-        coEvery { useCase.invoke(userId, service) } returns
+        coEvery { useCase.invoke(userId, service, null) } returns
             Result.failure(CreateService.Error.BusinessCurrencyInvalid())
 
         setupApplication(
@@ -543,7 +549,7 @@ internal class ServiceCrudTest {
         given()
         val useCase: UpdateService = mockk()
         val service = Service.stub(businessId = businessId)
-        coEvery { useCase.invoke(userId, service) } returns
+        coEvery { useCase.invoke(userId, service, null) } returns
             Result.failure(UpdateService.Error.BusinessCurrencyInvalid())
 
         setupApplication(
@@ -602,7 +608,7 @@ internal class ServiceCrudTest {
 
         then()
         assertEquals(HttpStatusCode.BadRequest, response.status)
-        coVerify(exactly = 0) { useCase.invoke(any(), any()) }
+        coVerify(exactly = 0) { useCase.invoke(any(), any(), any()) }
     }
 
     @Test
@@ -610,7 +616,8 @@ internal class ServiceCrudTest {
         given()
         val useCase: CreateService = mockk()
         val service = Service.stub(businessId = businessId)
-        coEvery { useCase.invoke(userId, service) } returns Result.failure(CreateService.Error.ServiceGroupNotFound())
+        coEvery { useCase.invoke(userId, service, null) } returns
+            Result.failure(CreateService.Error.ServiceGroupNotFound())
 
         setupApplication(
             extension = {
@@ -640,7 +647,8 @@ internal class ServiceCrudTest {
         given()
         val useCase: UpdateService = mockk()
         val service = Service.stub(businessId = businessId)
-        coEvery { useCase.invoke(userId, service) } returns Result.failure(UpdateService.Error.ServiceGroupNotFound())
+        coEvery { useCase.invoke(userId, service, null) } returns
+            Result.failure(UpdateService.Error.ServiceGroupNotFound())
 
         setupApplication(
             extension = {
@@ -672,7 +680,7 @@ internal class ServiceCrudTest {
         given()
         val useCase: UpdateService = mockk()
         val service = Service.stub(businessId = businessId)
-        coEvery { useCase.invoke(userId, service) } returns
+        coEvery { useCase.invoke(userId, service, null) } returns
             Result.failure(Error.TransactionConflict("conflict", SQLException()))
 
         setupApplication(
@@ -698,5 +706,168 @@ internal class ServiceCrudTest {
         then()
         assertEquals(HttpStatusCode.Conflict, response.status)
         assertEquals(CoreErrorCodes.TRANSACTION_CONFLICT, response.body<SimpleServerError>().errorCode)
+    }
+
+    @Test
+    fun `should pass the requested employees when creating a service`() = routeTest {
+        given()
+        val useCase: CreateService = mockk()
+        val service = Service.stub(businessId = businessId, price = Money.parse("USD 100"))
+        val employeeIds = listOf(Uuid.random(), Uuid.random())
+        coEvery { useCase.invoke(userId, service, employeeIds) } returns Result.success(service)
+        setupAuthenticated(useCase)
+
+        whenn()
+        val response = createTestClient().post(BusinessRouting.Api.Service(businessId = businessId)) {
+            setBody(ServiceRequest.of(service, ServiceEmployees(employeeIds)))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(service, response.body<Service>())
+    }
+
+    @Test
+    fun `should pass the requested employees when updating a service`() = routeTest {
+        given()
+        val useCase: UpdateService = mockk()
+        val service = Service.stub(businessId = businessId, price = Money.parse("USD 100"))
+        coEvery { useCase.invoke(userId, service, emptyList()) } returns Result.success(service)
+        setupAuthenticated(useCase)
+
+        whenn()
+        val response = createTestClient().put(
+            BusinessRouting.Api.Service.Id(BusinessRouting.Api.Service(businessId = businessId), service.id),
+        ) {
+            setBody(ServiceRequest.of(service, ServiceEmployees(emptyList())))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.OK, response.status)
+    }
+
+    @Test
+    fun `should return unprocessable entity when too many employees are requested on create`() = routeTest {
+        given()
+        val useCase: CreateService = mockk()
+        val service = Service.stub(businessId = businessId, price = Money.parse("USD 100"))
+        coEvery { useCase.invoke(userId, service, any()) } returns
+            Result.failure(CreateService.Error.EmployeesTooMany())
+        setupAuthenticated(useCase)
+
+        whenn()
+        val response = createTestClient().post(BusinessRouting.Api.Service(businessId = businessId)) {
+            setBody(ServiceRequest.of(service, ServiceEmployees(listOf(Uuid.random()))))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_SERVICE_EMPLOYEES_TOO_MANY,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should return unprocessable entity when an employee is not in the business on create`() = routeTest {
+        given()
+        val useCase: CreateService = mockk()
+        val service = Service.stub(businessId = businessId, price = Money.parse("USD 100"))
+        coEvery { useCase.invoke(userId, service, any()) } returns
+            Result.failure(CreateService.Error.EmployeeNotFound())
+        setupAuthenticated(useCase)
+
+        whenn()
+        val response = createTestClient().post(BusinessRouting.Api.Service(businessId = businessId)) {
+            setBody(ServiceRequest.of(service, ServiceEmployees(listOf(Uuid.random()))))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_SERVICE_EMPLOYEE_NOT_EXISTS,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should return unprocessable entity when too many employees are requested on update`() = routeTest {
+        given()
+        val useCase: UpdateService = mockk()
+        val service = Service.stub(businessId = businessId, price = Money.parse("USD 100"))
+        coEvery { useCase.invoke(userId, service, any()) } returns
+            Result.failure(UpdateService.Error.EmployeesTooMany())
+        setupAuthenticated(useCase)
+
+        whenn()
+        val response = createTestClient().put(
+            BusinessRouting.Api.Service.Id(BusinessRouting.Api.Service(businessId = businessId), service.id),
+        ) {
+            setBody(ServiceRequest.of(service, ServiceEmployees(listOf(Uuid.random()))))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_SERVICE_EMPLOYEES_TOO_MANY,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should return unprocessable entity when an employee is not in the business on update`() = routeTest {
+        given()
+        val useCase: UpdateService = mockk()
+        val service = Service.stub(businessId = businessId, price = Money.parse("USD 100"))
+        coEvery { useCase.invoke(userId, service, any()) } returns
+            Result.failure(UpdateService.Error.EmployeeNotFound())
+        setupAuthenticated(useCase)
+
+        whenn()
+        val response = createTestClient().put(
+            BusinessRouting.Api.Service.Id(BusinessRouting.Api.Service(businessId = businessId), service.id),
+        ) {
+            setBody(ServiceRequest.of(service, ServiceEmployees(listOf(Uuid.random()))))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_SERVICE_EMPLOYEE_NOT_EXISTS,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should return not found when the caller may not change who provides the service`() = routeTest {
+        given()
+        val useCase: UpdateService = mockk()
+        val service = Service.stub(businessId = businessId, price = Money.parse("USD 100"))
+        coEvery { useCase.invoke(userId, service, any()) } returns Result.failure(Error.OperationNotAllowed())
+        setupAuthenticated(useCase)
+
+        whenn()
+        val response = createTestClient().put(
+            BusinessRouting.Api.Service.Id(BusinessRouting.Api.Service(businessId = businessId), service.id),
+        ) {
+            setBody(ServiceRequest.of(service, ServiceEmployees(listOf(Uuid.random()))))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.NotFound, response.status)
+    }
+
+    private inline fun <reified T : Any> ApplicationTestBuilder.setupAuthenticated(useCase: T) {
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single<T> { useCase } },
+            routeUnderTest = { serviceCrud() },
+        )
     }
 }

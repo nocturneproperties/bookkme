@@ -44,3 +44,10 @@ fun ResourcePermission?.assertOrSelf(action: PermissionAction, actorId: Uuid, as
     if (this?.view == true && actorId == assigneeId) return
     throw Error.OperationNotAllowed()
 }
+
+fun ResourcePermission?.assertOrSelf(action: PermissionAction, actorId: Uuid, assigneeIds: Collection<Uuid>) {
+    if (this?.grants(action) == true) return
+    val actsOnlyOnSelf = assigneeIds.isNotEmpty() && assigneeIds.all { it == actorId }
+    if (this?.view == true && actsOnlyOnSelf) return
+    throw Error.OperationNotAllowed()
+}

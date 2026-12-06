@@ -28,6 +28,17 @@ first plain read, so taking the lock first makes every later plain read see
 whatever the previous lock holder committed; locking after a plain read would
 leave the checks on a stale snapshot (`BusinessRowLockMariaDbTest`).
 
+The optional `employees` list (body field 9) gives the new service to those
+employees. Duplicates collapse; more than 500 distinct ids is refused before
+the transaction. After the service is written, the caller needs `EMPLOYEES`
+update as well; when the list holds only the caller's own employee row,
+`EMPLOYEES` view is enough (`assertOrSelf` with the set of employees).
+Every id is then checked with `getExistingEmployeeIds(businessId, ids)`, so
+an employee of another business or an unknown id fails the whole request and
+rolls the service back; suspended employees are allowed. The links are added
+with `assignService`, an `INSERT IGNORE`, so a link a concurrent employee
+update already wrote is not a duplicate-name error.
+
 ```mermaid
 flowchart TD
     Start([POST /api/business/businessId/service]) --> PathCheck{path businessId == body.businessId?}
@@ -36,7 +47,9 @@ flowchart TD
     Auth -- No --> R401([401 Unauthorized])
     Auth -- Yes --> NameCheck{service.name blank?}
     NameCheck -- Yes --> R422a([422 BUSINESS_SERVICE_NAME_VALIDATION_ERROR 200008])
-    NameCheck -- No --> Tx[[Begin transaction]]
+    NameCheck -- No --> TooMany{more than 500 distinct employee ids?}
+    TooMany -- Yes --> R422t([422 BUSINESS_SERVICE_EMPLOYEES_TOO_MANY 200058])
+    TooMany -- No --> Tx[[Begin transaction]]
     Tx --> Lock[BusinessDataSource.lockBusiness businessId EXCLUSIVE - SELECT FOR UPDATE, first statement of the transaction, gives LockedBusiness.limits]
     Lock --> Found{business found?}
     Found -- No --> R404nf([404 Error.NotFound])
@@ -54,7 +67,16 @@ flowchart TD
     Group --> GroupFound{group belongs to the business?}
     GroupFound -- No --> R422e([422 BUSINESS_SERVICE_GROUP_NOT_EXISTS 200012])
     GroupFound -- Yes --> Create[ServiceDataSource.createService service with the stored group and the price re-denominated in the business currency]
-    Create --> Constraint{Unique constraint violated - name exists?}
+    Create --> HasEmployees{employees listed?}
+    HasEmployees -- No --> Constraint
+    HasEmployees -- Yes --> EmpPerm{caller EMPLOYEES.update?}
+    EmpPerm -- Yes --> Exist
+    EmpPerm -- No --> Self{EMPLOYEES.view and only the caller's own employee listed?}
+    Self -- No --> R404
+    Self -- Yes --> Exist{EmployeeDataSource.getExistingEmployeeIds - every id an employee of the business?}
+    Exist -- No --> R422n([422 BUSINESS_SERVICE_EMPLOYEE_NOT_EXISTS 200059])
+    Exist -- Yes --> Assign[EmployeeDataSource.assignService - INSERT IGNORE links]
+    Assign --> Constraint{Unique constraint violated - name exists?}
     Constraint -- Yes --> R422b([422 BUSINESS_SERVICE_EXISTS 200007])
     Constraint -- No --> R200([200 Created Service])
 ```
