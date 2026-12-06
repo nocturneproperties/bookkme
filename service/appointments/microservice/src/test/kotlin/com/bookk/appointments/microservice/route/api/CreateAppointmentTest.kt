@@ -11,6 +11,7 @@ import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.appointments.domain.api.operation.CreateAppointment
 import com.bookk.appointments.microservice.route.AppointmentsRouting
+import com.bookk.appointments.microservice.route.api.model.AppointmentRequestId
 import com.bookk.business.domain.api.appointment.operation.GetAppointmentRescheduleContext
 import com.bookk.business.domain.api.error.BusinessErrorCodes
 import com.bookk.core.domain.entity.SimpleServerError

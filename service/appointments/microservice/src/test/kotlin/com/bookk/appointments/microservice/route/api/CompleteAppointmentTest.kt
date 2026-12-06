@@ -10,6 +10,7 @@ import com.bookk.appointments.domain.api.entity.PriceAdjustmentDraft
 import com.bookk.appointments.domain.api.entity.RequestedService
 import com.bookk.appointments.domain.api.operation.CompleteAppointment
 import com.bookk.appointments.microservice.route.AppointmentsRouting.Api
+import com.bookk.appointments.microservice.route.api.model.CompleteAppointmentRequest
 import com.bookk.core.domain.entity.BusinessError
 import com.bookk.core.domain.entity.Error
 import com.bookk.core.domain.entity.SimpleServerError

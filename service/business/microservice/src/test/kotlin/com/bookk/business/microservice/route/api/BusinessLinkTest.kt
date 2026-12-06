@@ -6,6 +6,7 @@ import com.bookk.business.domain.api.business.operation.ResolveBusinessLink
 import com.bookk.business.domain.api.business.operation.SetBusinessLink
 import com.bookk.business.domain.api.error.BusinessErrorCodes
 import com.bookk.business.microservice.route.BusinessRouting
+import com.bookk.business.microservice.route.api.model.BusinessLinkRequest
 import com.bookk.core.domain.entity.BusinessError
 import com.bookk.core.domain.entity.Error
 import com.bookk.core.domain.entity.SimpleServerError

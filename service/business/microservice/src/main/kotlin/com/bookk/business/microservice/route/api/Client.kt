@@ -12,6 +12,9 @@ import com.bookk.business.domain.api.client.operation.ImportClients
 import com.bookk.business.domain.api.client.operation.UpdateClient
 import com.bookk.business.domain.impl.di.BusinessScope
 import com.bookk.business.microservice.route.BusinessRouting.Api
+import com.bookk.business.microservice.route.api.model.ClientImportEntry
+import com.bookk.business.microservice.route.api.model.ClientImportRequest
+import com.bookk.business.microservice.route.api.model.DeleteClientRequest
 import com.bookk.core.service.di.injectScoped
 import com.bookk.core.service.enity.respondWith
 import com.bookk.server.auth.client.AppPrincipal
@@ -26,41 +29,6 @@ import io.ktor.server.resources.post
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.application
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.protobuf.ProtoNumber
-import kotlin.uuid.Uuid
-
-@Serializable
-internal class DeleteClientRequest(
-    @ProtoNumber(1) val confirmationToken: String?,
-)
-
-@Serializable
-internal class ClientImportRequest(
-    @ProtoNumber(1) val clients: List<ClientImportEntry>,
-)
-
-@Serializable
-internal class ClientImportEntry(
-    @ProtoNumber(1) val name: String,
-    @ProtoNumber(2) val lastName: String,
-    @ProtoNumber(3) val phone: String?,
-    @ProtoNumber(4) val email: String?,
-    @ProtoNumber(5) val description: String?,
-    @ProtoNumber(6) val telegramUsername: String?,
-) {
-    fun toDetachedClient(): Client.Detached {
-        return Client.Detached(
-            id = Uuid.random(),
-            name = name,
-            lastName = lastName,
-            phone = phone,
-            email = email,
-            description = description,
-            telegramUsername = telegramUsername,
-        )
-    }
-}
 
 fun Route.clientCrud() {
     authenticate {
@@ -71,7 +39,7 @@ fun Route.clientCrud() {
          * Description: Create up to 500 detached clients at once, e.g. from the phone book. Valid clients are created, invalid ones or ones whose email already belongs to a client of the business (or to an earlier client of the same import) are skipped and returned in rejected with their position in the request and error code. Once the business reaches its client limit the remaining valid clients are rejected too<br>BUSINESS_CLIENT_NAME_VALIDATION_ERROR (200005) Client name, last name, phone or email is invalid<br>BUSINESS_CLIENT_MISSING_CONTACT_INFO (200025) Client must have a phone, an email or a Telegram username<br>BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID (200056) Telegram username must be 4 to 32 Latin letters, digits or underscores, with or without a leading @<br>BUSINESS_CLIENT_EXISTS (200004) Client with this email already exists<br>BUSINESS_CLIENTS_LIMIT_REACHED (200046) Business already has the maximum number of clients
          * Tag: business
          * Security: jwt
-         * Body: application/x-protobuf [com.bookk.business.microservice.route.api.ClientImportRequest]
+         * Body: application/x-protobuf [com.bookk.business.microservice.route.api.model.ClientImportRequest]
          * Response: 200 application/x-protobuf [com.bookk.business.domain.api.client.entity.ClientImportResult] Created clients and rejected request positions
          * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] User is not allowed to create clients for this business
          * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Import clients errors<br>BUSINESS_CLIENT_IMPORT_TOO_LARGE (200039) A client import can contain at most 500 clients<br>BUSINESS_CLIENT_EXISTS (200004) A concurrent write took an email of the import, retry it
@@ -178,7 +146,7 @@ fun Route.clientCrud() {
          * Description: Delete client by id and erase them from the business's appointments. Only the owner may delete a client with an account
          * Tag: business
          * Security: jwt
-         * Body: application/x-protobuf [com.bookk.business.microservice.route.api.DeleteClientRequest]
+         * Body: application/x-protobuf [com.bookk.business.microservice.route.api.model.DeleteClientRequest]
          * Response: 204 application/x-protobuf Entity deleted
          * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Client not found, or user is not allowed to delete it (a client with an account can be deleted only by the owner)
          * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Deletion not confirmed, or the caller is suspended<br>BUSINESS_ACTION_CONFIRMATION_INVALID (200040) Confirm deleting the client with your passkey (action confirmation token from POST auth/passkey/confirm_action missing, expired, already used or issued for another client)<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended

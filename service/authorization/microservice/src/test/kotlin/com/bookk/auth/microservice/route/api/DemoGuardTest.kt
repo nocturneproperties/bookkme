@@ -7,6 +7,8 @@ import com.bookk.auth.domain.api.identification.entity.AddPasskeyRequest
 import com.bookk.auth.domain.api.identification.operation.GetAttachPasskeyToAccountChallenge
 import com.bookk.auth.domain.api.registration.operation.AttachNewPasskeyToAccount
 import com.bookk.auth.microservice.route.AuthRouting
+import com.bookk.auth.microservice.route.api.model.EmailChangeRequest
+import com.bookk.auth.microservice.route.api.model.EmailConfirmation
 import com.bookk.core.domain.entity.SimpleServerError
 import com.bookk.core.service.test.createTestClient
 import com.bookk.core.service.test.routeTest

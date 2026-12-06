@@ -6,7 +6,6 @@ import com.bookk.appointments.domain.api.entity.AppointmentUpdate
 import com.bookk.appointments.domain.api.entity.HistoryDates
 import com.bookk.appointments.domain.api.entity.HistoryOrder
 import com.bookk.appointments.domain.api.entity.InstantAppointmentDraft
-import com.bookk.appointments.domain.api.entity.PriceAdjustmentDraft
 import com.bookk.appointments.domain.api.operation.CancelAppointment
 import com.bookk.appointments.domain.api.operation.CompleteAppointment
 import com.bookk.appointments.domain.api.operation.CreateAppointment
@@ -19,6 +18,8 @@ import com.bookk.appointments.domain.api.operation.MarkAppointmentNoShow
 import com.bookk.appointments.domain.api.operation.UpdateAppointment
 import com.bookk.appointments.domain.impl.di.AppointmentsScope
 import com.bookk.appointments.microservice.route.AppointmentsRouting.Api
+import com.bookk.appointments.microservice.route.api.model.AppointmentRequestId
+import com.bookk.appointments.microservice.route.api.model.CompleteAppointmentRequest
 import com.bookk.core.service.di.injectScoped
 import com.bookk.core.service.enity.respondWith
 import com.bookk.server.auth.client.AppPrincipal
@@ -32,19 +33,6 @@ import io.ktor.server.resources.put
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.application
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.protobuf.ProtoNumber
-import kotlin.uuid.Uuid
-
-@Serializable
-internal class AppointmentRequestId(
-    @ProtoNumber(1) val requestId: Uuid,
-)
-
-@Serializable
-internal class CompleteAppointmentRequest(
-    @ProtoNumber(1) val priceAdjustment: PriceAdjustmentDraft?,
-)
 
 fun Routing.appointment() {
     authenticate {
@@ -174,7 +162,7 @@ fun Routing.appointment() {
          * Description: Approve a pending request into an appointment. The slot must fit both the business schedule and the requested employee's current schedule, where a working range whose end is at or before its start runs past midnight
          * Tag: appointment
          * Security: jwt
-         * Body: application/x-protobuf [com.bookk.appointments.microservice.route.api.AppointmentRequestId]
+         * Body: application/x-protobuf [com.bookk.appointments.microservice.route.api.model.AppointmentRequestId]
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.Appointment] Created appointment entity
          * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Create appointment errors<br>BUSINESS_DATE_NOT_ALLOWED (300003) The business does not work on this date<br>BUSINESS_TIME_NOT_ALLOWED (300002) This time is outside the business working hours<br>EMPLOYEE_DATE_NOT_ALLOWED (300027) The employee does not work on this date<br>EMPLOYEE_TIME_NOT_ALLOWED (300028) This time is outside the employee working hours<br>DATE_IN_PAST (300012) Appointment date is in the past<br>REQUEST_ALREADY_DECLINED (300007) Appointment request already declined<br>REQUEST_ALREADY_APPROVED (300008) Appointment request already approved<br>BUSINESS_EMPLOYEE_SUSPENDED (200033) Employee is suspended and cannot be booked<br>EMPLOYEE_BUSY (300032) The employee already has a booking at this time
          * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Requested employee not found<br>BUSINESS_EMPLOYEE_NOT_EXISTS (200024) Employee with this id is missing
@@ -273,7 +261,7 @@ fun Routing.appointment() {
          * Description: Mark a started scheduled appointment as completed by the caller. An already completed appointment keeps its status and completer. The optional body attaches a price adjustment (final charged price, additional catalog services resolved by id with a count each, optional reason) to the completed appointment, replacing any previous one
          * Tag: appointment
          * Security: jwt
-         * Body: application/x-protobuf [com.bookk.appointments.microservice.route.api.CompleteAppointmentRequest]
+         * Body: application/x-protobuf [com.bookk.appointments.microservice.route.api.model.CompleteAppointmentRequest]
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.Appointment] Completed appointment
          * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Complete appointment errors<br>ALREADY_CANCELLED (300005) Appointment already cancelled<br>NOT_STARTED (300018) Appointment has not started yet<br>PRICE_ADJUSTMENT_NEGATIVE_PRICE (300021) Adjusted price must not be negative<br>PRICE_ADJUSTMENT_CURRENCY_MISMATCH (300022) Adjusted price currency must match the appointment currency<br>PRICE_ADJUSTMENT_REASON_TOO_LONG (300023) Price adjustment reason is too long<br>SERVICE_SELECTION_INVALID (300024) Additional services must be distinct services with positive counts, at most 100 in total<br>BUSINESS_QUOTE_SERVICE_NOT_FOUND (200013) One or more additional services not found<br>APPOINTMENT_EDIT_WINDOW_CLOSED (300026) Appointment ended more than 7 days ago and can no longer be changed
          * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended

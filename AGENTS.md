@@ -123,7 +123,7 @@ internal class DoThingImpl(
 @Resource("/{id}/cancel")
 class Cancel(val parent: Appointment = Appointment(), val id: Uuid)
 ```
-2. Add/extend a `fun Routing.xyz()` in `route/api/<Thing>Route.kt`. Protected routes go inside `authenticate { }`; inject operations lazily inside the handler; request-only DTOs are `@Serializable internal class` at the top of the route file:
+2. Add/extend a `fun Routing.xyz()` in `route/api/<Thing>Route.kt`. Protected routes go inside `authenticate { }`; inject operations lazily inside the handler; request-only DTOs live in the `route/api/model` package next to the route files (`com.bookk.<svc>.microservice.route.api.model`), one `@Serializable internal class` per file named after the class (`model/ServiceRequest.kt`), never at the top of a route file, which imports them:
 ```kotlin
 fun Routing.thing() {
     authenticate {
