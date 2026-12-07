@@ -49,7 +49,7 @@ internal class FirebaseNotificationSenderTest {
 
     private fun notificationParams(subject: PushSubject? = null): NotificationParameters {
         return NotificationParameters(
-            type = NotificationType.APPOINTMENT,
+            type = NotificationType.PERSONAL_APPOINTMENT,
             push = { language ->
                 PushNotification(
                     title = "Title-${language.name}",
@@ -106,7 +106,7 @@ internal class FirebaseNotificationSenderTest {
             Device.stub(userId = userId, notificationToken = null),
         )
         val push = DataPush(
-            type = NotificationType.APPOINTMENT,
+            type = NotificationType.PERSONAL_APPOINTMENT,
             data = mapOf("type" to "appointment.request_resolved", "appointmentRequestId" to "42"),
         )
         val sent = mutableListOf<Message>()
@@ -152,7 +152,11 @@ internal class FirebaseNotificationSenderTest {
         }
 
         whenn()
-        val push = DataPush(type = NotificationType.APPOINTMENT, data = mapOf("type" to "appointment.request_resolved"))
+        val push =
+            DataPush(
+                type = NotificationType.PERSONAL_APPOINTMENT,
+                data = mapOf("type" to "appointment.request_resolved"),
+            )
         val result = fixture.sut.sendData(userId, push)
 
         then()
@@ -214,7 +218,7 @@ internal class FirebaseNotificationSenderTest {
         val ukrainianDevice = Device.stub(userId = userId, notificationToken = "fcm-token-uk", language = Language.UK)
         val pushRenderer = mockk<(Language) -> PushNotification>()
         val params = NotificationParameters(
-            type = NotificationType.APPOINTMENT,
+            type = NotificationType.PERSONAL_APPOINTMENT,
             push = pushRenderer,
             email = { EmailNotification(subject = "Subject", body = "Body") },
             text = { TextNotification(text = "Text") },

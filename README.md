@@ -41,6 +41,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - A booking link with a name the owner picks, such as `bookkme.com/my-salon`; a replaced name keeps leading to the business for 90 days and no other business can take it meanwhile
 - Appointment and booking request history, filtered by client, staff member, status and dates, with completion and no-show tracking
 - How many appointments each client has had with the business and how many they missed, kept up to date with every booking change
+- Appointment reminders for clients at up to two times the business picks (1 or 2 hours, or 1 or 2 days before; 1 day unless changed), and for staff who turn them on an evening summary of tomorrow's appointments an hour after the business closes (19:00 on a day it doesn't work) and a reminder 15 minutes before each appointment; all reminders go by push and Telegram, and by email only to someone who has neither turned on
 
 **For clients**
 
@@ -51,6 +52,8 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - A home screen with the nearest upcoming bookings across every business, and saved businesses to book again with the date of the last visit
 - A client's own history of appointments and booking requests across every business, split into upcoming and past
 - Push, email and Telegram notifications, with per-channel settings; a new account starts with only email on, or only Telegram for an account created through Telegram
+- Separate switches for notifications about their own appointments, their reminders, and, for staff, the business's appointments, their 15-minute reminders and the evening schedule
+- Reminders before their appointments at the times the business chose, by push and Telegram, and by email only when neither is turned on
 - Notifications in the language of the client's device
 
 **For operators**

@@ -45,7 +45,7 @@ internal class TelegramNotificationSenderTest {
     }
 
     private fun notificationParams() = NotificationParameters(
-        type = NotificationType.APPOINTMENT,
+        type = NotificationType.PERSONAL_APPOINTMENT,
         push = { PushNotification(title = "Title", body = "Subtitle") },
         email = { EmailNotification(subject = "Subject", body = "Body") },
         text = { language -> TextNotification(text = "Text $language") },

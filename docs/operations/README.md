@@ -28,7 +28,9 @@ jobs](scheduled-jobs.md).
 ## Appointments service
 
 The scheduled [appointment finalization](scheduled-jobs.md#appointment-finalization)
-flow covers end-of-day completion and unresolved outcomes after the edit window.
+flow covers end-of-day completion and unresolved outcomes after the edit window,
+and [appointment reminders](scheduled-jobs.md#appointment-reminders) covers the
+reminders sent to clients and employees.
 
 | Route | Diagram |
 |---|---|
@@ -148,6 +150,9 @@ Reactions to cross-service events (all handled by the same
 | `AppointmentEvent.RequestResolved` | [React to a resolved appointment request](notifications/on-appointment-request-resolved.md) |
 | `AppointmentEvent.Cancelled` | [React to appointment cancellation](notifications/on-appointment-cancelled.md) |
 | `AppointmentEvent.CancelledForDeletedClient` | [React to an appointment cancelled by a client's account deletion](notifications/on-appointment-cancelled-for-deleted-client.md) |
+| `AppointmentEvent.Reminder` | [React to a client appointment reminder](notifications/on-appointment-reminder.md) |
+| `AppointmentEvent.EmployeeReminder` | [React to an employee appointment reminder](notifications/on-appointment-employee-reminder.md) |
+| `AppointmentEvent.EmployeeDaySummary` | [React to an employee's day summary](notifications/on-appointment-employee-day-summary.md) |
 | `BusinessEvent.EmployeeInvitationRedeemed` | [React to an employee joining the business](notifications/on-employee-invitation-redeemed.md) |
 
 ## User service
@@ -214,3 +219,6 @@ the operation committed, and reaches its consumers at least once. See
 | `AppointmentEvent.CancelledForDeletedClient` | [React to user deletion (appointments)](appointments/on-user-deleted.md), [React to a client getting an account (appointments)](appointments/on-client-linked.md) | [notifications](notifications/on-appointment-cancelled-for-deleted-client.md) |
 
 Device identity is `(authId, deviceUuid)` in authorization and notifications. `DeviceDeleted` and `DeviceLanguageUpdated` carry the account; legacy events without it stay parked for manual reconciliation.
+| `AppointmentEvent.Reminder` | [`appointments-sendReminders` job](scheduled-jobs.md#appointment-reminders) | [notifications](notifications/on-appointment-reminder.md) |
+| `AppointmentEvent.EmployeeReminder` | [`appointments-sendReminders` job](scheduled-jobs.md#appointment-reminders) | [notifications](notifications/on-appointment-employee-reminder.md) |
+| `AppointmentEvent.EmployeeDaySummary` | [`appointments-sendReminders` job](scheduled-jobs.md#appointment-reminders) | [notifications](notifications/on-appointment-employee-day-summary.md) |

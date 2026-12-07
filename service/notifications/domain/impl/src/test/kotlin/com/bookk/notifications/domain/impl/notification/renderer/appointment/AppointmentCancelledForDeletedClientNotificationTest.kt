@@ -74,7 +74,7 @@ internal class AppointmentCancelledForDeletedClientNotificationTest {
         val type = event.notification.type
 
         then()
-        assertEquals(NotificationType.APPOINTMENT, type)
+        assertEquals(NotificationType.BUSINESS_APPOINTMENT, type)
     }
 
     @Test

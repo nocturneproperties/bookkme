@@ -5,8 +5,10 @@ import com.bookk.appointments.domain.api.APPOINTMENTS_SERVICE_NAME
 import com.bookk.appointments.domain.api.operation.DeleteExpiredRequests
 import com.bookk.appointments.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.appointments.domain.api.operation.DeleteOutdatedRequests
+import com.bookk.appointments.domain.api.operation.DeleteSentReminders
 import com.bookk.appointments.domain.api.operation.MarkAppointmentsCompleted
 import com.bookk.appointments.domain.api.operation.ReportOnboardingStages
+import com.bookk.appointments.domain.api.operation.SendReminders
 import com.bookk.appointments.domain.impl.di.AppointmentsScope
 import com.bookk.appointments.domain.impl.di.appointmentsDomainModule
 import com.bookk.appointments.microservice.route.appointmentsRoute
@@ -84,5 +86,11 @@ fun Application.registerAppointmentsJobs(scheduler: SchedulerConfiguration) {
     }
     scheduler.job("$APPOINTMENTS_SERVICE_NAME-reportOnboardingStages", interval = 30.minutes) {
         scope.get<ReportOnboardingStages>().invoke().getOrThrow()
+    }
+    scheduler.job("$APPOINTMENTS_SERVICE_NAME-sendReminders", interval = 1.minutes, logSuccessfulRuns = false) {
+        scope.get<SendReminders>().invoke().getOrThrow()
+    }
+    scheduler.job("$APPOINTMENTS_SERVICE_NAME-deleteSentReminders", interval = 1.days) {
+        scope.get<DeleteSentReminders>().invoke().getOrThrow()
     }
 }

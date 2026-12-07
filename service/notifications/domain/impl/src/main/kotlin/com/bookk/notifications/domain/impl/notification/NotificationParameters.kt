@@ -1,13 +1,17 @@
 package com.bookk.notifications.domain.impl.notification
 
 import com.bookk.core.domain.entity.Language
+import com.bookk.notifications.domain.api.entity.CommunicationChannel
 
 internal class NotificationParameters(
     val type: NotificationType,
     val push: (Language) -> PushNotification,
     val email: (Language) -> EmailNotification,
     val text: (Language) -> TextNotification,
+    val priorityChannels: Set<CommunicationChannel> = emptySet(),
 )
+
+internal val FREE_CHANNELS = setOf(CommunicationChannel.PUSH_NOTIFICATIONS, CommunicationChannel.TELEGRAM)
 
 internal class PushNotification(
     val title: String,
@@ -35,7 +39,11 @@ internal class TextNotification(
 )
 
 internal enum class NotificationType {
-    APPOINTMENT,
+    PERSONAL_APPOINTMENT,
+    PERSONAL_REMINDER,
+    BUSINESS_APPOINTMENT,
+    BUSINESS_REMINDER,
+    BUSINESS_SCHEDULE,
     EMPLOYEE,
     ACCOUNT,
 }

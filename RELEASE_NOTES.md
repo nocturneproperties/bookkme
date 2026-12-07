@@ -2,7 +2,7 @@
 
 ## 0.23.0
 
-Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited.
+Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, and splits the notification settings into personal and business switches.
 
 ### Clients
 
@@ -11,6 +11,27 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - Adding or removing anyone but the caller needs the `EMPLOYEES` update permission besides `SERVICES` update, and the caller alone needs `EMPLOYEES` view, else 404; suspended employees can be listed.
 - More than 500 ids answers 422 `BUSINESS_SERVICE_EMPLOYEES_TOO_MANY` (200058), an id that is not an employee of the business 422 `BUSINESS_SERVICE_EMPLOYEE_NOT_EXISTS` (200059), and nothing is saved.
 - The service response is unchanged; read who provides a service from the employees as before.
+- `AppointmentSettings` has `clientReminders` (field 11), a message whose `offsets` (field 1) lists when clients are reminded: `ONE_HOUR` (1), `TWO_HOURS` (2), `ONE_DAY` (3), `TWO_DAYS` (4); every business starts with `ONE_DAY`, and an empty list means no client reminders.
+- `PUT /api/appointments/settings/{businessId}` takes `clientReminders` (field 6); leave it out to keep the stored choice, and more than two offsets or a repeated one answers 422 `CLIENT_REMINDERS_INVALID` (300036).
+- `NotificationSettings` drops `appointmentEnabled` (field 3) for `personal` (field 5: `appointments` 1, `reminders` 2, both on by default) and `business` (field 6: `appointments` 1 on, `reminders` 2 off, `schedule` 3 off); `PUT /api/notifications/settings` drops field 2 and requires `personal` (field 4) and `business` (field 5), so an older app can no longer save its settings.
+- `personal.appointments` covers request approved or declined and cancellations sent to the client, `personal.reminders` the client reminders, `business.appointments` new requests, the request-resolved data push and cancellations for a deleted client, `business.reminders` the 15-minute reminder and `business.schedule` the evening summary; existing users keep their old appointment switch in the first three.
+- The evening summary goes one hour after the business closes that day (at most 23:00), or at 19:00 on a day it doesn't work; client and employee reminders and summaries go by push and Telegram, and by email only when neither is turned on and reachable.
+- New shown pushes `appointment.reminder` and `appointment.employee_reminder` (key `appointment:<appointmentId>`, data `appointmentId`, `businessId`) and `appointment.employee_day_summary` (key `appointment_day:<businessId>:<date>`, data `businessId`, `date`), listed in `docs/push-notifications.md`; open the appointment or that day's schedule on tap.
+- In the personal data export the notifications settings drop `appointmentNotificationsEnabled` (field 1) for `personal` (field 3) and `business` (field 4).
+- The business data export lists the client reminder times (`clientReminders`, field 5 of the appointment settings).
+
+### Services
+
+- New events `appointment.reminder`, `appointment.employee_reminder` and `appointment.employee_day_summary`, consumed by notifications.
+- A notification for an account deleted before notifications handled it is dropped and logged at info instead of failing into the dead-letter topic and the exhausted-events alert.
+- New jobs `appointments-sendReminders` (every minute, successful runs not logged) and `appointments-deleteSentReminders` (daily); a reminder is sent once per appointment, recipient and start time, a reminder whose time passed before the booking is skipped, and a job down for up to 30 minutes catches up.
+- Appointments migration `V16` adds `appointment_settings.client_reminders` (default 24 hours), the index `appointment_status_date_start`, and the tables `appointment_reminder_sent` and `employee_day_summary_sent`.
+- Notifications migration `V8` adds the five switch columns to `notification_settings`, copies `appointment_enabled` into the personal appointments, personal reminders and business appointments ones, and gives `appointment_enabled` a default; it is no longer used and will be dropped in the next release.
+
+### Upgrade
+
+- Release an app version with the new notification settings and the client reminder choice together with this server: older apps fail to save notification settings, and until then every business reminds clients 24 hours ahead and employees can't turn on the evening summary or the 15-minute reminder.
+- The BookkMe privacy policy and record of processing should list the reminder records kept for a day; update them with this release.
 
 ## 0.22.0
 

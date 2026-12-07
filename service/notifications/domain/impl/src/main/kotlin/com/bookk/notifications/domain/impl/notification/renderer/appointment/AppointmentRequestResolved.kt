@@ -9,7 +9,7 @@ import com.bookk.server.appointments.client.api.event.AppointmentEvent
 
 internal val AppointmentEvent.RequestResolved.push: DataPush
     get() = DataPush(
-        type = NotificationType.APPOINTMENT,
+        type = NotificationType.BUSINESS_APPOINTMENT,
         data = mapOf(
             PUSH_TYPE_DATA_KEY to REQUEST_RESOLVED_PUSH_TYPE,
             APPOINTMENT_REQUEST_ID_DATA_KEY to requestId.toString(),

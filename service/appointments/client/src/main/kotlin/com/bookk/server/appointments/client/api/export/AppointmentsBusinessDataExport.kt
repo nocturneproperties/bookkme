@@ -19,6 +19,7 @@ data class AppointmentsBusinessDataExport(
         @ProtoNumber(2) val automaticCompletion: Boolean,
         @ProtoNumber(3) val breakBetweenAppointmentsMinutes: Int,
         @ProtoNumber(4) val appointmentNote: String,
+        @ProtoNumber(5) val clientReminders: List<String> = emptyList(),
     )
 
     @Serializable

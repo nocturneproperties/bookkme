@@ -1,10 +1,14 @@
 package com.bookk.appointments.microservice.route.api
 
+import com.bookk.appointments.domain.api.entity.AppointmentErrorCodes
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentSettingsUpdate
+import com.bookk.appointments.domain.api.entity.ClientReminders
+import com.bookk.appointments.domain.api.entity.ReminderOffset
 import com.bookk.appointments.domain.api.operation.EditSettings
 import com.bookk.appointments.microservice.route.AppointmentsRouting.Api
 import com.bookk.core.domain.entity.Error
+import com.bookk.core.domain.entity.SimpleServerError
 import com.bookk.core.service.test.createTestClient
 import com.bookk.core.service.test.routeTest
 import com.bookk.core.service.test.setupApplication
@@ -182,5 +186,109 @@ internal class EditSettingsTest {
 
         then()
         assertEquals(HttpStatusCode.Unauthorized, response.status)
+    }
+
+    @Test
+    fun `should pass client reminders to the operation and return them`() = routeTest {
+        given()
+        val useCase: EditSettings = mockk()
+        val userId = Uuid.random()
+        val reminders = ClientReminders(offsets = listOf(ReminderOffset.TWO_DAYS, ReminderOffset.ONE_HOUR))
+        val update = AppointmentSettingsUpdate.stub(businessId = testBusinessId, clientReminders = reminders)
+        val appointmentSettings = AppointmentSettings.stub(
+            businessId = testBusinessId,
+        ).copy(clientReminders = reminders)
+        coEvery { useCase.invoke(userId, update) } returns Result.success(appointmentSettings)
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { settings() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(Api.Appointment.Settings(businessId = testBusinessId)) {
+            setBody(update)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(reminders, response.body<AppointmentSettings>().clientReminders)
+    }
+
+    @Test
+    fun `should keep no client reminders as an empty list on the wire`() = routeTest {
+        given()
+        val useCase: EditSettings = mockk()
+        val userId = Uuid.random()
+        val none = ClientReminders(offsets = emptyList())
+        val update = AppointmentSettingsUpdate.stub(businessId = testBusinessId, clientReminders = none)
+        val appointmentSettings = AppointmentSettings.stub(businessId = testBusinessId).copy(clientReminders = none)
+        coEvery { useCase.invoke(userId, update) } returns Result.success(appointmentSettings)
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { settings() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(Api.Appointment.Settings(businessId = testBusinessId)) {
+            setBody(update)
+        }
+
+        then()
+        assertEquals(none, response.body<AppointmentSettings>().clientReminders)
+    }
+
+    @Test
+    fun `should return unprocessable entity when client reminders are invalid`() = routeTest {
+        given()
+        val useCase: EditSettings = mockk()
+        val userId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = testBusinessId)
+        coEvery { useCase.invoke(userId, update) } returns Result.failure(EditSettings.Error.ClientRemindersInvalid())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { settings() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(Api.Appointment.Settings(businessId = testBusinessId)) {
+            setBody(update)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(AppointmentErrorCodes.CLIENT_REMINDERS_INVALID, response.body<SimpleServerError>().errorCode)
     }
 }

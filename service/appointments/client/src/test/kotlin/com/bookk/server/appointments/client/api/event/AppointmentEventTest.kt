@@ -5,6 +5,7 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -469,6 +470,104 @@ internal class AppointmentEventTest {
 
         then()
         assertFalse(personal)
+    }
+
+    @Test
+    fun `should round trip the reminder events through protobuf`() = runUnitTest {
+        given()
+        val reminder = AppointmentEvent.Reminder(
+            clientUserId = Uuid.random(),
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = Instant.parse("2099-03-05T14:30:00Z"),
+            to = Instant.parse("2099-03-05T15:00:00Z"),
+            timeZone = TimeZone.of("Europe/Kyiv"),
+            businessName = "Barbershop",
+            address = "1 Main St",
+            serviceNames = listOf("Haircut"),
+        )
+        val employeeReminder = AppointmentEvent.EmployeeReminder(
+            employeeUserId = Uuid.random(),
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = Instant.parse("2099-03-05T14:30:00Z"),
+            to = Instant.parse("2099-03-05T15:00:00Z"),
+            timeZone = TimeZone.of("Europe/Kyiv"),
+            businessName = "Barbershop",
+            serviceNames = listOf("Haircut"),
+        )
+        val daySummary = AppointmentEvent.EmployeeDaySummary(
+            employeeUserId = Uuid.random(),
+            businessId = Uuid.random(),
+            businessName = "Barbershop",
+            timeZone = TimeZone.of("Europe/Kyiv"),
+            date = LocalDate(2099, 3, 6),
+            appointmentCount = 4,
+            firstStart = Instant.parse("2099-03-06T07:00:00Z"),
+        )
+
+        whenn()
+        val decodedReminder = protoBuf.decodeFromByteArray(
+            AppointmentEvent.Reminder.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.Reminder.serializer(), reminder),
+        )
+        val decodedEmployeeReminder = protoBuf.decodeFromByteArray(
+            AppointmentEvent.EmployeeReminder.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.EmployeeReminder.serializer(), employeeReminder),
+        )
+        val decodedDaySummary = protoBuf.decodeFromByteArray(
+            AppointmentEvent.EmployeeDaySummary.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.EmployeeDaySummary.serializer(), daySummary),
+        )
+
+        then()
+        assertEquals(reminder, decodedReminder)
+        assertEquals(employeeReminder, decodedEmployeeReminder)
+        assertEquals(daySummary, decodedDaySummary)
+        assertEquals("appointment.reminder", decodedReminder.topic)
+        assertEquals("appointment.employee_reminder", decodedEmployeeReminder.topic)
+        assertEquals("appointment.employee_day_summary", decodedDaySummary.topic)
+    }
+
+    @Test
+    fun `should not treat reminders as personal data`() = runUnitTest {
+        given()
+        val events: List<AppointmentEvent> = listOf(
+            AppointmentEvent.Reminder(
+                clientUserId = Uuid.random(),
+                appointmentId = Uuid.random(),
+                businessId = Uuid.random(),
+                from = Instant.parse("2099-03-05T14:30:00Z"),
+                to = Instant.parse("2099-03-05T15:00:00Z"),
+                timeZone = TimeZone.UTC,
+                businessName = "Barbershop",
+                address = "1 Main St",
+            ),
+            AppointmentEvent.EmployeeReminder(
+                employeeUserId = Uuid.random(),
+                appointmentId = Uuid.random(),
+                businessId = Uuid.random(),
+                from = Instant.parse("2099-03-05T14:30:00Z"),
+                to = Instant.parse("2099-03-05T15:00:00Z"),
+                timeZone = TimeZone.UTC,
+                businessName = "Barbershop",
+            ),
+            AppointmentEvent.EmployeeDaySummary(
+                employeeUserId = Uuid.random(),
+                businessId = Uuid.random(),
+                businessName = "Barbershop",
+                timeZone = TimeZone.UTC,
+                date = LocalDate(2099, 3, 6),
+                appointmentCount = 1,
+                firstStart = Instant.parse("2099-03-06T07:00:00Z"),
+            ),
+        )
+
+        whenn()
+        val personal = events.filterIsInstance<PersonalEvent>()
+
+        then()
+        assertEquals(emptyList<PersonalEvent>(), personal)
     }
 }
 

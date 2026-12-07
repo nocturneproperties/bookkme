@@ -11,6 +11,7 @@ data class AppointmentSettingsUpdate(
     @ProtoNumber(3) val inBetweenBreakInMinutes: Int,
     @ProtoNumber(4) val appointmentNote: String,
     @ProtoNumber(5) val automaticCompletion: Boolean?,
+    @ProtoNumber(6) val clientReminders: ClientReminders?,
 ) {
     companion object {
         fun stub(
@@ -19,12 +20,16 @@ data class AppointmentSettingsUpdate(
             inBetweenBreakInMinutes: Int = 10,
             appointmentNote: String = "",
             automaticCompletion: Boolean? = null,
-        ) = AppointmentSettingsUpdate(
-            businessId = businessId,
-            automaticApproval = automaticApproval,
-            inBetweenBreakInMinutes = inBetweenBreakInMinutes,
-            appointmentNote = appointmentNote,
-            automaticCompletion = automaticCompletion,
-        )
+            clientReminders: ClientReminders? = null,
+        ): AppointmentSettingsUpdate {
+            return AppointmentSettingsUpdate(
+                businessId = businessId,
+                automaticApproval = automaticApproval,
+                inBetweenBreakInMinutes = inBetweenBreakInMinutes,
+                appointmentNote = appointmentNote,
+                automaticCompletion = automaticCompletion,
+                clientReminders = clientReminders,
+            )
+        }
     }
 }

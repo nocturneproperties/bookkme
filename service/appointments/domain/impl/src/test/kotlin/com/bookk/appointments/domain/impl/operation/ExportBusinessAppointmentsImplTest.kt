@@ -5,9 +5,11 @@ import com.bookk.appointments.domain.api.entity.AppointmentCompletedBy
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.ClientReminders
 import com.bookk.appointments.domain.api.entity.ClientSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
+import com.bookk.appointments.domain.api.entity.ReminderOffset
 import com.bookk.appointments.domain.api.entity.RequestClientSnapshot
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
@@ -195,6 +197,7 @@ internal class ExportBusinessAppointmentsImplTest {
                 automaticCompletion = false,
                 inBetweenBreakInMinutes = 15,
                 appointmentNote = "Bring your card",
+                clientReminders = ClientReminders.stub(listOf(ReminderOffset.TWO_HOURS, ReminderOffset.TWO_DAYS)),
             )
 
         whenn()
@@ -207,6 +210,7 @@ internal class ExportBusinessAppointmentsImplTest {
                 automaticCompletion = false,
                 breakBetweenAppointmentsMinutes = 15,
                 appointmentNote = "Bring your card",
+                clientReminders = listOf("TWO_HOURS", "TWO_DAYS"),
             ),
             export.settings,
         )

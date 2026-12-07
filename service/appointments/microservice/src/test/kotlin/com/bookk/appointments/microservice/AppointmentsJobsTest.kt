@@ -3,8 +3,10 @@ package com.bookk.appointments.microservice
 import com.bookk.appointments.domain.api.operation.DeleteExpiredRequests
 import com.bookk.appointments.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.appointments.domain.api.operation.DeleteOutdatedRequests
+import com.bookk.appointments.domain.api.operation.DeleteSentReminders
 import com.bookk.appointments.domain.api.operation.MarkAppointmentsCompleted
 import com.bookk.appointments.domain.api.operation.ReportOnboardingStages
+import com.bookk.appointments.domain.api.operation.SendReminders
 import com.bookk.appointments.domain.impl.di.AppointmentsScope
 import com.bookk.core.service.test.routeTest
 import com.bookk.core.service.test.startScopedApplication
@@ -16,6 +18,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import library.scheduler.SchedulerConfiguration
+import library.scheduler.test.jobsWithoutSuccessLogging
 import library.scheduler.test.registeredJobs
 import library.scheduler.test.runJob
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -33,6 +36,8 @@ internal class AppointmentsJobsTest {
         val deleteExpiredRequests = mockk<DeleteExpiredRequests>()
         val deleteExpiredTombstones = mockk<DeleteExpiredTombstones>()
         val reportOnboardingStages = mockk<ReportOnboardingStages>()
+        val sendReminders = mockk<SendReminders>()
+        val deleteSentReminders = mockk<DeleteSentReminders>()
         val scheduler = SchedulerConfiguration()
 
         suspend fun registerJobs(builder: ApplicationTestBuilder) {
@@ -42,6 +47,8 @@ internal class AppointmentsJobsTest {
                 scoped { deleteExpiredRequests }
                 scoped { deleteExpiredTombstones }
                 scoped { reportOnboardingStages }
+                scoped { sendReminders }
+                scoped { deleteSentReminders }
             }
             application.registerAppointmentsJobs(scheduler)
         }
@@ -63,6 +70,8 @@ internal class AppointmentsJobsTest {
                 "appointments-deleteExpiredRequests" to 1.days,
                 "appointments-deleteExpiredTombstones" to 1.days,
                 "appointments-reportOnboardingStages" to 30.minutes,
+                "appointments-sendReminders" to 1.minutes,
+                "appointments-deleteSentReminders" to 1.days,
             ),
             fixture.scheduler.registeredJobs(),
         )
@@ -208,6 +217,76 @@ internal class AppointmentsJobsTest {
 
         whenn()
         val result = runCatching { fixture.scheduler.runJob("appointments-reportOnboardingStages") }
+
+        then()
+        assertSame(error, result.exceptionOrNull())
+    }
+
+    @Test
+    fun `should send due appointment reminders`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.sendReminders.invoke() } returns Result.success(Unit)
+        fixture.registerJobs(this)
+
+        whenn()
+        fixture.scheduler.runJob("appointments-sendReminders")
+
+        then()
+        coVerify(exactly = 1) { fixture.sendReminders.invoke() }
+    }
+
+    @Test
+    fun `should surface failed reminders`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        val error = RuntimeException("sendReminders failed")
+        coEvery { fixture.sendReminders.invoke() } returns Result.failure(error)
+        fixture.registerJobs(this)
+
+        whenn()
+        val result = runCatching { fixture.scheduler.runJob("appointments-sendReminders") }
+
+        then()
+        assertSame(error, result.exceptionOrNull())
+    }
+
+    @Test
+    fun `should log only the failures of the every minute reminder job`() = routeTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        fixture.registerJobs(this)
+
+        then()
+        assertEquals(setOf("appointments-sendReminders"), fixture.scheduler.jobsWithoutSuccessLogging())
+    }
+
+    @Test
+    fun `should delete reminders sent for appointments that already started`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.deleteSentReminders.invoke() } returns Result.success(Unit)
+        fixture.registerJobs(this)
+
+        whenn()
+        fixture.scheduler.runJob("appointments-deleteSentReminders")
+
+        then()
+        coVerify(exactly = 1) { fixture.deleteSentReminders.invoke() }
+    }
+
+    @Test
+    fun `should surface a failed deletion of sent reminders`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        val error = RuntimeException("deleteSentReminders failed")
+        coEvery { fixture.deleteSentReminders.invoke() } returns Result.failure(error)
+        fixture.registerJobs(this)
+
+        whenn()
+        val result = runCatching { fixture.scheduler.runJob("appointments-deleteSentReminders") }
 
         then()
         assertSame(error, result.exceptionOrNull())

@@ -47,6 +47,8 @@ Registered in `registerAppointmentsJobs` (`AppointmentsMicroservice.kt`).
 | `appointments-deleteOutdatedRequests` | 1 hour | `DeleteOutdatedRequests` | `AppointmentRequestDataSource.cancelOutdated(now)` in a `READ_COMMITTED` transaction (record locks only, so the scan doesn't hold up new, declined or approved requests while it writes the events) — locks the pending appointment requests whose slot has passed (`dateEnd < now`), cancels them, and sends `AppointmentEvent.RequestResolved` for each so the employee's devices remove the request's push. |
 | `appointments-deleteExpiredRequests` | 1 day | `DeleteExpiredRequests` | `AppointmentRequestDataSource.deleteEndedBefore(now - 60 days)` in a `READ_COMMITTED` transaction: deletes every request whose slot ended more than 60 days ago, whatever its status (pending ones were already cancelled by `deleteOutdatedRequests`, approved ones live on as appointments). Uses the `appointment_request.date_end` index. |
 | `appointments-deleteExpiredTombstones` | 1 day | `DeleteExpiredTombstones` | `DeletedUserDataSource.deleteMarkedBefore` and `DeletedClientDataSource.deleteMarkedBefore` with `now - 60 days`, in one `READ_COMMITTED` transaction. 60 days is twice the 30-day backup window, so a restore still finds the tombstones it needs, and longer than parked events live (30 days), so a late `ClientLinked` replayed from `exhausted_event` still finds its tombstone. |
+| `appointments-sendReminders` | 1 minute, successful runs not logged | `SendReminders` | Sends the reminders that are due: client reminders, employee 15-minute reminders and employee day summaries, each phase in its own `READ_COMMITTED` transaction. See [Appointment reminders](#appointment-reminders). |
+| `appointments-deleteSentReminders` | 1 day | `DeleteSentReminders` | `AppointmentReminderDataSource.deleteSentBefore(now - 1 day)` in a `READ_COMMITTED` transaction: deletes the `appointment_reminder_sent` claims for appointments that started more than a day ago and the `employee_day_summary_sent` claims for days before yesterday (UTC). Both are past every reminder window, so nothing is sent twice. |
 | `appointments-reportOnboardingStages` | 30 minutes, and at every start | `ReportOnboardingStages` | Counts, in one transaction that only reads, the businesses in `business_has_appointments` that are not demos (`demo` false, see [React to a demo upgrade](appointments/on-demo-upgraded.md)) and that take appointments now (`appointments_enabled`), have a pending or declined request still on file or an appointment their client booked themselves, `initiator_user_id = client_user_id`, which covers approved and automatically approved requests (`booking_requested`), or have any appointment (`has_appointment`), and sets the `onboarding_businesses{stage}` gauge. A request whose slot ended more than 60 days ago is deleted, so a business whose only client bookings were declined long ago drops out of `booking_requested`. No event, no personal data. |
 
 ### Appointment finalization
@@ -138,6 +140,85 @@ Registered in `registerBusinessJobs` (`BusinessMicroservice.kt`).
 |---|---|---|---|
 | `user-buildDataExports` | 1 minute | `BuildDataExports` (`library/export`, with `PersonalDataExportAssembler`) | Builds the queued personal data exports: fails abandoned builds that used up their 3 attempts, claims each queued row with a conditional `UPDATE` and a 10-minute lease (one instance per row), gathers the user's data from every service outside a transaction, then stores the gzipped document, encrypted under a new random key (`key_id`), under the claim and sends `UserEvent.DataExportReady` in the same transaction. A failed build goes back to the queue, and is `FAILED` after the third attempt. See [Start personal data export](user/start-personal-data-export.md) and [Data export](../data-export.md). |
 | `user-deleteExpiredDataExports` | 1 hour | `DeleteExpiredDataExports` (`library/export`) | Deletes `user.data_export` rows whose `expires_at` passed (72 hours after the document was built or the export failed) and shreds their documents' keys in the same transaction. |
+
+### Appointment reminders
+
+`appointments-sendReminders` runs every minute and sends three kinds of
+reminder, only for `SCHEDULED` appointments. Each kind is its own phase in its
+own `READ_COMMITTED` transaction, so a failing phase doesn't stop the others;
+the job reports the first failure afterwards.
+
+- **Client reminders.** A business chooses up to two offsets out of 1 hour,
+  2 hours, 24 hours and 48 hours (`appointment_settings.client_reminders`, a
+  bit set, default 24 hours) in [Edit appointment settings](appointments/edit-appointment-settings.md).
+  For each offset the job reads the appointments with a client account that
+  start between `now + offset - 30 minutes` and `now + offset`, so a job that
+  was down for up to half an hour catches up. They go to the client by push and Telegram, or by
+  email when neither is enabled or reaches them, unless they turned
+  `personal.reminders` off.
+- **Employee reminders.** 15 minutes before every appointment, with a
+  15-minute catch-up window. The job reads no employee setting: notifications
+  drops the reminder unless the employee turned `business.reminders` on in
+  [Update notification settings](notifications/update-notification-settings.md)
+  (off by default). Push and Telegram first, email only without them.
+- **Day summaries.** The number of the employee's appointments in that
+  business tomorrow and the first start time, without client names, sent one
+  hour after the business closes that day in its time zone: the end of the
+  latest of the day's working hours (`working_hours`), at most 23:00, and 23:00
+  when a range runs past midnight. On a day the business doesn't work (not a
+  working day, a day off, or no hours) it goes at 19:00. "Tomorrow" is the
+  business's local day. The job sends one to every employee with appointments
+  tomorrow; notifications drops it unless the employee turned
+  `business.schedule` on (off by default). Push and Telegram first, email only
+  without them.
+
+A reminder whose time passed before the appointment was booked or last changed
+(`updated_at`, else `created_at`) is skipped, so a booking made 30 minutes
+ahead gets no 1-hour reminder, while its later offsets still fire. Suspended
+employees (`appointment_permission_grants.suspended`) get no employee reminders
+or summaries.
+
+Every reminder is claimed before its event is sent, with an `INSERT IGNORE` on
+the claim table's primary key in the same transaction as the outbox write:
+`appointment_reminder_sent (appointment_id, kind, starts_at)` and
+`employee_day_summary_sent (employee_user_id, business_id, day)`. Concurrent
+instances block on the key and insert nothing, so each reminder goes out once
+per appointment, recipient and reminder time, across restarts and retries. The
+claim includes the start time, so a rescheduled appointment gets reminders for
+its new time. The reads skip claimed rows with `NOT EXISTS`, so claimed
+reminders aren't reconsidered every minute. `appointments-deleteSentReminders`
+deletes the claims a day later.
+
+```mermaid
+flowchart TD
+    Start([Every minute]) --> Now[Capture now once]
+    Now --> C[[READ_COMMITTED transaction]]
+    C --> CKinds[For each client offset - getClientReminderCandidates kind, starts in now + offset - 30m .. now + offset]
+    CKinds --> CDue{"booked or changed before from - offset?"}
+    CDue -- No --> CSkip([Skip])
+    CDue -- Yes --> CClaim{claimReminder appointmentId kind from - inserted?}
+    CClaim -- No --> CSkip
+    CClaim -- Yes --> CSend[eventProducer.send AppointmentEvent.Reminder clientUserId]
+    CSend --> E[[READ_COMMITTED transaction]]
+    CSkip --> E
+    E --> EKinds["getEmployeeReminderCandidates starts in now .. now + 15m - not suspended"]
+    EKinds --> EDue{due and claimReminder EMPLOYEE_BEFORE_APPOINTMENT?}
+    EDue -- Yes --> ESend[eventProducer.send AppointmentEvent.EmployeeReminder employeeUserId]
+    EDue -- No --> D
+    ESend --> D[[READ_COMMITTED transaction]]
+    D --> Schedules["getBusinessSchedules - every business's time zone, working days and hours, day offs ending from yesterday UTC"]
+    Schedules --> DDue{"summary time passed in the business's time zone? closing + 1h, at most 23 00, 19 00 without a shift"}
+    DDue -- No --> Done([Commit])
+    DDue -- Yes --> Days["For each time zone of the due businesses - getEmployeeDays businessIds, tomorrow, tomorrow's local start .. day after's start, not summarized, not suspended"]
+    Days --> DClaim{claimDaySummary employeeUserId businessId tomorrow - inserted?}
+    DClaim -- No --> Done
+    DClaim -- Yes --> DSend[eventProducer.send AppointmentEvent.EmployeeDaySummary count firstStart]
+    DSend --> Done
+```
+
+**Consumed by:** [React to a client appointment reminder](notifications/on-appointment-reminder.md),
+[React to an employee appointment reminder](notifications/on-appointment-employee-reminder.md),
+[React to an employee's day summary](notifications/on-appointment-employee-day-summary.md).
 
 ## Notifications service
 

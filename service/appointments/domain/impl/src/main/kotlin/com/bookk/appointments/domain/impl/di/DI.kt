@@ -12,6 +12,7 @@ import com.bookk.appointments.domain.api.operation.DeleteClientAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteExpiredRequests
 import com.bookk.appointments.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.appointments.domain.api.operation.DeleteOutdatedRequests
+import com.bookk.appointments.domain.api.operation.DeleteSentReminders
 import com.bookk.appointments.domain.api.operation.DeleteUserAppointmentData
 import com.bookk.appointments.domain.api.operation.EditSettings
 import com.bookk.appointments.domain.api.operation.EnableAppointmentsForBusiness
@@ -35,6 +36,7 @@ import com.bookk.appointments.domain.api.operation.RemoveSavedBusiness
 import com.bookk.appointments.domain.api.operation.ReportOnboardingStages
 import com.bookk.appointments.domain.api.operation.SaveBusiness
 import com.bookk.appointments.domain.api.operation.SeedDemoAppointments
+import com.bookk.appointments.domain.api.operation.SendReminders
 import com.bookk.appointments.domain.api.operation.UpdateAppointment
 import com.bookk.appointments.domain.api.operation.WithdrawAppointmentRequest
 import com.bookk.appointments.domain.impl.event.AppointmentEventHandler
@@ -49,6 +51,7 @@ import com.bookk.appointments.domain.impl.operation.DeleteClientAppointmentDataI
 import com.bookk.appointments.domain.impl.operation.DeleteExpiredRequestsImpl
 import com.bookk.appointments.domain.impl.operation.DeleteExpiredTombstonesImpl
 import com.bookk.appointments.domain.impl.operation.DeleteOutdatedRequestsImpl
+import com.bookk.appointments.domain.impl.operation.DeleteSentRemindersImpl
 import com.bookk.appointments.domain.impl.operation.DeleteUserAppointmentDataImpl
 import com.bookk.appointments.domain.impl.operation.EditSettingsImpl
 import com.bookk.appointments.domain.impl.operation.EnableAppointmentsForBusinessImpl
@@ -76,6 +79,7 @@ import com.bookk.appointments.domain.impl.operation.RemoveSavedBusinessImpl
 import com.bookk.appointments.domain.impl.operation.ReportOnboardingStagesImpl
 import com.bookk.appointments.domain.impl.operation.SaveBusinessImpl
 import com.bookk.appointments.domain.impl.operation.SeedDemoAppointmentsImpl
+import com.bookk.appointments.domain.impl.operation.SendRemindersImpl
 import com.bookk.appointments.domain.impl.operation.SyncEmployeePermission
 import com.bookk.appointments.domain.impl.operation.UpdateAppointmentImpl
 import com.bookk.appointments.domain.impl.operation.UpdateBusinessInformation
@@ -124,6 +128,8 @@ fun appointmentsDomainModule() = module {
         scopedOf(::GetUpcomingBookingsImpl) bind GetUpcomingBookings::class
         scoped<GetAvailableSlots> { GetAvailableSlotsImpl(get(), get(), get(), get(), get(), Clock.System) }
         scoped<GetOwnAppointmentHistory> { GetOwnAppointmentHistoryImpl(get(), get(), Clock.System) }
+        scoped<SendReminders> { SendRemindersImpl(get(), get(), get(), Clock.System) }
+        scoped<DeleteSentReminders> { DeleteSentRemindersImpl(get(), get(), Clock.System) }
         scoped<GetOwnAppointmentRequestHistory> { GetOwnAppointmentRequestHistoryImpl(get(), get(), Clock.System) }
         scopedOf(::GetSavedBusinessesImpl) bind GetSavedBusinesses::class
         scopedOf(::GetBookingInfoImpl) bind GetBookingInfo::class

@@ -15,8 +15,9 @@ flowchart TD
     HasAccount -- "No, the client has no account" --> NoOne([Marked processed - nobody to notify])
     HasAccount -- Yes --> Send[SendNotification to=clientUserId]
     Send --> GetSettings[transaction - NotificationSettingsDataSource.getByUserId clientUserId]
-    GetSettings -- not found --> Dlt([Sent to AppointmentEvent.Cancelled_dlt topic, logged - no auto-retry])
-    GetSettings -- found --> TypeAllowed{settings.appointmentEnabled?}
+    GetSettings -- not found - account deleted --> Dropped([Marked processed - notification dropped, logged])
+    GetSettings -- throws --> Dlt([Sent to AppointmentEvent.Cancelled_dlt topic, logged - no auto-retry])
+    GetSettings -- found --> TypeAllowed{settings.personal.appointments?}
     TypeAllowed -- No --> Ack([Marked processed - notification suppressed])
     TypeAllowed -- Yes --> Channels[For each enabled channel, outside that transaction: senderMap.channel.send clientUserId notification]
     Channels --> Ack2([Marked processed])

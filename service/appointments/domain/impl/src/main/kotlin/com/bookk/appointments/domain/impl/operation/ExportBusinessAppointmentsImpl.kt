@@ -38,12 +38,15 @@ internal class ExportBusinessAppointmentsImpl(
         )
     }
 
-    private fun AppointmentSettings.toExport() = SettingsExport(
-        automaticApproval = automaticApproval,
-        automaticCompletion = automaticCompletion,
-        breakBetweenAppointmentsMinutes = inBetweenBreakInMinutes,
-        appointmentNote = appointmentNote,
-    )
+    private fun AppointmentSettings.toExport(): SettingsExport {
+        return SettingsExport(
+            automaticApproval = automaticApproval,
+            automaticCompletion = automaticCompletion,
+            breakBetweenAppointmentsMinutes = inBetweenBreakInMinutes,
+            appointmentNote = appointmentNote,
+            clientReminders = clientReminders.offsets.map { it.name },
+        )
+    }
 
     private fun Appointment.toExport() = AppointmentExport(
         id = id,

@@ -23,7 +23,12 @@ erDiagram
     NOTIFICATION_SETTINGS {
         uuid id PK
         uuid user_id UK "logical FK -> user.profile.id"
-        bool appointment_enabled
+        bool appointment_enabled "default true; no longer read or written since 0.23.0, dropped in the next release"
+        bool personal_appointments_enabled "default true; as a client - request approved or declined, appointment cancelled"
+        bool personal_reminders_enabled "default true; as a client - reminders before an appointment"
+        bool business_appointments_enabled "default true; as staff - new requests, request resolved, cancelled for a deleted client"
+        bool business_reminders_enabled "default false; as staff - 15 minutes before each appointment"
+        bool business_schedule_enabled "default false; as staff - evening summary of tomorrow's appointments"
         timestamp createdAt
         timestamp updatedAt
     }
