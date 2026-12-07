@@ -29,7 +29,7 @@ import kotlin.uuid.Uuid
 
 internal class AppointmentDataSourceImplPriceTest {
 
-    private data class StoredPrice(val currency: String?, val scale: Int?, val base: Long?, val final: Long?)
+    private data class StoredPrice(val currency: String, val scale: Int, val base: Long, val final: Long)
 
     private class SutFixture {
         val db = createTestDatabase(

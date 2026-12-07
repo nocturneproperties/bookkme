@@ -29,10 +29,10 @@ object AppointmentTable : BaseUUIDTable("appointment") {
     val clientNameIndex = char("client_name_index", BLIND_INDEX_LENGTH).nullable()
     val requestedAt = timestamp("requested_at").nullable()
     val resolvedAt = timestamp("resolved_at").nullable()
-    val priceCurrency = varchar("price_currency", 3).nullable()
-    val priceScale = integer("price_scale").nullable()
-    val basePriceUnscaled = long("base_price_unscaled").nullable()
-    val finalPriceUnscaled = long("final_price_unscaled").nullable()
+    val priceCurrency = varchar("price_currency", 3)
+    val priceScale = integer("price_scale")
+    val basePriceUnscaled = long("base_price_unscaled")
+    val finalPriceUnscaled = long("final_price_unscaled")
 
     init {
         index(false, initiatorUserId, businessId, dateStart)

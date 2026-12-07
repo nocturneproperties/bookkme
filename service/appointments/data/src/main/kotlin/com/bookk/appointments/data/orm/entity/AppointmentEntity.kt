@@ -12,15 +12,14 @@ import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.core.data.DecoratorUuidEntityClass
+import com.bookk.library.money.moneyOfUnscaled
+import com.bookk.library.money.unscaled
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.dao.with
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
-import org.joda.money.CurrencyUnit
 import org.joda.money.Money
-import java.math.BigDecimal
-import java.math.BigInteger
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
@@ -82,10 +81,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                     id = it.serviceId,
                     name = it.serviceName,
                     groupId = it.serviceGroupId,
-                    price = Money.of(
-                        CurrencyUnit.of(it.priceCurrency),
-                        BigDecimal(BigInteger.valueOf(it.priceUnscaled), it.priceScale),
-                    ),
+                    price = moneyOfUnscaled(it.priceCurrency, it.priceUnscaled, it.priceScale),
                     duration = it.durationMinutes.minutes,
                 )
             },
@@ -182,7 +178,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         }
 
         fun findByIdAndAdjustPrice(id: Uuid, adjustment: PriceAdjustment) = findByIdAndUpdate(id) {
-            it.finalPriceUnscaled = it.unscaledAtStoredScale(adjustment.price)
+            it.finalPriceUnscaled = adjustment.price.unscaled()
         }
 
         fun findByIdAndUpdateClient(
@@ -197,13 +193,8 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         private fun AppointmentEntity.writePrices(base: Money, adjusted: Money?) {
             priceCurrency = base.currencyUnit.code
             priceScale = base.amount.scale()
-            basePriceUnscaled = base.amount.unscaledValue().longValueExact()
-            finalPriceUnscaled = unscaledAtStoredScale(adjusted ?: base)
-        }
-
-        private fun AppointmentEntity.unscaledAtStoredScale(price: Money): Long? {
-            val scale = priceScale ?: return null
-            return price.amount.setScale(scale).unscaledValue().longValueExact()
+            basePriceUnscaled = base.unscaled()
+            finalPriceUnscaled = (adjusted ?: base).unscaled()
         }
 
         private fun AppointmentEntity.writeSnapshot(encrypted: EncryptedSnapshot) {

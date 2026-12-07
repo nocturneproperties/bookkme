@@ -14,6 +14,7 @@ import library.permissions.EmployeeAccessSuspended
 import library.permissions.ResourcePermission
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.uuid.Uuid
@@ -159,5 +160,58 @@ internal class AppointmentPermissionDataSourceImplTest {
 
         then()
         assertEquals(ResourcePermission.FULL, stored)
+    }
+
+    @Test
+    fun `should report a user with a grant in the business as a member, even with no permissions`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val userId = Uuid.random()
+        suspendTransaction {
+            fixture.sut.setPermission(userId, fixture.businessId, ResourcePermission.NONE, suspended = false)
+        }
+
+        whenn()
+        val isMember = suspendTransaction { fixture.sut.isMember(userId, fixture.businessId) }
+
+        then()
+        assertTrue(isMember)
+    }
+
+    @Test
+    fun `should not report a user without a grant in the business as a member`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val userId = Uuid.random()
+        val otherBusiness = BusinessSnapshot.stub()
+        suspendTransaction {
+            fixture.subscriptionSut.attachBusiness(otherBusiness)
+            fixture.sut.setPermission(userId, otherBusiness.id, ResourcePermission.NONE, suspended = false)
+        }
+
+        whenn()
+        val isMember = suspendTransaction { fixture.sut.isMember(userId, fixture.businessId) }
+
+        then()
+        assertFalse(isMember)
+    }
+
+    @Test
+    fun `should throw access suspended when checking the membership of a suspended employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val userId = Uuid.random()
+        suspendTransaction {
+            fixture.sut.setPermission(userId, fixture.businessId, ResourcePermission.NONE, suspended = true)
+        }
+
+        whenn()
+        val result = runCatching { suspendTransaction { fixture.sut.isMember(userId, fixture.businessId) } }
+
+        then()
+        assertTrue(result.exceptionOrNull() is EmployeeAccessSuspended)
     }
 }

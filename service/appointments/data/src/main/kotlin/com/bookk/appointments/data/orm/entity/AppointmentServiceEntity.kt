@@ -3,12 +3,10 @@ package com.bookk.appointments.data.orm.entity
 import com.bookk.appointments.data.orm.table.AppointmentServicesTable
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.core.data.DecoratorUuidEntityClass
+import com.bookk.library.money.moneyOfUnscaled
+import com.bookk.library.money.unscaled
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.UuidEntity
-import org.joda.money.CurrencyUnit
-import org.joda.money.Money
-import java.math.BigDecimal
-import java.math.BigInteger
 import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
 
@@ -27,10 +25,7 @@ internal class AppointmentServiceEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         id = serviceId,
         name = serviceName,
         groupId = serviceGroupId,
-        price = Money.of(
-            CurrencyUnit.of(priceCurrency),
-            BigDecimal(BigInteger.valueOf(priceUnscaled), priceScale),
-        ),
+        price = moneyOfUnscaled(priceCurrency, priceUnscaled, priceScale),
         duration = durationMinutes.minutes,
     )
 
@@ -41,7 +36,7 @@ internal class AppointmentServiceEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             serviceName = service.name
             serviceGroupId = service.groupId
             priceCurrency = service.price.currencyUnit.code
-            priceUnscaled = service.price.amount.unscaledValue().longValueExact()
+            priceUnscaled = service.price.unscaled()
             priceScale = service.price.amount.scale()
             durationMinutes = service.duration.inWholeMinutes
         }

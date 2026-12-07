@@ -9,6 +9,7 @@ import com.bookk.business.domain.api.service.entity.ServiceGroup
 import com.bookk.business.domain.datasource.ServiceDataSource
 import com.bookk.core.data.DataSource
 import com.bookk.core.domain.entity.Error
+import com.bookk.library.money.unscaled
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -28,7 +29,7 @@ internal class ServiceDataSourceImpl : DataSource(), ServiceDataSource {
             it[name] = service.name
             it[duration] = service.duration.inWholeMinutes.toInt()
             it[priceCurrency] = service.price.currencyUnit.code
-            it[priceUnscaled] = service.price.amount.unscaledValue().longValueExact()
+            it[priceUnscaled] = service.price.unscaled()
             it[priceScale] = service.price.scale
             it[available] = service.isAvailable
         }
@@ -43,7 +44,7 @@ internal class ServiceDataSourceImpl : DataSource(), ServiceDataSource {
             it[name] = service.name
             it[duration] = service.duration.inWholeMinutes.toInt()
             it[priceCurrency] = service.price.currencyUnit.code
-            it[priceUnscaled] = service.price.amount.unscaledValue().longValueExact()
+            it[priceUnscaled] = service.price.unscaled()
             it[priceScale] = service.price.scale
             it[available] = service.isAvailable
             it[updatedAt] = Clock.System.now()
