@@ -18,12 +18,18 @@ data class ServiceSnapshot(
     @ProtoNumber(5) val duration: Duration,
 ) {
     companion object {
-        fun stub() = ServiceSnapshot(
-            id = Uuid.random(),
-            name = "Service Name",
-            groupId = Uuid.random(),
-            price = Money.parse("USD 100"),
-            duration = Duration.parse("30m"),
-        )
+        fun stub(
+            id: Uuid = Uuid.random(),
+            price: Money = Money.parse("USD 100"),
+            duration: Duration = Duration.parse("30m"),
+        ): ServiceSnapshot {
+            return ServiceSnapshot(
+                id = id,
+                name = "Service Name",
+                groupId = Uuid.random(),
+                price = price,
+                duration = duration,
+            )
+        }
     }
 }

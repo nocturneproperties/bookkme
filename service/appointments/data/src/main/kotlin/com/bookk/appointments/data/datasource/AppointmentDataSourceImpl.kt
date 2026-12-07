@@ -332,12 +332,13 @@ internal class AppointmentDataSourceImpl(
             it.completedBy = null
             it.updatedAt = Clock.System.now()
             it.resolvedAt = null
+            it.finalPriceUnscaled = it.basePriceUnscaled
         } ?: throw Error.NotFound()
         appointment.clearPriceAdjustment()
     }
 
     override suspend fun adjustPrice(id: Uuid, adjustment: PriceAdjustment): Appointment = dbQuery {
-        val appointment = AppointmentEntity.findById(id) ?: throw Error.NotFound()
+        val appointment = AppointmentEntity.findByIdAndAdjustPrice(id, adjustment) ?: throw Error.NotFound()
         appointment.replacePriceAdjustment(adjustment)
         appointment.decrypted()
     }

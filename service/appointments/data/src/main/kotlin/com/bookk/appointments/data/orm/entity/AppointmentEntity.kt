@@ -52,6 +52,10 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var updatedAt by AppointmentTable.updatedAt
     var requestedAt by AppointmentTable.requestedAt
     var resolvedAt by AppointmentTable.resolvedAt
+    var priceCurrency by AppointmentTable.priceCurrency
+    var priceScale by AppointmentTable.priceScale
+    var basePriceUnscaled by AppointmentTable.basePriceUnscaled
+    var finalPriceUnscaled by AppointmentTable.finalPriceUnscaled
 
     fun domain(snapshot: DecryptedSnapshot): Appointment {
         val client = snapshot.client
@@ -142,6 +146,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             status = AppointmentStatus.SCHEDULED
             cancellationReason = ""
             requestedAt = request.createdAt
+            writePrices(request.totalAmount, adjusted = null)
         }
 
         fun new(appointment: Appointment, encrypted: EncryptedSnapshot) = new {
@@ -156,6 +161,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             writeSnapshot(encrypted)
             status = AppointmentStatus.SCHEDULED
             cancellationReason = ""
+            writePrices(appointment.totalAmount, adjusted = null)
         }
 
         fun findByIdAndUpdate(
@@ -171,7 +177,12 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             it.dateStart = appointment.date
             it.dateEnd = appointment.dateEnd
             it.writeSnapshot(encrypted)
+            it.writePrices(appointment.totalAmount, it.priceAdjustments.singleOrNull()?.price())
             it.updatedAt = Clock.System.now()
+        }
+
+        fun findByIdAndAdjustPrice(id: Uuid, adjustment: PriceAdjustment) = findByIdAndUpdate(id) {
+            it.finalPriceUnscaled = it.unscaledAtStoredScale(adjustment.price)
         }
 
         fun findByIdAndUpdateClient(
@@ -181,6 +192,18 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         ) = findByIdAndUpdate(id) {
             it.clientId = clientId
             it.writeClient(encrypted)
+        }
+
+        private fun AppointmentEntity.writePrices(base: Money, adjusted: Money?) {
+            priceCurrency = base.currencyUnit.code
+            priceScale = base.amount.scale()
+            basePriceUnscaled = base.amount.unscaledValue().longValueExact()
+            finalPriceUnscaled = unscaledAtStoredScale(adjusted ?: base)
+        }
+
+        private fun AppointmentEntity.unscaledAtStoredScale(price: Money): Long? {
+            val scale = priceScale ?: return null
+            return price.amount.setScale(scale).unscaledValue().longValueExact()
         }
 
         private fun AppointmentEntity.writeSnapshot(encrypted: EncryptedSnapshot) {
