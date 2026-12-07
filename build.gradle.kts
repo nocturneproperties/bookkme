@@ -22,6 +22,12 @@ application {
     mainClass.set("com.bookk.server.MonolithServerKt")
 }
 
+allprojects {
+    tasks.withType<Test>().configureEach {
+        systemProperty("user.timezone", "UTC")
+    }
+}
+
 subprojects {
     plugins.withId("com.bookk.microservice") {
         version = rootProject.version

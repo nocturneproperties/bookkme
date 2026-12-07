@@ -85,7 +85,11 @@ internal class ClientAppointmentStatsMariaDbTest {
         }
 
         suspend fun book(businessId: Uuid, clientId: Uuid): Uuid {
-            val request = AppointmentRequest.stub(businessId = businessId, date = Instant.parse("2030-06-03T10:00:00Z"))
+            val request = AppointmentRequest.stub(
+                businessId = businessId,
+                date = Instant.parse("2030-06-03T10:00:00Z"),
+                createdAt = Instant.parse("2030-06-01T09:00:00Z"),
+            )
             val booked = request.copy(client = request.client.copy(id = clientId))
             return suspendTransaction(db = database) {
                 appointments.create(booked).also { sut.record(AppointmentStatusChange.created(it)) }

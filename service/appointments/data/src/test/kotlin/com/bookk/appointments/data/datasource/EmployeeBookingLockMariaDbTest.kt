@@ -72,6 +72,7 @@ internal class EmployeeBookingLockMariaDbTest {
         val subscriptionDataSource = AppointmentSubscriptionDataSourceImpl()
         val employee = EmployeeSnapshot.stub()
         val slotStart: Instant = Instant.parse("2030-06-03T10:00:00Z")
+        val requestedAt: Instant = Instant.parse("2030-06-01T09:00:00Z")
         val slot = slotStart..<slotStart + 30.minutes
 
         suspend fun attachBusiness(): Uuid {
@@ -84,7 +85,12 @@ internal class EmployeeBookingLockMariaDbTest {
         }
 
         fun booking(businessId: Uuid): AppointmentRequest {
-            return AppointmentRequest.stub(businessId = businessId, date = slotStart, employee = employee)
+            return AppointmentRequest.stub(
+                businessId = businessId,
+                date = slotStart,
+                employee = employee,
+                createdAt = requestedAt,
+            )
         }
 
         suspend fun secondBookingCheckWhileFirstBooks(
