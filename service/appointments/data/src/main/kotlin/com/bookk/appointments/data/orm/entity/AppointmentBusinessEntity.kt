@@ -24,6 +24,7 @@ internal class AppointmentBusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var sourceUpdatedAt by AppointmentBusinessTable.sourceUpdatedAt
     var ownerUserId by AppointmentBusinessTable.ownerUserId
     var demo by AppointmentBusinessTable.demo
+    var currency by AppointmentBusinessTable.currency
     var updatedAt by AppointmentBusinessTable.updatedAt
     val workingHours by WorkingHourEntity referrersOn WorkingHoursTable.businessId
     val dayOffs by DayOffEntity referrersOn DayOffsTable.businessId
@@ -44,6 +45,7 @@ internal class AppointmentBusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             schedule = schedule(),
             ownerUserId = ownerUserId,
             demo = demo,
+            currency = currency,
         )
     }
 
@@ -61,6 +63,7 @@ internal class AppointmentBusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             enabled = true
             ownerUserId = snapshot.ownerUserId
             demo = snapshot.demo
+            currency = snapshot.currency
             workingDays = snapshot.schedule.activeDays().toWorkingDaysMask()
         }.apply { replaceSchedule(snapshot) }
 
@@ -72,6 +75,7 @@ internal class AppointmentBusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 it.timezone = snapshot.timeZone.id
                 it.ownerUserId = snapshot.ownerUserId
                 it.demo = it.demo && snapshot.demo
+                it.currency = snapshot.currency
                 it.workingDays = snapshot.schedule.activeDays().toWorkingDaysMask()
                 it.sourceUpdatedAt = updatedAt
                 it.updatedAt = Clock.System.now()

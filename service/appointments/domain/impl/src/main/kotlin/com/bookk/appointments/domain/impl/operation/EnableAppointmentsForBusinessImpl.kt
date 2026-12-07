@@ -41,6 +41,7 @@ internal class EnableAppointmentsForBusinessImpl(
                     schedule = business.schedule,
                     ownerUserId = business.ownerUserId,
                     demo = business.demo,
+                    currency = business.currencyCode,
                 ),
             )
             appointmentPermissionDataSource.setPermission(

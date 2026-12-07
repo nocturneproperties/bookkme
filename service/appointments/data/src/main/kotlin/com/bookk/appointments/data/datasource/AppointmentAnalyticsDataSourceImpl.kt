@@ -10,7 +10,6 @@ import com.bookk.appointments.domain.api.entity.AnalyticsCompletedVisit
 import com.bookk.appointments.domain.api.entity.AnalyticsRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsServiceLine
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
-import com.bookk.appointments.domain.api.entity.PriceUnit
 import com.bookk.appointments.domain.datasource.AppointmentAnalyticsDataSource
 import com.bookk.core.data.DataSource
 import org.jetbrains.exposed.v1.core.Expression
@@ -28,19 +27,6 @@ import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class AppointmentAnalyticsDataSourceImpl : DataSource(), AppointmentAnalyticsDataSource {
-
-    override suspend fun getPriceUnit(businessId: Uuid): PriceUnit? = dbQuery {
-        AppointmentTable.select(AppointmentTable.priceCurrency, AppointmentTable.priceScale)
-            .where { AppointmentTable.businessId eq businessId }
-            .limit(1)
-            .singleOrNull()
-            ?.let {
-                PriceUnit(
-                    currency = it[AppointmentTable.priceCurrency],
-                    scale = it[AppointmentTable.priceScale],
-                )
-            }
-    }
 
     override suspend fun getAppointments(
         businessId: Uuid,

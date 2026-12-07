@@ -306,6 +306,36 @@ internal class AppointmentSubscriptionDataSourceImplTest {
     }
 
     @Test
+    fun `should keep the business currency`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val snapshot = BusinessSnapshot.stub(currency = "PLN")
+
+        whenn()
+        suspendTransaction { fixture.sut.attachBusiness(snapshot) }
+        val found = suspendTransaction { fixture.sut.getBusinessSnapshot(snapshot.id) }
+
+        then()
+        assertEquals("PLN", found!!.currency)
+    }
+
+    @Test
+    fun `should change the business currency with an update`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val snapshot = BusinessSnapshot.stub(currency = "PLN")
+        suspendTransaction { fixture.sut.attachBusiness(snapshot) }
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.updateBusiness(snapshot.copy(currency = "UAH"), Instant.fromEpochMilliseconds(1000))
+        }
+
+        then()
+        assertEquals("UAH", suspendTransaction { fixture.sut.getBusinessSnapshot(snapshot.id) }!!.currency)
+    }
+
+    @Test
     fun `should move the business to a new owner with an update`() = runUnitTest {
         given()
         val fixture = SutFixture()

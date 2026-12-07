@@ -23,7 +23,6 @@ import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
-import com.bookk.appointments.domain.api.entity.PriceUnit
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.core.data.cache.test.InMemoryCacheClient
 import com.bookk.core.data.test.createTestDatabase
@@ -36,7 +35,6 @@ import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.jdbc.update
 import org.joda.money.Money
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -98,34 +96,6 @@ internal class AppointmentAnalyticsDataSourceImplTest {
             }
             created
         }
-    }
-
-    @Test
-    fun `should give the currency and scale of the business's prices`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        fixture.setup()
-        fixture.appointment(fixture.dayStart, services = listOf(ServiceSnapshot.stub(price = Money.parse("EUR 5"))))
-
-        whenn()
-        val unit = suspendTransaction { fixture.sut.getPriceUnit(fixture.businessId) }
-
-        then()
-        assertEquals(PriceUnit("EUR", 2), unit)
-    }
-
-    @Test
-    fun `should give no price unit for a business without appointments`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        fixture.setup()
-        fixture.appointment(fixture.dayStart, businessId = fixture.otherBusinessId)
-
-        whenn()
-        val unit = suspendTransaction { fixture.sut.getPriceUnit(fixture.businessId) }
-
-        then()
-        assertNull(unit)
     }
 
     @Test

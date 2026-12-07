@@ -10,3 +10,9 @@ UPDATE appointment a JOIN appointment_price_adjustment p ON p.appointment_id = a
 UPDATE appointment a LEFT JOIN appointment_price_adjustment p ON p.appointment_id = a.id SET a.final_price_unscaled = a.base_price_unscaled WHERE a.final_price_unscaled IS NULL AND a.base_price_unscaled IS NOT NULL AND p.id IS NULL;
 ALTER TABLE appointment MODIFY COLUMN IF EXISTS price_currency VARCHAR(3) NOT NULL, MODIFY COLUMN IF EXISTS price_scale INT NOT NULL, MODIFY COLUMN IF EXISTS base_price_unscaled BIGINT NOT NULL, MODIFY COLUMN IF EXISTS final_price_unscaled BIGINT NOT NULL;
 ALTER TABLE appointment ADD INDEX IF NOT EXISTS appointment_analytics (business_id, date_start, status, employee_id, date_end, final_price_unscaled, base_price_unscaled, requested_at, resolved_at, createdAt);
+ALTER TABLE business_has_appointments ADD COLUMN IF NOT EXISTS currency VARCHAR(3) NULL;
+UPDATE business_has_appointments b JOIN (SELECT a.business_id, MIN(s.price_currency) AS currency FROM appointment a JOIN appointment_services s ON s.appointment_id = a.id GROUP BY a.business_id) c ON c.business_id = b.id SET b.currency = c.currency WHERE b.currency IS NULL;
+UPDATE business_has_appointments SET currency = 'PLN' WHERE currency IS NULL AND id IN (UNHEX('168EE7A2ED1741129420AAED119F8107'), UNHEX('5301F8B81E8C4D19980373719152F200'), UNHEX('E11AA9688D6541C89F9541A5F3979A94'));
+UPDATE business_has_appointments SET currency = 'UAH' WHERE currency IS NULL AND id IN (UNHEX('18A1A18802BA47AEBF08C85A60713172'), UNHEX('1C47B871D5E74185BB8B6BAB3F1FF28C'), UNHEX('402452803A334A86B00C70FE538F0996'), UNHEX('5AABFF810ACF4477BF5D3BB5924FAF3B'));
+UPDATE business_has_appointments SET currency = 'USD' WHERE currency IS NULL AND id = UNHEX('F744451F79764C1B81CF9B2D96024051');
+ALTER TABLE business_has_appointments MODIFY COLUMN IF EXISTS currency VARCHAR(3) NOT NULL;

@@ -15,6 +15,9 @@ internal class UpdateBusinessInformation(
         business: BusinessDTO,
         updatedAt: Instant,
     ): Result<Unit> = transactionManager.transaction {
+        val currency = business.currencyCode.ifEmpty {
+            subscriptionDataSource.getBusinessSnapshot(business.id)?.currency ?: return@transaction
+        }
         subscriptionDataSource.updateBusiness(
             snapshot = BusinessSnapshot(
                 id = business.id,
@@ -25,6 +28,7 @@ internal class UpdateBusinessInformation(
                 schedule = business.schedule,
                 ownerUserId = business.ownerUserId,
                 demo = business.demo,
+                currency = currency,
             ),
             updatedAt = updatedAt,
         )
