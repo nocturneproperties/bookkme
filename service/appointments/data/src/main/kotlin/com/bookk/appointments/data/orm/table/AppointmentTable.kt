@@ -27,6 +27,8 @@ object AppointmentTable : BaseUUIDTable("appointment") {
     val noteEncrypted = binary("note_encrypted", 8224).nullable()
     val clientNoteEncrypted = binary("client_note_encrypted", 8224).nullable()
     val clientNameIndex = char("client_name_index", BLIND_INDEX_LENGTH).nullable()
+    val requestedAt = timestamp("requested_at").nullable()
+    val resolvedAt = timestamp("resolved_at").nullable()
 
     init {
         index(false, initiatorUserId, businessId, dateStart)

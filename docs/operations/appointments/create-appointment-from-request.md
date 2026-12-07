@@ -72,9 +72,9 @@ flowchart TD
     EmpTime -- No --> R422et([422 EMPLOYEE_TIME_NOT_ALLOWED 300028])
     EmpTime -- Yes --> EmployeeBusy{"EmployeeBookings.requireFree - AppointmentDataSource.getEmployeeBookings businessId employee.id date - break until dateEnd + break: any SCHEDULED appointment of the employee, whoever booked it, other than this booking?"}
     EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
-    EmployeeBusy -- No --> Create["AppointmentDataSource.create from request - the request's note becomes both note and clientNote, each encrypted under the client's key"]
+    EmployeeBusy -- No --> Create["AppointmentDataSource.create from request - the request's note becomes both note and clientNote, each encrypted under the client's key; the request's createdAt becomes requestedAt"]
     Create --> Count["ClientAppointmentStatsDataSource.record created - adds one to the client's client_appointment_stats appointment_count, creating the row"]
-    Count --> Approve[AppointmentRequestDataSource.approve request]
+    Count --> Approve[AppointmentRequestDataSource.approve request - APPROVED, resolvedAt = now]
     Approve --> Snapshot[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId]
     Snapshot -- missing --> R404d([404 Error.NotFound - logged as data inconsistency])
     Snapshot -- found --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id dateEnd]

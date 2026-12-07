@@ -2,7 +2,7 @@
 
 ## 0.23.0
 
-Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, and splits the notification settings into personal and business switches.
+Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, and records when appointments and requests were created, requested and resolved, and numbers the fields in the API documentation.
 
 ### Clients
 
@@ -19,13 +19,18 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - New shown pushes `appointment.reminder` and `appointment.employee_reminder` (key `appointment:<appointmentId>`, data `appointmentId`, `businessId`) and `appointment.employee_day_summary` (key `appointment_day:<businessId>:<date>`, data `businessId`, `date`), listed in `docs/push-notifications.md`; open the appointment or that day's schedule on tap.
 - In the personal data export the notifications settings drop `appointmentNotificationsEnabled` (field 1) for `personal` (field 3) and `business` (field 4).
 - The business data export lists the client reminder times (`clientReminders`, field 5 of the appointment settings).
+- `Appointment` has `createdAt` (field 15), `requestedAt` (16, when the client sent the booking request it came from, empty for staff-entered ones), and `resolvedAt` (17, when it became cancelled, completed, no-show or unresolved, cleared if reopened); all are UTC and set by the server.
+- `AppointmentRequest` has `createdAt` (field 12) and `resolvedAt` (13, when it was approved, declined, withdrawn or cancelled as outdated).
+- Rows from before this release have their real `createdAt` and `resolvedAt` from their last change, and no `requestedAt`; skip rows with an empty time in analytics.
+- The Swagger documentation lists each field's protobuf number and each enum value's number.
+- The business data export has the three times on appointments (fields 13 to 15) and `createdAt` on pending requests (field 8); the personal data export has them on appointments (fields 15 to 17) and `createdAt`/`resolvedAt` on requests (fields 12 and 13).
 
 ### Services
 
 - New events `appointment.reminder`, `appointment.employee_reminder` and `appointment.employee_day_summary`, consumed by notifications.
 - A notification for an account deleted before notifications handled it is dropped and logged at info instead of failing into the dead-letter topic and the exhausted-events alert.
 - New jobs `appointments-sendReminders` (every minute, successful runs not logged) and `appointments-deleteSentReminders` (daily); a reminder is sent once per appointment, recipient and start time, a reminder whose time passed before the booking is skipped, and a job down for up to 30 minutes catches up.
-- Appointments migration `V16` adds `appointment_settings.client_reminders` (default 24 hours), the index `appointment_status_date_start`, and the tables `appointment_reminder_sent` and `employee_day_summary_sent`.
+- Appointments migration `V16` adds `appointment_settings.client_reminders` (default 24 hours), the index `appointment_status_date_start`, the tables `appointment_reminder_sent` and `employee_day_summary_sent`, and the columns `appointment.requested_at`, `appointment.resolved_at` and `appointment_request.resolved_at`, filling both `resolved_at` columns from `updatedAt` on rows that are no longer scheduled or pending.
 - Notifications migration `V8` adds the five switch columns to `notification_settings`, copies `appointment_enabled` into the personal appointments, personal reminders and business appointments ones, and gives `appointment_enabled` a default; it is no longer used and will be dropped in the next release.
 
 ### Upgrade

@@ -3,12 +3,8 @@ package com.bookk.appointments.microservice.route.api
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentErrorCodes
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatusError
-import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
-import com.bookk.appointments.domain.api.entity.ClientSnapshot
-import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
-import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.appointments.domain.api.operation.CreateAppointment
 import com.bookk.appointments.microservice.route.AppointmentsRouting
 import com.bookk.appointments.microservice.route.api.model.AppointmentRequestId
@@ -31,11 +27,9 @@ import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.bearer
 import io.mockk.coEvery
 import io.mockk.mockk
-import org.joda.money.Money
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.koin.dsl.module
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -47,27 +41,10 @@ internal class CreateAppointmentTest {
         val useCase: CreateAppointment = mockk()
         val requestId = Uuid.random()
         val userId = Uuid.random()
-        val appointment = Appointment(
-            id = Uuid.random(),
+        val appointment = Appointment.stub(
             initiatorUserId = userId,
-            businessId = Uuid.random(),
-            employee = EmployeeSnapshot.stub(),
-            client = ClientSnapshot(Uuid.random(), "Full Name", "123456789", "test@example.com", Uuid.random()),
-            services = listOf(
-                ServiceSnapshot(
-                    Uuid.random(),
-                    "Service Name",
-                    Uuid.random(),
-                    Money.parse("USD 100"),
-                    duration = 30.minutes,
-                ),
-            ),
-            date = Instant.fromEpochMilliseconds(0),
-            note = "test",
-            status = AppointmentStatus.SCHEDULED,
-            cancellationReason = "",
-            completedBy = null,
-            priceAdjustment = null,
+            createdAt = Instant.parse("2026-12-01T09:00:00Z"),
+            requestedAt = Instant.parse("2026-11-30T18:30:00Z"),
         )
 
         coEvery { useCase.invoke(userId, requestId) } returns Result.success(appointment)
@@ -98,6 +75,7 @@ internal class CreateAppointmentTest {
 
         then()
         assertEquals(HttpStatusCode.OK, response.status, "Response status: ${response.status}")
+        assertEquals(appointment, response.body<Appointment>())
     }
 
     @Test

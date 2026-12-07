@@ -68,6 +68,9 @@ internal class ExportUserAppointmentsImpl(
             },
             completedBy = completedBy?.name,
             employeeErased = employee.erased,
+            createdAt = createdAt,
+            requestedAt = requestedAt,
+            resolvedAt = resolvedAt,
         )
     }
 
@@ -87,6 +90,8 @@ internal class ExportUserAppointmentsImpl(
             employeeName = employee.fullName,
             client = client.detailsIf(isClient, note, clientNote = ""),
             declineReason = declineReason.takeIf { isClient }?.ifBlank { null },
+            createdAt = createdAt,
+            resolvedAt = resolvedAt,
         )
     }
 

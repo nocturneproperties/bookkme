@@ -1,4 +1,7 @@
 ALTER TABLE appointment_settings ADD COLUMN IF NOT EXISTS client_reminders TINYINT DEFAULT 4 NOT NULL;
-ALTER TABLE appointment ADD INDEX IF NOT EXISTS appointment_status_date_start (status, date_start);
+ALTER TABLE appointment ADD INDEX IF NOT EXISTS appointment_status_date_start (status, date_start), ADD COLUMN IF NOT EXISTS requested_at TIMESTAMP(6) NULL, ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP(6) NULL;
 CREATE TABLE IF NOT EXISTS appointment_reminder_sent (appointment_id BINARY(16) NOT NULL, kind VARCHAR(32) NOT NULL, starts_at TIMESTAMP(6) NOT NULL, PRIMARY KEY (appointment_id, kind, starts_at), INDEX appointment_reminder_sent_starts_at (starts_at), CONSTRAINT fk_appointment_reminder_sent_appointment_id__id FOREIGN KEY (appointment_id) REFERENCES appointment(id) ON DELETE CASCADE ON UPDATE RESTRICT);
 CREATE TABLE IF NOT EXISTS employee_day_summary_sent (employee_user_id BINARY(16) NOT NULL, business_id BINARY(16) NOT NULL, `day` DATE NOT NULL, PRIMARY KEY (employee_user_id, business_id, `day`), INDEX employee_day_summary_sent_business_id (business_id), INDEX employee_day_summary_sent_day (`day`), CONSTRAINT fk_employee_day_summary_sent_business_id__id FOREIGN KEY (business_id) REFERENCES business_has_appointments(id) ON DELETE CASCADE ON UPDATE RESTRICT);
+ALTER TABLE appointment_request ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMP(6) NULL;
+UPDATE appointment SET resolved_at = updatedAt WHERE status <> 0 AND resolved_at IS NULL;
+UPDATE appointment_request SET resolved_at = updatedAt WHERE status <> 0 AND resolved_at IS NULL;

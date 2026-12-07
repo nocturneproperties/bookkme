@@ -154,7 +154,7 @@ flowchart TD
     ClientDeleted -- not deleted --> Settings[AppointmentSettingsDataSource.getForUpdate businessId]
     Settings -- not found --> R404a([404 Error.NotFound])
     Settings -- found --> AutoApproval{settings.automaticApproval?}
-    AutoApproval -- Yes --> Delegate[CreateAppointment.createBypassingPermissions request context.employee.schedule]
+    AutoApproval -- Yes --> Delegate[CreateAppointment.createBypassingPermissions request context.employee.schedule - request.createdAt = clock now becomes requestedAt]
     Delegate --> DelegateFlow[[See create-appointment-from-request.md verify and persist flow]]
     DelegateFlow --> Commit
     AutoApproval -- No --> PastCheck{request.date < now?}
@@ -171,7 +171,7 @@ flowchart TD
     EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
     EmployeeBusy -- No --> Pending{AppointmentRequestDataSource.countPendingByUser userId businessId >= settings.maxPendingRequestsPerClient?}
     Pending -- Yes --> R422p([422 PENDING_REQUESTS_LIMIT_REACHED 300029])
-    Pending -- No --> Create[AppointmentRequestDataSource.create request]
+    Pending -- No --> Create[AppointmentRequestDataSource.create request - createdAt = now]
     Create --> Snapshot[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId]
     Snapshot -- missing --> R404d([404 Error.NotFound - logged as data inconsistency])
     Snapshot -- found --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id dateEnd]

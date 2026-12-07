@@ -39,7 +39,9 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var noteEncrypted by AppointmentRequestTable.noteEncrypted
     var status by AppointmentRequestTable.status
     var declineReason by AppointmentRequestTable.declineReason
+    val createdAt by AppointmentRequestTable.createdAt
     var updatedAt by AppointmentRequestTable.updatedAt
+    var resolvedAt by AppointmentRequestTable.resolvedAt
 
     fun domain(snapshot: DecryptedSnapshot): AppointmentRequest {
         val client = snapshot.client
@@ -78,6 +80,8 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             status = status,
             declineReason = declineReason,
             businessName = business.name,
+            createdAt = createdAt,
+            resolvedAt = resolvedAt,
         )
     }
 

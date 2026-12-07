@@ -39,7 +39,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - A client list with import, notes, an optional Telegram username, search by the start of a first or last name, by email or by phone, and automatic matching to client accounts
 - Booking requests you approve or decline, or instant booking when you prefer; clients can withdraw a request you haven't answered
 - A booking link with a name the owner picks, such as `bookkme.com/my-salon`; a replaced name keeps leading to the business for 90 days and no other business can take it meanwhile
-- Appointment and booking request history, filtered by client, staff member, status and dates, with completion and no-show tracking
+- Appointment and booking request history, filtered by client, staff member, status and dates, with completion and no-show tracking, and when each appointment and request was booked, cancelled or resolved, for analytics
 - How many appointments each client has had with the business and how many they missed, kept up to date with every booking change
 - Appointment reminders for clients at up to two times the business picks (1 or 2 hours, or 1 or 2 days before; 1 day unless changed), and for staff who turn them on an evening summary of tomorrow's appointments an hour after the business closes (19:00 on a day it doesn't work) and a reminder 15 minutes before each appointment; all reminders go by push and Telegram, and by email only to someone who has neither turned on
 

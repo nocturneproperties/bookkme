@@ -26,6 +26,9 @@ data class Appointment(
     @ProtoNumber(12) val priceAdjustment: PriceAdjustment?,
     @ProtoNumber(13) val clientNote: String = "",
     @ProtoNumber(14) val businessName: String = "",
+    @ProtoNumber(15) val createdAt: Instant,
+    @ProtoNumber(16) val requestedAt: Instant?,
+    @ProtoNumber(17) val resolvedAt: Instant?,
 ) : AppointmentRepresentation {
     @Transient
     override val dateEnd = date + services.fold(0.minutes) { acc, service ->
@@ -76,21 +79,29 @@ data class Appointment(
             clientNote: String = "",
             status: AppointmentStatus = AppointmentStatus.SCHEDULED,
             businessName: String = "",
-        ) = Appointment(
-            id = id,
-            initiatorUserId = initiatorUserId,
-            businessId = businessId,
-            employee = EmployeeSnapshot.stub(),
-            client = ClientSnapshot.stub(userId = initiatorUserId),
-            services = listOf(ServiceSnapshot.stub()),
-            status = status,
-            date = date,
-            note = note,
-            cancellationReason = "",
-            completedBy = null,
-            priceAdjustment = null,
-            clientNote = clientNote,
-            businessName = businessName,
-        )
+            createdAt: Instant = Instant.fromEpochMilliseconds(0),
+            requestedAt: Instant? = null,
+            resolvedAt: Instant? = null,
+        ): Appointment {
+            return Appointment(
+                id = id,
+                initiatorUserId = initiatorUserId,
+                businessId = businessId,
+                employee = EmployeeSnapshot.stub(),
+                client = ClientSnapshot.stub(userId = initiatorUserId),
+                services = listOf(ServiceSnapshot.stub()),
+                status = status,
+                date = date,
+                note = note,
+                cancellationReason = "",
+                completedBy = null,
+                priceAdjustment = null,
+                clientNote = clientNote,
+                businessName = businessName,
+                createdAt = createdAt,
+                requestedAt = requestedAt,
+                resolvedAt = resolvedAt,
+            )
+        }
     }
 }

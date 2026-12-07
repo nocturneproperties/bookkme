@@ -48,7 +48,10 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var status by AppointmentTable.status
     var cancellationReason by AppointmentTable.cancellationReason
     var completedBy by AppointmentTable.completedBy
+    val createdAt by AppointmentTable.createdAt
     var updatedAt by AppointmentTable.updatedAt
+    var requestedAt by AppointmentTable.requestedAt
+    var resolvedAt by AppointmentTable.resolvedAt
 
     fun domain(snapshot: DecryptedSnapshot): Appointment {
         val client = snapshot.client
@@ -90,6 +93,9 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             priceAdjustment = priceAdjustments.singleOrNull()?.domain(),
             clientNote = client.clientNote,
             businessName = business.name,
+            createdAt = createdAt,
+            requestedAt = requestedAt,
+            resolvedAt = resolvedAt,
         )
     }
 
@@ -135,6 +141,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             writeSnapshot(encrypted)
             status = AppointmentStatus.SCHEDULED
             cancellationReason = ""
+            requestedAt = request.createdAt
         }
 
         fun new(appointment: Appointment, encrypted: EncryptedSnapshot) = new {

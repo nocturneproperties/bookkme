@@ -92,7 +92,7 @@ flowchart TD
     Resolve -- missing or foreign service --> R422s([422 BUSINESS_QUOTE_SERVICE_NOT_FOUND 200013])
     Resolve -- resolved --> Write
     Write{status was SCHEDULED or NO_SHOW?}
-    Write -- Yes --> Mark[AppointmentDataSource.markCompletedByUser id - sets COMPLETED and completedBy = USER]
+    Write -- Yes --> Mark[AppointmentDataSource.markCompletedByUser id - sets COMPLETED, completedBy = USER and resolvedAt = now]
     Write -- No, already COMPLETED --> Adjust
     Mark --> Count["ClientAppointmentStatsDataSource.record locked status to COMPLETED - takes a no-show off the client's client_appointment_stats"]
     Count --> Adjust{adjustment resolved?}

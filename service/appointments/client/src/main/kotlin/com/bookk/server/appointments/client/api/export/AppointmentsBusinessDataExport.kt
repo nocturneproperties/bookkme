@@ -53,6 +53,9 @@ data class AppointmentsBusinessDataExport(
         @ProtoNumber(10) val priceAdjustment: PriceAdjustmentExport?,
         @ProtoNumber(11) val completedBy: String?,
         @ProtoNumber(12) val clientNote: String?,
+        @ProtoNumber(13) val createdAt: Instant,
+        @ProtoNumber(14) val requestedAt: Instant?,
+        @ProtoNumber(15) val resolvedAt: Instant?,
     )
 
     @Serializable
@@ -64,6 +67,7 @@ data class AppointmentsBusinessDataExport(
         @ProtoNumber(5) val employee: EmployeeExport,
         @ProtoNumber(6) val client: ClientExport,
         @ProtoNumber(7) val note: String?,
+        @ProtoNumber(8) val createdAt: Instant,
     )
 
     companion object {

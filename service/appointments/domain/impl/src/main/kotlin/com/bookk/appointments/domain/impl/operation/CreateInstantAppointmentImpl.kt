@@ -124,6 +124,9 @@ internal class CreateInstantAppointmentImpl(
         cancellationReason = "",
         completedBy = null,
         priceAdjustment = null,
+        createdAt = Clock.System.now(),
+        requestedAt = null,
+        resolvedAt = null,
     )
 
     private suspend fun releaseOfferTokenBestEffort(offerToken: String) {

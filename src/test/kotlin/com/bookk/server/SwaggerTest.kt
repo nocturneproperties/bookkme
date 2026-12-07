@@ -26,6 +26,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -274,6 +275,29 @@ internal class SwaggerTest {
                     "content",
                 ).jsonObject.getValue("application/x-protobuf").jsonObject.getValue("schema").jsonObject
             assertEquals("#/components/schemas/Appointment", schema.getValue("\$ref").jsonPrimitive.content)
+            val appointmentFields = resolveSchema(document, schema).getValue("properties").jsonObject
+            assertEquals(
+                mapOf(
+                    "createdAt" to "Protobuf field 15",
+                    "requestedAt" to "Protobuf field 16",
+                    "resolvedAt" to "Protobuf field 17",
+                    "employee" to "Protobuf field 4",
+                    "status" to "Protobuf field 7. Protobuf values: SCHEDULED 0, COMPLETED 1, CANCELLED 2, " +
+                        "NO_SHOW 3, UNRESOLVED 4",
+                ),
+                appointmentFields.descriptionsOf("createdAt", "requestedAt", "resolvedAt", "employee", "status"),
+            )
+            val employee = appointmentFields.getValue("employee").jsonObject.getValue("allOf").jsonArray.single()
+            assertEquals(
+                "#/components/schemas/EmployeeSnapshot",
+                employee.jsonObject.getValue("\$ref").jsonPrimitive.content,
+            )
+            val request = document.getValue("components").jsonObject.getValue("schemas").jsonObject
+                .getValue("AppointmentRequest").jsonObject.getValue("properties").jsonObject
+            assertEquals(
+                mapOf("createdAt" to "Protobuf field 12", "resolvedAt" to "Protobuf field 13"),
+                request.descriptionsOf("createdAt", "resolvedAt"),
+            )
             assertFalse(appointment["security"]?.let { it as JsonArray }.isNullOrEmpty())
             val notFoundContent = appointment.getValue(
                 "responses",
@@ -354,6 +378,10 @@ internal class SwaggerTest {
             val cancel = operations.getValue("delete /api/auth/account/deletion")
             assertTrue("204" in cancel.getValue("responses").jsonObject)
         }
+    }
+
+    private fun JsonObject.descriptionsOf(vararg names: String): Map<String, String?> {
+        return names.associateWith { getValue(it).jsonObject["description"]?.jsonPrimitive?.content }
     }
 
     private fun resolveSchema(document: JsonObject, schema: JsonObject): JsonObject {

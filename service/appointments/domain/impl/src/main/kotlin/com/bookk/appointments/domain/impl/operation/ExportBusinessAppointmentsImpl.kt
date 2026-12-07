@@ -69,6 +69,9 @@ internal class ExportBusinessAppointmentsImpl(
         },
         completedBy = completedBy?.name,
         clientNote = clientNote.ifBlank { null },
+        createdAt = createdAt,
+        requestedAt = requestedAt,
+        resolvedAt = resolvedAt,
     )
 
     private fun AppointmentRequest.toExport() = RequestExport(
@@ -79,6 +82,7 @@ internal class ExportBusinessAppointmentsImpl(
         employee = employee.toExport(),
         client = client.toClientSnapshot().toExport(),
         note = note.ifBlank { null },
+        createdAt = createdAt,
     )
 
     private fun EmployeeSnapshot.toExport(): EmployeeExport {
