@@ -41,6 +41,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - A booking link with a name the owner picks, such as `bookkme.com/my-salon`; a replaced name keeps leading to the business for 90 days and no other business can take it meanwhile
 - Appointment and booking request history, filtered by client, staff member, status and dates, with completion and no-show tracking, and when each appointment and request was booked, cancelled or resolved, for analytics
 - How many appointments each client has had with the business and how many they missed, kept up to date with every booking change
+- Analytics day by day for each staff member: visits by outcome, money earned, lost and booked ahead, extra sales at checkout, booked time, online bookings, late cancellations, how far ahead clients book, busy hours, revenue per service and how fast booking requests are answered; the owner sees everyone, each staff member only themselves, and the app adds up any period from these daily totals, which carry no client names
 - Appointment reminders for clients at up to two times the business picks (1 or 2 hours, or 1 or 2 days before; 1 day unless changed), and for staff who turn them on an evening summary of tomorrow's appointments an hour after the business closes (19:00 on a day it doesn't work) and a reminder 15 minutes before each appointment; all reminders go by push and Telegram, and by email only to someone who has neither turned on
 
 **For clients**

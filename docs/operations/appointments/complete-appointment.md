@@ -36,13 +36,16 @@ grant](../../object-permissions.md#managing-your-own-resource-on-a-view-grant).
 The body is optional (`CompleteAppointmentRequest`, an empty body is the same
 as no adjustment). Its `priceAdjustment` (`PriceAdjustmentDraft`) carries:
 
-- `price` — **mandatory**, the final amount charged. It replaces the sum of the
-  booked and additional services rather than adding to it. It must be ≥ 0 and
-  in the appointment's currency.
-- `additionalServices` — optional catalog services added at checkout, each a
+- `price` — **mandatory**, the final amount charged. It replaces the price of
+  the booked services. It must be ≥ 0 and in the appointment's currency.
+- `additionalServices` — optional, the services actually provided, each a
   `RequestedService` (`serviceId`, `count`) like the services of an instant
-  appointment. Ids must be distinct, counts positive and their total at most
-  100. Only the ids and counts come from the client: name, price, duration and
+  appointment. Despite the name, a non-empty list **replaces** the booked
+  services, it is not added to them; an empty list keeps the booked services.
+  The appointment's own `services` stay as booked, so a reader takes the
+  adjustment's services when there are any and the booked ones otherwise
+  (analytics per service does). Ids must be distinct, counts positive and their
+  total at most 100. Only the ids and counts come from the client: name, price, duration and
   group are resolved from the business service through
   `BusinessClient.getServicesByIds` (`POST
   /api/internal/business/{id}/services`) and stored as one snapshot row per
@@ -97,7 +100,7 @@ flowchart TD
     Mark --> Count["ClientAppointmentStatsDataSource.record locked status to COMPLETED - takes a no-show off the client's client_appointment_stats"]
     Count --> Adjust{adjustment resolved?}
     Adjust -- No --> R200([200 Completed Appointment])
-    Adjust -- Yes --> Store[AppointmentDataSource.adjustPrice id adjustment - deletes previous appointment_price_adjustment row, inserts new one with one appointment_price_adjustment_services row per service and its count]
+    Adjust -- Yes --> Store[AppointmentDataSource.adjustPrice id adjustment - sets appointment.final_price_unscaled to the adjusted price, deletes previous appointment_price_adjustment row, inserts new one with one appointment_price_adjustment_services row per service and its count]
     Store --> R200a([200 Completed Appointment with priceAdjustment])
 ```
 

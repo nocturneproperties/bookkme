@@ -16,6 +16,20 @@ The same holds for the additional services of an `APPOINTMENT_PRICE_ADJUSTMENT`
 (resolved through `GetServicesByIds` when an appointment is completed, see
 [complete-appointment](../operations/appointments/complete-appointment.md)).
 Both adjustment tables cascade-delete with their appointment.
+The adjustment's services, when there are any, replace the booked ones as what
+was provided; the appointment's own `APPOINTMENT_SERVICES` stay as booked.
+`APPOINTMENT` carries its price in `base_price_unscaled` (the booked services)
+and `final_price_unscaled` (the adjustment's price, else the base), with
+`price_currency` and `price_scale`, so
+`GET /api/appointments/analytics/{businessId}/days` adds up money without
+joining the service rows. Every write that changes the services or the
+adjustment sets them in the same transaction (create, approval, rescheduling,
+`adjustPrice`, reopening); V16 backfilled them exactly from the service and
+adjustment rows and made them NOT NULL. The covering index `appointment_analytics`
+(`business_id, date_start, status, employee_id, date_end, final_price_unscaled,
+base_price_unscaled, requested_at, resolved_at, createdAt`) serves the day
+totals from the index alone, and `appointment_request_analytics`
+(`business_id, createdAt, employee_id, status, resolved_at`) the request totals.
 `CLIENT_APPOINTMENT_STATS` holds each business client's appointment and no-show
 counts so `GET /api/appointments/client-stats/{businessId}/{clientId}` reads one
 row instead of counting the history. Every operation that inserts, re-statuses
@@ -54,6 +68,7 @@ erDiagram
         timestamp source_updated_at
         uuid owner_user_id "indexed, business.user_id, set on enable, kept by BusinessEvent.Updated"
         bool demo "default false; business.demo, set on enable or demo seeding, cleared by AuthEvent.DemoUpgraded or BusinessEvent.Updated, never set by an update; left out of the onboarding report"
+        string currency "business.currency, set on enable or demo seeding, kept by BusinessEvent.Updated (an empty currencyCode keeps it); the AnalyticsDays currency"
         timestamp createdAt
         timestamp updatedAt
     }
@@ -80,6 +95,10 @@ erDiagram
         enum completed_by "nullable; SYSTEM (MarkAppointmentsCompleted job) or USER (CompleteAppointment); set only while status = COMPLETED"
         timestamp requested_at "nullable; the request's createdAt when the appointment was approved from a request, manually or automatically; NULL for staff-created appointments and rows before 0.23.0"
         timestamp resolved_at "nullable; set when status becomes CANCELLED, COMPLETED, NO_SHOW or UNRESOLVED, cleared by reopening; rows before 0.23.0 backfilled from updatedAt"
+        string price_currency "currency of the booked services, the business currency"
+        int price_scale "scale of both prices below"
+        long base_price_unscaled "sum of the booked services (APPOINTMENT_SERVICES), rewritten whenever they change"
+        long final_price_unscaled "the price adjustment's price when there is one, else base_price_unscaled; the analytics amounts"
         timestamp createdAt "insert time, exposed as Appointment.createdAt; kept by rescheduling"
         timestamp updatedAt
     }
@@ -102,7 +121,7 @@ erDiagram
         uuid id PK
         uuid appointment_id FK,UK "at most one per appointment; replaced on every CompleteAppointment carrying an adjustment"
         string price_currency "must equal the appointment services currency"
-        long price_unscaled "final charged price, replaces the sum of booked and additional services"
+        long price_unscaled "final charged price, replaces the price of the booked services; copied to appointment.final_price_unscaled"
         int price_scale
         string reason "nullable"
         timestamp createdAt

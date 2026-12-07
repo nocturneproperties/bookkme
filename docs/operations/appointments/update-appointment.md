@@ -143,11 +143,11 @@ flowchart TD
     SlotMoved -- Yes --> EmployeeBusy{"EmployeeBookings.requireFree - AppointmentDataSource.getEmployeeBookings businessId employee.id date - break until dateEnd + break: any SCHEDULED appointment of the employee, whoever booked it, other than this booking?"}
     EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
     EmployeeBusy -- No --> Reopen{update.reschedules locked?}
-    Reopen -- Yes --> Reopened[AppointmentDataSource.reopen id - SCHEDULED, completedBy and resolvedAt null, checkout adjustment deleted]
-    Reopened --> Rewrite[AppointmentDataSource.update rescheduled - replaces services, never status, checkout, createdAt or requestedAt]
+    Reopen -- Yes --> Reopened[AppointmentDataSource.reopen id - SCHEDULED, completedBy and resolvedAt null, checkout adjustment deleted, final_price_unscaled back to base_price_unscaled]
+    Reopened --> Rewrite[AppointmentDataSource.update rescheduled - replaces services and base_price_unscaled, final price stays the adjusted one if any, never status, checkout, createdAt or requestedAt]
     Rewrite --> Count["ClientAppointmentStatsDataSource.record locked status to SCHEDULED - a no-show taken off the client's client_appointment_stats"]
     Count --> Visit
-    Reopen -- No --> Write[AppointmentDataSource.update rescheduled - replaces services, never status, checkout, createdAt or requestedAt]
+    Reopen -- No --> Write[AppointmentDataSource.update rescheduled - replaces services and base_price_unscaled, final price stays the adjusted one if any, never status, checkout, createdAt or requestedAt]
     Write --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id rescheduled dateEnd]
     Visit --> R200([200 Stored Appointment])
 ```
