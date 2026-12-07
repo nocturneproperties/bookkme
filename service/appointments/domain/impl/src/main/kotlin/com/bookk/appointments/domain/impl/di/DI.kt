@@ -106,7 +106,22 @@ fun appointmentsDomainModule() = module {
         scopedOf(::DeleteBusinessAppointmentDataImpl) bind DeleteBusinessAppointmentData::class
         scopedOf(::EditSettingsImpl) bind EditSettings::class
         scopedOf(::GetSettingsImpl) bind GetSettings::class
-        scopedOf(::CreateAppointmentRequestImpl) bind CreateAppointmentRequest::class
+        scoped<CreateAppointmentRequest> {
+            CreateAppointmentRequestImpl(
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                Clock.System,
+            )
+        }
         scopedOf(::CreateInstantAppointmentImpl) bind CreateInstantAppointment::class
         scopedOf(::GetAppointmentRequestsImpl) bind GetAppointmentRequests::class
         scopedOf(::GetAppointmentRequestHistoryImpl) bind GetAppointmentRequestHistory::class

@@ -2113,6 +2113,7 @@ internal class AppointmentDataSourceImplTest {
             status = AppointmentStatus.SCHEDULED,
             completedBy = null,
             priceAdjustment = null,
+            resolvedAt = null,
         )
 
         whenn()
@@ -2168,7 +2169,12 @@ internal class AppointmentDataSourceImplTest {
 
         then()
         assertEquals(
-            recorded.copy(status = AppointmentStatus.SCHEDULED, completedBy = null, priceAdjustment = null),
+            recorded.copy(
+                status = AppointmentStatus.SCHEDULED,
+                completedBy = null,
+                priceAdjustment = null,
+                resolvedAt = null,
+            ),
             suspendTransaction { fixture.sut.get(created.id) },
         )
     }
@@ -2648,5 +2654,212 @@ internal class AppointmentDataSourceImplTest {
 
         then()
         assertEquals(created.services, page.items.single().services)
+    }
+
+    @Test
+    fun `should stamp the creation time and no other time on an appointment created by staff`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val sent = Appointment.stub(
+            businessId = fixture.businessId,
+            createdAt = Instant.fromEpochMilliseconds(0),
+            requestedAt = Instant.fromEpochMilliseconds(0),
+            resolvedAt = Instant.fromEpochMilliseconds(0),
+        )
+        val before = Clock.System.now()
+
+        whenn()
+        val created = suspendTransaction { fixture.sut.create(sent) }
+
+        then()
+        val after = Clock.System.now()
+        val found = suspendTransaction { fixture.sut.get(created.id) }
+        assertStampedBetween(before, after, created.createdAt)
+        assertStampedBetween(before, after, found.createdAt)
+        assertNull(found.requestedAt)
+        assertNull(found.resolvedAt)
+    }
+
+    @Test
+    fun `should copy the request's creation time into the request time of an appointment approved from it`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.setup()
+            val requestedAt = Instant.parse("2026-12-01T10:15:30.123456Z")
+            val request = fixture.buildRequest().copy(createdAt = requestedAt)
+            val before = Clock.System.now()
+
+            whenn()
+            val created = suspendTransaction { fixture.sut.create(request) }
+
+            then()
+            val after = Clock.System.now()
+            val found = suspendTransaction { fixture.sut.get(created.id) }
+            assertEquals(requestedAt, created.requestedAt)
+            assertEquals(requestedAt, found.requestedAt)
+            assertStampedBetween(before, after, found.createdAt)
+            assertNull(found.resolvedAt)
+        }
+
+    @Test
+    fun `should keep the creation and request times when rescheduling`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val requestedAt = Instant.parse("2026-12-01T10:15:30.123456Z")
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest().copy(createdAt = requestedAt)) }
+        val stored = suspendTransaction { fixture.sut.get(created.id) }
+        val moved = stored.copy(
+            date = Clock.System.now() + 24.hours,
+            createdAt = Instant.fromEpochMilliseconds(0),
+            requestedAt = null,
+        )
+
+        whenn()
+        val updated = suspendTransaction { fixture.sut.update(moved) }
+
+        then()
+        val found = suspendTransaction { fixture.sut.get(created.id) }
+        assertEquals(stored.createdAt, updated.createdAt)
+        assertEquals(stored.createdAt, found.createdAt)
+        assertEquals(requestedAt, found.requestedAt)
+    }
+
+    @Test
+    fun `should stamp the resolution time when cancelling an appointment`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val before = Clock.System.now()
+
+        whenn()
+        val cancelled = suspendTransaction { fixture.sut.cancel(created.id, "Client called") }
+
+        then()
+        val after = Clock.System.now()
+        assertStampedBetween(before, after, cancelled.resolvedAt)
+        assertStampedBetween(before, after, suspendTransaction { fixture.sut.get(created.id) }.resolvedAt)
+    }
+
+    @Test
+    fun `should replace the completion time with the cancellation time when cancelling a completed appointment`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.setup()
+            val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+            suspendTransaction { fixture.sut.markCompletedByUser(created.id) }
+            val before = Clock.System.now()
+
+            whenn()
+            suspendTransaction { fixture.sut.cancel(created.id, "Entered by mistake") }
+
+            then()
+            val after = Clock.System.now()
+            assertStampedBetween(before, after, suspendTransaction { fixture.sut.get(created.id) }.resolvedAt)
+        }
+
+    @Test
+    fun `should stamp the resolution time on appointments cancelled in bulk`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val cancelled = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val kept = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val before = Clock.System.now()
+
+        whenn()
+        suspendTransaction { fixture.sut.cancelAll(listOf(cancelled.id), "Business closed") }
+
+        then()
+        val after = Clock.System.now()
+        assertStampedBetween(before, after, suspendTransaction { fixture.sut.get(cancelled.id) }.resolvedAt)
+        assertNull(suspendTransaction { fixture.sut.get(kept.id) }.resolvedAt)
+    }
+
+    @Test
+    fun `should stamp the resolution time with the given time when completing appointments automatically`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.setup()
+            val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+            val now = Instant.parse("2026-12-01T10:15:30.123456Z")
+
+            whenn()
+            suspendTransaction { fixture.sut.markCompleted(now) }
+
+            then()
+            assertEquals(now, suspendTransaction { fixture.sut.get(created.id) }.resolvedAt)
+        }
+
+    @Test
+    fun `should stamp the resolution time when marking appointments unresolved`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup(automaticCompletion = false)
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val before = Clock.System.now()
+
+        whenn()
+        suspendTransaction { fixture.sut.markUnresolved(created.dateEnd + 1.minutes) }
+
+        then()
+        val after = Clock.System.now()
+        val found = suspendTransaction { fixture.sut.get(created.id) }
+        assertEquals(AppointmentStatus.UNRESOLVED, found.status)
+        assertStampedBetween(before, after, found.resolvedAt)
+    }
+
+    @Test
+    fun `should stamp the resolution time when a user completes an appointment`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val before = Clock.System.now()
+
+        whenn()
+        val completed = suspendTransaction { fixture.sut.markCompletedByUser(created.id) }
+
+        then()
+        val after = Clock.System.now()
+        assertStampedBetween(before, after, completed.resolvedAt)
+        assertStampedBetween(before, after, suspendTransaction { fixture.sut.get(created.id) }.resolvedAt)
+    }
+
+    @Test
+    fun `should stamp the resolution time when marking an appointment as no-show`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val before = Clock.System.now()
+
+        whenn()
+        val marked = suspendTransaction { fixture.sut.markNoShow(created.id) }
+
+        then()
+        val after = Clock.System.now()
+        assertStampedBetween(before, after, marked.resolvedAt)
+        assertStampedBetween(before, after, suspendTransaction { fixture.sut.get(created.id) }.resolvedAt)
+    }
+
+    @Test
+    fun `should clear the resolution time when reopening an appointment`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        suspendTransaction { fixture.sut.markNoShow(created.id) }
+
+        whenn()
+        suspendTransaction { fixture.sut.reopen(created.id) }
+
+        then()
+        assertNull(suspendTransaction { fixture.sut.get(created.id) }.resolvedAt)
     }
 }

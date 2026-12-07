@@ -21,6 +21,7 @@ object AppointmentRequestTable : BaseUUIDTable("appointment_request") {
     val clientPhoneEncrypted = binary("client_phone_encrypted", 128).nullable()
     val clientEmailEncrypted = binary("client_email_encrypted", 2080).nullable()
     val noteEncrypted = binary("note_encrypted", 8224).nullable()
+    val resolvedAt = timestamp("resolved_at").nullable()
 
     init {
         index(false, initiatorUserId, businessId, dateStart)

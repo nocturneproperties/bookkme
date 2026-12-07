@@ -210,7 +210,13 @@ internal class AppointmentDataSourceImpl(
         appointment.services.forEach {
             AppointmentServiceEntity.new(appointmentEntity.id, it)
         }
-        appointment.copy(id = appointmentEntity.id.value, businessName = appointmentEntity.business.name)
+        appointment.copy(
+            id = appointmentEntity.id.value,
+            businessName = appointmentEntity.business.name,
+            createdAt = appointmentEntity.createdAt,
+            requestedAt = null,
+            resolvedAt = null,
+        )
     }
 
     override suspend fun update(appointment: Appointment): Appointment = dbQuery {
@@ -235,10 +241,12 @@ internal class AppointmentDataSourceImpl(
 
     override suspend fun cancel(id: Uuid, reason: String): Appointment = dbQuery {
         AppointmentEntity.findByIdAndUpdate(id) {
+            val now = Clock.System.now()
             it.status = AppointmentStatus.CANCELLED
             it.completedBy = null
             it.cancellationReason = reason
-            it.updatedAt = Clock.System.now()
+            it.updatedAt = now
+            it.resolvedAt = now
         }?.decrypted() ?: throw Error.NotFound()
     }
 
@@ -257,9 +265,11 @@ internal class AppointmentDataSourceImpl(
                     )
                 }
             AppointmentTable.update(where = { AppointmentTable.id inList ids }) {
+                val now = Clock.System.now()
                 it[status] = AppointmentStatus.CANCELLED
                 it[cancellationReason] = reason
-                it[updatedAt] = Clock.System.now()
+                it[updatedAt] = now
+                it[resolvedAt] = now
             }
             changes
         }
@@ -282,6 +292,7 @@ internal class AppointmentDataSourceImpl(
                     it[AppointmentTable.status] = AppointmentStatus.COMPLETED
                     it[AppointmentTable.completedBy] = AppointmentCompletedBy.SYSTEM
                     it[AppointmentTable.updatedAt] = now
+                    it[AppointmentTable.resolvedAt] = now
                 }
             }
     }
@@ -297,17 +308,21 @@ internal class AppointmentDataSourceImpl(
                     .and(AppointmentTable.dateEnd.less(before))
             },
         ) {
+            val now = Clock.System.now()
             it[AppointmentTable.status] = AppointmentStatus.UNRESOLVED
             it[AppointmentTable.completedBy] = null
-            it[AppointmentTable.updatedAt] = Clock.System.now()
+            it[AppointmentTable.updatedAt] = now
+            it[AppointmentTable.resolvedAt] = now
         }
     }
 
     override suspend fun markCompletedByUser(id: Uuid): Appointment = dbQuery {
         AppointmentEntity.findByIdAndUpdate(id) {
+            val now = Clock.System.now()
             it.status = AppointmentStatus.COMPLETED
             it.completedBy = AppointmentCompletedBy.USER
-            it.updatedAt = Clock.System.now()
+            it.updatedAt = now
+            it.resolvedAt = now
         }?.decrypted() ?: throw Error.NotFound()
     }
 
@@ -316,6 +331,7 @@ internal class AppointmentDataSourceImpl(
             it.status = AppointmentStatus.SCHEDULED
             it.completedBy = null
             it.updatedAt = Clock.System.now()
+            it.resolvedAt = null
         } ?: throw Error.NotFound()
         appointment.clearPriceAdjustment()
     }
@@ -328,9 +344,11 @@ internal class AppointmentDataSourceImpl(
 
     override suspend fun markNoShow(id: Uuid): Appointment = dbQuery {
         AppointmentEntity.findByIdAndUpdate(id) {
+            val now = Clock.System.now()
             it.status = AppointmentStatus.NO_SHOW
             it.completedBy = null
-            it.updatedAt = Clock.System.now()
+            it.updatedAt = now
+            it.resolvedAt = now
         }?.decrypted() ?: throw Error.NotFound()
     }
 

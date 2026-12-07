@@ -141,7 +141,12 @@ internal class AppointmentRequestDataSourceImpl(
         request.services.forEach {
             AppointmentRequestServiceEntity.new(requestEntity.id, it)
         }
-        request.copy(id = requestEntity.id.value, businessName = requestEntity.business.name)
+        request.copy(
+            id = requestEntity.id.value,
+            businessName = requestEntity.business.name,
+            createdAt = requestEntity.createdAt,
+            resolvedAt = null,
+        )
     }
 
     override suspend fun update(request: AppointmentRequest): AppointmentRequest = dbQuery {
@@ -170,23 +175,29 @@ internal class AppointmentRequestDataSourceImpl(
         AppointmentRequestTable.update(
             where = { AppointmentRequestTable.id eq request.id },
         ) {
+            val now = Clock.System.now()
             it[AppointmentRequestTable.status] = AppointmentRequestStatus.APPROVED
-            it[AppointmentRequestTable.updatedAt] = Clock.System.now()
+            it[AppointmentRequestTable.updatedAt] = now
+            it[AppointmentRequestTable.resolvedAt] = now
         }
     }
 
     override suspend fun decline(id: Uuid, reason: String) = dbQuery<AppointmentRequest> {
         AppointmentRequestEntity.findByIdAndUpdate(id) {
+            val now = Clock.System.now()
             it.status = AppointmentRequestStatus.DECLINED
             it.declineReason = reason
-            it.updatedAt = Clock.System.now()
+            it.updatedAt = now
+            it.resolvedAt = now
         }?.decrypted() ?: throw Error.NotFound()
     }
 
     override suspend fun withdraw(id: Uuid) = dbQuery<Unit> {
         AppointmentRequestEntity.findByIdAndUpdate(id) {
+            val now = Clock.System.now()
             it.status = AppointmentRequestStatus.CANCELLED
-            it.updatedAt = Clock.System.now()
+            it.updatedAt = now
+            it.resolvedAt = now
         } ?: throw Error.NotFound()
     }
 
@@ -194,8 +205,10 @@ internal class AppointmentRequestDataSourceImpl(
         val outdated = pendingRefsForUpdate(AppointmentRequestTable.dateEnd less before)
         if (outdated.isNotEmpty()) {
             AppointmentRequestTable.update(where = { AppointmentRequestTable.id inList outdated.map { it.id } }) {
+                val now = Clock.System.now()
                 it[AppointmentRequestTable.status] = AppointmentRequestStatus.CANCELLED
-                it[AppointmentRequestTable.updatedAt] = Clock.System.now()
+                it[AppointmentRequestTable.updatedAt] = now
+                it[AppointmentRequestTable.resolvedAt] = now
             }
         }
         outdated

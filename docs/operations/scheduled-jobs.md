@@ -44,7 +44,7 @@ Registered in `registerAppointmentsJobs` (`AppointmentsMicroservice.kt`).
 | Job | Interval | Operation | What it does |
 |---|---|---|---|
 | `appointments-markAppointmentsAsCompleted` | 5 minutes | `MarkAppointmentsCompleted` | Marks expired scheduled appointments `UNRESOLVED`, then automatically completes eligible appointments after their business-local end day, in one `READ_COMMITTED` transaction. See [Appointment finalization](#appointment-finalization). |
-| `appointments-deleteOutdatedRequests` | 1 hour | `DeleteOutdatedRequests` | `AppointmentRequestDataSource.cancelOutdated(now)` in a `READ_COMMITTED` transaction (record locks only, so the scan doesn't hold up new, declined or approved requests while it writes the events) — locks the pending appointment requests whose slot has passed (`dateEnd < now`), cancels them, and sends `AppointmentEvent.RequestResolved` for each so the employee's devices remove the request's push. |
+| `appointments-deleteOutdatedRequests` | 1 hour | `DeleteOutdatedRequests` | `AppointmentRequestDataSource.cancelOutdated(now)` in a `READ_COMMITTED` transaction (record locks only, so the scan doesn't hold up new, declined or approved requests while it writes the events) — locks the pending appointment requests whose slot has passed (`dateEnd < now`), cancels them (stamping `resolved_at`), and sends `AppointmentEvent.RequestResolved` for each so the employee's devices remove the request's push. |
 | `appointments-deleteExpiredRequests` | 1 day | `DeleteExpiredRequests` | `AppointmentRequestDataSource.deleteEndedBefore(now - 60 days)` in a `READ_COMMITTED` transaction: deletes every request whose slot ended more than 60 days ago, whatever its status (pending ones were already cancelled by `deleteOutdatedRequests`, approved ones live on as appointments). Uses the `appointment_request.date_end` index. |
 | `appointments-deleteExpiredTombstones` | 1 day | `DeleteExpiredTombstones` | `DeletedUserDataSource.deleteMarkedBefore` and `DeletedClientDataSource.deleteMarkedBefore` with `now - 60 days`, in one `READ_COMMITTED` transaction. 60 days is twice the 30-day backup window, so a restore still finds the tombstones it needs, and longer than parked events live (30 days), so a late `ClientLinked` replayed from `exhausted_event` still finds its tombstone. |
 | `appointments-sendReminders` | 1 minute, successful runs not logged | `SendReminders` | Sends the reminders that are due: client reminders, employee 15-minute reminders and employee day summaries, each phase in its own `READ_COMMITTED` transaction. See [Appointment reminders](#appointment-reminders). |
@@ -83,11 +83,11 @@ flowchart TD
     Start([Every 5 minutes]) --> Tx[[READ_COMMITTED transaction]]
     Tx --> Now[Capture now once]
     Now --> Expire[AppointmentDataSource.markUnresolved now - 7 days]
-    Expire --> Unresolved[Update SCHEDULED rows with dateEnd before cutoff to UNRESOLVED, completedBy null]
+    Expire --> Unresolved[Update SCHEDULED rows with dateEnd before cutoff to UNRESOLVED, completedBy null, resolvedAt = now]
     Unresolved --> Complete[AppointmentDataSource.markCompleted now]
     Complete --> Zones[Distinct business timezones where automaticCompletion is enabled]
     Zones --> Day[For each timezone compute the start of today's local date]
-    Day --> Update[Update SCHEDULED rows of enabled businesses in that timezone with dateEnd before local day start to COMPLETED, completedBy SYSTEM]
+    Day --> Update[Update SCHEDULED rows of enabled businesses in that timezone with dateEnd before local day start to COMPLETED, completedBy SYSTEM, resolvedAt = now]
     Update --> Commit([Commit])
     Expire -- infrastructure failure --> Rollback([Rollback and fail job, retry next tick])
     Complete -- infrastructure failure --> Rollback

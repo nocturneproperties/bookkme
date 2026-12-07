@@ -78,7 +78,9 @@ erDiagram
         enum status "SCHEDULED 0, COMPLETED 1, CANCELLED 2, NO_SHOW 3, UNRESOLVED 4; stored as an integer"
         string cancellation_reason
         enum completed_by "nullable; SYSTEM (MarkAppointmentsCompleted job) or USER (CompleteAppointment); set only while status = COMPLETED"
-        timestamp createdAt
+        timestamp requested_at "nullable; the request's createdAt when the appointment was approved from a request, manually or automatically; NULL for staff-created appointments and rows before 0.23.0"
+        timestamp resolved_at "nullable; set when status becomes CANCELLED, COMPLETED, NO_SHOW or UNRESOLVED, cleared by reopening; rows before 0.23.0 backfilled from updatedAt"
+        timestamp createdAt "insert time, exposed as Appointment.createdAt; kept by rescheduling"
         timestamp updatedAt
     }
 
@@ -137,9 +139,10 @@ erDiagram
         timestamp date_start "indexed after business_id (request history pages); requests live at most 60 days past their slot, so client and employee filters need no index of their own"
         timestamp date_end "indexed; requests ended more than 60 days ago are deleted by appointments-deleteExpiredRequests"
         bytes note_encrypted "nullable; under the client_id key, set whenever client_name_encrypted is"
-        enum status
+        enum status "PENDING 0, APPROVED 1, DECLINED 2, CANCELLED 3; stored as an integer"
         string decline_reason
-        timestamp createdAt
+        timestamp resolved_at "nullable; set when status leaves PENDING (approved, declined, withdrawn or outdated); rows before 0.23.0 backfilled from updatedAt"
+        timestamp createdAt "insert time, exposed as AppointmentRequest.createdAt"
         timestamp updatedAt
     }
 

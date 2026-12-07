@@ -51,6 +51,9 @@ internal class ExportBusinessAppointmentsClientImplTest {
                     priceAdjustment = null,
                     completedBy = null,
                     clientNote = "please call on arrival",
+                    createdAt = Instant.fromEpochMilliseconds(500),
+                    requestedAt = Instant.fromEpochMilliseconds(400),
+                    resolvedAt = Instant.fromEpochMilliseconds(2_500),
                 ),
             ),
         )

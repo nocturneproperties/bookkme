@@ -29,6 +29,7 @@ import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
 import com.bookk.core.domain.entity.Error
+import com.bookk.core.test.TestClock
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -55,10 +56,11 @@ import library.schedule.Schedule
 import library.schedule.WorkHour
 import library.signing.TokenValidator
 import library.signing.TokenValidatorFactory
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
@@ -99,6 +101,7 @@ internal class CreateAppointmentRequestImplTest {
                 coEvery { isDeletedForShare(any(), any()) } returns
                     false
             }
+        val clock = TestClock()
 
         val sut = CreateAppointmentRequestImpl(
             requestDataSource,
@@ -112,6 +115,7 @@ internal class CreateAppointmentRequestImplTest {
             businessClient,
             deletedUserDataSource,
             deletedClientDataSource,
+            clock,
         )
 
         fun mockValidToken(draft: AppointmentRequestDraft, totalAmount: String, totalDuration: String) {
@@ -334,6 +338,37 @@ internal class CreateAppointmentRequestImplTest {
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is BookingQuoteError.ServicesSignatureMiss)
         coVerify(exactly = 0) { fixture.businessClient.getAppointmentBookingContext(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `should approve automatically with the booking time as the request's creation time`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+        val draft = draftFor(context, businessId, futureDate)
+        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val approved = slot<AppointmentRequest>()
+
+        with(fixture) {
+            coEvery {
+                businessClient.getAppointmentBookingContext(businessId, draft.employeeId, userId, distinctIds(draft))
+            } returns Result.success(context)
+            coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
+            coEvery { settings.automaticApproval } returns true
+            coEvery { createAppointment.createBypassingPermissions(capture(approved), any()) } returns
+                Result.success(mockk())
+            mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        fixture.sut.invoke(userId, draft, isDemo = false)
+
+        then()
+        assertEquals(fixture.clock.now, approved.captured.createdAt)
+        assertNull(approved.captured.resolvedAt)
     }
 
     @Test

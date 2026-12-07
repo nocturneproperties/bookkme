@@ -46,6 +46,7 @@ internal class CreateAppointmentRequestImpl(
     private val businessClient: BusinessClient,
     private val deletedUserDataSource: DeletedUserDataSource,
     private val deletedClientDataSource: DeletedClientDataSource,
+    private val clock: Clock,
 ) : CreateAppointmentRequest {
 
     private val quoteVerifier = BookingQuoteVerifier(tokenValidatorFactory)
@@ -170,5 +171,7 @@ internal class CreateAppointmentRequestImpl(
         date = draft.date,
         note = draft.note,
         declineReason = "",
+        createdAt = clock.now(),
+        resolvedAt = null,
     )
 }

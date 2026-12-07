@@ -81,6 +81,9 @@ internal class ExportUserAppointmentsImplTest {
             initiatorUserId = initiator,
             businessId = businessId,
             date = Instant.fromEpochMilliseconds(3_600_000),
+            createdAt = Instant.parse("2026-11-30T18:30:05Z"),
+            requestedAt = Instant.parse("2026-11-30T18:29:40Z"),
+            resolvedAt = Instant.parse("2026-12-01T08:00:00Z"),
         ).copy(
             client = client,
             employee = employee,
@@ -107,6 +110,8 @@ internal class ExportUserAppointmentsImplTest {
             initiatorUserId = initiator,
             businessId = businessId,
             employee = employee,
+            createdAt = Instant.parse("2026-11-30T18:29:40Z"),
+            resolvedAt = Instant.parse("2026-11-30T20:00:00Z"),
         ).copy(
             client = client,
             services = listOf(service),
@@ -168,6 +173,9 @@ internal class ExportUserAppointmentsImplTest {
                     reason = "extra styling",
                 ),
                 completedBy = "USER",
+                createdAt = Instant.parse("2026-11-30T18:30:05Z"),
+                requestedAt = Instant.parse("2026-11-30T18:29:40Z"),
+                resolvedAt = Instant.parse("2026-12-01T08:00:00Z"),
             ),
             export.appointments.single(),
         )
@@ -300,6 +308,8 @@ internal class ExportUserAppointmentsImplTest {
                     clientNote = null,
                 ),
                 declineReason = "fully booked",
+                createdAt = Instant.parse("2026-11-30T18:29:40Z"),
+                resolvedAt = Instant.parse("2026-11-30T20:00:00Z"),
             ),
             exported,
         )

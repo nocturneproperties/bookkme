@@ -39,6 +39,9 @@ data class AppointmentsUserDataExport(
         @ProtoNumber(12) val priceAdjustment: PriceAdjustmentExport?,
         @ProtoNumber(13) val completedBy: String?,
         @ProtoNumber(14) val employeeErased: Boolean = false,
+        @ProtoNumber(15) val createdAt: Instant,
+        @ProtoNumber(16) val requestedAt: Instant?,
+        @ProtoNumber(17) val resolvedAt: Instant?,
     ) {
         companion object {
             fun stub(
@@ -55,6 +58,9 @@ data class AppointmentsUserDataExport(
                 cancellationReason: String? = null,
                 priceAdjustment: PriceAdjustmentExport? = null,
                 completedBy: String? = null,
+                createdAt: Instant = Instant.fromEpochMilliseconds(0),
+                requestedAt: Instant? = null,
+                resolvedAt: Instant? = null,
             ): AppointmentExport {
                 return AppointmentExport(
                     id,
@@ -70,6 +76,9 @@ data class AppointmentsUserDataExport(
                     cancellationReason,
                     priceAdjustment,
                     completedBy,
+                    createdAt = createdAt,
+                    requestedAt = requestedAt,
+                    resolvedAt = resolvedAt,
                 )
             }
         }
@@ -88,6 +97,8 @@ data class AppointmentsUserDataExport(
         @ProtoNumber(9) val employeeName: String,
         @ProtoNumber(10) val client: ClientDetailsExport?,
         @ProtoNumber(11) val declineReason: String?,
+        @ProtoNumber(12) val createdAt: Instant,
+        @ProtoNumber(13) val resolvedAt: Instant?,
     ) {
         companion object {
             fun stub(
@@ -102,6 +113,8 @@ data class AppointmentsUserDataExport(
                 employeeName: String = "Olena Koval",
                 client: ClientDetailsExport? = null,
                 declineReason: String? = null,
+                createdAt: Instant = Instant.fromEpochMilliseconds(0),
+                resolvedAt: Instant? = null,
             ): AppointmentRequestExport {
                 return AppointmentRequestExport(
                     id,
@@ -115,6 +128,8 @@ data class AppointmentsUserDataExport(
                     employeeName,
                     client,
                     declineReason,
+                    createdAt,
+                    resolvedAt,
                 )
             }
         }

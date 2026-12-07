@@ -98,7 +98,7 @@ internal class SeedDemoAppointmentsImpl(
 
     private suspend fun seed(seed: DemoSeed, now: Instant) {
         DemoBookingPlan.appointmentStarts(now, seed.timeZone).forEachIndexed { index, start ->
-            val appointment = seed.appointment(index, start)
+            val appointment = seed.appointment(index, start, now)
             if (isBookable(appointment, seed)) {
                 val created = appointmentDataSource.create(appointment)
                 statsDataSource.record(AppointmentStatusChange.created(created))
@@ -112,7 +112,7 @@ internal class SeedDemoAppointmentsImpl(
             }
         }
         DemoBookingPlan.requestStarts(now, seed.timeZone)
-            .map { start -> seed.request(start) }
+            .map { start -> seed.request(start, now) }
             .filter { isBookable(it, seed) }
             .take(SAMPLE_REQUESTS)
             .forEach { requestDataSource.create(it) }
@@ -139,7 +139,7 @@ internal class SeedDemoAppointmentsImpl(
         val employeeSchedule = contexts.first().employee.schedule
         private val services = contexts.first().services
 
-        fun appointment(index: Int, start: Instant): Appointment {
+        fun appointment(index: Int, start: Instant, now: Instant): Appointment {
             val context = contexts[index % contexts.size]
             return Appointment(
                 id = Uuid.random(),
@@ -154,10 +154,13 @@ internal class SeedDemoAppointmentsImpl(
                 cancellationReason = "",
                 completedBy = null,
                 priceAdjustment = null,
+                createdAt = now,
+                requestedAt = null,
+                resolvedAt = null,
             )
         }
 
-        fun request(start: Instant): AppointmentRequest {
+        fun request(start: Instant, now: Instant): AppointmentRequest {
             val context = contexts.last()
             return AppointmentRequest(
                 id = Uuid.random(),
@@ -170,6 +173,8 @@ internal class SeedDemoAppointmentsImpl(
                 date = start,
                 note = "",
                 declineReason = "",
+                createdAt = now,
+                resolvedAt = null,
             )
         }
     }

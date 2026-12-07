@@ -1130,4 +1130,112 @@ internal class AppointmentRequestDataSourceImplTest {
         then()
         assertEquals(created.services, page.items.single().services)
     }
+
+    @Test
+    fun `should stamp the creation time and no resolution time on a created request`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val sent = fixture.buildRequest().copy(
+            createdAt = Instant.fromEpochMilliseconds(0),
+            resolvedAt = Instant.fromEpochMilliseconds(0),
+        )
+        val before = Clock.System.now()
+
+        whenn()
+        val created = suspendTransaction { fixture.sut.create(sent) }
+
+        then()
+        val after = Clock.System.now()
+        val found = suspendTransaction { fixture.sut.get(created.id) }!!
+        assertStampedBetween(before, after, created.createdAt)
+        assertStampedBetween(before, after, found.createdAt)
+        assertNull(found.resolvedAt)
+    }
+
+    @Test
+    fun `should keep the creation time when updating a request`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val stored = suspendTransaction { fixture.sut.get(created.id) }!!
+
+        whenn()
+        suspendTransaction { fixture.sut.update(stored.copy(note = "New note", createdAt = Clock.System.now())) }
+
+        then()
+        val found = suspendTransaction { fixture.sut.get(created.id) }!!
+        assertEquals(stored.createdAt, found.createdAt)
+        assertNull(found.resolvedAt)
+    }
+
+    @Test
+    fun `should stamp the resolution time when approving a request`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val before = Clock.System.now()
+
+        whenn()
+        suspendTransaction { fixture.sut.approve(created) }
+
+        then()
+        val after = Clock.System.now()
+        assertStampedBetween(before, after, suspendTransaction { fixture.sut.get(created.id) }?.resolvedAt)
+    }
+
+    @Test
+    fun `should stamp the resolution time when declining a request`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val before = Clock.System.now()
+
+        whenn()
+        val declined = suspendTransaction { fixture.sut.decline(created.id, "Fully booked") }
+
+        then()
+        val after = Clock.System.now()
+        assertStampedBetween(before, after, declined.resolvedAt)
+        assertStampedBetween(before, after, suspendTransaction { fixture.sut.get(created.id) }?.resolvedAt)
+    }
+
+    @Test
+    fun `should stamp the resolution time when withdrawing a request`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val before = Clock.System.now()
+
+        whenn()
+        suspendTransaction { fixture.sut.withdraw(created.id) }
+
+        then()
+        val after = Clock.System.now()
+        assertStampedBetween(before, after, suspendTransaction { fixture.sut.get(created.id) }?.resolvedAt)
+    }
+
+    @Test
+    fun `should stamp the resolution time when cancelling outdated requests`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val outdated = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val future = suspendTransaction {
+            fixture.sut.create(fixture.buildRequest(date = Clock.System.now() + 24.hours))
+        }
+        val before = Clock.System.now()
+
+        whenn()
+        suspendTransaction { fixture.sut.cancelOutdated(Clock.System.now()) }
+
+        then()
+        val after = Clock.System.now()
+        assertStampedBetween(before, after, suspendTransaction { fixture.sut.get(outdated.id) }?.resolvedAt)
+        assertNull(suspendTransaction { fixture.sut.get(future.id) }?.resolvedAt)
+    }
 }

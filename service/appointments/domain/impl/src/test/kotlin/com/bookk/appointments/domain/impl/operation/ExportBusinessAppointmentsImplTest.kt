@@ -81,6 +81,9 @@ internal class ExportBusinessAppointmentsImplTest {
         val appointment = Appointment.stub(
             businessId = fixture.businessId,
             date = Instant.fromEpochMilliseconds(3_600_000),
+            createdAt = Instant.parse("2026-11-30T18:30:05Z"),
+            requestedAt = Instant.parse("2026-11-30T18:29:40Z"),
+            resolvedAt = Instant.parse("2026-12-01T11:05:00Z"),
         ).copy(
             employee = fixture.employee,
             client = fixture.client,
@@ -123,6 +126,9 @@ internal class ExportBusinessAppointmentsImplTest {
                     priceAdjustment = PriceAdjustmentExport("UAH 500.00", emptyList(), "extra styling"),
                     completedBy = "USER",
                     clientNote = "please call on arrival",
+                    createdAt = Instant.parse("2026-11-30T18:30:05Z"),
+                    requestedAt = Instant.parse("2026-11-30T18:29:40Z"),
+                    resolvedAt = Instant.parse("2026-12-01T11:05:00Z"),
                 ),
             ),
             export.appointments,
@@ -154,7 +160,11 @@ internal class ExportBusinessAppointmentsImplTest {
     fun `should export the pending requests of the business`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val request = AppointmentRequest.stub(businessId = fixture.businessId, employee = fixture.employee).copy(
+        val request = AppointmentRequest.stub(
+            businessId = fixture.businessId,
+            employee = fixture.employee,
+            createdAt = Instant.parse("2026-11-30T18:29:40Z"),
+        ).copy(
             client = fixture.requestingClient,
             services = listOf(fixture.service),
             note = "",
@@ -181,6 +191,7 @@ internal class ExportBusinessAppointmentsImplTest {
                         hasAccount = true,
                     ),
                     note = null,
+                    createdAt = Instant.parse("2026-11-30T18:29:40Z"),
                 ),
             ),
             export.pendingRequests,
