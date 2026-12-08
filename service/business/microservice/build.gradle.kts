@@ -22,6 +22,7 @@ dependencies {
     implementation(projects.core.data.eventstreaming.api)
     implementation(projects.core.data.eventstreaming.impl)
     implementation(projects.library.outbox)
+    implementation(projects.library.idempotency)
     implementation(projects.core.data.cache.impl)
     implementation(projects.library.signing.api)
     implementation(projects.library.signing.impl)

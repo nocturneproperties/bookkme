@@ -16,6 +16,7 @@ interface ClientDataSource {
     suspend fun countClients(businessId: Uuid): Long
     suspend fun getClientsByEmails(businessId: Uuid, emails: Collection<String>): List<Client>
     suspend fun getClientById(businessId: Uuid, id: Uuid): Client?
+    suspend fun getClientsByIds(businessId: Uuid, ids: Collection<Uuid>): List<Client>
     suspend fun getClientForUpdate(businessId: Uuid, id: Uuid): Client?
     suspend fun getClientByUserId(businessId: Uuid, userId: Uuid): Client?
     suspend fun getOrCreateIntegratedClient(businessId: Uuid, client: Client.Integrated): Client

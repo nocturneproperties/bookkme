@@ -91,6 +91,9 @@ object BusinessRouting {
 
             @Resource("/import")
             class Import(val parent: Clients)
+
+            @Resource("/bulk")
+            class Bulk(val parent: Clients)
         }
 
         @Resource("/business/{businessId}/service")

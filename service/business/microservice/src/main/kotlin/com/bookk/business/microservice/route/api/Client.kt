@@ -1,6 +1,5 @@
 package com.bookk.business.microservice.route.api
 
-import com.bookk.business.domain.api.client.entity.Client
 import com.bookk.business.domain.api.client.entity.ClientRemote
 import com.bookk.business.domain.api.client.entity.ClientUpdateModel
 import com.bookk.business.domain.api.client.entity.toDetachedClient
@@ -8,12 +7,14 @@ import com.bookk.business.domain.api.client.operation.CreateClient
 import com.bookk.business.domain.api.client.operation.DeleteClient
 import com.bookk.business.domain.api.client.operation.GetClient
 import com.bookk.business.domain.api.client.operation.GetClients
+import com.bookk.business.domain.api.client.operation.GetClientsByIds
 import com.bookk.business.domain.api.client.operation.ImportClients
 import com.bookk.business.domain.api.client.operation.UpdateClient
 import com.bookk.business.domain.impl.di.BusinessScope
 import com.bookk.business.microservice.route.BusinessRouting.Api
 import com.bookk.business.microservice.route.api.model.ClientImportEntry
 import com.bookk.business.microservice.route.api.model.ClientImportRequest
+import com.bookk.business.microservice.route.api.model.ClientsByIdsRequest
 import com.bookk.business.microservice.route.api.model.DeleteClientRequest
 import com.bookk.core.service.di.injectScoped
 import com.bookk.core.service.enity.respondWith
@@ -29,6 +30,7 @@ import io.ktor.server.resources.post
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.application
+import library.idempotency.skipIdempotentResponse
 
 fun Route.clientCrud() {
     authenticate {
@@ -135,6 +137,34 @@ fun Route.clientCrud() {
                     requestUserId = principal.userId,
                     businessId = it.parent.businessId,
                     id = it.id,
+                ),
+            )
+        }
+
+        /**
+         * Get clients by ids
+         *
+         * Summary: Get clients by ids
+         * Description: Get up to 100 clients of the business at once, with the same fields as the client list, for example the names of the clients an analytics screen shows. Ids with no client in the business (never one, deleted or erased) are left out, a repeated id is returned once, and clients keep the order of their ids in the request. The response is never kept by the idempotency cache, so a repeated Idempotency-Key reads the clients again. Allowed to the owner and to employees who can read clients
+         * Tag: business
+         * Security: jwt
+         * Body: application/x-protobuf [com.bookk.business.microservice.route.api.model.ClientsByIdsRequest]
+         * Response: 200 application/protobuf [com.bookk.business.domain.api.client.entity.ClientRemote]+ Clients found
+         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] User is not allowed to read clients of this business
+         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Get clients by ids errors<br>BUSINESS_BULK_READ_TOO_LARGE (200054) At most 100 clients can be read at once
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         */
+        post<Api.Clients.Bulk> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val body = call.receive<ClientsByIdsRequest>()
+            val getClientsByIds by application.injectScoped<GetClientsByIds>(BusinessScope)
+
+            call.skipIdempotentResponse()
+            call.respondWith(
+                getClientsByIds(
+                    requestUserId = principal.userId,
+                    businessId = it.parent.businessId,
+                    ids = body.ids,
                 ),
             )
         }

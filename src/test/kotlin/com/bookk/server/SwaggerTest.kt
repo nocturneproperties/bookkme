@@ -92,6 +92,7 @@ internal class SwaggerTest {
                 "put /api/business/{id}/link",
                 "post /api/business/{id}/export",
                 "post /api/business/{businessId}/clients/import",
+                "post /api/business/{businessId}/clients/bulk",
                 "post /api/business/{businessId}/clients",
                 "delete /api/business/{businessId}/clients/{id}",
                 "patch /api/business/{businessId}/clients/{id}",
@@ -164,6 +165,7 @@ internal class SwaggerTest {
         ),
         Service.BUSINESS to mapOf(
             "post /api/business/bulk" to "Business",
+            "post /api/business/{businessId}/clients/bulk" to "ClientRemote",
             "get /api/business/{businessId}/employee" to "Employee",
             "get /api/business/{businessId}/employee/bookable" to "BookableEmployee",
             "get /api/business/{businessId}/employee_invitation" to "EmployeeInvitation",
