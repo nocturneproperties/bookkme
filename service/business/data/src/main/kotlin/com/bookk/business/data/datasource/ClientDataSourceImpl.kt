@@ -103,6 +103,13 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
             ?.domain()
     }
 
+    override suspend fun getClientsByIds(businessId: Uuid, ids: Collection<Uuid>): List<Client> = dbQuery {
+        if (ids.isEmpty()) return@dbQuery emptyList()
+        ClientEntity.find { (ClientTable.businessId eq businessId) and (ClientTable.id inList ids) }
+            .toList()
+            .domains()
+    }
+
     override suspend fun getClientForUpdate(businessId: Uuid, id: Uuid): Client? = dbQuery {
         ClientEntity.find { (ClientTable.businessId eq businessId) and (ClientTable.id eq id) }
             .forUpdate()

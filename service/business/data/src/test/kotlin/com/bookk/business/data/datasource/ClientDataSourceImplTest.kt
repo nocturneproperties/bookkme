@@ -227,6 +227,52 @@ internal class ClientDataSourceImplTest {
     }
 
     @Test
+    fun `should retrieve the clients of the business by ids`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val erin = suspendTransaction {
+            fixture.sut.createDetachedClient(
+                fixture.businessId,
+                Client.Detached.stub(name = "Erin", email = "erin@client.com"),
+            )
+        }
+        val frank = suspendTransaction {
+            fixture.sut.createDetachedClient(
+                fixture.businessId,
+                Client.Detached.stub(name = "Frank", email = "frank@client.com"),
+            )
+        }
+        suspendTransaction { fixture.sut.createDetachedClient(fixture.businessId, Client.Detached.stub()) }
+
+        whenn()
+        val found = suspendTransaction {
+            fixture.sut.getClientsByIds(fixture.businessId, listOf(erin.id, frank.id, Uuid.random()))
+        }
+
+        then()
+        assertEquals(setOf(erin, frank), found.toSet())
+    }
+
+    @Test
+    fun `should not retrieve clients of another business by ids`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created =
+            suspendTransaction { fixture.sut.createDetachedClient(fixture.businessId, Client.Detached.stub()) }
+        val otherBusinessId = suspendTransaction {
+            fixture.businessSut.createBusiness(Uuid.random(), "Other", "USD", TimeZone.UTC)
+        }.id
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.getClientsByIds(otherBusinessId, listOf(created.id)) }
+
+        then()
+        assertTrue(found.isEmpty())
+    }
+
+    @Test
     fun `should lock and return a client of the business`() = runUnitTest {
         given()
         val fixture = SutFixture()

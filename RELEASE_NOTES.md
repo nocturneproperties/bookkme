@@ -2,7 +2,7 @@
 
 ## 0.23.0
 
-Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app.
+Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app and reads up to 100 clients by id at once.
 
 ### Clients
 
@@ -29,6 +29,8 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - New `GET /api/appointments/analytics/{businessId}/visits?since=` returns `AnalyticsVisits`: each client's completed and no-show visits without names (`clients`, field 7), the clients with an upcoming scheduled appointment (`scheduledClientIds`, field 8) and a `syncToken` (field 5) to send as `since` next time; scope, 403 and 404 are as for `/days`.
 - The response is the full history with `full` (field 3) set without `since`, with a token older than 7 days or from another business or scope, or after clients were merged; otherwise it holds the visits from `visitsFrom` (field 4, 8 days before the token's date or earlier for a long appointment), which replace the app's copy from that date on.
 - A `since` that doesn't decode or is dated in the future answers 422 `ANALYTICS_SYNC_TOKEN_INVALID` (300039); drop the token and download everything again.
+- New `POST /api/business/{businessId}/clients/bulk` with `ClientsByIdsRequest.ids` (field 1) returns up to 100 `ClientRemote`s in the order asked, for the names on analytics screens; ids with no client (deleted or erased) are left out, and the response is never kept by the idempotency cache.
+- It needs the `CLIENTS` view permission like `GET /clients/{id}` (else 404), and more than 100 ids answers 422 `BUSINESS_BULK_READ_TOO_LARGE` (200054); ask only for the clients the app is about to show.
 - A price adjustment's `additionalServices`, when not empty, replace the booked services as what was provided instead of being added to them; the analytics per service read them that way.
 - The business data export has the three times on appointments (fields 13 to 15) and `createdAt` on pending requests (field 8); the personal data export has them on appointments (fields 15 to 17) and `createdAt`/`resolvedAt` on requests (fields 12 and 13).
 
