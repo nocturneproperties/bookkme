@@ -32,4 +32,5 @@ object AppointmentErrorCodes {
     const val CLIENT_REMINDERS_INVALID = BASE + 36
     const val ANALYTICS_RANGE_INVALID = BASE + 37
     const val ANALYTICS_ACCESS_DENIED = BASE + 38
+    const val ANALYTICS_SYNC_TOKEN_INVALID = BASE + 39
 }
