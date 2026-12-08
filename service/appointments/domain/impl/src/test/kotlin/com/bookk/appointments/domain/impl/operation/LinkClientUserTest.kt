@@ -4,6 +4,7 @@ import com.bookk.appointments.domain.api.operation.DeleteClientAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteUserAppointmentData
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
+import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
@@ -33,6 +34,7 @@ internal class LinkClientUserTest {
         val deleteUserAppointmentData = mockk<DeleteUserAppointmentData>()
         val deletedClientDataSource = mockk<DeletedClientDataSource>()
         val deleteClientAppointmentData = mockk<DeleteClientAppointmentData>()
+        val subscriptionDataSource = mockk<AppointmentSubscriptionDataSource>(relaxUnitFun = true)
         val transactionManager = mockk<TransactionManager>()
         val writesInTransaction = mutableListOf<Boolean>()
         val subjectKeys = ShredRecordingSubjectKeys(transactionManager::isInTransaction)
@@ -44,6 +46,7 @@ internal class LinkClientUserTest {
             deleteUserAppointmentData,
             deletedClientDataSource,
             deleteClientAppointmentData,
+            subscriptionDataSource,
             subjectKeys,
             transactionManager,
         )
@@ -54,12 +57,13 @@ internal class LinkClientUserTest {
             userId: Uuid,
             userDeleted: Boolean,
             clientDeleted: Boolean = false,
+            moved: Boolean = false,
         ) {
             transactionManager.mockTransaction()
             coEvery { deletedUserDataSource.isDeletedForShare(userId) } returns userDeleted
             coEvery { deletedClientDataSource.isDeletedForShare(businessId, clientId) } returns clientDeleted
             coEvery { deleteClientAppointmentData(businessId, clientId) } returns Result.success(Unit)
-            coEvery { appointmentDataSource.reassignClients(businessId, any(), clientId) } returns Unit
+            coEvery { appointmentDataSource.reassignClients(businessId, any(), clientId) } returns moved
             coEvery { appointmentRequestDataSource.reassignClients(businessId, any(), clientId) } returns Unit
             coEvery { appointmentDataSource.linkClientUser(businessId, clientId, userId) } coAnswers {
                 writesInTransaction += transactionManager.isInTransaction()
@@ -272,5 +276,56 @@ internal class LinkClientUserTest {
             fixture.appointmentDataSource.reassignClients(businessId, merged, clientId)
             fixture.statsDataSource.mergeClients(businessId, merged, clientId)
         }
+    }
+
+    @Test
+    fun `should mark the business's visits rewritten when merging moved appointments`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val clientId = Uuid.random()
+        val userId = Uuid.random()
+        fixture.stubLink(businessId, clientId, userId, userDeleted = false, moved = true)
+
+        whenn()
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(Uuid.random()))
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.subscriptionDataSource.markVisitsRewritten(businessId) }
+    }
+
+    @Test
+    fun `should leave the visits unmarked when the merged clients had no appointments`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val clientId = Uuid.random()
+        val userId = Uuid.random()
+        fixture.stubLink(businessId, clientId, userId, userDeleted = false, moved = false)
+
+        whenn()
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(Uuid.random()))
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) { fixture.subscriptionDataSource.markVisitsRewritten(any()) }
+    }
+
+    @Test
+    fun `should leave the visits unmarked when only linking an account without a merge`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val clientId = Uuid.random()
+        val userId = Uuid.random()
+        fixture.stubLink(businessId, clientId, userId, userDeleted = false)
+
+        whenn()
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList())
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) { fixture.subscriptionDataSource.markVisitsRewritten(any()) }
     }
 }

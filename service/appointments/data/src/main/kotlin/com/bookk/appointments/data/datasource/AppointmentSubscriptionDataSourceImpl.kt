@@ -106,4 +106,17 @@ internal class AppointmentSubscriptionDataSourceImpl : DataSource(), Appointment
             }
         }
     }
+
+    override suspend fun markVisitsRewritten(businessId: Uuid) = dbQuery<Unit> {
+        AppointmentBusinessTable.update(where = { AppointmentBusinessTable.id eq businessId }) {
+            it[visitsRewrittenAt] = Clock.System.now()
+        }
+    }
+
+    override suspend fun getVisitsRewrittenAt(businessId: Uuid): Instant? = dbQuery {
+        AppointmentBusinessTable.select(AppointmentBusinessTable.visitsRewrittenAt)
+            .where { AppointmentBusinessTable.id eq businessId }
+            .singleOrNull()
+            ?.get(AppointmentBusinessTable.visitsRewrittenAt)
+    }
 }

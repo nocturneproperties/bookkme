@@ -59,11 +59,14 @@ flowchart TD
     Claim -- claimed --> Tx[[Begin transaction]]
     Tx --> Deleted["DeletedUserDataSource.isDeletedForShare userId - LOCK IN SHARE MODE"]
     Deleted --> ClientDeleted["DeletedClientDataSource.isDeletedForShare businessId clientId - LOCK IN SHARE MODE"]
-    ClientDeleted --> Move["AppointmentDataSource.reassignClients + AppointmentRequestDataSource.reassignClients businessId mergedIds clientId - per table, lock the merged rows FOR UPDATE, decrypt each under its old client key and store it under clientId's key"]
+    ClientDeleted --> Move["AppointmentDataSource.reassignClients + AppointmentRequestDataSource.reassignClients businessId mergedIds clientId - per table, lock the merged rows FOR UPDATE, decrypt each under its old client key and store it under clientId's key; the appointment one returns whether it moved any"]
     Move --> Merge["ClientAppointmentStatsDataSource.mergeClients businessId mergedIds clientId - the merged ids' client_appointment_stats rows locked FOR UPDATE, deleted and added to clientId's, nothing without merged ids"]
     Merge --> LinkA["AppointmentDataSource.linkClientUser businessId clientId userId - client_user_id = userId"]
     LinkA --> LinkR["AppointmentRequestDataSource.linkClientUser businessId clientId userId"]
-    LinkR --> Was{account already deleted?}
+    LinkR --> Rewrote{merge moved any appointment?}
+    Rewrote -- Yes --> MarkVisits["AppointmentSubscriptionDataSource.markVisitsRewritten businessId - visits_rewritten_at = now, so the next analytics visits sync is a full one"]
+    MarkVisits --> Was
+    Rewrote -- No --> Was{account already deleted?}
     Was -- No --> WasClient
     Was -- Yes --> Erase["DeleteUserAppointmentData userId - same transaction, see on-user-deleted"]
     Erase --> WasClient{client already deleted?}

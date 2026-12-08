@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -439,5 +440,37 @@ internal class AppointmentSubscriptionDataSourceImplTest {
         then()
         assertFalse(suspendTransaction { fixture.sut.getBusinessSnapshot(owned.id) }!!.demo)
         assertTrue(suspendTransaction { fixture.sut.getBusinessSnapshot(other.id) }!!.demo)
+    }
+
+    @Test
+    fun `should have no visit rewrite for a business whose visits were never rewritten`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val business = BusinessSnapshot.stub()
+        suspendTransaction { fixture.sut.attachBusiness(business) }
+
+        whenn()
+        val rewrittenAt = suspendTransaction { fixture.sut.getVisitsRewrittenAt(business.id) }
+
+        then()
+        assertNull(rewrittenAt)
+    }
+
+    @Test
+    fun `should stamp the visit rewrite of the given business only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val rewritten = BusinessSnapshot.stub()
+        val untouched = BusinessSnapshot.stub()
+        suspendTransaction { listOf(rewritten, untouched).forEach { fixture.sut.attachBusiness(it) } }
+        val before = Clock.System.now()
+
+        whenn()
+        suspendTransaction { fixture.sut.markVisitsRewritten(rewritten.id) }
+
+        then()
+        val after = Clock.System.now()
+        assertStampedBetween(before, after, suspendTransaction { fixture.sut.getVisitsRewrittenAt(rewritten.id) })
+        assertNull(suspendTransaction { fixture.sut.getVisitsRewrittenAt(untouched.id) })
     }
 }

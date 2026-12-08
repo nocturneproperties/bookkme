@@ -2862,4 +2862,41 @@ internal class AppointmentDataSourceImplTest {
         then()
         assertNull(suspendTransaction { fixture.sut.get(created.id) }.resolvedAt)
     }
+
+    @Test
+    fun `should report that merging moved the merged client's appointments`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val fromClientId = Uuid.random()
+        val request = fixture.buildRequest()
+        suspendTransaction { fixture.sut.create(request.copy(client = request.client.copy(id = fromClientId))) }
+
+        whenn()
+        val moved = suspendTransaction {
+            fixture.sut.reassignClients(fixture.businessId, listOf(fromClientId), Uuid.random())
+        }
+
+        then()
+        assertTrue(moved)
+    }
+
+    @Test
+    fun `should report that merging moved nothing when the merged clients have no appointments`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+
+        whenn()
+        val moved = suspendTransaction {
+            fixture.sut.reassignClients(fixture.businessId, listOf(Uuid.random()), Uuid.random())
+        }
+        val movedNone =
+            suspendTransaction { fixture.sut.reassignClients(fixture.businessId, emptyList(), Uuid.random()) }
+
+        then()
+        assertFalse(moved)
+        assertFalse(movedNone)
+    }
 }
