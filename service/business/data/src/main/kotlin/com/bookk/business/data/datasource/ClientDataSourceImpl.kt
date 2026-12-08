@@ -10,6 +10,7 @@ import com.bookk.business.data.orm.entity.EncryptedContact
 import com.bookk.business.data.orm.table.ClientNameTokenTable
 import com.bookk.business.data.orm.table.ClientTable
 import com.bookk.business.domain.api.client.entity.Client
+import com.bookk.business.domain.api.client.entity.ClientAnalytics
 import com.bookk.business.domain.api.client.entity.ClientMerge
 import com.bookk.business.domain.api.client.entity.ClientUpdateModel
 import com.bookk.business.domain.api.client.entity.ErasedClient
@@ -22,22 +23,27 @@ import com.bookk.core.domain.entity.Page
 import com.bookk.core.domain.entity.PageCursor
 import com.bookk.core.domain.entity.PageRequest
 import com.bookk.core.domain.entity.toPage
+import org.jetbrains.exposed.v1.core.Case
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.Sum
 import org.jetbrains.exposed.v1.core.alias
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.inSubQuery
+import org.jetbrains.exposed.v1.core.intLiteral
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.notExists
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.orIfNotNull
+import org.jetbrains.exposed.v1.core.sum
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -85,6 +91,34 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
 
     override suspend fun countClients(businessId: Uuid): Long = dbQuery {
         ClientTable.selectAll().where { ClientTable.businessId eq businessId }.count()
+    }
+
+    override suspend fun getClientAnalytics(
+        businessId: Uuid,
+        createdDuring: OpenEndRange<Instant>,
+    ): ClientAnalytics = dbQuery {
+        val hasAccount = ClientTable.userId.isNotNull()
+        val hasNoAccount = ClientTable.userId.isNull()
+        val isNew = (ClientTable.createdAt greaterEq createdDuring.start) and
+            (ClientTable.createdAt less createdDuring.endExclusive)
+        val newOnline = countWhere(isNew and hasAccount)
+        val newByTeam = countWhere(isNew and hasNoAccount)
+        val withAccount = countWhere(hasAccount)
+        val withoutAccount = countWhere(hasNoAccount)
+        val counts = ClientTable
+            .select(newOnline, newByTeam, withAccount, withoutAccount)
+            .where { ClientTable.businessId eq businessId }
+            .single()
+        ClientAnalytics(
+            newOnline = counts[newOnline] ?: 0,
+            newByTeam = counts[newByTeam] ?: 0,
+            withAccount = counts[withAccount] ?: 0,
+            withoutAccount = counts[withoutAccount] ?: 0,
+        )
+    }
+
+    private fun countWhere(condition: Op<Boolean>): Sum<Int> {
+        return Case().When(condition, intLiteral(1)).Else(intLiteral(0)).sum()
     }
 
     override suspend fun getClientsByEmails(businessId: Uuid, emails: Collection<String>): List<Client> = dbQuery {

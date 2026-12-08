@@ -1,6 +1,7 @@
 package com.bookk.business.domain.datasource
 
 import com.bookk.business.domain.api.client.entity.Client
+import com.bookk.business.domain.api.client.entity.ClientAnalytics
 import com.bookk.business.domain.api.client.entity.ClientMerge
 import com.bookk.business.domain.api.client.entity.ClientUpdateModel
 import com.bookk.business.domain.api.client.entity.ErasedClient
@@ -14,6 +15,7 @@ interface ClientDataSource {
     suspend fun createDetachedClients(businessId: Uuid, clients: List<Client.Detached>): List<Client>
     suspend fun getClientsPage(businessId: Uuid, page: PageRequest, query: String?): Page<Client>
     suspend fun countClients(businessId: Uuid): Long
+    suspend fun getClientAnalytics(businessId: Uuid, createdDuring: OpenEndRange<Instant>): ClientAnalytics
     suspend fun getClientsByEmails(businessId: Uuid, emails: Collection<String>): List<Client>
     suspend fun getClientById(businessId: Uuid, id: Uuid): Client?
     suspend fun getClientsByIds(businessId: Uuid, ids: Collection<Uuid>): List<Client>

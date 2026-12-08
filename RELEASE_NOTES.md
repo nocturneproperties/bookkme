@@ -2,7 +2,7 @@
 
 ## 0.23.0
 
-Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app and reads up to 100 clients by id at once.
+Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account.
 
 ### Clients
 
@@ -31,6 +31,8 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - A `since` that doesn't decode or is dated in the future answers 422 `ANALYTICS_SYNC_TOKEN_INVALID` (300039); drop the token and download everything again.
 - New `POST /api/business/{businessId}/clients/bulk` with `ClientsByIdsRequest.ids` (field 1) returns up to 100 `ClientRemote`s in the order asked, for the names on analytics screens; ids with no client (deleted or erased) are left out, and the response is never kept by the idempotency cache.
 - It needs the `CLIENTS` view permission like `GET /clients/{id}` (else 404), and more than 100 ids answers 422 `BUSINESS_BULK_READ_TOO_LARGE` (200054); ask only for the clients the app is about to show.
+- New `GET /api/business/{businessId}/analytics/clients?from=&to=` returns `ClientAnalytics`: clients created in the inclusive local-date range with an account (`newOnline`, field 1, taken-over clients included) and without (`newByTeam`, 2), and all current clients with (`withAccount`, 3) and without (`withoutAccount`, 4) an account.
+- Only the owner may read it, else 403 `BUSINESS_ANALYTICS_ACCESS_DENIED` (200061); a range that ends before it starts or leaves the years 1970 to 9999 answers 422 `BUSINESS_ANALYTICS_RANGE_INVALID` (200060), and an unknown business 404.
 - A price adjustment's `additionalServices`, when not empty, replace the booked services as what was provided instead of being added to them; the analytics per service read them that way.
 - The business data export has the three times on appointments (fields 13 to 15) and `createdAt` on pending requests (field 8); the personal data export has them on appointments (fields 15 to 17) and `createdAt`/`resolvedAt` on requests (fields 12 and 13).
 
