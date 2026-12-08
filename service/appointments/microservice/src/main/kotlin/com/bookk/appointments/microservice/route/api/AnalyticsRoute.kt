@@ -1,6 +1,7 @@
 package com.bookk.appointments.microservice.route.api
 
 import com.bookk.appointments.domain.api.operation.GetAnalyticsDays
+import com.bookk.appointments.domain.api.operation.GetAnalyticsVisits
 import com.bookk.appointments.domain.impl.di.AppointmentsScope
 import com.bookk.appointments.microservice.route.AppointmentsRouting.Api
 import com.bookk.core.service.di.injectScoped
@@ -31,6 +32,25 @@ fun Routing.analytics() {
             val getAnalyticsDays by application.injectScoped<GetAnalyticsDays>(AppointmentsScope)
 
             call.respondWith(getAnalyticsDays(principal.userId, it.businessId, it.from, it.to))
+        }
+
+        /**
+         * Get analytics client visits
+         *
+         * Summary: Get analytics client visits
+         * Description: Every client's completed and no-show visits for the Clients screen of the business app's analytics, without names, plus the clients with a scheduled appointment that has not started (scheduledClientIds). The owner gets the whole business, an employee only visits with themselves. Each client's visits are in date order; dayDelta is the visit's local date in the business time zone as days after the previous visit of that client, the first one as days after 1970-01-01. employee is an index into employeeIds, finalPrice an unscaled integer in the business currency, with currency and scale given once, and hasAccount tells whether the visit is linked to a client account; linking, erasing or deleting an account changes it on older visits only at the next full sync, so the split by account is approximate for up to 7 days. Erased clients are listed by id like any other. Send the syncToken of the last response as since; it holds the business and the caller's scope. The response holds the full history and sets full, and the app replaces everything it holds, without since, with a token older than 7 days, with a token from another business or scope, or when clients were merged since the token. Otherwise it holds only the visits from visitsFrom (8 days before the token's local date, or earlier when a longer appointment can still change), and the app replaces its visits from that date on; older visits can no longer change. A since that doesn't decode or is dated in the future is refused, drop it to download everything again
+         * Tag: analytics
+         * Security: jwt
+         * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AnalyticsVisits] Client visits
+         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Analytics errors<br>ANALYTICS_SYNC_TOKEN_INVALID (300039) The sync token is not one the server gave, drop it to download the full history
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller may not read the business's analytics<br>ANALYTICS_ACCESS_DENIED (300038) Only the owner and the employees of the business can read its analytics<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] The business doesn't take appointments
+         */
+        get<Api.Appointment.AnalyticsVisits> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val getAnalyticsVisits by application.injectScoped<GetAnalyticsVisits>(AppointmentsScope)
+
+            call.respondWith(getAnalyticsVisits(principal.userId, it.businessId, it.since))
         }
     }
 }

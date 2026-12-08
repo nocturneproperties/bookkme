@@ -55,6 +55,6 @@ interface AppointmentDataSource {
     suspend fun getUpcomingIdsOfUserForUpdate(userId: Uuid, startingAfter: Instant): List<Uuid>
     suspend fun getUpcomingIdsOfClientForUpdate(businessId: Uuid, clientId: Uuid, startingAfter: Instant): List<Uuid>
     suspend fun anonymizeClient(businessId: Uuid, clientId: Uuid)
-    suspend fun reassignClients(businessId: Uuid, fromClientIds: Collection<Uuid>, toClientId: Uuid)
+    suspend fun reassignClients(businessId: Uuid, fromClientIds: Collection<Uuid>, toClientId: Uuid): Boolean
     suspend fun linkClientUser(businessId: Uuid, clientId: Uuid, userId: Uuid)
 }

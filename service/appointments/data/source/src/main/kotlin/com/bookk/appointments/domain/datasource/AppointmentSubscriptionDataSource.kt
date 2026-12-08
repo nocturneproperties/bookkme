@@ -17,4 +17,6 @@ interface AppointmentSubscriptionDataSource {
     suspend fun isBusinessEnabled(businessId: Uuid): Boolean
     suspend fun isBusinessEnabledForShare(businessId: Uuid): Boolean
     suspend fun disableBusiness(businessId: Uuid)
+    suspend fun markVisitsRewritten(businessId: Uuid)
+    suspend fun getVisitsRewrittenAt(businessId: Uuid): Instant?
 }

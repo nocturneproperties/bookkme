@@ -384,9 +384,13 @@ internal class AppointmentDataSourceImpl(
             .map { it[AppointmentTable.id].value }
     }
 
-    override suspend fun reassignClients(businessId: Uuid, fromClientIds: Collection<Uuid>, toClientId: Uuid) {
-        if (fromClientIds.isEmpty()) return
-        dbQuery {
+    override suspend fun reassignClients(
+        businessId: Uuid,
+        fromClientIds: Collection<Uuid>,
+        toClientId: Uuid,
+    ): Boolean {
+        if (fromClientIds.isEmpty()) return false
+        return dbQuery {
             val moved = AppointmentEntity
                 .find {
                     (AppointmentTable.businessId eq businessId) and (AppointmentTable.clientId inList fromClientIds)
@@ -398,6 +402,7 @@ internal class AppointmentDataSourceImpl(
             moved.zip(clients).forEach { (entity, client) ->
                 AppointmentEntity.findByIdAndUpdateClient(entity.id.value, toClientId, client)
             }
+            moved.isNotEmpty()
         }
     }
 

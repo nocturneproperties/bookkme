@@ -6,6 +6,7 @@ import com.bookk.appointments.data.orm.table.AppointmentTable
 import com.bookk.appointments.data.orm.table.PriceAdjustmentServicesTable
 import com.bookk.appointments.data.orm.table.PriceAdjustmentTable
 import com.bookk.appointments.domain.api.entity.AnalyticsAppointment
+import com.bookk.appointments.domain.api.entity.AnalyticsClientVisit
 import com.bookk.appointments.domain.api.entity.AnalyticsCompletedVisit
 import com.bookk.appointments.domain.api.entity.AnalyticsRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsServiceLine
@@ -18,9 +19,12 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.booleanLiteral
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.intLiteral
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.min
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.unionAll
 import kotlin.time.Instant
@@ -134,6 +138,70 @@ internal class AppointmentAnalyticsDataSourceImpl : DataSource(), AppointmentAna
             }
     }
 
+    override suspend fun getClientVisits(
+        businessId: Uuid,
+        employeeUserId: Uuid?,
+        startingFrom: Instant?,
+    ): List<AnalyticsClientVisit> = dbQuery {
+        val visits = (AppointmentTable.businessId eq businessId) and (AppointmentTable.status inList VISIT_STATUSES)
+        val sinceStart = startingFrom?.let { visits and (AppointmentTable.dateStart greaterEq it) } ?: visits
+        AppointmentTable
+            .select(
+                AppointmentTable.clientId,
+                AppointmentTable.employeeId,
+                AppointmentTable.dateStart,
+                AppointmentTable.status,
+                AppointmentTable.finalPriceUnscaled,
+                AppointmentTable.clientUserId,
+            )
+            .where { sinceStart.ofEmployee(employeeUserId) }
+            .map {
+                AnalyticsClientVisit(
+                    clientId = it[AppointmentTable.clientId],
+                    employeeId = it[AppointmentTable.employeeId],
+                    start = it[AppointmentTable.dateStart],
+                    status = it[AppointmentTable.status],
+                    finalPrice = it[AppointmentTable.finalPriceUnscaled],
+                    hasAccount = it[AppointmentTable.clientUserId] != null,
+                )
+            }
+    }
+
+    override suspend fun getScheduledClientIds(
+        businessId: Uuid,
+        employeeUserId: Uuid?,
+        startingAfter: Instant,
+    ): Set<Uuid> = dbQuery {
+        val upcoming = (AppointmentTable.businessId eq businessId) and
+            (AppointmentTable.status eq AppointmentStatus.SCHEDULED) and
+            (AppointmentTable.dateStart greater startingAfter)
+        AppointmentTable
+            .select(AppointmentTable.clientId)
+            .withDistinct()
+            .where { upcoming.ofEmployee(employeeUserId) }
+            .mapTo(mutableSetOf()) { it[AppointmentTable.clientId] }
+    }
+
+    override suspend fun getEarliestStartEndingFrom(
+        businessId: Uuid,
+        employeeUserId: Uuid?,
+        endingFrom: Instant,
+        startingBefore: Instant,
+    ): Instant? = dbQuery {
+        val earliestStart = AppointmentTable.dateStart.min()
+        val stillEditable = (AppointmentTable.businessId eq businessId) and
+            (AppointmentTable.dateEnd greaterEq endingFrom) and
+            (AppointmentTable.dateStart less startingBefore)
+        AppointmentTable
+            .select(earliestStart)
+            .where { stillEditable.ofEmployee(employeeUserId) }
+            .single()[earliestStart]
+    }
+
+    private fun Op<Boolean>.ofEmployee(employeeUserId: Uuid?): Op<Boolean> {
+        return employeeUserId?.let { this and (AppointmentTable.employeeUserId eq it) } ?: this
+    }
+
     private fun appointmentsOf(
         businessId: Uuid,
         employeeUserId: Uuid?,
@@ -142,7 +210,7 @@ internal class AppointmentAnalyticsDataSourceImpl : DataSource(), AppointmentAna
         val inWindow = (AppointmentTable.businessId eq businessId) and
             (AppointmentTable.dateStart greaterEq startsDuring.start) and
             (AppointmentTable.dateStart less startsDuring.endExclusive)
-        return employeeUserId?.let { inWindow and (AppointmentTable.employeeUserId eq it) } ?: inWindow
+        return inWindow.ofEmployee(employeeUserId)
     }
 
     private fun List<ResultRow>.serviceLines(count: Expression<Int>): List<AnalyticsServiceLine> {
@@ -154,5 +222,9 @@ internal class AppointmentAnalyticsDataSourceImpl : DataSource(), AppointmentAna
                     count = rows.sumOf { it[count] },
                 )
             }
+    }
+
+    private companion object {
+        val VISIT_STATUSES = listOf(AppointmentStatus.COMPLETED, AppointmentStatus.NO_SHOW)
     }
 }

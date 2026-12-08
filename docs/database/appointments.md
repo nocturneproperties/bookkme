@@ -30,6 +30,21 @@ adjustment rows and made them NOT NULL. The covering index `appointment_analytic
 base_price_unscaled, requested_at, resolved_at, createdAt`) serves the day
 totals from the index alone, and `appointment_request_analytics`
 (`business_id, createdAt, employee_id, status, resolved_at`) the request totals.
+`GET /api/appointments/analytics/{businessId}/visits` reads every client's
+completed and no-show visits and the clients with an upcoming scheduled
+appointment through the covering index `appointment_analytics_visits`
+(`business_id, status, client_id, date_start, employee_id, final_price_unscaled,
+client_user_id`), and through `appointment_analytics_employee_visits` (the same
+columns after `employee_user_id`) for an employee's own visits; a sync from a
+recent token reads only the last days through `appointment_business_id_date_start`,
+starting earlier when an appointment that started before them still ends inside
+the edit window, found through `appointment_business_id_date_end`
+(`business_id, date_end, date_start, employee_user_id`). Merging clients moves
+old rows to another client id, so a merge that moved any sets
+`business_has_appointments.visits_rewritten_at`, and a token older than it gets
+the full history again. Linking or erasing a client and deleting an account only
+change `client_user_id` (the visit's account flag) on old rows; the app's copy
+catches up at the weekly full sync.
 `CLIENT_APPOINTMENT_STATS` holds each business client's appointment and no-show
 counts so `GET /api/appointments/client-stats/{businessId}/{clientId}` reads one
 row instead of counting the history. Every operation that inserts, re-statuses
@@ -69,6 +84,7 @@ erDiagram
         uuid owner_user_id "indexed, business.user_id, set on enable, kept by BusinessEvent.Updated"
         bool demo "default false; business.demo, set on enable or demo seeding, cleared by AuthEvent.DemoUpgraded or BusinessEvent.Updated, never set by an update; left out of the onboarding report"
         string currency "business.currency, set on enable or demo seeding, kept by BusinessEvent.Updated (an empty currencyCode keeps it); the AnalyticsDays currency"
+        timestamp visits_rewritten_at "nullable; last time a client merge moved old appointments of the business to another client; an analytics visits token older than it gets the full history"
         timestamp createdAt
         timestamp updatedAt
     }
@@ -86,7 +102,7 @@ erDiagram
         bytes client_phone_encrypted "nullable; under the client_id key"
         bytes client_email_encrypted "nullable; under the client_id key"
         string client_name_index "nullable; keyed HMAC of the trimmed, lowercased client name, non-unique index with business_id (search); NULL when erased"
-        timestamp date_start "indexed after business_id, after employee_id, after client_id (history pages) and after status (reminders)"
+        timestamp date_start "indexed after business_id, after employee_id, after client_id (history pages), after status (reminders) and in the analytics indexes"
         timestamp date_end
         bytes note_encrypted "nullable; under the client_id key, set whenever client_name_encrypted is"
         bytes client_note_encrypted "nullable; under the client_id key; the request's note, copied when the request becomes this appointment; NULL for instant appointments, rows before 0.21.0 and when erased"

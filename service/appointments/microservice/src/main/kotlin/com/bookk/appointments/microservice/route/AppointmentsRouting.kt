@@ -73,6 +73,13 @@ object AppointmentsRouting {
                 val to: LocalDate,
             )
 
+            @Resource("/analytics/{businessId}/visits")
+            class AnalyticsVisits(
+                val parent: Appointment = Appointment(),
+                val businessId: Uuid,
+                val since: String? = null,
+            )
+
             @Resource("/client-stats/{businessId}/{clientId}")
             class ClientStats(val parent: Appointment = Appointment(), val businessId: Uuid, val clientId: Uuid)
 
