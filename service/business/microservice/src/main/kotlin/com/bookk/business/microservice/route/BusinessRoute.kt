@@ -3,6 +3,7 @@ package com.bookk.business.microservice.route
 import com.bookk.business.microservice.route.api.businessCrud
 import com.bookk.business.microservice.route.api.businessDataExport
 import com.bookk.business.microservice.route.api.businessLink
+import com.bookk.business.microservice.route.api.clientAnalytics
 import com.bookk.business.microservice.route.api.clientCrud
 import com.bookk.business.microservice.route.api.employeeCrud
 import com.bookk.business.microservice.route.api.employeeInvitationCrud
@@ -34,6 +35,7 @@ fun Routing.businessRoute() {
     getOwnedBusinessMemberIds()
     exportUserBusinessData()
     clientCrud()
+    clientAnalytics()
     serviceCrud()
     serviceGroupCrud()
     quote()
