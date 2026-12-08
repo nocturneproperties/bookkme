@@ -57,5 +57,29 @@ object AppointmentTable : BaseUUIDTable("appointment") {
             resolvedAt,
             createdAt,
         )
+        index(
+            "appointment_analytics_visits",
+            false,
+            businessId,
+            status,
+            clientId,
+            dateStart,
+            employeeId,
+            finalPriceUnscaled,
+            clientUserId,
+        )
+        index("appointment_business_id_date_end", false, businessId, dateEnd, dateStart, employeeUserId)
+        index(
+            "appointment_analytics_employee_visits",
+            false,
+            employeeUserId,
+            businessId,
+            status,
+            clientId,
+            dateStart,
+            employeeId,
+            finalPriceUnscaled,
+            clientUserId,
+        )
     }
 }

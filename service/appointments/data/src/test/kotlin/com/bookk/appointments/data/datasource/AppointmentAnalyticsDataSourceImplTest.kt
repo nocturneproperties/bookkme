@@ -12,6 +12,7 @@ import com.bookk.appointments.data.orm.table.SettingsTable
 import com.bookk.appointments.data.orm.table.WorkingHoursTable
 import com.bookk.appointments.domain.api.entity.AdditionalService
 import com.bookk.appointments.domain.api.entity.AnalyticsAppointment
+import com.bookk.appointments.domain.api.entity.AnalyticsClientVisit
 import com.bookk.appointments.domain.api.entity.AnalyticsCompletedVisit
 import com.bookk.appointments.domain.api.entity.AnalyticsRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsServiceLine
@@ -21,6 +22,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
+import com.bookk.appointments.domain.api.entity.ClientSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
@@ -35,6 +37,7 @@ import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.jdbc.update
 import org.joda.money.Money
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -79,9 +82,11 @@ internal class AppointmentAnalyticsDataSourceImplTest {
             employee: EmployeeSnapshot = EmployeeSnapshot.stub(),
             services: List<ServiceSnapshot> = listOf(ServiceSnapshot.stub()),
             businessId: Uuid = this.businessId,
+            client: ClientSnapshot = ClientSnapshot.stub(),
         ): Appointment = suspendTransaction {
             appointments.create(
-                Appointment.stub(businessId = businessId, date = date).copy(employee = employee, services = services),
+                Appointment.stub(businessId = businessId, date = date)
+                    .copy(employee = employee, client = client, services = services),
             )
         }
 
@@ -304,5 +309,266 @@ internal class AppointmentAnalyticsDataSourceImplTest {
 
         then()
         assertEquals(listOf(employee.id), found.map { it.employeeId })
+    }
+
+    @Test
+    fun `should give the completed and no-show visits of the business with their client, employee and price`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.setup()
+            val employee = EmployeeSnapshot.stub()
+            val withAccount = ClientSnapshot.stub(userId = Uuid.random())
+            val withoutAccount = ClientSnapshot.stub(userId = null)
+            val service = ServiceSnapshot.stub(price = Money.parse("USD 10"))
+            val adjusted = fixture.appointment(fixture.dayStart, employee, listOf(service), client = withAccount)
+            val noShow = fixture.appointment(
+                fixture.dayStart + 2.hours,
+                employee,
+                listOf(service),
+                client = withAccount,
+            )
+            val plain = fixture.appointment(fixture.dayStart, employee, listOf(service), client = withoutAccount)
+            val cancelled = fixture.appointment(fixture.dayStart, client = withoutAccount)
+            fixture.appointment(fixture.dayStart, client = withoutAccount)
+            val elsewhere = fixture.appointment(fixture.dayStart, businessId = fixture.otherBusinessId)
+            suspendTransaction {
+                fixture.appointments.markCompletedByUser(adjusted.id)
+                fixture.appointments.adjustPrice(adjusted.id, PriceAdjustment.stub(price = Money.parse("USD 12")))
+                fixture.appointments.markNoShow(noShow.id)
+                fixture.appointments.markCompletedByUser(plain.id)
+                fixture.appointments.cancel(cancelled.id, "Changed plans")
+                fixture.appointments.markCompletedByUser(elsewhere.id)
+            }
+
+            whenn()
+            val visits = suspendTransaction { fixture.sut.getClientVisits(fixture.businessId, null, null) }
+
+            then()
+            assertEquals(
+                setOf(
+                    AnalyticsClientVisit(
+                        withAccount.id,
+                        employee.id,
+                        fixture.dayStart,
+                        AppointmentStatus.COMPLETED,
+                        1200,
+                        true,
+                    ),
+                    AnalyticsClientVisit(
+                        withAccount.id,
+                        employee.id,
+                        fixture.dayStart + 2.hours,
+                        AppointmentStatus.NO_SHOW,
+                        1000,
+                        true,
+                    ),
+                    AnalyticsClientVisit(
+                        withoutAccount.id,
+                        employee.id,
+                        fixture.dayStart,
+                        AppointmentStatus.COMPLETED,
+                        1000,
+                        false,
+                    ),
+                ),
+                visits.toSet(),
+            )
+            assertEquals(3, visits.size)
+        }
+
+    @Test
+    fun `should give only the visits starting from the given time`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val before = fixture.appointment(fixture.dayStart - 1.minutes)
+        val from = fixture.appointment(fixture.dayStart)
+        suspendTransaction {
+            fixture.appointments.markCompletedByUser(before.id)
+            fixture.appointments.markCompletedByUser(from.id)
+        }
+
+        whenn()
+        val visits = suspendTransaction { fixture.sut.getClientVisits(fixture.businessId, null, fixture.dayStart) }
+
+        then()
+        assertEquals(listOf(from.client.id), visits.map { it.clientId })
+    }
+
+    @Test
+    fun `should give only the visits of the given employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        val own = fixture.appointment(fixture.dayStart, employee = employee)
+        val other = fixture.appointment(fixture.dayStart)
+        suspendTransaction {
+            fixture.appointments.markCompletedByUser(own.id)
+            fixture.appointments.markNoShow(other.id)
+        }
+
+        whenn()
+        val visits = suspendTransaction { fixture.sut.getClientVisits(fixture.businessId, employee.userId, null) }
+
+        then()
+        assertEquals(listOf(own.client.id), visits.map { it.clientId })
+    }
+
+    @Test
+    fun `should still give the visits of an erased client by id and without an account`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val client = ClientSnapshot.stub(userId = Uuid.random())
+        val visit = fixture.appointment(fixture.dayStart, client = client)
+        suspendTransaction {
+            fixture.appointments.markCompletedByUser(visit.id)
+            fixture.appointments.anonymizeClient(fixture.businessId, client.id)
+        }
+
+        whenn()
+        val visits = suspendTransaction { fixture.sut.getClientVisits(fixture.businessId, null, null) }
+
+        then()
+        assertEquals(listOf(client.id to false), visits.map { it.clientId to it.hasAccount })
+    }
+
+    @Test
+    fun `should move a visit rescheduled within the edit window from the visits to the scheduled clients`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.setup()
+            val visit = fixture.appointment(fixture.dayStart)
+            suspendTransaction { fixture.appointments.markCompletedByUser(visit.id) }
+            val rescheduledTo = fixture.dayStart + 3.days
+
+            whenn()
+            suspendTransaction {
+                fixture.appointments.reopen(visit.id)
+                fixture.appointments.update(fixture.appointments.get(visit.id).copy(date = rescheduledTo))
+            }
+
+            then()
+            val visits = suspendTransaction { fixture.sut.getClientVisits(fixture.businessId, null, fixture.dayStart) }
+            val scheduled = suspendTransaction {
+                fixture.sut.getScheduledClientIds(fixture.businessId, null, fixture.dayStart + 1.days)
+            }
+            assertEquals(emptyList<AnalyticsClientVisit>(), visits)
+            assertEquals(setOf(visit.client.id), scheduled)
+        }
+
+    @Test
+    fun `should give each client with a scheduled appointment that has not started once`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val now = fixture.dayStart + 12.hours
+        val upcoming = ClientSnapshot.stub()
+        fixture.appointment(now + 1.hours, client = upcoming)
+        fixture.appointment(now + 2.days, client = upcoming)
+        fixture.appointment(now, client = ClientSnapshot.stub())
+        val cancelled = fixture.appointment(now + 1.hours, client = ClientSnapshot.stub())
+        suspendTransaction { fixture.appointments.cancel(cancelled.id, "Changed plans") }
+        fixture.appointment(now + 1.hours, businessId = fixture.otherBusinessId)
+
+        whenn()
+        val clientIds = suspendTransaction { fixture.sut.getScheduledClientIds(fixture.businessId, null, now) }
+
+        then()
+        assertEquals(setOf(upcoming.id), clientIds)
+    }
+
+    @Test
+    fun `should give only the scheduled clients of the given employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        val own = fixture.appointment(fixture.window.endExclusive, employee = employee)
+        fixture.appointment(fixture.window.endExclusive)
+
+        whenn()
+        val clientIds = suspendTransaction {
+            fixture.sut.getScheduledClientIds(fixture.businessId, employee.userId, fixture.dayStart)
+        }
+
+        then()
+        assertEquals(setOf(own.client.id), clientIds)
+    }
+
+    @Test
+    fun `should give the earliest start of the appointments that end late enough but start before the bound`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.setup()
+            val bound = fixture.dayStart
+            val long = listOf(ServiceSnapshot.stub(duration = 3.days + 1.hours))
+            fixture.appointment(bound - 3.days, services = long)
+            fixture.appointment(bound - 2.days, services = long)
+            fixture.appointment(bound - 10.days)
+            fixture.appointment(bound + 1.hours, services = long)
+            fixture.appointment(bound - 5.days, services = long, businessId = fixture.otherBusinessId)
+
+            whenn()
+            val earliest = suspendTransaction {
+                fixture.sut.getEarliestStartEndingFrom(
+                    fixture.businessId,
+                    null,
+                    endingFrom = bound,
+                    startingBefore = bound,
+                )
+            }
+
+            then()
+            assertEquals(bound - 3.days, earliest)
+        }
+
+    @Test
+    fun `should give no earliest start when no appointment before the bound ends late enough`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        fixture.appointment(fixture.dayStart - 1.hours)
+
+        whenn()
+        val earliest = suspendTransaction {
+            fixture.sut.getEarliestStartEndingFrom(
+                fixture.businessId,
+                null,
+                endingFrom = fixture.dayStart,
+                startingBefore = fixture.dayStart,
+            )
+        }
+
+        then()
+        assertNull(earliest)
+    }
+
+    @Test
+    fun `should give the earliest start of the given employee's appointments only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        val long = listOf(ServiceSnapshot.stub(duration = 3.days))
+        fixture.appointment(fixture.dayStart - 2.days, employee = employee, services = long)
+        fixture.appointment(fixture.dayStart - 3.days + 1.hours, services = long)
+
+        whenn()
+        val earliest = suspendTransaction {
+            fixture.sut.getEarliestStartEndingFrom(
+                fixture.businessId,
+                employee.userId,
+                endingFrom = fixture.dayStart,
+                startingBefore = fixture.dayStart,
+            )
+        }
+
+        then()
+        assertEquals(fixture.dayStart - 2.days, earliest)
     }
 }
