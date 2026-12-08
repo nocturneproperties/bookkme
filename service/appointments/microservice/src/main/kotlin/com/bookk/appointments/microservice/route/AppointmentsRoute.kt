@@ -1,5 +1,6 @@
 package com.bookk.appointments.microservice.route
 
+import com.bookk.appointments.microservice.route.api.analytics
 import com.bookk.appointments.microservice.route.api.appointment
 import com.bookk.appointments.microservice.route.api.appointmentInit
 import com.bookk.appointments.microservice.route.api.clientBookings
@@ -17,6 +18,7 @@ fun Routing.appointmentsRoute() {
     settings()
     requests()
     clientBookings()
+    analytics()
     exportUserAppointments()
     exportBusinessAppointments()
 }

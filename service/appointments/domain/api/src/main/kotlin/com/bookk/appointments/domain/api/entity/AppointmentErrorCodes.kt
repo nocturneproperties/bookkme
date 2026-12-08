@@ -30,4 +30,6 @@ object AppointmentErrorCodes {
     const val HISTORY_DATE_RANGE_INVALID = BASE + 34
     const val APPOINTMENTS_DEMO_RESTRICTED = BASE + 35
     const val CLIENT_REMINDERS_INVALID = BASE + 36
+    const val ANALYTICS_RANGE_INVALID = BASE + 37
+    const val ANALYTICS_ACCESS_DENIED = BASE + 38
 }

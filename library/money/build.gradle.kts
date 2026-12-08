@@ -4,4 +4,6 @@ plugins {
 
 dependencies {
     api(libs.joda.money)
+
+    testImplementation(testFixtures(projects.core))
 }

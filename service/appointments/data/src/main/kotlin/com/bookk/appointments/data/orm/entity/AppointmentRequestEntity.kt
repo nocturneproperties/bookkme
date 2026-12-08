@@ -9,13 +9,10 @@ import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.RequestClientSnapshot
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.core.data.DecoratorUuidEntityClass
+import com.bookk.library.money.moneyOfUnscaled
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.dao.with
-import org.joda.money.CurrencyUnit
-import org.joda.money.Money
-import java.math.BigDecimal
-import java.math.BigInteger
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
@@ -68,10 +65,7 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                     id = it.serviceId,
                     name = it.serviceName,
                     groupId = it.serviceGroupId,
-                    price = Money.of(
-                        CurrencyUnit.of(it.priceCurrency),
-                        BigDecimal(BigInteger.valueOf(it.priceUnscaled), it.priceScale),
-                    ),
+                    price = moneyOfUnscaled(it.priceCurrency, it.priceUnscaled, it.priceScale),
                     duration = it.durationMinutes.minutes,
                 )
             },

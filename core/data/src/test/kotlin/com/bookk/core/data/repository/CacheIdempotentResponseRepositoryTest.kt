@@ -18,11 +18,17 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.reflect.KType
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import kotlin.uuid.Uuid
 
 internal class CacheIdempotentResponseRepositoryTest {
 
-    private class SutFixture(cacheClient: CacheClient<String> = InMemoryCacheClient()) {
+    private class SutFixture(
+        val timeSource: TestTimeSource = TestTimeSource(),
+        cacheClient: CacheClient<String> = InMemoryCacheClient(timeSource = timeSource),
+    ) {
         val sut = CacheIdempotentResponseRepository(cacheClient)
         val resource = "POST /api/business"
         val idempotencyKey = IdempotencyKey(Uuid.random().toString())
@@ -97,6 +103,51 @@ internal class CacheIdempotentResponseRepositoryTest {
     }
 
     @Test
+    fun `should keep a stored response until five minutes have passed`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val response = "stored".toByteArray()
+        fixture.lock()
+        fixture.sut.storeResponse(fixture.resource, fixture.idempotencyKey, response)
+        fixture.timeSource += 5.minutes - 1.seconds
+
+        whenn()
+        val record = fixture.lock()
+
+        then()
+        assertArrayEquals(response, record?.response)
+    }
+
+    @Test
+    fun `should forget a stored response after five minutes`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.lock()
+        fixture.sut.storeResponse(fixture.resource, fixture.idempotencyKey, "stored".toByteArray())
+        fixture.timeSource += 5.minutes
+
+        whenn()
+        val record = fixture.lock()
+
+        then()
+        assertNull(record)
+    }
+
+    @Test
+    fun `should free a lock its request never released after five minutes`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.lock()
+        fixture.timeSource += 5.minutes
+
+        whenn()
+        val record = fixture.lock()
+
+        then()
+        assertNull(record)
+    }
+
+    @Test
     fun `should let the key be locked again after release`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -113,7 +164,7 @@ internal class CacheIdempotentResponseRepositoryTest {
     @Test
     fun `should give the lock to only one of two concurrent requests with the same key`() = runUnitTest {
         given()
-        val fixture = SutFixture(SuspendingAfterReadCacheClient())
+        val fixture = SutFixture(cacheClient = SuspendingAfterReadCacheClient())
 
         whenn()
         val records = listOf(async { fixture.lock() }, async { fixture.lock() }).awaitAll()
@@ -126,7 +177,7 @@ internal class CacheIdempotentResponseRepositoryTest {
     @Test
     fun `should lock again when the key expires between the failed lock and the read`() = runUnitTest {
         given()
-        val fixture = SutFixture(KeyExpiredAfterFirstLockAttemptCacheClient())
+        val fixture = SutFixture(cacheClient = KeyExpiredAfterFirstLockAttemptCacheClient())
 
         whenn()
         val record = fixture.lock()

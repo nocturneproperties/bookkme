@@ -36,6 +36,17 @@ private data class PinnedBusinessBeforeDemo(
     @ProtoNumber(6) val ownerUserId: Uuid,
 )
 
+@Serializable
+private data class PinnedBusinessBeforeCurrency(
+    @ProtoNumber(1) val id: Uuid,
+    @ProtoNumber(2) val name: String,
+    @ProtoNumber(3) val address: String,
+    @ProtoNumber(4) val timeZone: TimeZone,
+    @ProtoNumber(5) val schedule: Schedule,
+    @ProtoNumber(6) val ownerUserId: Uuid,
+    @ProtoNumber(7) val demo: Boolean,
+)
+
 internal class BusinessDTOTest {
 
     private val protoBuf = ProtoBuf { encodeDefaults = true }
@@ -63,6 +74,39 @@ internal class BusinessDTOTest {
 
         then()
         assertTrue(dto.demo)
+    }
+
+    @Test
+    fun `should carry the business currency`() = runUnitTest {
+        given()
+        val business = Business.stub(currencyCode = "PLN")
+
+        whenn()
+        val dto = BusinessDTO.from(business)
+
+        then()
+        assertEquals("PLN", dto.currencyCode)
+    }
+
+    @Test
+    fun `should read a business sent before the currency as one without a currency`() = runUnitTest {
+        given()
+        val pinned = PinnedBusinessBeforeCurrency(
+            Uuid.random(),
+            "Name",
+            "Address",
+            TimeZone.UTC,
+            Schedule(),
+            Uuid.random(),
+            demo = false,
+        )
+        val bytes = protoBuf.encodeToByteArray(PinnedBusinessBeforeCurrency.serializer(), pinned)
+
+        whenn()
+        val dto = protoBuf.decodeFromByteArray(BusinessDTO.serializer(), bytes)
+
+        then()
+        assertEquals("", dto.currencyCode)
     }
 
     @Test

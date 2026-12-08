@@ -28,7 +28,7 @@ class CacheIdempotentResponseRepository(
     ) {
         val key = "$resource:$idempotencyKey"
         val value = SerializableIdempotencyResponse(isInProgress = false, response = response)
-        cacheClient.set(key, value, 10.minutes)
+        cacheClient.set(key, value, RESPONSE_TTL)
     }
 
     override suspend fun getResponseOrLock(
@@ -37,7 +37,7 @@ class CacheIdempotentResponseRepository(
     ): IdempotencyResponse? {
         val key = "$resource:$idempotencyKey"
         repeat(LOCK_ATTEMPTS) {
-            if (cacheClient.setIfAbsent(key, inProgressLock(), 10.minutes)) return null
+            if (cacheClient.setIfAbsent(key, inProgressLock(), RESPONSE_TTL)) return null
             val response: SerializableIdempotencyResponse = cacheClient.get(key) ?: return@repeat
             return IdempotencyResponse(
                 isInProgress = response.isInProgress,
@@ -58,7 +58,8 @@ class CacheIdempotentResponseRepository(
         // Responses are deleted automatically
     }
 
-    private companion object {
-        const val LOCK_ATTEMPTS = 3
+    companion object {
+        val RESPONSE_TTL = 5.minutes
+        private const val LOCK_ATTEMPTS = 3
     }
 }

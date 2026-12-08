@@ -72,7 +72,7 @@ internal class SeedDemoAppointmentsImplTest {
             transactionManager,
         )
         val timeZone = TimeZone.of("Europe/Kyiv")
-        val business = BusinessDTO.stub(timeZone = timeZone, demo = true)
+        val business = BusinessDTO.stub(timeZone = timeZone, demo = true, currencyCode = "UAH")
         val settings = AppointmentSettings(business.id, timeZone)
         val employee = Employee.stub(
             businessId = business.id,
@@ -129,7 +129,8 @@ internal class SeedDemoAppointmentsImplTest {
                 match<BusinessSnapshot> {
                     it.id == fixture.business.id &&
                         it.isEnabled &&
-                        it.demo
+                        it.demo &&
+                        it.currency == "UAH"
                 },
             )
         }

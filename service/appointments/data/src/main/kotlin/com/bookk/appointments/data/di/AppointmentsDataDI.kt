@@ -1,5 +1,6 @@
 package com.bookk.appointments.data.di
 
+import com.bookk.appointments.data.datasource.AppointmentAnalyticsDataSourceImpl
 import com.bookk.appointments.data.datasource.AppointmentDataSourceImpl
 import com.bookk.appointments.data.datasource.AppointmentPermissionDataSourceImpl
 import com.bookk.appointments.data.datasource.AppointmentReminderDataSourceImpl
@@ -15,6 +16,7 @@ import com.bookk.appointments.data.datasource.SnapshotCipher
 import com.bookk.appointments.data.datasource.UserDataExportDataSourceImpl
 import com.bookk.appointments.domain.api.APPOINTMENTS_SCHEMA
 import com.bookk.appointments.domain.api.APPOINTMENTS_SHORT_RETENTION_SCHEMA
+import com.bookk.appointments.domain.datasource.AppointmentAnalyticsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentReminderDataSource
@@ -56,6 +58,7 @@ fun appointmentsDataModule(environment: (String) -> String? = System::getenv) = 
         scopedOf(::SavedBusinessDataSourceImpl) bind SavedBusinessDataSource::class
         scopedOf(::AppointmentReminderDataSourceImpl) bind AppointmentReminderDataSource::class
         scopedOf(::ClientAppointmentStatsDataSourceImpl) bind ClientAppointmentStatsDataSource::class
+        scopedOf(::AppointmentAnalyticsDataSourceImpl) bind AppointmentAnalyticsDataSource::class
         scoped { createDatabase(schemaName = APPOINTMENTS_SCHEMA) }
         scoped<TransactionManager> { ExposedTransactionManager(get()) }
     }

@@ -16,6 +16,7 @@ data class BusinessSnapshot(
     @ProtoNumber(6) val schedule: Schedule,
     @ProtoNumber(7) val ownerUserId: Uuid,
     @ProtoNumber(8) val demo: Boolean = false,
+    @ProtoNumber(9) val currency: String,
 ) {
     companion object {
         fun stub(
@@ -27,6 +28,7 @@ data class BusinessSnapshot(
             schedule: Schedule = Schedule(),
             ownerUserId: Uuid = Uuid.random(),
             demo: Boolean = false,
+            currency: String = "USD",
         ): BusinessSnapshot {
             return BusinessSnapshot(
                 id = id,
@@ -37,6 +39,7 @@ data class BusinessSnapshot(
                 schedule = schedule,
                 ownerUserId = ownerUserId,
                 demo = demo,
+                currency = currency,
             )
         }
     }

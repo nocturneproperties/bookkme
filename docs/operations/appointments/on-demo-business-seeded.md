@@ -29,7 +29,7 @@ flowchart TD
     Deleted -- Yes --> Done2([Commit - nothing seeded])
     Deleted -- No --> Exists{AppointmentSettingsDataSource.get businessId exists?}
     Exists -- Yes --> Done3([Commit - already seeded or enabled by the owner])
-    Exists -- No --> Enable[attachBusiness snapshot with demo = business.demo, setPermission owner FULL, settingsDataSource.create - as Enable appointments]
+    Exists -- No --> Enable[attachBusiness snapshot with demo = business.demo and currency = business.currencyCode, setPermission owner FULL, settingsDataSource.create - as Enable appointments]
     Enable --> Lock[AppointmentSettingsDataSource.getForUpdate businessId]
     Lock --> Plan[DemoBookingPlan - 10:00, 13:00, 15:30 on each day from 3 days ago to 3 days ahead, business time zone]
     Plan --> Check{requireBookable and requireFree?}

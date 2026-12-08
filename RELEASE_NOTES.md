@@ -2,7 +2,7 @@
 
 ## 0.23.0
 
-Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, and records when appointments and requests were created, requested and resolved, and numbers the fields in the API documentation.
+Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals for the business app.
 
 ### Clients
 
@@ -23,6 +23,10 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - `AppointmentRequest` has `createdAt` (field 12) and `resolvedAt` (13, when it was approved, declined, withdrawn or cancelled as outdated).
 - Rows from before this release have their real `createdAt` and `resolvedAt` from their last change, and no `requestedAt`; skip rows with an empty time in analytics.
 - The Swagger documentation lists each field's protobuf number and each enum value's number.
+- New `GET /api/appointments/analytics/{businessId}/days?from=&to=` returns `AnalyticsDays`: one `AnalyticsDay` per employee per local day with data, amounts as unscaled integers with the business `currency` (field 1, always set) and its `scale` (field 2) given once; the fields are described in Swagger.
+- `from` and `to` are inclusive local dates at most 92 days apart, else 422 `ANALYTICS_RANGE_INVALID` (300037); the owner gets every employee's rows, an employee only their own, anyone else 403 `ANALYTICS_ACCESS_DENIED` (300038), a suspended employee 403 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` (200034).
+- Working minutes are not sent: the app computes them from the schedules it already has.
+- A price adjustment's `additionalServices`, when not empty, replace the booked services as what was provided instead of being added to them; the analytics per service read them that way.
 - The business data export has the three times on appointments (fields 13 to 15) and `createdAt` on pending requests (field 8); the personal data export has them on appointments (fields 15 to 17) and `createdAt`/`resolvedAt` on requests (fields 12 and 13).
 
 ### Services
@@ -31,10 +35,15 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - A notification for an account deleted before notifications handled it is dropped and logged at info instead of failing into the dead-letter topic and the exhausted-events alert.
 - New jobs `appointments-sendReminders` (every minute, successful runs not logged) and `appointments-deleteSentReminders` (daily); a reminder is sent once per appointment, recipient and start time, a reminder whose time passed before the booking is skipped, and a job down for up to 30 minutes catches up.
 - Appointments migration `V16` adds `appointment_settings.client_reminders` (default 24 hours), the index `appointment_status_date_start`, the tables `appointment_reminder_sent` and `employee_day_summary_sent`, and the columns `appointment.requested_at`, `appointment.resolved_at` and `appointment_request.resolved_at`, filling both `resolved_at` columns from `updatedAt` on rows that are no longer scheduled or pending.
+- `V16` also adds `appointment.price_currency`, `price_scale`, `base_price_unscaled` and `final_price_unscaled`, fills them from the service and price adjustment rows, makes them NOT NULL, and adds the indexes `appointment_analytics` and `appointment_request_analytics`; run `make migration-rehearsal` to see how long the backfill and index take on prod data and that no row is left without a price, which would stop the migration.
+- The business in `business.updated` and the internal business read carries `currencyCode` (field 8); appointments keeps it as the business currency, and an event without it keeps the stored one.
+- `V16` also adds `business_has_appointments.currency`, fills it from each business's booked services and, for the eight prod businesses without appointments, from a list in the script, then makes it NOT NULL; `make migration-rehearsal` fails on it if a business was enabled for appointments since that list was taken.
+- A stored idempotent response, and the lock of a request still running, now expire after 5 minutes instead of 10; an app retry later than that runs the write again, and Valkey needs about half the memory for responses.
 - Notifications migration `V8` adds the five switch columns to `notification_settings`, copies `appointment_enabled` into the personal appointments, personal reminders and business appointments ones, and gives `appointment_enabled` a default; it is no longer used and will be dropped in the next release.
 
 ### Upgrade
 
+- Deploy with `make deploy v=0.23.0 stop_first=1`: a 0.22.0 copy left running next to the new one can't create appointments once the price columns are NOT NULL.
 - Release an app version with the new notification settings and the client reminder choice together with this server: older apps fail to save notification settings, and until then every business reminds clients 24 hours ahead and employees can't turn on the evening summary or the 15-minute reminder.
 - The BookkMe privacy policy and record of processing should list the reminder records kept for a day; update them with this release.
 
