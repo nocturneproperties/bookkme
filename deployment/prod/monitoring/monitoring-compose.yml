@@ -30,7 +30,7 @@ configs:
     name: prometheus_alerts_cfg-v9
     file: prometheus/node_alerts.yml
   prometheus_security_alerts_cfg:
-    name: prometheus_security_alerts_cfg-v2
+    name: prometheus_security_alerts_cfg-v3
     file: prometheus/security_alerts.yml
   prometheus_site_alerts_cfg:
     name: prometheus_site_alerts_cfg-v2
@@ -184,6 +184,12 @@ services:
 
   cadvisor:
     image: ghcr.io/google/cadvisor:v0.60.4
+    command:
+      - '--enable_metrics=cpu,memory,network,oom_event'
+      - '--docker_only=true'
+      - '--housekeeping_interval=10s'
+      - '--store_container_labels=false'
+      - '--whitelisted_container_labels=com.docker.swarm.service.name'
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:rw

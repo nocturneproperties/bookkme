@@ -2,7 +2,7 @@
 
 ## 0.23.0
 
-Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account.
+Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account, and gives more booking rejections their own error code.
 
 ### Clients
 
@@ -34,6 +34,10 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - New `GET /api/business/{businessId}/analytics/clients?from=&to=` returns `ClientAnalytics`: clients created in the inclusive local-date range with an account (`newOnline`, field 1, taken-over clients included) and without (`newByTeam`, 2), and all current clients with (`withAccount`, 3) and without (`withoutAccount`, 4) an account.
 - Only the owner may read it, else 403 `BUSINESS_ANALYTICS_ACCESS_DENIED` (200061); a range that ends before it starts or leaves the years 1970 to 9999 answers 422 `BUSINESS_ANALYTICS_RANGE_INVALID` (200060), and an unknown business 404.
 - A price adjustment's `additionalServices`, when not empty, replace the booked services as what was provided instead of being added to them; the analytics per service read them that way.
+- `POST /api/appointments/request` and `POST /api/appointments/instant` answer an empty service list, a repeated service or a count below 1 with 422 `SERVICE_SELECTION_INVALID` (300024) instead of `SERVICES_VALIDATION_FAILED`, without spending the offer.
+- Both answer an offer older than its 10 minutes with the new 422 `OFFER_EXPIRED` (300040); fetch a new offer and retry, while `SERVICES_VALIDATION_FAILED` (300014) now means only a forged or mismatched offer.
+- `POST /api/appointments/request` and `POST /api/appointments/slots` answer a business that doesn't take appointments with 422 `APPOINTMENTS_NOT_ENABLED` (300030) instead of an empty 404.
+- `QUOTE_TOKEN_ALREADY_USED` and `SERVICES_VALIDATION_FAILED` have corrected messages; apps should show their own text per error code, not the server message.
 - The business data export has the three times on appointments (fields 13 to 15) and `createdAt` on pending requests (field 8); the personal data export has them on appointments (fields 15 to 17) and `createdAt`/`resolvedAt` on requests (fields 12 and 13).
 
 ### Services
@@ -50,6 +54,8 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - Notifications migration `V8` adds the five switch columns to `notification_settings`, copies `appointment_enabled` into the personal appointments, personal reminders and business appointments ones, and gives `appointment_enabled` a default; it is no longer used and will be dropped in the next release.
 - nginx answers unknown paths on the API domain with 404 without looking for a file, so scanner requests no longer log `[error] open() … failed` lines; apply with `make infra tags=nginx` (a reload, no restart).
 - Alloy's memory limit is 384M instead of 256M, since it held at 80% of the old limit in prod and kept `ContainerHighMemoryUsage` firing; apply with `make infra tags=monitoring` (Alloy restarts on every node and resumes from its saved positions).
+- `MariaDBLoginFailed` no longer fires on connections dropped before the login (broken TLS handshakes); a new warning `MariaDBHandshakesAborted` fires on more than 10 of them in 10 minutes; apply with `make infra tags=monitoring`.
+- cAdvisor collects only the CPU, memory, network and OOM metrics and the service-name label that the dashboards use, so the database worker's cAdvisor answers within the scrape timeout and `TargetDown` stops firing for it; apply with `make infra tags=monitoring`.
 
 ### Upgrade
 

@@ -324,6 +324,54 @@ internal class CreateInstantAppointmentImplTest {
     }
 
     @Test
+    fun `should refuse a service with a non-positive count before using the offer`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val draft = fixture.draft.copy(
+            services = listOf(RequestedService.stub(serviceId = fixture.service.id, count = 0)),
+        )
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, draft)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateInstantAppointment.Error.InvalidServiceSelection)
+        coVerify(exactly = 0) { fixture.requestDataSource.reserveOfferToken(any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should refuse the same service listed twice before using the offer`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val twice = List(2) { RequestedService.stub(serviceId = fixture.service.id, count = 1) }
+        val draft = fixture.draft.copy(services = twice)
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, draft)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateInstantAppointment.Error.InvalidServiceSelection)
+        coVerify(exactly = 0) { fixture.requestDataSource.reserveOfferToken(any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should refuse a booking without services before using the offer`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val draft = fixture.draft.copy(services = emptyList())
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, draft)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateInstantAppointment.Error.InvalidServiceSelection)
+        coVerify(exactly = 0) { fixture.requestDataSource.reserveOfferToken(any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
     fun `should refuse a quote token issued for another business`() = runUnitTest {
         given()
         val fixture = SutFixture()

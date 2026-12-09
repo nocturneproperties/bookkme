@@ -120,6 +120,8 @@ tests:
     input_series:
       - series: 'mysql_global_status_aborted_connects{job="mariadb"}'
         values: '0 0 1 1 1'
+      - series: 'mysql_global_status_aborted_connects_preauth{job="mariadb"}'
+        values: '0 0 0 0 0'
       - series: 'mysql_global_status_access_denied_errors{job="mariadb"}'
         values: '0 0 1 1 1'
     promql_expr_test:
@@ -132,11 +134,79 @@ tests:
         eval_time: 4m
         exp_samples: []
 
+  - name: a failed database login fires even when the exporter has no pre-login counter
+    interval: 1m
+    input_series:
+      - series: 'mysql_global_status_aborted_connects{job="mariadb"}'
+        values: '0 0 1 1 1'
+      - series: 'mysql_global_status_access_denied_errors{job="mariadb"}'
+        values: '0 0 1 1 1'
+    promql_expr_test:
+      - expr: ALERTS{alertname="MariaDBLoginFailed", alertstate="firing"}
+        eval_time: 4m
+        exp_samples:
+          - labels: 'ALERTS{alertname="MariaDBLoginFailed", alertstate="firing", severity="critical"}'
+            value: 1
+
   - name: a privilege refusal fires on its own
     interval: 1m
     input_series:
       - series: 'mysql_global_status_aborted_connects{job="mariadb"}'
         values: '0 0 0 0 0'
+      - series: 'mysql_global_status_aborted_connects_preauth{job="mariadb"}'
+        values: '0 0 0 0 0'
+      - series: 'mysql_global_status_access_denied_errors{job="mariadb"}'
+        values: '0 0 1 1 1'
+    promql_expr_test:
+      - expr: ALERTS{alertname="MariaDBAccessDenied", alertstate="firing"}
+        eval_time: 4m
+        exp_samples:
+          - labels: 'ALERTS{alertname="MariaDBAccessDenied", alertstate="firing", severity="warning"}'
+            value: 1
+      - expr: ALERTS{alertname="MariaDBLoginFailed", alertstate="firing"}
+        eval_time: 4m
+        exp_samples: []
+
+  - name: a few connections dropped before login fire nothing
+    interval: 1m
+    input_series:
+      - series: 'mysql_global_status_aborted_connects{job="mariadb"}'
+        values: '0 0 3 3 3'
+      - series: 'mysql_global_status_aborted_connects_preauth{job="mariadb"}'
+        values: '0 0 3 3 3'
+      - series: 'mysql_global_status_access_denied_errors{job="mariadb"}'
+        values: '0 0 0 0 0'
+    promql_expr_test:
+      - expr: ALERTS{alertname=~"MariaDBLoginFailed|MariaDBAccessDenied|MariaDBHandshakesAborted"}
+        eval_time: 4m
+        exp_samples: []
+
+  - name: many connections dropped before login fire as handshakes, not as logins
+    interval: 1m
+    input_series:
+      - series: 'mysql_global_status_aborted_connects{job="mariadb"}'
+        values: '0 0 12 12 12'
+      - series: 'mysql_global_status_aborted_connects_preauth{job="mariadb"}'
+        values: '0 0 12 12 12'
+      - series: 'mysql_global_status_access_denied_errors{job="mariadb"}'
+        values: '0 0 0 0 0'
+    promql_expr_test:
+      - expr: ALERTS{alertname="MariaDBHandshakesAborted", alertstate="firing"}
+        eval_time: 4m
+        exp_samples:
+          - labels: 'ALERTS{alertname="MariaDBHandshakesAborted", alertstate="firing", severity="warning"}'
+            value: 1
+      - expr: ALERTS{alertname=~"MariaDBLoginFailed|MariaDBAccessDenied"}
+        eval_time: 4m
+        exp_samples: []
+
+  - name: a privilege refusal still fires while connections drop before login
+    interval: 1m
+    input_series:
+      - series: 'mysql_global_status_aborted_connects{job="mariadb"}'
+        values: '0 0 4 4 4'
+      - series: 'mysql_global_status_aborted_connects_preauth{job="mariadb"}'
+        values: '0 0 4 4 4'
       - series: 'mysql_global_status_access_denied_errors{job="mariadb"}'
         values: '0 0 1 1 1'
     promql_expr_test:

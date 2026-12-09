@@ -33,5 +33,21 @@ interface CreateAppointmentRequest {
                 message = "A demo account can't book appointments, upgrade the account first",
             ),
             Error
+
+        class InvalidServiceSelection :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = AppointmentErrorCodes.SERVICE_SELECTION_INVALID,
+                message = "Services must be a non-empty list of distinct services with positive counts",
+            ),
+            Error
+
+        class AppointmentsNotEnabled :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = AppointmentErrorCodes.APPOINTMENTS_NOT_ENABLED,
+                message = "This business does not take appointments",
+            ),
+            Error
     }
 }
