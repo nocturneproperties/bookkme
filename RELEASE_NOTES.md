@@ -48,6 +48,8 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - `V16` also adds the indexes `appointment_analytics_visits`, `appointment_analytics_employee_visits` and `appointment_business_id_date_end` on `appointment` and the column `business_has_appointments.visits_rewritten_at`; `make migration-rehearsal` shows how long the indexes take on prod data.
 - A stored idempotent response, and the lock of a request still running, now expire after 5 minutes instead of 10; an app retry later than that runs the write again, and Valkey needs about half the memory for responses.
 - Notifications migration `V8` adds the five switch columns to `notification_settings`, copies `appointment_enabled` into the personal appointments, personal reminders and business appointments ones, and gives `appointment_enabled` a default; it is no longer used and will be dropped in the next release.
+- nginx answers unknown paths on the API domain with 404 without looking for a file, so scanner requests no longer log `[error] open() … failed` lines; apply with `make infra tags=nginx` (a reload, no restart).
+- Alloy's memory limit is 384M instead of 256M, since it held at 80% of the old limit in prod and kept `ContainerHighMemoryUsage` firing; apply with `make infra tags=monitoring` (Alloy restarts on every node and resumes from its saved positions).
 
 ### Upgrade
 
