@@ -17,6 +17,7 @@ internal class PriceAdjustmentServiceEntity(id: EntityID<Uuid>) : UuidEntity(id)
     var serviceId by PriceAdjustmentServicesTable.serviceId
     var serviceName by PriceAdjustmentServicesTable.serviceName
     var serviceGroupId by PriceAdjustmentServicesTable.serviceGroupId
+    var serviceGroupName by PriceAdjustmentServicesTable.serviceGroupName
     var priceCurrency by PriceAdjustmentServicesTable.priceCurrency
     var priceUnscaled by PriceAdjustmentServicesTable.priceUnscaled
     var priceScale by PriceAdjustmentServicesTable.priceScale
@@ -28,6 +29,7 @@ internal class PriceAdjustmentServiceEntity(id: EntityID<Uuid>) : UuidEntity(id)
             id = serviceId,
             name = serviceName,
             groupId = serviceGroupId,
+            groupName = serviceGroupName,
             price = moneyOfUnscaled(priceCurrency, priceUnscaled, priceScale),
             duration = durationMinutes.minutes,
         )
@@ -41,6 +43,7 @@ internal class PriceAdjustmentServiceEntity(id: EntityID<Uuid>) : UuidEntity(id)
             serviceId = service.id
             serviceName = service.name
             serviceGroupId = service.groupId
+            serviceGroupName = service.groupName
             priceCurrency = service.price.currencyUnit.code
             priceUnscaled = service.price.unscaled()
             priceScale = service.price.amount.scale()

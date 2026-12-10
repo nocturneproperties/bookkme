@@ -125,6 +125,7 @@ erDiagram
         uuid service_id "logical FK -> business.service.id"
         string service_name
         uuid service_group_id "logical FK -> business.service_group.id"
+        string service_group_name "group name when booked; rows before 0.23.0 backfilled from a list in V16"
         string price_currency
         long price_unscaled
         int price_scale
@@ -150,6 +151,7 @@ erDiagram
         uuid service_id "logical FK -> business.service.id"
         string service_name
         uuid service_group_id "logical FK -> business.service_group.id"
+        string service_group_name "group name when booked; rows before 0.23.0 backfilled from a list in V16"
         string price_currency
         long price_unscaled
         int price_scale
@@ -187,6 +189,7 @@ erDiagram
         uuid service_id "logical FK -> business.service.id"
         string service_name
         uuid service_group_id "logical FK -> business.service_group.id"
+        string service_group_name "group name when booked; rows before 0.23.0 backfilled from a list in V16"
         string price_currency
         long price_unscaled
         int price_scale

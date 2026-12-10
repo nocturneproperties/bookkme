@@ -33,4 +33,5 @@ object AppointmentErrorCodes {
     const val ANALYTICS_RANGE_INVALID = BASE + 37
     const val ANALYTICS_ACCESS_DENIED = BASE + 38
     const val ANALYTICS_SYNC_TOKEN_INVALID = BASE + 39
+    const val OFFER_EXPIRED = BASE + 40
 }

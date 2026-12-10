@@ -34,6 +34,14 @@ interface GetAvailableSlots {
                 message = "The date range must not end before it starts and must span at most $MAX_DAYS days",
             ),
             Error
+
+        class AppointmentsNotEnabled :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = AppointmentErrorCodes.APPOINTMENTS_NOT_ENABLED,
+                message = "This business does not take appointments",
+            ),
+            Error
     }
 
     companion object {

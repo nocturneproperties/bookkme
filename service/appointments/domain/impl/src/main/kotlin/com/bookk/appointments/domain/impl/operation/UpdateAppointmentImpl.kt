@@ -145,11 +145,14 @@ internal class UpdateAppointmentImpl(
 
     private fun Employee.toSnapshot() = EmployeeSnapshot(id = id, userId = userId, fullName = "$name $lastName".trim())
 
-    private fun Service.toSnapshot() = ServiceSnapshot(
-        id = id,
-        name = name,
-        groupId = group.id,
-        price = price,
-        duration = duration,
-    )
+    private fun Service.toSnapshot(): ServiceSnapshot {
+        return ServiceSnapshot(
+            id = id,
+            name = name,
+            groupId = group.id,
+            groupName = group.name,
+            price = price,
+            duration = duration,
+        )
+    }
 }

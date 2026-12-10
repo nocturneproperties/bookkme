@@ -5,10 +5,13 @@ import com.bookk.appointments.domain.api.entity.AppointmentRequestDraft
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.BookingQuoteError
+import com.bookk.appointments.domain.api.entity.RequestedService
 import com.bookk.appointments.domain.api.operation.CreateAppointment
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest
+import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.AppointmentsNotEnabled
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.DateInThePastNotAllowed
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.DemoRestricted
+import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.InvalidServiceSelection
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.PendingRequestsLimitReached
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
@@ -54,7 +57,15 @@ internal class CreateAppointmentRequestImpl(
 
     override suspend fun invoke(userId: Uuid, draft: AppointmentRequestDraft, isDemo: Boolean): Result<Unit> {
         if (isDemo) return Result.failure(DemoRestricted())
+        if (!draft.services.isValidSelection()) return Result.failure(InvalidServiceSelection())
         return reserveAndBook(userId, draft)
+    }
+
+    private fun List<RequestedService>.isValidSelection(): Boolean {
+        val serviceIds = map { it.serviceId }
+        val hasPositiveCounts = all { it.count > 0 }
+        val isDistinct = serviceIds.distinct().size == serviceIds.size
+        return isNotEmpty() && hasPositiveCounts && isDistinct
     }
 
     private suspend fun reserveAndBook(
@@ -92,7 +103,7 @@ internal class CreateAppointmentRequestImpl(
         if (deletedClientDataSource.isDeletedForShare(request.businessId, request.client.id)) {
             throw Error.OperationNotAllowed()
         }
-        val settings = settingsDataSource.getForUpdate(request.businessId) ?: throw Error.NotFound()
+        val settings = settingsDataSource.getForUpdate(request.businessId) ?: throw AppointmentsNotEnabled()
 
         if (settings.automaticApproval) {
             return@transaction createAppointment.createBypassingPermissions(request, employeeSchedule)

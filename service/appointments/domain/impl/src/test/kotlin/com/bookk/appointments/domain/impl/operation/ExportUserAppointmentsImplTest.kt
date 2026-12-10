@@ -47,7 +47,12 @@ internal class ExportUserAppointmentsImplTest {
         val businessId = Uuid.random()
         val someoneElse = Uuid.random()
         val readInTransaction = mutableListOf<Boolean>()
-        val service = ServiceSnapshot(Uuid.random(), "Haircut", Uuid.random(), Money.parse("UAH 450.00"), 45.minutes)
+        val service = ServiceSnapshot.stub(
+            price = Money.parse("UAH 450.00"),
+            duration = 45.minutes,
+            name = "Haircut",
+            groupName = "Hair",
+        )
 
         init {
             transactionManager.mockTransaction()
@@ -157,7 +162,7 @@ internal class ExportUserAppointmentsImplTest {
                 start = Instant.fromEpochMilliseconds(3_600_000),
                 end = appointment.dateEnd,
                 status = "CANCELLED",
-                services = listOf(ServiceExport("Haircut", "UAH 450.00", durationMinutes = 45)),
+                services = listOf(ServiceExport("Haircut", "UAH 450.00", durationMinutes = 45, groupName = "Hair")),
                 employeeName = appointment.employee.fullName,
                 client = ClientDetailsExport(
                     "Olena Koval",
@@ -169,7 +174,7 @@ internal class ExportUserAppointmentsImplTest {
                 cancellationReason = "client is ill",
                 priceAdjustment = PriceAdjustmentExport(
                     "UAH 500.00",
-                    List(2) { ServiceExport("Haircut", "UAH 450.00", durationMinutes = 45) },
+                    List(2) { ServiceExport("Haircut", "UAH 450.00", durationMinutes = 45, groupName = "Hair") },
                     reason = "extra styling",
                 ),
                 completedBy = "USER",
@@ -200,10 +205,16 @@ internal class ExportUserAppointmentsImplTest {
         assertNull(exported.client)
         assertNull(exported.cancellationReason)
         assertEquals(
-            PriceAdjustmentExport("UAH 500.00", List(2) { ServiceExport("Haircut", "UAH 450.00", 45) }, reason = null),
+            PriceAdjustmentExport(
+                "UAH 500.00",
+                List(2) {
+                    ServiceExport("Haircut", "UAH 450.00", 45, groupName = "Hair")
+                },
+                reason = null,
+            ),
             exported.priceAdjustment,
         )
-        assertEquals(listOf(ServiceExport("Haircut", "UAH 450.00", 45)), exported.services)
+        assertEquals(listOf(ServiceExport("Haircut", "UAH 450.00", 45, groupName = "Hair")), exported.services)
         assertEquals("CANCELLED", exported.status)
     }
 
@@ -298,7 +309,7 @@ internal class ExportUserAppointmentsImplTest {
                 start = request.date,
                 end = request.dateEnd,
                 status = "DECLINED",
-                services = listOf(ServiceExport("Haircut", "UAH 450.00", 45)),
+                services = listOf(ServiceExport("Haircut", "UAH 450.00", 45, groupName = "Hair")),
                 employeeName = request.employee.fullName,
                 client = ClientDetailsExport(
                     "Olena Koval",

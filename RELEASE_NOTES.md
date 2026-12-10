@@ -2,7 +2,7 @@
 
 ## 0.23.0
 
-Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account.
+Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account, gives more booking rejections their own error code, and records the group name each service was booked under.
 
 ### Clients
 
@@ -34,24 +34,36 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - New `GET /api/business/{businessId}/analytics/clients?from=&to=` returns `ClientAnalytics`: clients created in the inclusive local-date range with an account (`newOnline`, field 1, taken-over clients included) and without (`newByTeam`, 2), and all current clients with (`withAccount`, 3) and without (`withoutAccount`, 4) an account.
 - Only the owner may read it, else 403 `BUSINESS_ANALYTICS_ACCESS_DENIED` (200061); a range that ends before it starts or leaves the years 1970 to 9999 answers 422 `BUSINESS_ANALYTICS_RANGE_INVALID` (200060), and an unknown business 404.
 - A price adjustment's `additionalServices`, when not empty, replace the booked services as what was provided instead of being added to them; the analytics per service read them that way.
+- `POST /api/appointments/request` and `POST /api/appointments/instant` answer an empty service list, a repeated service or a count below 1 with 422 `SERVICE_SELECTION_INVALID` (300024) instead of `SERVICES_VALIDATION_FAILED`, without spending the offer.
+- Both answer an offer older than its 10 minutes with the new 422 `OFFER_EXPIRED` (300040); fetch a new offer and retry, while `SERVICES_VALIDATION_FAILED` (300014) now means only a forged or mismatched offer.
+- `POST /api/appointments/request` and `POST /api/appointments/slots` answer a business that doesn't take appointments with 422 `APPOINTMENTS_NOT_ENABLED` (300030) instead of an empty 404.
+- `QUOTE_TOKEN_ALREADY_USED` and `SERVICES_VALIDATION_FAILED` have corrected messages; apps should show their own text per error code, not the server message.
+- `ServiceSnapshot` (in appointments, requests and price adjustments) has `groupName` (field 6), the service group's name at booking time; show it instead of looking up the current group by `groupId`.
+- `ServiceExport` in both data exports has `groupName` (field 4).
 - The business data export has the three times on appointments (fields 13 to 15) and `createdAt` on pending requests (field 8); the personal data export has them on appointments (fields 15 to 17) and `createdAt`/`resolvedAt` on requests (fields 12 and 13).
 
 ### Services
 
 - New events `appointment.reminder`, `appointment.employee_reminder` and `appointment.employee_day_summary`, consumed by notifications.
+- The job `business-indexClientContacts` is removed; it indexed clients stored before 0.21.0 for search and has completed in prod.
 - A notification for an account deleted before notifications handled it is dropped and logged at info instead of failing into the dead-letter topic and the exhausted-events alert.
 - New jobs `appointments-sendReminders` (every minute, successful runs not logged) and `appointments-deleteSentReminders` (daily); a reminder is sent once per appointment, recipient and start time, a reminder whose time passed before the booking is skipped, and a job down for up to 30 minutes catches up.
 - Appointments migration `V16` adds `appointment_settings.client_reminders` (default 24 hours), the index `appointment_status_date_start`, the tables `appointment_reminder_sent` and `employee_day_summary_sent`, and the columns `appointment.requested_at`, `appointment.resolved_at` and `appointment_request.resolved_at`, filling both `resolved_at` columns from `updatedAt` on rows that are no longer scheduled or pending.
 - `V16` also adds `appointment.price_currency`, `price_scale`, `base_price_unscaled` and `final_price_unscaled`, fills them from the service and price adjustment rows, makes them NOT NULL, and adds the indexes `appointment_analytics` and `appointment_request_analytics`; run `make migration-rehearsal` to see how long the backfill and index take on prod data and that no row is left without a price, which would stop the migration.
+- `V16` also adds `service_group_name` to `appointment_services`, `appointment_request_services` and `appointment_price_adjustment_services`, fills it from a list of prod and dev groups in the script, then makes it NOT NULL; `make migration-rehearsal` fails on it if a service from a group created since that list was taken has been booked.
 - The business in `business.updated` and the internal business read carries `currencyCode` (field 8); appointments keeps it as the business currency, and an event without it keeps the stored one.
 - `V16` also adds `business_has_appointments.currency`, fills it from each business's booked services and, for the eight prod businesses without appointments, from a list in the script, then makes it NOT NULL; `make migration-rehearsal` fails on it if a business was enabled for appointments since that list was taken.
 - `V16` also adds the indexes `appointment_analytics_visits`, `appointment_analytics_employee_visits` and `appointment_business_id_date_end` on `appointment` and the column `business_has_appointments.visits_rewritten_at`; `make migration-rehearsal` shows how long the indexes take on prod data.
 - A stored idempotent response, and the lock of a request still running, now expire after 5 minutes instead of 10; an app retry later than that runs the write again, and Valkey needs about half the memory for responses.
 - Notifications migration `V8` adds the five switch columns to `notification_settings`, copies `appointment_enabled` into the personal appointments, personal reminders and business appointments ones, and gives `appointment_enabled` a default; it is no longer used and will be dropped in the next release.
+- nginx answers unknown paths on the API domain with 404 without looking for a file, so scanner requests no longer log `[error] open() … failed` lines; apply with `make infra tags=nginx` (a reload, no restart).
+- Alloy's memory limit is 384M instead of 256M, since it held at 80% of the old limit in prod and kept `ContainerHighMemoryUsage` firing; apply with `make infra tags=monitoring` (Alloy restarts on every node and resumes from its saved positions).
+- `MariaDBLoginFailed` no longer fires on connections dropped before the login (broken TLS handshakes); a new warning `MariaDBHandshakesAborted` fires on more than 10 of them in 10 minutes; apply with `make infra tags=monitoring`.
+- cAdvisor collects only the CPU, memory, network and OOM metrics and the service-name label that the dashboards use, so the database worker's cAdvisor answers within the scrape timeout and `TargetDown` stops firing for it; apply with `make infra tags=monitoring`.
 
 ### Upgrade
 
-- Deploy with `make deploy v=0.23.0 stop_first=1`: a 0.22.0 copy left running next to the new one can't create appointments once the price columns are NOT NULL.
+- Deploy with `make deploy v=0.23.0 stop_first=1`: a 0.22.0 copy left running next to the new one can't create appointments once the price and service group name columns are NOT NULL.
 - Release an app version with the new notification settings and the client reminder choice together with this server: older apps fail to save notification settings, and until then every business reminds clients 24 hours ahead and employees can't turn on the evening summary or the 15-minute reminder.
 - The BookkMe privacy policy and record of processing should list the reminder records kept for a day; update them with this release.
 

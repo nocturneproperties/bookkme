@@ -7,14 +7,11 @@ import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.RequestClientSnapshot
-import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.core.data.DecoratorUuidEntityClass
-import com.bookk.library.money.moneyOfUnscaled
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.dao.with
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
 
 internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
@@ -60,15 +57,7 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 userId = clientUserId,
                 erased = snapshot.isClientErased,
             ),
-            services = services.map {
-                ServiceSnapshot(
-                    id = it.serviceId,
-                    name = it.serviceName,
-                    groupId = it.serviceGroupId,
-                    price = moneyOfUnscaled(it.priceCurrency, it.priceUnscaled, it.priceScale),
-                    duration = it.durationMinutes.minutes,
-                )
-            },
+            services = services.map { it.domain() },
             date = dateStart,
             note = client.note,
             status = status,

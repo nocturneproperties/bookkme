@@ -36,8 +36,8 @@ fun Routing.clientBookings() {
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.appointments.microservice.route.api.model.AvailableSlotsRequest]
          * Response: 200 application/protobuf [com.bookk.appointments.domain.api.entity.DaySlots]+ Free slots per date
-         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] The business does not take appointments<br>BUSINESS_EMPLOYEE_NOT_EXISTS (200024) Employee with this id is missing
-         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Get available slots errors<br>SERVICE_SELECTION_INVALID (300024) Services must be a non-empty list of distinct services with positive counts, at most 100 in total<br>SLOT_RANGE_INVALID (300033) The date range must not end before it starts and must span at most 31 days<br>BUSINESS_QUOTE_SERVICE_NOT_FOUND (200013) One or more services not found<br>BUSINESS_EMPLOYEE_SUSPENDED (200033) Employee is suspended and cannot be booked
+         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Get available slots errors<br>BUSINESS_EMPLOYEE_NOT_EXISTS (200024) Employee with this id is missing
+         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Get available slots errors<br>APPOINTMENTS_NOT_ENABLED (300030) This business does not take appointments<br>SERVICE_SELECTION_INVALID (300024) Services must be a non-empty list of distinct services with positive counts, at most 100 in total<br>SLOT_RANGE_INVALID (300033) The date range must not end before it starts and must span at most 31 days<br>BUSINESS_QUOTE_SERVICE_NOT_FOUND (200013) One or more services not found<br>BUSINESS_EMPLOYEE_SUSPENDED (200033) Employee is suspended and cannot be booked
          */
         post<Api.Appointment.Slots> {
             val body = call.receive<AvailableSlotsRequest>()

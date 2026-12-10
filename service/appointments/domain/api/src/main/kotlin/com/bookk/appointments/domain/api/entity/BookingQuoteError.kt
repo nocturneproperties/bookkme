@@ -23,12 +23,18 @@ sealed class BookingQuoteError(statusCode: HttpStatusCode, code: Int, message: S
     class ServicesSignatureMiss : BookingQuoteError(
         HttpStatusCode.BadRequest,
         AppointmentErrorCodes.SERVICES_VALIDATION_FAILED,
-        "Quote token invalid or requested services does not match with the quote token",
+        "The offer is invalid or does not match the requested services",
     )
 
     class TokenAlreadyUsed : BookingQuoteError(
         HttpStatusCode.UnprocessableEntity,
         AppointmentErrorCodes.QUOTE_TOKEN_ALREADY_USED,
-        "Quote token invalid or requested services does not match with the quote token",
+        "This offer was already used for a booking, get a new offer",
+    )
+
+    class OfferExpired : BookingQuoteError(
+        HttpStatusCode.UnprocessableEntity,
+        AppointmentErrorCodes.OFFER_EXPIRED,
+        "The offer expired, get a new offer",
     )
 }

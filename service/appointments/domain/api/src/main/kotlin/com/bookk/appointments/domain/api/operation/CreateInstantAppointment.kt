@@ -18,5 +18,13 @@ interface CreateInstantAppointment {
                 message = "Appointment date is in the past",
             ),
             Error
+
+        class InvalidServiceSelection :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = AppointmentErrorCodes.SERVICE_SELECTION_INVALID,
+                message = "Services must be a non-empty list of distinct services with positive counts",
+            ),
+            Error
     }
 }

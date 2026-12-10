@@ -31,7 +31,6 @@ import com.bookk.business.domain.api.client.operation.GetClientAnalytics
 import com.bookk.business.domain.api.client.operation.GetClients
 import com.bookk.business.domain.api.client.operation.GetClientsByIds
 import com.bookk.business.domain.api.client.operation.ImportClients
-import com.bookk.business.domain.api.client.operation.IndexClientContacts
 import com.bookk.business.domain.api.client.operation.RecordClientVisit
 import com.bookk.business.domain.api.client.operation.UpdateClient
 import com.bookk.business.domain.api.employee.operation.CreateEmployeeInvitation
@@ -95,7 +94,6 @@ import com.bookk.business.domain.impl.operation.client.GetClientImpl
 import com.bookk.business.domain.impl.operation.client.GetClientsByIdsImpl
 import com.bookk.business.domain.impl.operation.client.GetClientsImpl
 import com.bookk.business.domain.impl.operation.client.ImportClientsImpl
-import com.bookk.business.domain.impl.operation.client.IndexClientContactsImpl
 import com.bookk.business.domain.impl.operation.client.RecordClientVisitImpl
 import com.bookk.business.domain.impl.operation.client.UpdateClientImpl
 import com.bookk.business.domain.impl.operation.demo.SeedDemoBusinessImpl
@@ -176,7 +174,6 @@ fun businessDomainModule() = module {
         scopedOf(::GetClientsByIdsImpl) bind GetClientsByIds::class
         scopedOf(::GetClientAnalyticsImpl) bind GetClientAnalytics::class
         scopedOf(::GetClientsImpl) bind GetClients::class
-        scopedOf(::IndexClientContactsImpl) bind IndexClientContacts::class
         scopedOf(::GetOwnedBusinessMemberIdsImpl) bind GetOwnedBusinessMemberIds::class
         scopedOf(::DeleteClientImpl) bind DeleteClient::class
         scopedOf(::ExportUserBusinessDataImpl) bind ExportUserBusinessData::class

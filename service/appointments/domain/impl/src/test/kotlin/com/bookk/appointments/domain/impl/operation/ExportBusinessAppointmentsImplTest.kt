@@ -55,7 +55,12 @@ internal class ExportBusinessAppointmentsImplTest {
             )
         val businessId = Uuid.random()
         val readInTransaction = mutableListOf<Boolean>()
-        val service = ServiceSnapshot(Uuid.random(), "Haircut", Uuid.random(), Money.parse("UAH 450.00"), 45.minutes)
+        val service = ServiceSnapshot.stub(
+            price = Money.parse("UAH 450.00"),
+            duration = 45.minutes,
+            name = "Haircut",
+            groupName = "Hair",
+        )
         val employee = EmployeeSnapshot.stub().copy(fullName = "Olena Koval")
         val client = ClientSnapshot.stub(
             userId = Uuid.random(),
@@ -112,7 +117,7 @@ internal class ExportBusinessAppointmentsImplTest {
                     start = appointment.date,
                     end = appointment.dateEnd,
                     status = "COMPLETED",
-                    services = listOf(ServiceExport("Haircut", "UAH 450.00", 45)),
+                    services = listOf(ServiceExport("Haircut", "UAH 450.00", 45, groupName = "Hair")),
                     employee = EmployeeExport(fixture.employee.id, "Olena Koval"),
                     client = ClientExport(
                         fixture.client.id,
@@ -181,7 +186,7 @@ internal class ExportBusinessAppointmentsImplTest {
                     id = request.id,
                     start = request.date,
                     end = request.dateEnd,
-                    services = listOf(ServiceExport("Haircut", "UAH 450.00", 45)),
+                    services = listOf(ServiceExport("Haircut", "UAH 450.00", 45, groupName = "Hair")),
                     employee = EmployeeExport(fixture.employee.id, "Olena Koval"),
                     client = ClientExport(
                         fixture.requestingClient.id,

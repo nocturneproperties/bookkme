@@ -30,7 +30,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
-import com.bookk.core.domain.entity.Error as CoreError
 
 internal class GetAvailableSlotsImpl(
     private val settingsDataSource: AppointmentSettingsDataSource,
@@ -54,8 +53,8 @@ internal class GetAvailableSlotsImpl(
         if (!isValidRange(from, to)) return Result.failure(Error.InvalidRange())
         return runSuspendCatching {
             val settings = transactionManager.transactionOrThrow {
-                if (!subscriptionDataSource.isBusinessEnabled(businessId)) throw CoreError.NotFound()
-                settingsDataSource.get(businessId) ?: throw CoreError.NotFound()
+                if (!subscriptionDataSource.isBusinessEnabled(businessId)) throw Error.AppointmentsNotEnabled()
+                settingsDataSource.get(businessId) ?: throw Error.AppointmentsNotEnabled()
             }
             val context = businessClient
                 .getAppointmentRescheduleContext(businessId, employeeId, services.map { it.serviceId }, false)

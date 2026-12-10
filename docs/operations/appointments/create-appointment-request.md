@@ -25,10 +25,14 @@ booking attaches to, it is always the authenticated `userId`. Multiple
 instances of the same service are requested explicitly, not by repeating an
 id: `draft.services` is a `List<RequestedService>` (`serviceId` + `count`,
 e.g. `RequestedService(serviceX, 5)` for 5 counts of service X), one entry
-per distinct service — rejected up front with `SERVICES_VALIDATION_FAILED`
-if any entry's `count` is not positive, or if the same `serviceId` appears
+per distinct service — rejected up front, before the offer token is reserved
+or a transaction opens, with 422 `SERVICE_SELECTION_INVALID` if the list is
+empty, any entry's `count` is not positive, or the same `serviceId` appears
 in more than one entry (a client must fold that into a single entry's
-`count`, not send two entries for the same service). Once that shape is
+`count`, not send two entries for the same service). An offer older than its
+10 minutes answers 422 `OFFER_EXPIRED`, so the app can fetch a new one; a
+forged or mismatched one answers 400 `SERVICES_VALIDATION_FAILED`, and a
+business without appointment settings 422 `APPOINTMENTS_NOT_ENABLED`. Once that shape is
 validated, `draft.services` is already the distinct id + count map the rest
 of the operation needs — no flattening — and it's compared directly against
 the quote's claimed counts (`draft.services.associate { serviceId to count
@@ -118,19 +122,18 @@ flowchart TD
     Auth -- No --> R401([401 Unauthorized])
     Auth -- Yes --> Demo{AppPrincipal.isDemo?}
     Demo -- Yes --> R422demo([422 APPOINTMENTS_DEMO_RESTRICTED 300035 - no transaction, offer token untouched])
-    Demo -- No --> Reserve{requestDataSource.reserveOfferToken offerToken - atomic SET NX EX 10m}
-    Reserve -- already reserved --> R422a([422 TOKEN_ALREADY_USED 300016 - reservation left untouched])
-    Reserve -- reserved --> CountCheck{every RequestedService.count > 0?}
-    CountCheck -- No --> R422i([422 SERVICES_VALIDATION_FAILED 300014])
-    CountCheck -- Yes --> DistinctCheck{draft.services has no duplicate serviceId?}
-    DistinctCheck -- No --> R422j([422 SERVICES_VALIDATION_FAILED 300014])
-    DistinctCheck -- Yes --> Verify[Verify offerToken signature - SERVICE_QUOTE - business key from /jwks.json by kid]
-    Verify -- invalid signature --> R422b([422 SERVICES_VALIDATION_FAILED 300014])
+    Demo -- No --> Selection{"draft.services not empty, every count > 0, no duplicate serviceId?"}
+    Selection -- No --> R422i([422 SERVICE_SELECTION_INVALID 300024 - no transaction, offer token untouched])
+    Selection -- Yes --> Reserve{requestDataSource.reserveOfferToken offerToken - atomic SET NX EX 10m}
+    Reserve -- already reserved --> R422a([422 QUOTE_TOKEN_ALREADY_USED 300016 - reservation left untouched])
+    Reserve -- reserved --> Verify[Verify offerToken signature - SERVICE_QUOTE - business key from /jwks.json by kid]
+    Verify -- invalid signature or claims --> R400s([400 SERVICES_VALIDATION_FAILED 300014])
+    Verify -- valid signature, expired --> R422exp([422 OFFER_EXPIRED 300040])
     Verify -- valid --> ServicesCheck{draft.services per-id counts and businessId match token claims?}
     ServicesCheck -- No --> R400b([400 SERVICES_VALIDATION_FAILED 300014])
     ServicesCheck -- Yes --> Resolve[[BusinessClient.getAppointmentBookingContext businessId employeeId userId distinct serviceIds]]
     Resolve --> EmptyListCheck{serviceIds empty?}
-    EmptyListCheck -- Yes --> R422h([422 BUSINESS_QUOTE_EMPTY_SERVICE_LIST 200014 - unreachable here, ServicesCheck already rejects an empty list])
+    EmptyListCheck -- Yes --> R422h([422 BUSINESS_QUOTE_EMPTY_SERVICE_LIST 200014 - unreachable here, Selection already rejects an empty list])
     EmptyListCheck -- No --> EmployeeLookup[EmployeeDataSource.getEmployee businessId employeeId]
     EmployeeLookup -- missing --> R404b([404 BUSINESS_EMPLOYEE_NOT_EXISTS 200024])
     EmployeeLookup -- found --> SuspendedCheck{employee.isSuspended?}
@@ -152,7 +155,7 @@ flowchart TD
     Deleted -- not deleted --> ClientDeleted["DeletedClientDataSource.isDeletedForShare businessId request.client.id - LOCK IN SHARE MODE"]
     ClientDeleted -- deleted --> R404client([404 Error.OperationNotAllowed - the business deleted the client])
     ClientDeleted -- not deleted --> Settings[AppointmentSettingsDataSource.getForUpdate businessId]
-    Settings -- not found --> R404a([404 Error.NotFound])
+    Settings -- not found --> R422off([422 APPOINTMENTS_NOT_ENABLED 300030])
     Settings -- found --> AutoApproval{settings.automaticApproval?}
     AutoApproval -- Yes --> Delegate[CreateAppointment.createBypassingPermissions request context.employee.schedule - request.createdAt = clock now becomes requestedAt]
     Delegate --> DelegateFlow[[See create-appointment-from-request.md verify and persist flow]]

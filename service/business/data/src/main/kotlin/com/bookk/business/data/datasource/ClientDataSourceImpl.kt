@@ -32,7 +32,6 @@ import org.jetbrains.exposed.v1.core.alias
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.inSubQuery
@@ -40,7 +39,6 @@ import org.jetbrains.exposed.v1.core.intLiteral
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
-import org.jetbrains.exposed.v1.core.notExists
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.orIfNotNull
 import org.jetbrains.exposed.v1.core.sum
@@ -321,35 +319,6 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
                 .forUpdate()
                 .map { it[ClientTable.id].value }
         }
-
-    override suspend fun indexClientContacts(after: Uuid, limit: Int): Uuid? = dbQuery {
-        val unindexed = findUnindexedClientsForUpdate(after, limit)
-        val contacts = contactCipher.decryptAll(unindexed.map { it.storedContact() }, SOURCE)
-        unindexed.zip(contacts).forEach { (client, contact) -> indexContact(client, contact) }
-        unindexed.lastOrNull()?.id?.value
-    }
-
-    private fun findUnindexedClientsForUpdate(after: Uuid, limit: Int): List<ClientEntity> {
-        return ClientEntity.find { (ClientTable.id greater after) and isUnindexed() }
-            .orderBy(ClientTable.id to SortOrder.ASC)
-            .limit(limit)
-            .forUpdate()
-            .toList()
-    }
-
-    private fun isUnindexed(): Op<Boolean> {
-        val nameTokensOfClient = ClientNameTokenTable.select(ClientNameTokenTable.clientId)
-            .where { ClientNameTokenTable.clientId eq ClientTable.id }
-        val nameUnindexed = notExists(nameTokensOfClient)
-        val phoneUnindexed = ClientTable.phoneEncrypted.isNotNull() and ClientTable.phoneIndex.isNull()
-        return nameUnindexed or phoneUnindexed
-    }
-
-    private fun indexContact(client: ClientEntity, contact: Contact) {
-        val nameTokens = contactCipher.nameTokens(client.businessId.value, contact.name, contact.lastName)
-        val phoneIndex = contactCipher.phoneIndex(contact.phone)
-        ClientEntity.findByIdAndUpdateSearchIndexes(client.id.value, nameTokens, phoneIndex)
-    }
 
     private suspend fun searchPage(businessId: Uuid, page: PageRequest, search: ClientSearch): Page<Client> {
         val nameHasWord = search.wordTokens.map { tokens ->

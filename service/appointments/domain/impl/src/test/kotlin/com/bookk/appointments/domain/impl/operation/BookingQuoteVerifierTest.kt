@@ -2,6 +2,7 @@ package com.bookk.appointments.domain.impl.operation
 
 import com.auth0.jwt.JWT
 import com.auth0.jwt.JWTCreator
+import com.auth0.jwt.JWTVerifier
 import com.auth0.jwt.algorithms.Algorithm
 import com.bookk.appointments.domain.api.entity.BookingQuoteError
 import com.bookk.appointments.domain.api.entity.RequestedService
@@ -87,7 +88,7 @@ internal class BookingQuoteVerifierTest {
     }
 
     @Test
-    fun `should reject an expired quote`() = runUnitTest {
+    fun `should report an expired quote as expired`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val services = fixture.requested(fixture.haircut to 2, fixture.shave to 1)
@@ -95,6 +96,20 @@ internal class BookingQuoteVerifierTest {
 
         whenn()
         val verify = { fixture.sut.verify(fixture.businessId, services, expired) }
+
+        then()
+        assertThrows(BookingQuoteError.OfferExpired::class.java) { verify() }
+    }
+
+    @Test
+    fun `should not report an expired quote with a forged signature as expired`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val services = fixture.requested(fixture.haircut to 2, fixture.shave to 1)
+        val forgedExpired = fixture.quote(signingKey = Algorithm.HMAC256("forged-key"), expiresIn = (-1).minutes)
+
+        whenn()
+        val verify = { fixture.sut.verify(fixture.businessId, services, forgedExpired) }
 
         then()
         assertThrows(BookingQuoteError.ServicesSignatureMiss::class.java) { verify() }
@@ -109,6 +124,25 @@ internal class BookingQuoteVerifierTest {
 
         whenn()
         val verify = { fixture.sut.verify(fixture.businessId, services, forged) }
+
+        then()
+        assertThrows(BookingQuoteError.ServicesSignatureMiss::class.java) { verify() }
+    }
+
+    @Test
+    fun `should reject a quote whose signing key can't be found`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val services = fixture.requested(fixture.haircut to 2, fixture.shave to 1)
+        val verifier = mockk<JWTVerifier>()
+        val validator = mockk<TokenValidator>()
+        every { verifier.verify(any<String>()) } throws
+            IllegalArgumentException("Access token is missing its kid header")
+        every { validator.verifier } returns verifier
+        every { fixture.tokenValidatorFactory.forType(ValidationType.SERVICE_QUOTE) } returns validator
+
+        whenn()
+        val verify = { fixture.sut.verify(fixture.businessId, services, fixture.quote()) }
 
         then()
         assertThrows(BookingQuoteError.ServicesSignatureMiss::class.java) { verify() }

@@ -32,8 +32,9 @@ still takes its locks before its first plain read.
 The quote works as for [Create appointment
 request](create-appointment-request.md), through the same
 `BookingQuoteVerifier`: the token is reserved once (`reserveOfferToken`,
-`SET NX`) before anything else and released if the booking then fails, its
-signature, business and service counts must match the draft, and the price
+`SET NX`) after the service selection check and released if the booking then
+fails, its signature, business and service counts must match the draft (422
+`OFFER_EXPIRED` once its 10 minutes are up), and the price
 and duration recomputed from business must equal the quoted ones.
 
 The stored client account (`client_user_id`) is the client row's own
@@ -59,16 +60,19 @@ flowchart TD
     Auth -- No --> R401([401 Unauthorized])
     Auth -- Yes --> Decode{body decodes as InstantAppointmentDraft?}
     Decode -- No, e.g. the Appointment body of older apps --> R400body([400 Bad Request])
-    Decode -- Yes --> Reserve{"AppointmentRequestDataSource.reserveOfferToken offerToken - SET NX"}
+    Decode -- Yes --> Selection{"draft.services not empty, every count > 0, no duplicate serviceId?"}
+    Selection -- No --> R422i([422 SERVICE_SELECTION_INVALID 300024 - no transaction, offer token untouched])
+    Selection -- Yes --> Reserve{"AppointmentRequestDataSource.reserveOfferToken offerToken - SET NX"}
     Reserve -- already used --> R422t([422 QUOTE_TOKEN_ALREADY_USED 300016])
-    Reserve -- reserved --> Quote{"BookingQuoteVerifier.verify - SERVICE_QUOTE business key from /jwks.json by kid, counts positive and distinct, signature valid, business and counts match the draft"}
+    Reserve -- reserved --> Quote{"BookingQuoteVerifier.verify - SERVICE_QUOTE business key from /jwks.json by kid, signature valid, business and counts match the draft"}
+    Quote -- signature valid, expired --> R422exp([422 OFFER_EXPIRED 300040])
     Quote -- No --> R400s([400 SERVICES_VALIDATION_FAILED 300014])
     Quote -- Yes --> Resolve[["BusinessClient.getStaffBookingContext businessId employeeId clientId distinct serviceIds"]]
     Resolve -- employee missing --> R404e([404 BUSINESS_EMPLOYEE_NOT_EXISTS 200024])
     Resolve -- employee suspended --> R422s([422 BUSINESS_EMPLOYEE_SUSPENDED 200033])
     Resolve -- client not in the business --> R404c([404 BUSINESS_CLIENT_NOT_EXISTS 200006])
     Resolve -- service missing --> R422n([422 BUSINESS_QUOTE_SERVICE_NOT_FOUND 200013])
-    Resolve -- no services --> R422empty([422 BUSINESS_QUOTE_EMPTY_SERVICE_LIST 200014])
+    Resolve -- no services --> R422empty([422 BUSINESS_QUOTE_EMPTY_SERVICE_LIST 200014 - unreachable here, Selection already rejects an empty list])
     Resolve -- ok --> Perm{"AppointmentPermissionDataSource.getPermission caller businessId - own transaction"}
     Perm -- caller suspended --> R403([403 BUSINESS_EMPLOYEE_ACCESS_SUSPENDED 200034])
     Perm -- "update grant, or view grant and employee.userId == caller" --> Build["Appointment from the context - employee, client with its own account, services expanded per count, SCHEDULED, initiator = caller"]
