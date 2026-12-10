@@ -16,18 +16,22 @@ internal class AppointmentServiceEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var serviceId by AppointmentServicesTable.serviceId
     var serviceName by AppointmentServicesTable.serviceName
     var serviceGroupId by AppointmentServicesTable.serviceGroupId
+    var serviceGroupName by AppointmentServicesTable.serviceGroupName
     var priceCurrency by AppointmentServicesTable.priceCurrency
     var priceUnscaled by AppointmentServicesTable.priceUnscaled
     var priceScale by AppointmentServicesTable.priceScale
     var durationMinutes by AppointmentServicesTable.durationMinutes
 
-    fun domain(): ServiceSnapshot = ServiceSnapshot(
-        id = serviceId,
-        name = serviceName,
-        groupId = serviceGroupId,
-        price = moneyOfUnscaled(priceCurrency, priceUnscaled, priceScale),
-        duration = durationMinutes.minutes,
-    )
+    fun domain(): ServiceSnapshot {
+        return ServiceSnapshot(
+            id = serviceId,
+            name = serviceName,
+            groupId = serviceGroupId,
+            groupName = serviceGroupName,
+            price = moneyOfUnscaled(priceCurrency, priceUnscaled, priceScale),
+            duration = durationMinutes.minutes,
+        )
+    }
 
     companion object : DecoratorUuidEntityClass<AppointmentServiceEntity>(AppointmentServicesTable) {
         fun new(ownerId: EntityID<Uuid>, service: ServiceSnapshot): AppointmentServiceEntity = new {
@@ -35,6 +39,7 @@ internal class AppointmentServiceEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             serviceId = service.id
             serviceName = service.name
             serviceGroupId = service.groupId
+            serviceGroupName = service.groupName
             priceCurrency = service.price.currencyUnit.code
             priceUnscaled = service.price.unscaled()
             priceScale = service.price.amount.scale()

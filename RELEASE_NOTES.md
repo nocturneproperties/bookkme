@@ -2,7 +2,7 @@
 
 ## 0.23.0
 
-Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account, and gives more booking rejections their own error code.
+Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account, gives more booking rejections their own error code, and records the group name each service was booked under.
 
 ### Clients
 
@@ -38,6 +38,8 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - Both answer an offer older than its 10 minutes with the new 422 `OFFER_EXPIRED` (300040); fetch a new offer and retry, while `SERVICES_VALIDATION_FAILED` (300014) now means only a forged or mismatched offer.
 - `POST /api/appointments/request` and `POST /api/appointments/slots` answer a business that doesn't take appointments with 422 `APPOINTMENTS_NOT_ENABLED` (300030) instead of an empty 404.
 - `QUOTE_TOKEN_ALREADY_USED` and `SERVICES_VALIDATION_FAILED` have corrected messages; apps should show their own text per error code, not the server message.
+- `ServiceSnapshot` (in appointments, requests and price adjustments) has `groupName` (field 6), the service group's name at booking time; show it instead of looking up the current group by `groupId`.
+- `ServiceExport` in both data exports has `groupName` (field 4).
 - The business data export has the three times on appointments (fields 13 to 15) and `createdAt` on pending requests (field 8); the personal data export has them on appointments (fields 15 to 17) and `createdAt`/`resolvedAt` on requests (fields 12 and 13).
 
 ### Services
@@ -47,6 +49,7 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - New jobs `appointments-sendReminders` (every minute, successful runs not logged) and `appointments-deleteSentReminders` (daily); a reminder is sent once per appointment, recipient and start time, a reminder whose time passed before the booking is skipped, and a job down for up to 30 minutes catches up.
 - Appointments migration `V16` adds `appointment_settings.client_reminders` (default 24 hours), the index `appointment_status_date_start`, the tables `appointment_reminder_sent` and `employee_day_summary_sent`, and the columns `appointment.requested_at`, `appointment.resolved_at` and `appointment_request.resolved_at`, filling both `resolved_at` columns from `updatedAt` on rows that are no longer scheduled or pending.
 - `V16` also adds `appointment.price_currency`, `price_scale`, `base_price_unscaled` and `final_price_unscaled`, fills them from the service and price adjustment rows, makes them NOT NULL, and adds the indexes `appointment_analytics` and `appointment_request_analytics`; run `make migration-rehearsal` to see how long the backfill and index take on prod data and that no row is left without a price, which would stop the migration.
+- `V16` also adds `service_group_name` to `appointment_services`, `appointment_request_services` and `appointment_price_adjustment_services`, fills it from a list of prod and dev groups in the script, then makes it NOT NULL; `make migration-rehearsal` fails on it if a service from a group created since that list was taken has been booked.
 - The business in `business.updated` and the internal business read carries `currencyCode` (field 8); appointments keeps it as the business currency, and an event without it keeps the stored one.
 - `V16` also adds `business_has_appointments.currency`, fills it from each business's booked services and, for the eight prod businesses without appointments, from a list in the script, then makes it NOT NULL; `make migration-rehearsal` fails on it if a business was enabled for appointments since that list was taken.
 - `V16` also adds the indexes `appointment_analytics_visits`, `appointment_analytics_employee_visits` and `appointment_business_id_date_end` on `appointment` and the column `business_has_appointments.visits_rewritten_at`; `make migration-rehearsal` shows how long the indexes take on prod data.
@@ -59,7 +62,7 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 
 ### Upgrade
 
-- Deploy with `make deploy v=0.23.0 stop_first=1`: a 0.22.0 copy left running next to the new one can't create appointments once the price columns are NOT NULL.
+- Deploy with `make deploy v=0.23.0 stop_first=1`: a 0.22.0 copy left running next to the new one can't create appointments once the price and service group name columns are NOT NULL.
 - Release an app version with the new notification settings and the client reminder choice together with this server: older apps fail to save notification settings, and until then every business reminds clients 24 hours ahead and employees can't turn on the evening summary or the 15-minute reminder.
 - The BookkMe privacy policy and record of processing should list the reminder records kept for a day; update them with this release.
 

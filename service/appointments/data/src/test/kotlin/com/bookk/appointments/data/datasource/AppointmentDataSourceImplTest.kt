@@ -118,6 +118,22 @@ internal class AppointmentDataSourceImplTest {
     }
 
     @Test
+    fun `should keep the group name each service was booked under`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val services = listOf(ServiceSnapshot.stub(groupName = "Nails"), ServiceSnapshot.stub(groupName = "Hairstyle"))
+        val request = fixture.buildRequest().copy(services = services)
+
+        whenn()
+        val created = suspendTransaction { fixture.sut.create(request) }
+
+        then()
+        val stored = suspendTransaction { fixture.sut.get(created.id) }.services
+        assertEquals(services.toSet(), stored.toSet())
+    }
+
+    @Test
     fun `should retrieve appointment for update by id`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -1277,7 +1293,7 @@ internal class AppointmentDataSourceImplTest {
         val adjustment = PriceAdjustment.stub(
             additionalServices = listOf(
                 AdditionalService.stub(
-                    service = ServiceSnapshot.stub().copy(price = Money.parse("USD 12.50")),
+                    service = ServiceSnapshot.stub(price = Money.parse("USD 12.50"), groupName = "Nails"),
                     count = 3,
                 ),
             ),

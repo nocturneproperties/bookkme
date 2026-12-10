@@ -46,7 +46,7 @@ internal class UpdateAppointmentTest {
         businessId = Uuid.random(),
         employee = EmployeeSnapshot.stub(),
         client = ClientSnapshot(Uuid.random(), "Name", "123", "a@b.com", Uuid.random()),
-        services = listOf(ServiceSnapshot(Uuid.random(), "Svc", Uuid.random(), Money.parse("USD 100"), 30.minutes)),
+        services = listOf(ServiceSnapshot.stub(price = Money.parse("USD 100"), duration = 30.minutes)),
         date = Instant.fromEpochMilliseconds(0),
         note = "Note",
         status = AppointmentStatus.SCHEDULED,

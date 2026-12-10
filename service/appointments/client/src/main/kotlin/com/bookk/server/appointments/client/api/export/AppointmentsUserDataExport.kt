@@ -140,6 +140,7 @@ data class AppointmentsUserDataExport(
         @ProtoNumber(1) val name: String,
         @ProtoNumber(2) val price: String,
         @ProtoNumber(3) val durationMinutes: Long,
+        @ProtoNumber(4) val groupName: String,
     )
 
     @Serializable

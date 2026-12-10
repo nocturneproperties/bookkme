@@ -98,9 +98,12 @@ internal class ExportBusinessAppointmentsImpl(
         erased = erased,
     )
 
-    private fun ServiceSnapshot.toExport() = ServiceExport(
-        name = name,
-        price = price.toString(),
-        durationMinutes = duration.inWholeMinutes,
-    )
+    private fun ServiceSnapshot.toExport(): ServiceExport {
+        return ServiceExport(
+            name = name,
+            price = price.toString(),
+            durationMinutes = duration.inWholeMinutes,
+            groupName = groupName,
+        )
+    }
 }

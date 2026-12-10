@@ -37,6 +37,13 @@ internal fun AppointmentBookingContext.serviceSnapshots(requested: List<Requeste
     return requested
         .flatMap { service -> List(service.count) { servicesById.getValue(service.serviceId) } }
         .map {
-            ServiceSnapshot(id = it.id, name = it.name, groupId = it.group.id, price = it.price, duration = it.duration)
+            ServiceSnapshot(
+                id = it.id,
+                name = it.name,
+                groupId = it.group.id,
+                groupName = it.group.name,
+                price = it.price,
+                duration = it.duration,
+            )
         }
 }

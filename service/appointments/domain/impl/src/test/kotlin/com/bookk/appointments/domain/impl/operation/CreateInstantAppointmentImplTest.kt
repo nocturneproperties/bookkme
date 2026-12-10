@@ -207,6 +207,7 @@ internal class CreateInstantAppointmentImplTest {
                 fixture.service.id,
                 fixture.service.name,
                 fixture.service.group.id,
+                fixture.service.group.name,
                 fixture.service.price,
                 fixture.service.duration,
             )

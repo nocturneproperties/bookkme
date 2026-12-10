@@ -16,6 +16,7 @@ import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.HistoryOrder
 import com.bookk.appointments.domain.api.entity.OwnAppointmentRequestFilter
 import com.bookk.appointments.domain.api.entity.PendingRequestRef
+import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.appointments.domain.api.entity.StartBounds
 import com.bookk.core.data.cache.test.InMemoryCacheClient
 import com.bookk.core.data.test.createTestDatabase
@@ -83,6 +84,22 @@ internal class AppointmentRequestDataSourceImplTest {
         assertNotNull(found)
         assertEquals(created.id, found!!.id)
         assertEquals(AppointmentRequestStatus.PENDING, found.status)
+    }
+
+    @Test
+    fun `should keep the group name each requested service was booked under`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val services = listOf(ServiceSnapshot.stub(groupName = "Nails"), ServiceSnapshot.stub(groupName = "Hairstyle"))
+        val request = fixture.buildRequest().copy(services = services)
+
+        whenn()
+        val created = suspendTransaction { fixture.sut.create(request) }
+
+        then()
+        val stored = suspendTransaction { fixture.sut.get(created.id) }?.services.orEmpty()
+        assertEquals(services.toSet(), stored.toSet())
     }
 
     @Test
