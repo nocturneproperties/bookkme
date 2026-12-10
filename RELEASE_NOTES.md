@@ -45,6 +45,7 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 ### Services
 
 - New events `appointment.reminder`, `appointment.employee_reminder` and `appointment.employee_day_summary`, consumed by notifications.
+- The job `business-indexClientContacts` is removed; it indexed clients stored before 0.21.0 for search and has completed in prod.
 - A notification for an account deleted before notifications handled it is dropped and logged at info instead of failing into the dead-letter topic and the exhausted-events alert.
 - New jobs `appointments-sendReminders` (every minute, successful runs not logged) and `appointments-deleteSentReminders` (daily); a reminder is sent once per appointment, recipient and start time, a reminder whose time passed before the booking is skipped, and a job down for up to 30 minutes catches up.
 - Appointments migration `V16` adds `appointment_settings.client_reminders` (default 24 hours), the index `appointment_status_date_start`, the tables `appointment_reminder_sent` and `employee_day_summary_sent`, and the columns `appointment.requested_at`, `appointment.resolved_at` and `appointment_request.resolved_at`, filling both `resolved_at` columns from `updatedAt` on rows that are no longer scheduled or pending.

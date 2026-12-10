@@ -99,12 +99,6 @@ internal class ClientEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             }
         }
 
-        fun findByIdAndUpdateSearchIndexes(id: Uuid, nameTokens: List<ByteArray>, phoneIndex: String?): ClientEntity? {
-            val entity = findByIdAndUpdate(id) { phoneIndex?.let { index -> it.phoneIndex = index } } ?: return null
-            if (nameTokens.isNotEmpty()) entity.replaceNameTokens(nameTokens)
-            return entity
-        }
-
         private fun ClientEntity.replaceNameTokens(tokens: List<ByteArray>) {
             val clientId = id.value
             ClientNameTokenTable.deleteWhere { ClientNameTokenTable.clientId eq clientId }

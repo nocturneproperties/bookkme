@@ -40,5 +40,4 @@ interface ClientDataSource {
     suspend fun deleteClients(ids: Collection<Uuid>)
     suspend fun recordVisit(businessId: Uuid, clientId: Uuid, visitEnd: Instant)
     suspend fun getInactiveClientIdsForUpdate(businessId: Uuid, inactiveSince: Instant): List<Uuid>
-    suspend fun indexClientContacts(after: Uuid, limit: Int): Uuid?
 }
