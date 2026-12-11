@@ -14,11 +14,11 @@ import com.bookk.appointments.domain.api.entity.AdditionalService
 import com.bookk.appointments.domain.api.entity.AnalyticsAppointment
 import com.bookk.appointments.domain.api.entity.AnalyticsClientVisit
 import com.bookk.appointments.domain.api.entity.AnalyticsCompletedVisit
+import com.bookk.appointments.domain.api.entity.AnalyticsExpiredRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsServiceLine
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
-import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
@@ -39,6 +39,7 @@ import org.joda.money.Money
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -274,7 +275,7 @@ internal class AppointmentAnalyticsDataSourceImplTest {
         fixture.setup()
         val employee = EmployeeSnapshot.stub()
         val inside = fixture.request(fixture.dayStart + 2.hours, employee = employee)
-        val declined = suspendTransaction { fixture.requests.decline(inside.id, "Busy") }
+        suspendTransaction { fixture.requests.decline(inside.id, "Busy") }
         fixture.request(fixture.dayStart - 1.minutes)
         fixture.request(fixture.dayStart + 2.hours, businessId = fixture.otherBusinessId)
 
@@ -282,17 +283,7 @@ internal class AppointmentAnalyticsDataSourceImplTest {
         val found = suspendTransaction { fixture.sut.getRequests(fixture.businessId, null, fixture.window) }
 
         then()
-        assertEquals(
-            listOf(
-                AnalyticsRequest(
-                    employeeId = employee.id,
-                    createdAt = fixture.dayStart + 2.hours,
-                    status = AppointmentRequestStatus.DECLINED,
-                    resolvedAt = declined.resolvedAt,
-                ),
-            ),
-            found,
-        )
+        assertEquals(listOf(AnalyticsRequest(employeeId = employee.id, createdAt = fixture.dayStart + 2.hours)), found)
     }
 
     @Test
@@ -306,6 +297,70 @@ internal class AppointmentAnalyticsDataSourceImplTest {
 
         whenn()
         val found = suspendTransaction { fixture.sut.getRequests(fixture.businessId, employee.userId, fixture.window) }
+
+        then()
+        assertEquals(listOf(employee.id), found.map { it.employeeId })
+    }
+
+    @Test
+    fun `should give only the requests the outdated job cancelled, on the time it cancelled them`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        val outdated = fixture.request(fixture.dayStart, employee = employee)
+        val withdrawn = fixture.request(fixture.dayStart)
+        val declined = fixture.request(fixture.dayStart)
+        fixture.request(fixture.dayStart, businessId = fixture.otherBusinessId)
+        suspendTransaction {
+            fixture.requests.withdraw(withdrawn.id)
+            fixture.requests.decline(declined.id, "Busy")
+            fixture.requests.cancelOutdated(Clock.System.now())
+        }
+        val expiredAt = requireNotNull(suspendTransaction { fixture.requests.get(outdated.id) }?.resolvedAt)
+
+        whenn()
+        val found = suspendTransaction {
+            fixture.sut.getExpiredRequests(fixture.businessId, null, expiredAt - 1.hours..<expiredAt + 1.hours)
+        }
+
+        then()
+        assertEquals(listOf(AnalyticsExpiredRequest(employeeId = employee.id, expiredAt = expiredAt)), found)
+    }
+
+    @Test
+    fun `should give only the expired requests cancelled in the window`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        fixture.request(fixture.dayStart)
+        val cutoff = Clock.System.now()
+        suspendTransaction { fixture.requests.cancelOutdated(cutoff) }
+
+        whenn()
+        val found = suspendTransaction {
+            fixture.sut.getExpiredRequests(fixture.businessId, null, cutoff - 1.days..<cutoff - 1.hours)
+        }
+
+        then()
+        assertEquals(emptyList<AnalyticsExpiredRequest>(), found)
+    }
+
+    @Test
+    fun `should give only the expired requests of the given employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        fixture.request(fixture.dayStart, employee = employee)
+        fixture.request(fixture.dayStart)
+        val cutoff = Clock.System.now()
+        suspendTransaction { fixture.requests.cancelOutdated(cutoff) }
+
+        whenn()
+        val found = suspendTransaction {
+            fixture.sut.getExpiredRequests(fixture.businessId, employee.userId, cutoff - 1.hours..<cutoff + 1.hours)
+        }
 
         then()
         assertEquals(listOf(employee.id), found.map { it.employeeId })

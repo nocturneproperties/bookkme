@@ -76,10 +76,7 @@ internal class GetAnalyticsDaysTest {
                     .copy(
                         leadTimeDays = listOf(AnalyticsBucket.stub(start = 61, count = 2)),
                         services = listOf(AnalyticsServiceTotal.stub(revenue = 4500)),
-                        requests = AnalyticsRequestTotals.stub(
-                            created = 3,
-                            responseMinutes = listOf(AnalyticsBucket.stub()),
-                        ),
+                        requests = AnalyticsRequestTotals.stub(created = 3, expired = 1),
                     ),
             ),
         )

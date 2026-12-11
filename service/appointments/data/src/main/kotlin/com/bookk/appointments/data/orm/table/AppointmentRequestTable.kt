@@ -22,19 +22,13 @@ object AppointmentRequestTable : BaseUUIDTable("appointment_request") {
     val clientEmailEncrypted = binary("client_email_encrypted", 2080).nullable()
     val noteEncrypted = binary("note_encrypted", 8224).nullable()
     val resolvedAt = timestamp("resolved_at").nullable()
+    val expired = bool("expired").default(false)
 
     init {
         index(false, initiatorUserId, businessId, dateStart)
         index("appointment_request_business_date_start", false, businessId, dateStart)
         index("appointment_request_initiator_user_id_date_start", false, initiatorUserId, dateStart)
-        index(
-            "appointment_request_analytics",
-            false,
-            businessId,
-            createdAt,
-            employeeId,
-            status,
-            resolvedAt,
-        )
+        index("appointment_request_created", false, businessId, createdAt, employeeId)
+        index("appointment_request_expired", false, businessId, expired, resolvedAt, employeeId)
     }
 }

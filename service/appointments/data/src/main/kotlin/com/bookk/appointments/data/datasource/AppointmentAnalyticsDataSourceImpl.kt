@@ -8,6 +8,7 @@ import com.bookk.appointments.data.orm.table.PriceAdjustmentTable
 import com.bookk.appointments.domain.api.entity.AnalyticsAppointment
 import com.bookk.appointments.domain.api.entity.AnalyticsClientVisit
 import com.bookk.appointments.domain.api.entity.AnalyticsCompletedVisit
+import com.bookk.appointments.domain.api.entity.AnalyticsExpiredRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsServiceLine
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
@@ -121,19 +122,34 @@ internal class AppointmentAnalyticsDataSourceImpl : DataSource(), AppointmentAna
             (AppointmentRequestTable.createdAt less createdDuring.endExclusive)
         val scoped = employeeUserId?.let { inWindow and (AppointmentRequestTable.employeeUserId eq it) } ?: inWindow
         AppointmentRequestTable
-            .select(
-                AppointmentRequestTable.employeeId,
-                AppointmentRequestTable.createdAt,
-                AppointmentRequestTable.status,
-                AppointmentRequestTable.resolvedAt,
-            )
+            .select(AppointmentRequestTable.employeeId, AppointmentRequestTable.createdAt)
             .where { scoped }
             .map {
                 AnalyticsRequest(
                     employeeId = it[AppointmentRequestTable.employeeId],
                     createdAt = it[AppointmentRequestTable.createdAt],
-                    status = it[AppointmentRequestTable.status],
-                    resolvedAt = it[AppointmentRequestTable.resolvedAt],
+                )
+            }
+    }
+
+    override suspend fun getExpiredRequests(
+        businessId: Uuid,
+        employeeUserId: Uuid?,
+        expiredDuring: OpenEndRange<Instant>,
+    ): List<AnalyticsExpiredRequest> = dbQuery {
+        val expiredAt = AppointmentRequestTable.resolvedAt
+        val inWindow = (AppointmentRequestTable.businessId eq businessId) and
+            (AppointmentRequestTable.expired eq true) and
+            (expiredAt greaterEq expiredDuring.start) and
+            (expiredAt less expiredDuring.endExclusive)
+        val scoped = employeeUserId?.let { inWindow and (AppointmentRequestTable.employeeUserId eq it) } ?: inWindow
+        AppointmentRequestTable
+            .select(AppointmentRequestTable.employeeId, expiredAt)
+            .where { scoped }
+            .map {
+                AnalyticsExpiredRequest(
+                    employeeId = it[AppointmentRequestTable.employeeId],
+                    expiredAt = requireNotNull(it[expiredAt]),
                 )
             }
     }
