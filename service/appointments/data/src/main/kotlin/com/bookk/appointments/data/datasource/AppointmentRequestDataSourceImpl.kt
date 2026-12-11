@@ -209,6 +209,7 @@ internal class AppointmentRequestDataSourceImpl(
                 it[AppointmentRequestTable.status] = AppointmentRequestStatus.CANCELLED
                 it[AppointmentRequestTable.updatedAt] = now
                 it[AppointmentRequestTable.resolvedAt] = now
+                it[AppointmentRequestTable.expired] = true
             }
         }
         outdated

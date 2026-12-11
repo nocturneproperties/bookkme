@@ -4,11 +4,11 @@ import com.bookk.appointments.domain.api.entity.AnalyticsAppointment
 import com.bookk.appointments.domain.api.entity.AnalyticsBucket
 import com.bookk.appointments.domain.api.entity.AnalyticsCompletedVisit
 import com.bookk.appointments.domain.api.entity.AnalyticsDay
+import com.bookk.appointments.domain.api.entity.AnalyticsExpiredRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsFromNow
 import com.bookk.appointments.domain.api.entity.AnalyticsRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsRequestTotals
 import com.bookk.appointments.domain.api.entity.AnalyticsServiceTotal
-import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -29,18 +29,23 @@ internal class AnalyticsDayTotals(
         appointments: List<AnalyticsAppointment>,
         visits: List<AnalyticsCompletedVisit>,
         requests: List<AnalyticsRequest>,
+        expiredRequests: List<AnalyticsExpiredRequest>,
     ): List<AnalyticsDay> {
         val appointmentsByDay = appointments.groupBy { DayKey(it.start.localDate(), it.employeeId) }
         val visitsByDay = visits.groupBy { DayKey(it.start.localDate(), it.employeeId) }
-        val requestsByDay = requests.groupBy { DayKey(it.createdAt.localDate(), it.employeeId) }
-        return (appointmentsByDay.keys + visitsByDay.keys + requestsByDay.keys)
+        val requestsByDay = requests.groupingBy { DayKey(it.createdAt.localDate(), it.employeeId) }.eachCount()
+        val expiredByDay = expiredRequests.groupingBy { DayKey(it.expiredAt.localDate(), it.employeeId) }.eachCount()
+        return (appointmentsByDay.keys + visitsByDay.keys + requestsByDay.keys + expiredByDay.keys)
             .sortedWith(compareBy<DayKey> { it.day }.thenBy { it.employeeId.toString() })
             .map {
                 dayOf(
                     key = it,
                     appointments = appointmentsByDay[it].orEmpty(),
                     visits = visitsByDay[it].orEmpty(),
-                    requests = requestsByDay[it].orEmpty(),
+                    requests = AnalyticsRequestTotals(
+                        created = requestsByDay[it] ?: 0,
+                        expired = expiredByDay[it] ?: 0,
+                    ),
                 )
             }
     }
@@ -49,7 +54,7 @@ internal class AnalyticsDayTotals(
         key: DayKey,
         appointments: List<AnalyticsAppointment>,
         visits: List<AnalyticsCompletedVisit>,
-        requests: List<AnalyticsRequest>,
+        requests: AnalyticsRequestTotals,
     ): AnalyticsDay {
         val completed = appointments.withStatus(AppointmentStatus.COMPLETED)
         return AnalyticsDay(
@@ -72,7 +77,7 @@ internal class AnalyticsDayTotals(
             leadTimeDays = appointments.map { it.leadTimeBucket() }.toBuckets(),
             completedByHour = completed.map { it.start.toLocalDateTime(timeZone).hour }.toBuckets(),
             services = serviceTotals(visits),
-            requests = requestTotals(requests).takeIf { key.day >= requestHistoryStart },
+            requests = requests.takeIf { key.day >= requestHistoryStart },
         )
     }
 
@@ -102,18 +107,6 @@ internal class AnalyticsDayTotals(
             .sortedBy { it.serviceId.toString() }
     }
 
-    private fun requestTotals(requests: List<AnalyticsRequest>): AnalyticsRequestTotals {
-        val answered = requests.filter { it.status in ANSWERED }
-        val responseTimes = answered.mapNotNull { request -> request.resolvedAt?.let { it - request.createdAt } }
-        return AnalyticsRequestTotals(
-            created = requests.size,
-            pending = requests.count { it.status == AppointmentRequestStatus.PENDING },
-            answered = answered.size,
-            answeredWithinHour = responseTimes.count { it <= 1.hours },
-            responseMinutes = responseTimes.map { responseBucket(it.inWholeMinutes) }.toBuckets(),
-        )
-    }
-
     private fun AnalyticsAppointment.upsell(): Long {
         return (finalPrice - basePrice).coerceAtLeast(0)
     }
@@ -126,16 +119,6 @@ internal class AnalyticsDayTotals(
     private fun AnalyticsAppointment.leadTimeBucket(): Int {
         val bookedAt = requestedAt ?: createdAt
         return (start - bookedAt).inWholeDays.coerceIn(0, OVER_MAX_LEAD_DAYS.toLong()).toInt()
-    }
-
-    private fun responseBucket(minutes: Long): Int {
-        val bucket = when {
-            minutes < MINUTE_BUCKETS_END -> minutes
-            minutes < FIVE_MINUTE_BUCKETS_END -> minutes - (minutes - MINUTE_BUCKETS_END) % FIVE_MINUTES
-            minutes < HOUR_BUCKETS_END -> minutes - minutes % HOUR_MINUTES
-            else -> HOUR_BUCKETS_END
-        }
-        return bucket.coerceAtLeast(0).toInt()
     }
 
     private fun List<AnalyticsAppointment>.withStatus(status: AppointmentStatus): List<AnalyticsAppointment> {
@@ -163,13 +146,7 @@ internal class AnalyticsDayTotals(
     private companion object {
         val LOST = setOf(AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW)
         val BOOKED = setOf(AppointmentStatus.SCHEDULED, AppointmentStatus.COMPLETED)
-        val ANSWERED = setOf(AppointmentRequestStatus.APPROVED, AppointmentRequestStatus.DECLINED)
         val LAST_MINUTE = 24.hours
         const val OVER_MAX_LEAD_DAYS = 61
-        const val MINUTE_BUCKETS_END = 60L
-        const val FIVE_MINUTE_BUCKETS_END = 240L
-        const val HOUR_BUCKETS_END = 2880L
-        const val FIVE_MINUTES = 5L
-        const val HOUR_MINUTES = 60L
     }
 }

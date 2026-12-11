@@ -28,8 +28,10 @@ adjustment sets them in the same transaction (create, approval, rescheduling,
 adjustment rows and made them NOT NULL. The covering index `appointment_analytics`
 (`business_id, date_start, status, employee_id, date_end, final_price_unscaled,
 base_price_unscaled, requested_at, resolved_at, createdAt`) serves the day
-totals from the index alone, and `appointment_request_analytics`
-(`business_id, createdAt, employee_id, status, resolved_at`) the request totals.
+totals from the index alone, `appointment_request_created`
+(`business_id, createdAt, employee_id`) the requests created per day, and
+`appointment_request_expired` (`business_id, expired, resolved_at, employee_id`)
+the requests the outdated-requests job cancelled per day.
 `GET /api/appointments/analytics/{businessId}/visits` reads every client's
 completed and no-show visits and the clients with an upcoming scheduled
 appointment through the covering index `appointment_analytics_visits`
@@ -179,6 +181,7 @@ erDiagram
         enum status "PENDING 0, APPROVED 1, DECLINED 2, CANCELLED 3; stored as an integer"
         string decline_reason
         timestamp resolved_at "nullable; set when status leaves PENDING (approved, declined, withdrawn or outdated); rows before 0.23.0 backfilled from updatedAt"
+        boolean expired "true only when appointments-deleteOutdatedRequests cancelled the request because its slot passed unanswered; withdrawn ones stay false; rows before 0.23.0 backfilled as cancelled with resolved_at after date_end"
         timestamp createdAt "insert time, exposed as AppointmentRequest.createdAt"
         timestamp updatedAt
     }

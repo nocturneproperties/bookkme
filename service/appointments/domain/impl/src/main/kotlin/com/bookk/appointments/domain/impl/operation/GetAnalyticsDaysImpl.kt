@@ -2,6 +2,7 @@ package com.bookk.appointments.domain.impl.operation
 
 import com.bookk.appointments.domain.api.entity.AnalyticsDay
 import com.bookk.appointments.domain.api.entity.AnalyticsDays
+import com.bookk.appointments.domain.api.entity.AnalyticsExpiredRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsRequest
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.operation.GetAnalyticsDays
@@ -43,6 +44,7 @@ internal class GetAnalyticsDaysImpl(
                 appointments = analyticsDataSource.getAppointments(businessId, employeeUserId, window.startsDuring),
                 visits = analyticsDataSource.getCompletedVisits(businessId, employeeUserId, window.startsDuring),
                 requests = getRequests(businessId, employeeUserId, window),
+                expiredRequests = getExpiredRequests(businessId, employeeUserId, window),
             )
             business.analyticsDays(days)
         }
@@ -70,8 +72,17 @@ internal class GetAnalyticsDaysImpl(
         employeeUserId: Uuid?,
         window: AnalyticsWindow,
     ): List<AnalyticsRequest> {
-        val createdDuring = window.requestsCreatedDuring ?: return emptyList()
+        val createdDuring = window.requestsDuring ?: return emptyList()
         return analyticsDataSource.getRequests(businessId, employeeUserId, createdDuring)
+    }
+
+    private suspend fun getExpiredRequests(
+        businessId: Uuid,
+        employeeUserId: Uuid?,
+        window: AnalyticsWindow,
+    ): List<AnalyticsExpiredRequest> {
+        val expiredDuring = window.requestsDuring ?: return emptyList()
+        return analyticsDataSource.getExpiredRequests(businessId, employeeUserId, expiredDuring)
     }
 
     private fun BusinessSnapshot.analyticsDays(days: List<AnalyticsDay>): AnalyticsDays {
@@ -82,7 +93,7 @@ internal class GetAnalyticsDaysImpl(
     private class AnalyticsWindow(from: LocalDate, to: LocalDate, val timeZone: TimeZone, val now: Instant) {
         val startsDuring: OpenEndRange<Instant> = from.startOfDay()..<to.nextDay().startOfDay()
         val requestHistoryStart: LocalDate = now.toLocalDateTime(timeZone).date.minus(REQUEST_HISTORY)
-        val requestsCreatedDuring: OpenEndRange<Instant>? = maxOf(from, requestHistoryStart)
+        val requestsDuring: OpenEndRange<Instant>? = maxOf(from, requestHistoryStart)
             .takeIf { it <= to }
             ?.let { it.startOfDay()..<startsDuring.endExclusive }
 

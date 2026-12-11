@@ -2,7 +2,9 @@ package com.bookk.appointments.domain.impl.operation
 
 import com.bookk.appointments.domain.api.entity.AnalyticsAppointment
 import com.bookk.appointments.domain.api.entity.AnalyticsCompletedVisit
+import com.bookk.appointments.domain.api.entity.AnalyticsExpiredRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsRequest
+import com.bookk.appointments.domain.api.entity.AnalyticsRequestTotals
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.operation.GetAnalyticsDays
@@ -59,12 +61,14 @@ internal class GetAnalyticsDaysImplTest {
             appointments: List<AnalyticsAppointment> = emptyList(),
             visits: List<AnalyticsCompletedVisit> = emptyList(),
             requests: List<AnalyticsRequest> = emptyList(),
+            expiredRequests: List<AnalyticsExpiredRequest> = emptyList(),
         ) {
             transactionManager.mockTransaction()
             coEvery { subscriptionDataSource.getBusinessSnapshot(business.id) } returns business
             coEvery { analyticsDataSource.getAppointments(business.id, any(), any()) } returns appointments
             coEvery { analyticsDataSource.getCompletedVisits(business.id, any(), any()) } returns visits
             coEvery { analyticsDataSource.getRequests(business.id, any(), any()) } returns requests
+            coEvery { analyticsDataSource.getExpiredRequests(business.id, any(), any()) } returns expiredRequests
         }
     }
 
@@ -124,6 +128,9 @@ internal class GetAnalyticsDaysImplTest {
             fixture.analyticsDataSource.getCompletedVisits(fixture.business.id, employeeUserId, fixture.starts)
         }
         coVerify(exactly = 1) { fixture.analyticsDataSource.getRequests(fixture.business.id, employeeUserId, any()) }
+        coVerify(exactly = 1) {
+            fixture.analyticsDataSource.getExpiredRequests(fixture.business.id, employeeUserId, any())
+        }
     }
 
     @Test
@@ -203,6 +210,9 @@ internal class GetAnalyticsDaysImplTest {
         assertTrue(result.isSuccess)
         val requestWindow = Instant.parse("2026-03-21T00:00:00+02:00")..<Instant.parse("2026-05-21T00:00:00+03:00")
         coVerify(exactly = 1) { fixture.analyticsDataSource.getRequests(fixture.business.id, null, requestWindow) }
+        coVerify(exactly = 1) {
+            fixture.analyticsDataSource.getExpiredRequests(fixture.business.id, null, requestWindow)
+        }
     }
 
     @Test
@@ -219,6 +229,37 @@ internal class GetAnalyticsDaysImplTest {
         then()
         assertNull(result.getOrThrow().days.single().requests)
         coVerify(exactly = 0) { fixture.analyticsDataSource.getRequests(any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.analyticsDataSource.getExpiredRequests(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should count the requests created and expired on each day`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val employeeId = Uuid.random()
+        fixture.givenBusiness(
+            requests = listOf(
+                AnalyticsRequest.stub(employeeId = employeeId, createdAt = Instant.parse("2026-05-04T23:30:00+03:00")),
+            ),
+            expiredRequests = listOf(
+                AnalyticsExpiredRequest.stub(
+                    employeeId = employeeId,
+                    expiredAt = Instant.parse("2026-05-05T09:00:00+03:00"),
+                ),
+            ),
+        )
+
+        whenn()
+        val result = fixture.sut(fixture.ownerId, fixture.business.id, fixture.from, fixture.to)
+
+        then()
+        assertEquals(
+            listOf(
+                LocalDate(2026, 5, 4) to AnalyticsRequestTotals(created = 1, expired = 0),
+                LocalDate(2026, 5, 5) to AnalyticsRequestTotals(created = 0, expired = 1),
+            ),
+            result.getOrThrow().days.map { it.day to it.requests },
+        )
     }
 
     @Test

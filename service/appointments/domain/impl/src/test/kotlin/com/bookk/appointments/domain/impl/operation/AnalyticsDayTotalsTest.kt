@@ -3,12 +3,12 @@ package com.bookk.appointments.domain.impl.operation
 import com.bookk.appointments.domain.api.entity.AnalyticsAppointment
 import com.bookk.appointments.domain.api.entity.AnalyticsBucket
 import com.bookk.appointments.domain.api.entity.AnalyticsCompletedVisit
+import com.bookk.appointments.domain.api.entity.AnalyticsExpiredRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsFromNow
 import com.bookk.appointments.domain.api.entity.AnalyticsRequest
 import com.bookk.appointments.domain.api.entity.AnalyticsRequestTotals
 import com.bookk.appointments.domain.api.entity.AnalyticsServiceLine
 import com.bookk.appointments.domain.api.entity.AnalyticsServiceTotal
-import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
@@ -50,7 +50,7 @@ internal class AnalyticsDayTotalsTest {
         ).map { AnalyticsAppointment.stub(employeeId = fixture.employeeId, start = fixture.dayStart, status = it) }
 
         whenn()
-        val day = fixture.sut.build(appointments, emptyList(), emptyList()).single()
+        val day = fixture.sut.build(appointments, emptyList(), emptyList(), emptyList()).single()
 
         then()
         assertEquals(LocalDate(2026, 3, 9), day.day)
@@ -74,7 +74,7 @@ internal class AnalyticsDayTotalsTest {
         )
 
         whenn()
-        val days = fixture.sut.build(appointments, emptyList(), emptyList())
+        val days = fixture.sut.build(appointments, emptyList(), emptyList(), emptyList())
 
         then()
         assertEquals(
@@ -93,7 +93,12 @@ internal class AnalyticsDayTotalsTest {
         val lateUtcEvening = Instant.parse("2026-03-08T23:30:00Z")
 
         whenn()
-        val day = fixture.sut.build(listOf(AnalyticsAppointment.stub(start = lateUtcEvening)), emptyList(), emptyList())
+        val day = fixture.sut.build(
+            listOf(AnalyticsAppointment.stub(start = lateUtcEvening)),
+            emptyList(),
+            emptyList(),
+            emptyList(),
+        )
 
         then()
         assertEquals(LocalDate(2026, 3, 9), day.single().day)
@@ -116,7 +121,7 @@ internal class AnalyticsDayTotalsTest {
         }
 
         whenn()
-        val day = fixture.sut.build(appointments, emptyList(), emptyList()).single()
+        val day = fixture.sut.build(appointments, emptyList(), emptyList(), emptyList()).single()
 
         then()
         assertEquals(1250, day.earned)
@@ -139,7 +144,7 @@ internal class AnalyticsDayTotalsTest {
         }
 
         whenn()
-        val day = fixture.sut.build(appointments, emptyList(), emptyList()).single()
+        val day = fixture.sut.build(appointments, emptyList(), emptyList(), emptyList()).single()
 
         then()
         assertEquals(500, day.upsellValue)
@@ -165,7 +170,7 @@ internal class AnalyticsDayTotalsTest {
         }
 
         whenn()
-        val day = fixture.sut.build(appointments, emptyList(), emptyList()).single()
+        val day = fixture.sut.build(appointments, emptyList(), emptyList(), emptyList()).single()
 
         then()
         assertEquals(120, day.bookedMinutes)
@@ -190,7 +195,7 @@ internal class AnalyticsDayTotalsTest {
         ).map { it.copy(employeeId = fixture.employeeId) }
 
         whenn()
-        val day = fixture.sut.build(appointments, emptyList(), emptyList()).single()
+        val day = fixture.sut.build(appointments, emptyList(), emptyList(), emptyList()).single()
 
         then()
         assertEquals(fixture.today, day.day)
@@ -204,7 +209,7 @@ internal class AnalyticsDayTotalsTest {
         val tomorrow = AnalyticsAppointment.stub(start = fixture.now + 1.days)
 
         whenn()
-        val day = fixture.sut.build(listOf(tomorrow), emptyList(), emptyList()).single()
+        val day = fixture.sut.build(listOf(tomorrow), emptyList(), emptyList(), emptyList()).single()
 
         then()
         assertNull(day.fromNow)
@@ -220,7 +225,7 @@ internal class AnalyticsDayTotalsTest {
         ).map { it.copy(employeeId = fixture.employeeId) }
 
         whenn()
-        val day = fixture.sut.build(appointments, emptyList(), emptyList()).single()
+        val day = fixture.sut.build(appointments, emptyList(), emptyList(), emptyList()).single()
 
         then()
         assertEquals(1, day.onlineCount)
@@ -251,7 +256,7 @@ internal class AnalyticsDayTotalsTest {
         )
 
         whenn()
-        val day = fixture.sut.build(appointments, emptyList(), emptyList()).single()
+        val day = fixture.sut.build(appointments, emptyList(), emptyList(), emptyList()).single()
 
         then()
         assertEquals(2, day.lastMinuteCancellations)
@@ -277,7 +282,7 @@ internal class AnalyticsDayTotalsTest {
         ).map { it.copy(employeeId = fixture.employeeId) }
 
         whenn()
-        val day = fixture.sut.build(appointments, emptyList(), emptyList()).single()
+        val day = fixture.sut.build(appointments, emptyList(), emptyList(), emptyList()).single()
 
         then()
         assertEquals(
@@ -305,7 +310,7 @@ internal class AnalyticsDayTotalsTest {
         }
 
         whenn()
-        val day = fixture.sut.build(appointments, emptyList(), emptyList()).single()
+        val day = fixture.sut.build(appointments, emptyList(), emptyList(), emptyList()).single()
 
         then()
         assertEquals(listOf(AnalyticsBucket(9, 2), AnalyticsBucket(14, 1)), day.completedByHour)
@@ -334,7 +339,7 @@ internal class AnalyticsDayTotalsTest {
             )
 
             whenn()
-            val day = fixture.sut.build(emptyList(), visits, emptyList()).single()
+            val day = fixture.sut.build(emptyList(), visits, emptyList(), emptyList()).single()
 
             then()
             assertEquals(
@@ -344,79 +349,57 @@ internal class AnalyticsDayTotalsTest {
         }
 
     @Test
-    fun `should total the requests created that day by outcome`() = runUnitTest {
+    fun `should count the requests created that day`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val created = fixture.dayStart + 8.hours
-        val requests = listOf(
-            AnalyticsRequest.stub(createdAt = created, status = AppointmentRequestStatus.PENDING),
-            AnalyticsRequest.stub(
-                createdAt = created,
-                status = AppointmentRequestStatus.APPROVED,
-                resolvedAt =
-                created + 59.minutes,
-            ),
-            AnalyticsRequest.stub(
-                createdAt = created,
-                status = AppointmentRequestStatus.DECLINED,
-                resolvedAt =
-                created + 3.hours,
-            ),
-            AnalyticsRequest.stub(
-                createdAt = created,
-                status = AppointmentRequestStatus.APPROVED,
-                resolvedAt =
-                created + 1.hours,
-            ),
-            AnalyticsRequest.stub(
-                createdAt = created,
-                status = AppointmentRequestStatus.CANCELLED,
-                resolvedAt =
-                created + 5.minutes,
-            ),
-            AnalyticsRequest.stub(createdAt = created, status = AppointmentRequestStatus.APPROVED, resolvedAt = null),
-        ).map { it.copy(employeeId = fixture.employeeId) }
-
-        whenn()
-        val day = fixture.sut.build(emptyList(), emptyList(), requests).single()
-
-        then()
-        assertEquals(LocalDate(2026, 3, 9), day.day)
-        assertEquals(
-            AnalyticsRequestTotals(
-                created = 6,
-                pending = 1,
-                answered = 4,
-                answeredWithinHour = 2,
-                responseMinutes = listOf(AnalyticsBucket(59, 1), AnalyticsBucket(60, 1), AnalyticsBucket(180, 1)),
-            ),
-            day.requests,
-        )
-    }
-
-    @Test
-    fun `should bucket response times per minute, then five minutes, then hours, then over two days`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        val created = fixture.dayStart
-        val responses = listOf(0, 59, 64, 65, 239, 240, 299, 2879, 2880, 10_000)
-        val requests = responses.map {
-            AnalyticsRequest.stub(
-                employeeId = fixture.employeeId,
-                createdAt = created,
-                status = AppointmentRequestStatus.APPROVED,
-                resolvedAt = created + it.minutes,
-            )
+        val requests = listOf(fixture.dayStart + 8.hours, fixture.dayStart + 23.hours).map {
+            AnalyticsRequest.stub(employeeId = fixture.employeeId, createdAt = it)
         }
 
         whenn()
-        val day = fixture.sut.build(emptyList(), emptyList(), requests).single()
+        val day = fixture.sut.build(emptyList(), emptyList(), requests, emptyList()).single()
 
         then()
-        assertEquals(
-            listOf(0 to 1, 59 to 1, 60 to 1, 65 to 1, 235 to 1, 240 to 2, 2820 to 1, 2880 to 2),
-            requireNotNull(day.requests).responseMinutes.map { it.start to it.count },
-        )
+        assertEquals(LocalDate(2026, 3, 9), day.day)
+        assertEquals(AnalyticsRequestTotals(created = 2, expired = 0), day.requests)
+    }
+
+    @Test
+    fun `should count an expired request on the day it was cancelled, not on the day it was created`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val createdAt = fixture.dayStart + 20.hours
+            val expiredAt = fixture.dayStart + 1.days + 10.hours
+            val created = listOf(AnalyticsRequest.stub(employeeId = fixture.employeeId, createdAt = createdAt))
+            val expired = listOf(AnalyticsExpiredRequest.stub(employeeId = fixture.employeeId, expiredAt = expiredAt))
+
+            whenn()
+            val days = fixture.sut.build(emptyList(), emptyList(), created, expired)
+
+            then()
+            assertEquals(
+                listOf(
+                    LocalDate(2026, 3, 9) to AnalyticsRequestTotals(created = 1, expired = 0),
+                    LocalDate(2026, 3, 10) to AnalyticsRequestTotals(created = 0, expired = 1),
+                ),
+                days.map { it.day to it.requests },
+            )
+        }
+
+    @Test
+    fun `should count an expired request on its local day in the business time zone`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val lateUtcEvening = Instant.parse("2026-03-08T22:30:00Z")
+        val expired = listOf(AnalyticsExpiredRequest.stub(expiredAt = lateUtcEvening))
+
+        whenn()
+        val day = fixture.sut.build(emptyList(), emptyList(), emptyList(), expired).single()
+
+        then()
+        assertEquals(LocalDate(2026, 3, 9), day.day)
+        assertEquals(1, day.requests?.expired)
     }
 
     @Test
@@ -426,9 +409,10 @@ internal class AnalyticsDayTotalsTest {
         val oldDay = Instant.parse("2026-02-28T12:00:00+02:00")
         val appointments = listOf(AnalyticsAppointment.stub(employeeId = fixture.employeeId, start = oldDay))
         val requests = listOf(AnalyticsRequest.stub(employeeId = fixture.employeeId, createdAt = oldDay))
+        val expired = listOf(AnalyticsExpiredRequest.stub(employeeId = fixture.employeeId, expiredAt = oldDay))
 
         whenn()
-        val day = fixture.sut.build(appointments, emptyList(), requests).single()
+        val day = fixture.sut.build(appointments, emptyList(), requests, expired).single()
 
         then()
         assertNull(day.requests)
@@ -444,10 +428,11 @@ internal class AnalyticsDayTotalsTest {
             listOf(AnalyticsAppointment.stub(start = fixture.dayStart)),
             emptyList(),
             emptyList(),
+            emptyList(),
         )
 
         then()
-        assertEquals(AnalyticsRequestTotals(0, 0, 0, 0, emptyList()), day.single().requests)
+        assertEquals(AnalyticsRequestTotals(created = 0, expired = 0), day.single().requests)
     }
 
     @Test
@@ -456,7 +441,7 @@ internal class AnalyticsDayTotalsTest {
         val fixture = SutFixture()
 
         whenn()
-        val days = fixture.sut.build(emptyList(), emptyList(), emptyList())
+        val days = fixture.sut.build(emptyList(), emptyList(), emptyList(), emptyList())
 
         then()
         assertEquals(emptyList<Any>(), days)
