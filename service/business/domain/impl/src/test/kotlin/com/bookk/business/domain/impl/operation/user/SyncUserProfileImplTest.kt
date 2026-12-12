@@ -1,5 +1,7 @@
 package com.bookk.business.domain.impl.operation.user
 
+import com.bookk.business.domain.api.client.entity.Client
+import com.bookk.business.domain.api.client.entity.ClientDetailsChange
 import com.bookk.business.domain.api.client.entity.ClientMerge
 import com.bookk.business.domain.datasource.ClientDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
@@ -11,6 +13,7 @@ import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import com.bookk.server.business.client.api.event.BusinessEvent
+import com.bookk.server.business.client.api.event.ClientDetails
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -53,7 +56,7 @@ internal class SyncUserProfileImplTest {
             transactionManager.mockTransaction()
             coEvery {
                 clientDataSource.updateIntegratedClients(userId, "John", "Doe", "john@doe.com", any(), any(), any())
-            } returns 1
+            } returns emptyList()
             coEvery {
                 employeeDataSource.updateIntegratedEmployees(userId, "John", "Doe", "john@doe.com", any(), any())
             } returns 0
@@ -78,7 +81,7 @@ internal class SyncUserProfileImplTest {
             transactionManager.mockTransaction()
             coEvery {
                 clientDataSource.updateIntegratedClients(userId, "John", "Doe", "john@doe.com", any(), any(), any())
-            } returns 0
+            } returns emptyList()
             coEvery {
                 employeeDataSource.updateIntegratedEmployees(userId, "John", "Doe", "john@doe.com", any(), any())
             } returns 1
@@ -103,7 +106,7 @@ internal class SyncUserProfileImplTest {
             transactionManager.mockTransaction()
             coEvery {
                 clientDataSource.updateIntegratedClients(userId, "John", "Doe", "john@doe.com", any(), any(), any())
-            } returns 0
+            } returns emptyList()
             coEvery {
                 employeeDataSource.updateIntegratedEmployees(userId, "John", "Doe", "john@doe.com", any(), any())
             } returns 0
@@ -123,7 +126,7 @@ internal class SyncUserProfileImplTest {
     }
 
     @Test
-    fun `should merge detached clients holding the new email into the user's client before syncing`() = runUnitTest {
+    fun `should delete the detached clients holding the new email before syncing and then announce the link`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
@@ -135,8 +138,7 @@ internal class SyncUserProfileImplTest {
                 listOf(merge)
             coEvery {
                 clientDataSource.updateIntegratedClients(userId, any(), any(), any(), any(), any(), any())
-            } returns
-                1
+            } returns emptyList()
             coEvery { employeeDataSource.updateIntegratedEmployees(userId, any(), any(), any(), any(), any()) } returns
                 0
         }
@@ -148,13 +150,6 @@ internal class SyncUserProfileImplTest {
         assertTrue(result.isSuccess)
         coVerifyOrder {
             fixture.clientDataSource.deleteClients(listOf(merge.fromClientId))
-            fixture.eventProducer.send(
-                match<BusinessEvent.ClientLinked> {
-                    it.businessId == merge.businessId && it.clientId == merge.toClientId && it.userId == userId &&
-                        it.mergedClientIds == listOf(merge.fromClientId)
-                },
-                any(),
-            )
             fixture.clientDataSource.updateIntegratedClients(
                 userId,
                 "John",
@@ -163,6 +158,13 @@ internal class SyncUserProfileImplTest {
                 "+1555",
                 null,
                 updatedAt,
+            )
+            fixture.eventProducer.send(
+                match<BusinessEvent.ClientLinked> {
+                    it.businessId == merge.businessId && it.clientId == merge.toClientId && it.userId == userId &&
+                        it.mergedClientIds == listOf(merge.fromClientId)
+                },
+                any(),
             )
         }
     }
@@ -179,8 +181,7 @@ internal class SyncUserProfileImplTest {
             coEvery { clientDataSource.findClientMergesForUser(userId, any(), updatedAt) } returns merges
             coEvery {
                 clientDataSource.updateIntegratedClients(userId, any(), any(), any(), any(), any(), any())
-            } returns
-                1
+            } returns emptyList()
             coEvery { employeeDataSource.updateIntegratedEmployees(userId, any(), any(), any(), any(), any()) } returns
                 0
         }
@@ -204,8 +205,7 @@ internal class SyncUserProfileImplTest {
             coEvery { clientDataSource.findClientMergesForUser(userId, any(), updatedAt) } returns merges
             coEvery {
                 clientDataSource.updateIntegratedClients(userId, any(), any(), any(), any(), any(), any())
-            } returns
-                1
+            } returns emptyList()
             coEvery { employeeDataSource.updateIntegratedEmployees(userId, any(), any(), any(), any(), any()) } returns
                 0
         }
@@ -234,8 +234,7 @@ internal class SyncUserProfileImplTest {
             coEvery { eventProducer.send(capture(linked), any()) } returns Unit
             coEvery {
                 clientDataSource.updateIntegratedClients(userId, any(), any(), any(), any(), any(), any())
-            } returns
-                1
+            } returns emptyList()
             coEvery { employeeDataSource.updateIntegratedEmployees(userId, any(), any(), any(), any(), any()) } returns
                 0
         }
@@ -262,8 +261,7 @@ internal class SyncUserProfileImplTest {
             transactionManager.mockTransaction()
             coEvery {
                 clientDataSource.updateIntegratedClients(userId, any(), any(), any(), any(), any(), any())
-            } returns
-                1
+            } returns emptyList()
             coEvery { employeeDataSource.updateIntegratedEmployees(userId, any(), any(), any(), any(), any()) } returns
                 0
         }
@@ -274,5 +272,95 @@ internal class SyncUserProfileImplTest {
         then()
         coVerify(exactly = 0) { fixture.clientDataSource.deleteClients(match { it.isNotEmpty() }) }
         coVerify(exactly = 0) { fixture.eventProducer.send(any<BusinessEvent.ClientLinked>(), any()) }
+    }
+
+    @Test
+    fun `should announce every client of the user whose details changed, with the new details`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val changes = List(2) {
+            ClientDetailsChange.stub(
+                client = Client.Integrated.stub(userId = userId, detailsUpdatedAt = Instant.fromEpochMilliseconds(5)),
+            )
+        }
+        val sent = mutableListOf<BusinessEvent.ClientUpdated>()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { eventProducer.send(capture(sent), any()) } coAnswers {
+                assertTrue(transactionManager.isInTransaction())
+            }
+            coEvery {
+                clientDataSource.updateIntegratedClients(userId, any(), any(), any(), any(), any(), any())
+            } returns changes
+            coEvery { employeeDataSource.updateIntegratedEmployees(userId, any(), any(), any(), any(), any()) } returns
+                0
+        }
+
+        whenn()
+        fixture.sut(userId, "John", "Doe", "john@doe.com", "+1555", null, Instant.fromEpochMilliseconds(1000))
+
+        then()
+        assertEquals(
+            changes.map { Triple(it.businessId, it.client.id, ClientDetails.of(it.client)) },
+            sent.map { Triple(it.businessId, it.clientId, it.details) },
+        )
+        assertTrue(sent.all { it.userId == userId })
+    }
+
+    @Test
+    fun `should carry the kept client's new details in its link instead of a separate update`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val updatedAt = Instant.fromEpochMilliseconds(1000)
+        val merge = ClientMerge.stub()
+        val kept = Client.Integrated.stub(
+            id = merge.toClientId,
+            userId = userId,
+            detailsUpdatedAt = Instant.fromEpochMilliseconds(5),
+        )
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.findClientMergesForUser(userId, any(), updatedAt) } returns listOf(merge)
+            coEvery {
+                clientDataSource.updateIntegratedClients(userId, any(), any(), any(), any(), any(), any())
+            } returns listOf(ClientDetailsChange(merge.businessId, kept))
+            coEvery { employeeDataSource.updateIntegratedEmployees(userId, any(), any(), any(), any(), any()) } returns
+                0
+        }
+
+        whenn()
+        fixture.sut(userId, "John", "Doe", "john@doe.com", "+1555", null, updatedAt)
+
+        then()
+        coVerify(exactly = 1) {
+            fixture.eventProducer.send(
+                match<BusinessEvent.ClientLinked> { it.clientId == kept.id && it.details == ClientDetails.of(kept) },
+                any(),
+            )
+        }
+        coVerify(exactly = 0) { fixture.eventProducer.send(any<BusinessEvent.ClientUpdated>(), any()) }
+    }
+
+    @Test
+    fun `should not announce any client update when no client's details changed`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery {
+                clientDataSource.updateIntegratedClients(userId, any(), any(), any(), any(), any(), any())
+            } returns emptyList()
+            coEvery { employeeDataSource.updateIntegratedEmployees(userId, any(), any(), any(), any(), any()) } returns
+                1
+        }
+
+        whenn()
+        fixture.sut(userId, "John", "Doe", "john@doe.com", null, "john_doe", Instant.fromEpochMilliseconds(1000))
+
+        then()
+        coVerify(exactly = 0) { fixture.eventProducer.send(any<BusinessEvent.ClientUpdated>(), any()) }
     }
 }

@@ -24,8 +24,18 @@ finds those rows (only through integrated rows the event is newer than,
 the same `source_updated_at` guard the update uses), each one is deleted
 as a duplicate, and one `BusinessEvent.ClientLinked` per kept client lists
 the duplicates merged into it, so appointments moves their history onto
-the user's client and records the account on it. Both happen before the
-update applies the new values.
+the user's client and records the account on it. The duplicates are
+deleted before the update applies the new values, so the new email doesn't
+hit the unique index, and the links are sent after it, carrying the kept
+client's new details.
+
+Every integrated row whose name, last name, phone or email changed gets
+`details_updated_at` = now. A row that was a merge target is announced by
+its `ClientLinked` (which carries the details); every other changed row
+gets one `BusinessEvent.ClientUpdated`, so appointments keeps its snapshots
+current. Volume: one event per changed client row, that is one per business
+where the user is a client, and only when a profile edit changes one of
+those four fields (a Telegram username change sends none).
 The user service keeps emails unique between users, so two integrated rows
 only collide while two users swap an email and the second update arrives
 first; that delivery fails on the unique index and its
@@ -36,12 +46,16 @@ flowchart TD
     Start([Consume UserEvent.Updated]) --> Dedup{idempotencyKey already processed?}
     Dedup -- Yes --> Skip([Skip - already handled])
     Dedup -- No --> Find[ClientDataSource.findClientMergesForUser userId email updatedAt]
-    Find --> Merge["ClientDataSource.deleteClients every fromClientId - one DELETE, none without merges; then per kept client - eventProducer.send BusinessEvent.ClientLinked businessId toClientId userId mergedClientIds"]
-    Merge --> UpdClients[ClientDataSource.updateIntegratedClients userId name lastName email phone telegramUsername updatedAt]
+    Find --> Merge["ClientDataSource.deleteClients every fromClientId - one DELETE, none without merges"]
+    Merge --> UpdClients["ClientDataSource.updateIntegratedClients userId name lastName email phone telegramUsername updatedAt - returns the rows whose name, lastName, phone or email changed, details_updated_at = now"]
     UpdClients --> UpdEmployees[EmployeeDataSource.updateIntegratedEmployees userId name lastName email phone updatedAt]
-    UpdEmployees --> Shred["SubjectKeys.shredAll the merged fromClientIds - last"]
+    UpdEmployees --> Link["per kept client - eventProducer.send BusinessEvent.ClientLinked businessId toClientId userId details mergedClientIds"]
+    Link --> Updated["per other changed row - eventProducer.send BusinessEvent.ClientUpdated businessId clientId userId details"]
+    Updated --> Shred["SubjectKeys.shredAll the merged fromClientIds - last"]
     Shred -- throws --> Dlt([Sent to UserEvent.Updated_dlt topic, logged - no auto-retry])
     Shred -- ok --> Ack([Marked processed])
 ```
 
-**Consumed by:** `BusinessEvent.ClientLinked` → [appointments: move the duplicates' history and give the client's appointments the account](../appointments/on-client-linked.md).
+**Consumed by:**
+- `BusinessEvent.ClientLinked` → [appointments: move the duplicates' history and give the client's appointments the account](../appointments/on-client-linked.md).
+- `BusinessEvent.ClientUpdated` → [appointments: keep the client's snapshots current](../appointments/on-client-updated.md).

@@ -59,3 +59,5 @@ UPDATE appointment_price_adjustment_services SET service_group_name = 'Hair' WHE
 ALTER TABLE appointment_services MODIFY COLUMN IF EXISTS service_group_name VARCHAR(1024) NOT NULL;
 ALTER TABLE appointment_request_services MODIFY COLUMN IF EXISTS service_group_name VARCHAR(1024) NOT NULL;
 ALTER TABLE appointment_price_adjustment_services MODIFY COLUMN IF EXISTS service_group_name VARCHAR(1024) NOT NULL;
+ALTER TABLE appointment ADD COLUMN IF NOT EXISTS client_details_updated_at TIMESTAMP(6) NULL;
+ALTER TABLE appointment_request ADD COLUMN IF NOT EXISTS client_details_updated_at TIMESTAMP(6) NULL;

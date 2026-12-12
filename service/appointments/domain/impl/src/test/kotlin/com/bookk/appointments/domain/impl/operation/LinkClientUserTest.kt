@@ -1,5 +1,6 @@
 package com.bookk.appointments.domain.impl.operation
 
+import com.bookk.appointments.domain.api.entity.ClientContact
 import com.bookk.appointments.domain.api.operation.DeleteClientAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteUserAppointmentData
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
@@ -72,6 +73,8 @@ internal class LinkClientUserTest {
                 writesInTransaction += transactionManager.isInTransaction()
             }
             coEvery { deleteUserAppointmentData(userId) } returns Result.success(Unit)
+            coEvery { appointmentDataSource.updateClientContact(businessId, clientId, any()) } returns Unit
+            coEvery { appointmentRequestDataSource.updateClientContact(businessId, clientId, any()) } returns Unit
         }
     }
 
@@ -85,7 +88,7 @@ internal class LinkClientUserTest {
         fixture.stubLink(businessId, clientId, userId, userDeleted = false)
 
         whenn()
-        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList())
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList(), contact = null)
 
         then()
         assertTrue(result.isSuccess)
@@ -103,7 +106,7 @@ internal class LinkClientUserTest {
         fixture.stubLink(businessId, clientId, userId, userDeleted = false)
 
         whenn()
-        fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList())
+        fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList(), contact = null)
 
         then()
         coVerifyOrder {
@@ -124,7 +127,7 @@ internal class LinkClientUserTest {
         fixture.stubLink(businessId, clientId, userId, userDeleted = false)
 
         whenn()
-        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(first, second))
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(first, second), contact = null)
 
         then()
         assertTrue(result.isSuccess)
@@ -147,7 +150,7 @@ internal class LinkClientUserTest {
         fixture.stubLink(businessId, clientId, userId, userDeleted = true)
 
         whenn()
-        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList())
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList(), contact = null)
 
         then()
         assertTrue(result.isSuccess)
@@ -170,7 +173,7 @@ internal class LinkClientUserTest {
             Result.failure(IllegalStateException("database down"))
 
         whenn()
-        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList())
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList(), contact = null)
 
         then()
         assertTrue(result.isFailure)
@@ -186,7 +189,7 @@ internal class LinkClientUserTest {
         fixture.stubLink(businessId, clientId, userId, userDeleted = false)
 
         whenn()
-        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(Uuid.random()))
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(Uuid.random()), contact = null)
 
         then()
         assertTrue(result.isSuccess)
@@ -210,7 +213,7 @@ internal class LinkClientUserTest {
         fixture.stubLink(businessId, clientId, userId, userDeleted = false, clientDeleted = true)
 
         whenn()
-        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(merged))
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(merged), contact = null)
 
         then()
         assertTrue(result.isSuccess)
@@ -235,7 +238,7 @@ internal class LinkClientUserTest {
             Result.failure(IllegalStateException("database down"))
 
         whenn()
-        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList())
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList(), contact = null)
 
         then()
         assertTrue(result.isFailure)
@@ -252,7 +255,7 @@ internal class LinkClientUserTest {
         fixture.stubLink(businessId, clientId, userId, userDeleted = false)
 
         whenn()
-        fixture.sut(businessId, clientId, userId, mergedClientIds)
+        fixture.sut(businessId, clientId, userId, mergedClientIds, contact = null)
 
         then()
         assertEquals(mergedClientIds.toSet(), fixture.subjectKeys.shreddedInTransaction)
@@ -269,7 +272,7 @@ internal class LinkClientUserTest {
         fixture.stubLink(businessId, clientId, userId, userDeleted = false)
 
         whenn()
-        fixture.sut(businessId, clientId, userId, mergedClientIds = merged)
+        fixture.sut(businessId, clientId, userId, mergedClientIds = merged, contact = null)
 
         then()
         coVerifyOrder {
@@ -288,7 +291,7 @@ internal class LinkClientUserTest {
         fixture.stubLink(businessId, clientId, userId, userDeleted = false, moved = true)
 
         whenn()
-        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(Uuid.random()))
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(Uuid.random()), contact = null)
 
         then()
         assertTrue(result.isSuccess)
@@ -305,7 +308,7 @@ internal class LinkClientUserTest {
         fixture.stubLink(businessId, clientId, userId, userDeleted = false, moved = false)
 
         whenn()
-        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(Uuid.random()))
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(Uuid.random()), contact = null)
 
         then()
         assertTrue(result.isSuccess)
@@ -322,10 +325,86 @@ internal class LinkClientUserTest {
         fixture.stubLink(businessId, clientId, userId, userDeleted = false)
 
         whenn()
-        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList())
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList(), contact = null)
 
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 0) { fixture.subscriptionDataSource.markVisitsRewritten(any()) }
+    }
+
+    @Test
+    fun `should give every row of the linked client its current details after moving and linking`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val clientId = Uuid.random()
+        val userId = Uuid.random()
+        val merged = listOf(Uuid.random())
+        val contact = ClientContact.stub()
+        fixture.stubLink(businessId, clientId, userId, userDeleted = false)
+
+        whenn()
+        val result = fixture.sut(businessId, clientId, userId, mergedClientIds = merged, contact = contact)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerifyOrder {
+            fixture.appointmentDataSource.reassignClients(businessId, merged, clientId)
+            fixture.appointmentRequestDataSource.reassignClients(businessId, merged, clientId)
+            fixture.appointmentDataSource.linkClientUser(businessId, clientId, userId)
+            fixture.appointmentRequestDataSource.linkClientUser(businessId, clientId, userId)
+            fixture.appointmentDataSource.updateClientContact(businessId, clientId, contact)
+            fixture.appointmentRequestDataSource.updateClientContact(businessId, clientId, contact)
+        }
+    }
+
+    @Test
+    fun `should write no details for an account deleted before the link arrived`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val clientId = Uuid.random()
+        val userId = Uuid.random()
+        fixture.stubLink(businessId, clientId, userId, userDeleted = true)
+
+        whenn()
+        fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList(), contact = ClientContact.stub())
+
+        then()
+        coVerify(exactly = 0) { fixture.appointmentDataSource.updateClientContact(any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.appointmentRequestDataSource.updateClientContact(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should write no details for a client the business deleted before the link arrived`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val clientId = Uuid.random()
+        val userId = Uuid.random()
+        fixture.stubLink(businessId, clientId, userId, userDeleted = false, clientDeleted = true)
+
+        whenn()
+        fixture.sut(businessId, clientId, userId, mergedClientIds = emptyList(), contact = ClientContact.stub())
+
+        then()
+        coVerify(exactly = 0) { fixture.appointmentDataSource.updateClientContact(any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.appointmentRequestDataSource.updateClientContact(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should leave the details alone when the link carries none`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val clientId = Uuid.random()
+        val userId = Uuid.random()
+        fixture.stubLink(businessId, clientId, userId, userDeleted = false)
+
+        whenn()
+        fixture.sut(businessId, clientId, userId, mergedClientIds = listOf(Uuid.random()), contact = null)
+
+        then()
+        coVerify(exactly = 0) { fixture.appointmentDataSource.updateClientContact(any(), any(), any()) }
     }
 }

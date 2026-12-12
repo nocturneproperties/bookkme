@@ -22,6 +22,14 @@ empty string, which `updateClient` stores as none. An `Integrated` client
 may re-send its own username (with or without the `@`), but any other
 value, blank included, is a personal info change.
 
+When the name, last name, phone or email actually changes, the row's
+`details_updated_at` moves to now and `BusinessEvent.ClientUpdated` carries
+the new details and that time to appointments, which updates every
+appointment and request of the client (past ones included) unless it
+already holds newer details. A change of only the description or Telegram
+username keeps the stamp and publishes nothing. The client row is locked
+first, before the permission lookup.
+
 Every format check runs before the transaction, so an invalid body never
 takes a connection and answers 422 even to a caller without access; the
 `Integrated` check compares the already trimmed values with the stored row.
@@ -41,18 +49,24 @@ flowchart TD
     EmailCheck -- Yes --> TelegramCheck{telegramUsername absent, blank, or valid without its leading at sign?}
     TelegramCheck -- No --> R422t([422 BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID 200056])
     TelegramCheck -- Yes --> Tx[[Begin transaction]]
-    Tx --> Suspended{BusinessPermissionDataSource.getPermission - caller is a suspended employee of the business?}
+    Tx --> Lock[ClientDataSource.getClientForUpdate businessId id - FOR UPDATE]
+    Lock --> Suspended{BusinessPermissionDataSource.getPermission - caller is a suspended employee of the business?}
     Suspended -- Yes --> R403s([403 BUSINESS_EMPLOYEE_ACCESS_SUSPENDED 200034])
     Suspended -- No --> Perm{caller CLIENTS.update?}
     Perm -- No --> R404a([404 Error.OperationNotAllowed])
-    Perm -- Yes --> Fetch[ClientDataSource.getClientById businessId id]
-    Fetch --> Found{client found?}
+    Perm -- Yes --> Found{client found?}
     Found -- No --> R404b([404 UpdateClient.Error.NotFound])
     Found -- Yes --> TypeCheck{client is Integrated and a personal field differs from the stored one?}
     TypeCheck -- Yes --> R422d([422 BUSINESS_CLIENT_PERSONAL_INFO_NOT_EDITABLE 200026])
-    TypeCheck -- No --> Update[ClientDataSource.updateClient businessId model - empty telegramUsername clears it]
+    TypeCheck -- No --> Update[ClientDataSource.updateClient businessId model - empty telegramUsername clears it, details_updated_at = now when name, lastName, phone or email changed]
     Update -- email unique index violated --> R422b([422 BUSINESS_CLIENT_EXISTS 200004])
     Update --> Updated{row updated?}
     Updated -- No --> R404b
-    Updated -- Yes --> R200([200 Updated ClientRemote])
+    Updated -- Yes --> Changed{details_updated_at moved?}
+    Changed -- Yes --> Send["Send BusinessEvent.ClientUpdated businessId clientId userId details - outbox, sealed under the client's key"]
+    Send --> R200([200 Updated ClientRemote])
+    Changed -- No --> R200
 ```
+
+**Consumed by:**
+- `BusinessEvent.ClientUpdated` → [appointments: keep the client's snapshots current](../appointments/on-client-updated.md).

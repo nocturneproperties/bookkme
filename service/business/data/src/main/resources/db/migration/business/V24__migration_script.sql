@@ -1,0 +1,1 @@
+ALTER TABLE client ADD COLUMN IF NOT EXISTS details_updated_at TIMESTAMP(6) NULL;

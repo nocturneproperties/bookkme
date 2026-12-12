@@ -6,6 +6,7 @@ import com.bookk.business.domain.api.client.entity.ClientUpdateModel
 import com.bookk.business.domain.api.client.operation.UpdateClient
 import com.bookk.business.domain.datasource.BusinessPermissionDataSource
 import com.bookk.business.domain.datasource.ClientDataSource
+import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
 import com.bookk.core.domain.entity.Error
@@ -13,13 +14,17 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.server.business.client.api.event.BusinessEvent
+import com.bookk.server.business.client.api.event.ClientDetails
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import library.permissions.ResourcePermission
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class UpdateClientImplTest {
@@ -32,11 +37,13 @@ internal class UpdateClientImplTest {
         val clientDataSource = mockk<ClientDataSource>()
         val businessPermissionDataSource = mockk<BusinessPermissionDataSource>()
         val transactionManager = mockk<TransactionManager>()
-        val sut = UpdateClientImpl(transactionManager, clientDataSource, businessPermissionDataSource)
+        val eventProducer = mockk<StandardEventProducer>(relaxed = true)
+        val sut = UpdateClientImpl(transactionManager, clientDataSource, businessPermissionDataSource, eventProducer)
 
         init {
             coEvery { businessPermissionDataSource.getPermission(any(), any(), BusinessResource.CLIENTS) } returns
                 ResourcePermission.FULL
+            coEvery { clientDataSource.getClientForUpdate(any(), any()) } returns null
         }
 
         fun grantPermission(permission: ResourcePermission) {
@@ -85,7 +92,7 @@ internal class UpdateClientImplTest {
         )
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
             coEvery { clientDataSource.updateClient(businessId, requested) } returns updated
         }
 
@@ -110,7 +117,7 @@ internal class UpdateClientImplTest {
         val updated = existing.copy(description = truncated)
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
             coEvery { clientDataSource.updateClient(businessId, trimmedModel) } returns updated
         }
 
@@ -131,7 +138,7 @@ internal class UpdateClientImplTest {
         val updated = existing.copy(description = "Prefers online booking")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
             coEvery { clientDataSource.updateClient(businessId, requested) } returns updated
         }
 
@@ -151,7 +158,7 @@ internal class UpdateClientImplTest {
         val requested = updateModel(name = "Jane")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
         }
 
         whenn()
@@ -170,7 +177,7 @@ internal class UpdateClientImplTest {
         val requested = updateModel(phone = "999999")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
         }
 
         whenn()
@@ -187,7 +194,7 @@ internal class UpdateClientImplTest {
         val fixture = SutFixture()
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns null
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns null
         }
 
         whenn()
@@ -205,7 +212,7 @@ internal class UpdateClientImplTest {
         val requested = updateModel(description = "notes")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
             coEvery { clientDataSource.updateClient(businessId, requested) } returns null
         }
 
@@ -263,7 +270,7 @@ internal class UpdateClientImplTest {
         val requested = updateModel(email = existing.email, description = "notes")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
             coEvery { clientDataSource.updateClient(businessId, requested) } returns
                 existing.copy(description = "notes")
         }
@@ -283,7 +290,7 @@ internal class UpdateClientImplTest {
         val requested = updateModel(email = "new@client.com")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
             coEvery { clientDataSource.updateClient(businessId, requested) } throws
                 Error.UniqueConstraintFailed("duplicate", IllegalStateException())
         }
@@ -304,7 +311,7 @@ internal class UpdateClientImplTest {
         val updated = existing.copy(description = "notes")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
             coEvery { clientDataSource.updateClient(businessId, requested) } returns updated
         }
 
@@ -329,7 +336,7 @@ internal class UpdateClientImplTest {
 
         then()
         assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
-        coVerify(exactly = 0) { fixture.clientDataSource.getClientById(any(), any()) }
+        coVerify(exactly = 0) { fixture.clientDataSource.updateClient(any(), any()) }
     }
 
     @Test
@@ -346,7 +353,7 @@ internal class UpdateClientImplTest {
 
         then()
         assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
-        coVerify(exactly = 0) { fixture.clientDataSource.getClientById(any(), any()) }
+        coVerify(exactly = 0) { fixture.clientDataSource.updateClient(any(), any()) }
     }
 
     @Test
@@ -358,7 +365,7 @@ internal class UpdateClientImplTest {
         val updated = existing.copy(description = "notes")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
             coEvery { clientDataSource.updateClient(businessId, requested) } returns updated
         }
 
@@ -380,7 +387,7 @@ internal class UpdateClientImplTest {
         val normalized = updateModel(telegramUsername = "jane_doe")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
             coEvery { clientDataSource.updateClient(businessId, normalized) } returns
                 existing.copy(telegramUsername = "jane_doe")
         }
@@ -401,7 +408,7 @@ internal class UpdateClientImplTest {
         val cleared = updateModel(telegramUsername = "")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
             coEvery { clientDataSource.updateClient(businessId, cleared) } returns
                 existing.copy(telegramUsername = null)
         }
@@ -434,7 +441,7 @@ internal class UpdateClientImplTest {
         val existing = Client.Integrated.stub(id = clientId, telegramUsername = "henry_t")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
         }
 
         whenn()
@@ -452,7 +459,7 @@ internal class UpdateClientImplTest {
         val existing = Client.Integrated.stub(id = clientId, telegramUsername = "henry_t")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
         }
 
         whenn()
@@ -472,7 +479,7 @@ internal class UpdateClientImplTest {
         val normalized = requested.copy(telegramUsername = "henry_t")
         with(fixture) {
             transactionManager.mockTransaction()
-            coEvery { clientDataSource.getClientById(businessId, clientId) } returns existing
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
             coEvery { clientDataSource.updateClient(businessId, normalized) } returns existing
         }
 
@@ -481,5 +488,75 @@ internal class UpdateClientImplTest {
 
         then()
         assertTrue(result.isSuccess)
+    }
+
+    @Test
+    fun `should lock the client row before checking the caller's permission`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val existing = Client.Detached.stub(id = clientId)
+        val requested = updateModel(description = "notes")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
+            coEvery { clientDataSource.updateClient(businessId, requested) } returns existing
+        }
+
+        whenn()
+        fixture.sut(requestUserId, businessId, requested)
+
+        then()
+        coVerifyOrder {
+            fixture.clientDataSource.getClientForUpdate(businessId, clientId)
+            fixture.businessPermissionDataSource.getPermission(requestUserId, businessId, BusinessResource.CLIENTS)
+            fixture.clientDataSource.updateClient(businessId, requested)
+        }
+    }
+
+    @Test
+    fun `should announce a detached client's new details inside the transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val existing = Client.Detached.stub(id = clientId, detailsUpdatedAt = Instant.fromEpochMilliseconds(1))
+        val requested = updateModel(phone = "+380671112233")
+        val updated = existing.copy(phone = "+380671112233", detailsUpdatedAt = Instant.fromEpochMilliseconds(2))
+        val sent = mutableListOf<BusinessEvent.ClientUpdated>()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
+            coEvery { clientDataSource.updateClient(businessId, requested) } returns updated
+            coEvery { eventProducer.send(capture(sent), any()) } coAnswers {
+                assertTrue(transactionManager.isInTransaction())
+            }
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, requested)
+
+        then()
+        assertTrue(result.isSuccess)
+        val expected = BusinessEvent.ClientUpdated(businessId, clientId, null, ClientDetails.of(updated)!!)
+        assertEquals(listOf(expected), sent.map { it.copy(idempotencyKey = expected.idempotencyKey) })
+    }
+
+    @Test
+    fun `should not announce an edit that keeps the client's details`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val existing = Client.Detached.stub(id = clientId, detailsUpdatedAt = Instant.fromEpochMilliseconds(1))
+        val requested = updateModel(description = "Prefers mornings")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
+            coEvery { clientDataSource.updateClient(businessId, requested) } returns
+                existing.copy(description = "Prefers mornings")
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, requested)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) { fixture.eventProducer.send(any<BusinessEvent.ClientUpdated>(), any()) }
     }
 }

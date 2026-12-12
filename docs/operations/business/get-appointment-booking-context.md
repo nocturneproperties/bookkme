@@ -13,10 +13,17 @@ detached client of the business holding the user's email
 most one) and takes it over instead: the row keeps its `id` (which
 appointments store as `client_id`) and `description`, gets the user's
 `user_id`, and its name, last name, email and phone are replaced by the
-profile's (the stored phone is kept when the profile has none). One
-`BusinessEvent.ClientLinked` with no merged ids then names the row and its
-new owner, so appointments records the account on its history. Integrated
+profile's (the stored phone is kept when the profile has none), with
+`details_updated_at` = now when they changed. One
+`BusinessEvent.ClientLinked` with no merged ids then names the row, its
+new owner and its new details, so appointments records the account on its
+history and replaces the detached name, phone and email on it. Integrated
 rows of other users are never taken over.
+
+The context carries the client's `details_updated_at`
+(`clientDetailsUpdatedAt`, field 4), which the booking stores with the
+client snapshot, so a `ClientUpdated` older than the booked details is
+never applied over them.
 
 Only the email is matched, because only the email is verified: sign-up
 proves the address with a code, so the takeover goes to the person who
@@ -38,12 +45,12 @@ flowchart TD
     Profile --> Match[ClientDataSource.getClientsByEmails businessId email - detached only]
     Match -- none --> Create[ClientDataSource.getOrCreateIntegratedClient businessId profile]
     Match -- found --> TakeOver[ClientDataSource.takeOverClient businessId detached.id profile]
-    TakeOver -- ok --> Linked["eventProducer.send BusinessEvent.ClientLinked businessId detached.id userId mergedClientIds = empty"]
+    TakeOver -- ok --> Linked["eventProducer.send BusinessEvent.ClientLinked businessId detached.id userId details mergedClientIds = empty"]
     TakeOver -- taken over concurrently --> Create
     Linked --> Services
     Create --> Services[ServiceDataSource.getServicesByIds - expanded per requested count]
     Services -- missing --> R422n([422 BUSINESS_QUOTE_SERVICE_NOT_FOUND 200013])
-    Services -- ok --> R200([200 AppointmentBookingContext])
+    Services -- ok --> R200([200 AppointmentBookingContext - with clientDetailsUpdatedAt])
 ```
 
 **Consumed by:** `BusinessEvent.ClientLinked` → [appointments: give the client's appointments the account](../appointments/on-client-linked.md).

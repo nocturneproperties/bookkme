@@ -84,6 +84,7 @@ internal class CreateInstantAppointmentImplTest {
             employee = Employee.stub(businessId = businessId, userId = callerId),
             client = ClientRemote.stub(userId = clientUserId),
             services = listOf(service),
+            clientDetailsUpdatedAt = Instant.fromEpochSeconds(7),
         )
         val draft = InstantAppointmentDraft.stub(
             businessId = businessId,
@@ -199,6 +200,7 @@ internal class CreateInstantAppointmentImplTest {
                 "+10000000000",
                 "stub@client.com",
                 fixture.clientUserId,
+                detailsUpdatedAt = Instant.fromEpochSeconds(7),
             ),
             appointment.client,
         )

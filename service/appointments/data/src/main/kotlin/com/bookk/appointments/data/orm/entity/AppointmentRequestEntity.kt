@@ -12,6 +12,7 @@ import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.dao.with
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
@@ -31,6 +32,7 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var dateStart by AppointmentRequestTable.dateStart
     var dateEnd by AppointmentRequestTable.dateEnd
     var noteEncrypted by AppointmentRequestTable.noteEncrypted
+    var clientDetailsUpdatedAt by AppointmentRequestTable.clientDetailsUpdatedAt
     var status by AppointmentRequestTable.status
     var declineReason by AppointmentRequestTable.declineReason
     val createdAt by AppointmentRequestTable.createdAt
@@ -56,6 +58,7 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 email = client.email,
                 userId = clientUserId,
                 erased = snapshot.isClientErased,
+                detailsUpdatedAt = clientDetailsUpdatedAt,
             ),
             services = services.map { it.domain() },
             date = dateStart,
@@ -95,6 +98,7 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             employeeUserId = request.employee.userId
             clientId = request.client.id
             clientUserId = request.client.userId
+            clientDetailsUpdatedAt = request.client.detailsUpdatedAt
             dateStart = request.date
             dateEnd = request.dateEnd
             writeSnapshot(encrypted)
@@ -124,9 +128,11 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             id: Uuid,
             clientId: Uuid,
             encrypted: EncryptedClientDetails?,
+            detailsUpdatedAt: Instant?,
         ) = findByIdAndUpdate(id) {
             it.clientId = clientId
             it.writeClient(encrypted)
+            it.clientDetailsUpdatedAt = detailsUpdatedAt
         }
 
         private fun AppointmentRequestEntity.writeSnapshot(encrypted: EncryptedSnapshot) {

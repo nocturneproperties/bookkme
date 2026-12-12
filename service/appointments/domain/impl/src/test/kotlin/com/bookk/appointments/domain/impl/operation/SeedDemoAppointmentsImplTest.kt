@@ -90,7 +90,7 @@ internal class SeedDemoAppointmentsImplTest {
             clients.forEach { client ->
                 coEvery {
                     businessClient.getStaffBookingContext(business.id, employee.id, client.id, services.map { it.id })
-                } returns Result.success(AppointmentBookingContext(employee, client, services))
+                } returns Result.success(AppointmentBookingContext.stub(employee, client, services))
             }
             coEvery { deletedUserDataSource.isDeletedForShare(business.ownerUserId) } returns false
             coEvery { settingsDataSource.get(business.id) } returns null

@@ -14,21 +14,25 @@ internal fun AppointmentBookingContext.employeeSnapshot() = EmployeeSnapshot(
     fullName = "${employee.name} ${employee.lastName}".trim(),
 )
 
-internal fun AppointmentBookingContext.clientSnapshot() = ClientSnapshot(
-    id = client.id,
-    fullName = "${client.name} ${client.lastName}".trim(),
-    phone = client.phone,
-    email = client.email,
-    userId = client.userId,
-)
+internal fun AppointmentBookingContext.clientSnapshot(): ClientSnapshot {
+    return ClientSnapshot(
+        id = client.id,
+        fullName = clientFullName(client.name, client.lastName),
+        phone = client.phone,
+        email = client.email,
+        userId = client.userId,
+        detailsUpdatedAt = clientDetailsUpdatedAt,
+    )
+}
 
 internal fun AppointmentBookingContext.requestClientSnapshot(requestingUserId: Uuid): RequestClientSnapshot {
     return RequestClientSnapshot(
         id = client.id,
-        fullName = "${client.name} ${client.lastName}".trim(),
+        fullName = clientFullName(client.name, client.lastName),
         phone = client.phone,
         email = client.email,
         userId = requestingUserId,
+        detailsUpdatedAt = clientDetailsUpdatedAt,
     )
 }
 

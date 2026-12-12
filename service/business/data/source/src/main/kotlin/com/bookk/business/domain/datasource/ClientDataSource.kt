@@ -2,6 +2,7 @@ package com.bookk.business.domain.datasource
 
 import com.bookk.business.domain.api.client.entity.Client
 import com.bookk.business.domain.api.client.entity.ClientAnalytics
+import com.bookk.business.domain.api.client.entity.ClientDetailsChange
 import com.bookk.business.domain.api.client.entity.ClientMerge
 import com.bookk.business.domain.api.client.entity.ClientUpdateModel
 import com.bookk.business.domain.api.client.entity.ErasedClient
@@ -34,7 +35,7 @@ interface ClientDataSource {
         phone: String?,
         telegramUsername: String?,
         updatedAt: Instant,
-    ): Int
+    ): List<ClientDetailsChange>
     suspend fun getClientsOfUserForUpdate(userId: Uuid): List<ErasedClient>
     suspend fun getClientIdsOfBusinessesForUpdate(businessIds: Collection<Uuid>): Set<Uuid>
     suspend fun deleteClients(ids: Collection<Uuid>)

@@ -176,7 +176,7 @@ internal class BusinessEventTest {
     @Test
     fun `should key the client linked event by business id`() = runUnitTest {
         given()
-        val event = BusinessEvent.ClientLinked(businessId, clientId = Uuid.random(), userId = Uuid.random())
+        val event = BusinessEvent.ClientLinked(businessId, clientId = Uuid.random(), userId = Uuid.random(), null)
 
         whenn()
         val partitionKey = event.partitionKey
@@ -186,7 +186,7 @@ internal class BusinessEventTest {
     }
 
     @Test
-    fun `should decode the client linked event from its pinned field numbers`() = runUnitTest {
+    fun `should decode a client linked event from before the details as having no details`() = runUnitTest {
         given()
         val pinned = PinnedClientLinked(
             businessId,
@@ -205,7 +205,14 @@ internal class BusinessEventTest {
 
         then()
         assertEquals(
-            BusinessEvent.ClientLinked(businessId, pinned.clientId, pinned.userId, pinned.mergedClientIds, "key"),
+            BusinessEvent.ClientLinked(
+                businessId,
+                pinned.clientId,
+                pinned.userId,
+                details = null,
+                mergedClientIds = pinned.mergedClientIds,
+                idempotencyKey = "key",
+            ),
             decoded,
         )
         assertEquals(BusinessEvent.ClientLinked.TOPIC, decoded.topic)
@@ -218,6 +225,7 @@ internal class BusinessEventTest {
             businessId,
             clientId = Uuid.random(),
             userId = Uuid.random(),
+            details = null,
             mergedClientIds = emptyList(),
         )
 
@@ -316,6 +324,76 @@ internal class BusinessEventTest {
 
         then()
         assertEquals(DataSubject.User(employeeUserId), subject)
+    }
+
+    @Test
+    fun `should round trip a client linked event with the kept client's details`() = runUnitTest {
+        given()
+        val event = BusinessEvent.ClientLinked(
+            businessId,
+            clientId = Uuid.random(),
+            userId = Uuid.random(),
+            details = ClientDetails.stub(phone = null),
+            mergedClientIds = listOf(Uuid.random()),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            BusinessEvent.ClientLinked.serializer(),
+            protoBuf.encodeToByteArray(BusinessEvent.ClientLinked.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+    }
+
+    @Test
+    fun `should name the linked client as the data subject of a client linked event`() = runUnitTest {
+        given()
+        val clientId = Uuid.random()
+        val userId = Uuid.random()
+        val event = BusinessEvent.ClientLinked(businessId, clientId, userId, ClientDetails.stub())
+
+        whenn()
+        val subject = event.dataSubject
+
+        then()
+        assertEquals(DataSubject.Client(clientId, userId), subject)
+    }
+
+    @Test
+    fun `should round trip a client updated event, keyed by the business`() = runUnitTest {
+        given()
+        val event = BusinessEvent.ClientUpdated(
+            businessId,
+            clientId = Uuid.random(),
+            userId = null,
+            details = ClientDetails.stub(email = null),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            BusinessEvent.ClientUpdated.serializer(),
+            protoBuf.encodeToByteArray(BusinessEvent.ClientUpdated.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+        assertEquals(BusinessEvent.ClientUpdated.TOPIC, decoded.topic)
+        assertEquals(businessId.toString(), decoded.partitionKey)
+    }
+
+    @Test
+    fun `should name the updated client as the data subject of a client updated event`() = runUnitTest {
+        given()
+        val clientId = Uuid.random()
+        val event = BusinessEvent.ClientUpdated(businessId, clientId, userId = null, ClientDetails.stub())
+
+        whenn()
+        val subject = event.dataSubject
+
+        then()
+        assertEquals(DataSubject.Client(clientId, null), subject)
     }
 
     @Test

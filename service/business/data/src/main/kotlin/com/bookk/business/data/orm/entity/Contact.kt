@@ -11,8 +11,8 @@ internal data class Contact(
     val telegramUsername: String? = null,
     val label: String? = null,
 ) {
-    companion object {
-        val UNREADABLE = Contact(name = "", lastName = "", phone = null, email = null)
+    fun hasSameDetailsAs(other: Contact): Boolean {
+        return name == other.name && lastName == other.lastName && phone == other.phone && email == other.email
     }
 }
 
