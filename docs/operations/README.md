@@ -57,6 +57,7 @@ Reactions to cross-service events:
 | `AuthEvent.UserDeleted` | [React to user deletion](appointments/on-user-deleted.md) |
 | `BusinessEvent.EmployeePermissionsChanged` | [React to an employee permissions change](appointments/on-employee-permissions-changed.md) |
 | `BusinessEvent.ClientLinked` | [React to a client getting an account](appointments/on-client-linked.md) |
+| `BusinessEvent.ClientUpdated` | [React to client details change](appointments/on-client-updated.md) |
 | `BusinessEvent.ClientDeleted` | [React to client deletion](appointments/on-client-deleted.md) |
 | `BusinessEvent.DemoBusinessSeeded` | [React to a seeded demo business](appointments/on-demo-business-seeded.md) |
 | `AuthEvent.DemoUpgraded` | [React to a demo upgrade](appointments/on-demo-upgraded.md) |
@@ -206,6 +207,7 @@ the operation committed, and reaches its consumers at least once. See
 | `BusinessEvent.EmployeeInvitationRedeemed` | [Join business](business/join-business.md) | [notifications](notifications/on-employee-invitation-redeemed.md) |
 | `BusinessEvent.EmployeePermissionsChanged` | [Join business](business/join-business.md), [Set employee permissions](business/set-employee-permissions.md), [Set employee suspension](business/set-employee-suspension.md) | [appointments](appointments/on-employee-permissions-changed.md) |
 | `BusinessEvent.ClientLinked` | [Get appointment booking context (internal)](business/get-appointment-booking-context.md), [React to user profile update (business)](business/on-user-updated.md) | [appointments](appointments/on-client-linked.md) |
+| `BusinessEvent.ClientUpdated` | [Update client](business/update-client.md), [React to user profile update (business)](business/on-user-updated.md) | [appointments](appointments/on-client-updated.md) |
 | `BusinessEvent.ClientDeleted` | [Delete client](business/delete-client.md), [`business-deleteInactiveClients` job](scheduled-jobs.md), [`business-reapplyErasures` job](scheduled-jobs.md) | [appointments](appointments/on-client-deleted.md) |
 | `AppointmentEvent.ClientVisitBooked` | [Create appointment request](appointments/create-appointment-request.md), [Create appointment from a pending request](appointments/create-appointment-from-request.md), [Create instant appointment](appointments/create-appointment-instant.md), [Update appointment (reschedule)](appointments/update-appointment.md), [React to a seeded demo business](appointments/on-demo-business-seeded.md) | [business](business/on-client-visit-booked.md) |
 | `UserEvent.Updated` | [Create user (internal)](user/create-user-internal.md), [Update user](user/update-user.md), [Confirm an email change](authorization/confirm-email-change.md) through [Store a verified email](user/change-user-email-internal.md), [Sign in with Telegram](authorization/telegram-sign-in.md) through [Store the Telegram username](user/change-telegram-username-internal.md), [Upgrade a demo account](authorization/demo-upgrade.md) through [Replace a demo profile](user/upgrade-demo-profile-internal.md) | [business](business/on-user-updated.md), [notifications](notifications/on-user-updated.md) |

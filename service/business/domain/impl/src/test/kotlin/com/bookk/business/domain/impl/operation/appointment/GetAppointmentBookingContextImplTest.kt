@@ -15,6 +15,7 @@ import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import com.bookk.server.business.client.api.event.BusinessEvent
+import com.bookk.server.business.client.api.event.ClientDetails
 import com.bookk.server.user.client.UserClient
 import com.bookk.server.user.client.api.UserSnapshot
 import io.mockk.coEvery
@@ -67,7 +68,7 @@ internal class GetAppointmentBookingContextImplTest {
         val employeeId = Uuid.random()
         val userId = Uuid.random()
         val employee = Employee.stub(id = employeeId, businessId = businessId)
-        val client = Client.Integrated.stub(userId = userId)
+        val client = Client.Integrated.stub(userId = userId, detailsUpdatedAt = Instant.fromEpochMilliseconds(7))
         val service = Service.stub(businessId = businessId)
         val fixture = SutFixture()
         with(fixture) {
@@ -89,6 +90,7 @@ internal class GetAppointmentBookingContextImplTest {
         assertEquals(client.lastName, context.client.lastName)
         assertEquals(client.phone, context.client.phone)
         assertEquals(client.email, context.client.email)
+        assertEquals(client.detailsUpdatedAt, context.clientDetailsUpdatedAt)
         assertEquals(listOf(service), context.services)
         coVerify(exactly = 0) { fixture.userClient.getUserById(any()) }
         coVerify(exactly = 0) { fixture.clientDataSource.getOrCreateIntegratedClient(any(), any()) }
@@ -431,12 +433,16 @@ internal class GetAppointmentBookingContextImplTest {
         val user = UserSnapshot.stub(id = Uuid.random(), email = "user@test.com", phone = "+123456789")
         val service = Service.stub(businessId = businessId)
         val detached = Client.Detached.stub(phone = null, email = "user@test.com")
+        val takenOver = Client.Integrated.stub(
+            id = detached.id,
+            userId = user.id,
+            detailsUpdatedAt = Instant.fromEpochMilliseconds(9),
+        )
         val fixture = SutFixture()
         with(fixture) {
             bookingByNewClient(businessId, employeeId, user, service)
             coEvery { clientDataSource.getClientsByEmails(businessId, any()) } returns listOf(detached)
-            coEvery { clientDataSource.takeOverClient(businessId, detached.id, any()) } returns
-                Client.Integrated.stub(id = detached.id, userId = user.id)
+            coEvery { clientDataSource.takeOverClient(businessId, detached.id, any()) } returns takenOver
         }
 
         whenn()
@@ -450,6 +456,7 @@ internal class GetAppointmentBookingContextImplTest {
                     it.businessId == businessId &&
                         it.clientId == detached.id &&
                         it.userId == user.id &&
+                        it.details == ClientDetails.of(takenOver) &&
                         it.mergedClientIds.isEmpty()
                 },
                 any(),

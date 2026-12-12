@@ -2,6 +2,7 @@ package com.bookk.appointments.data.orm.entity
 
 import library.encryption.Decrypted
 import library.encryption.valueOrNull
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal data class ClientDetails(
@@ -23,7 +24,27 @@ internal class EncryptedClientDetails(
     val note: ByteArray,
     val clientNote: ByteArray?,
     val nameIndex: String?,
+) {
+    fun withContact(contact: EncryptedClientContact): EncryptedClientDetails {
+        return EncryptedClientDetails(
+            fullName = contact.fullName,
+            phone = contact.phone,
+            email = contact.email,
+            note = note,
+            clientNote = clientNote,
+            nameIndex = contact.nameIndex,
+        )
+    }
+}
+
+internal class EncryptedClientContact(
+    val fullName: ByteArray,
+    val phone: ByteArray?,
+    val email: ByteArray?,
+    val nameIndex: String?,
 )
+
+internal class StoredClientContact(val encrypted: EncryptedClientContact, val updatedAt: Instant)
 
 internal class EncryptedSnapshot(
     val client: EncryptedClientDetails?,

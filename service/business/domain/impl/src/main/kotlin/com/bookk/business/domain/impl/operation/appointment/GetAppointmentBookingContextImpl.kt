@@ -4,7 +4,7 @@ import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContex
 import com.bookk.business.domain.api.appointment.operation.GetAppointmentBookingContext
 import com.bookk.business.domain.api.appointment.operation.GetAppointmentBookingContext.Error
 import com.bookk.business.domain.api.client.entity.Client
-import com.bookk.business.domain.api.client.entity.toRemote
+import com.bookk.business.domain.api.service.entity.Service
 import com.bookk.business.domain.datasource.ClientDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
 import com.bookk.business.domain.datasource.ServiceDataSource
@@ -13,6 +13,7 @@ import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.server.business.client.api.event.BusinessEvent
+import com.bookk.server.business.client.api.event.ClientDetails
 import com.bookk.server.user.client.UserClient
 import kotlin.uuid.Uuid
 
@@ -31,44 +32,60 @@ internal class GetAppointmentBookingContextImpl(
         serviceIds: List<Uuid>,
     ): Result<AppointmentBookingContext> {
         if (serviceIds.isEmpty()) return Result.failure(Error.EmptyServiceList())
+
         return transactionManager.transaction {
             val employee = employeeDataSource.getEmployee(businessId, employeeId) ?: throw Error.EmployeeNotFound()
             if (employee.isSuspended) throw Error.EmployeeSuspended()
-            val client =
-                clientDataSource.getClientByUserId(businessId, userId)
-                    ?: createAndAttachClientToBusiness(businessId, userId)
-            val requestedServices =
-                serviceDataSource.getServicesExpanded(businessId, serviceIds) ?: throw Error.ServiceNotFound()
 
-            AppointmentBookingContext(employee = employee, client = client.toRemote(), services = requestedServices)
+            val client = clientDataSource.getClientByUserId(businessId, userId) ?: attachClient(businessId, userId)
+            val services = getServices(businessId, serviceIds)
+            AppointmentBookingContext.of(employee, client, services)
         }
     }
 
-    private suspend fun createAndAttachClientToBusiness(businessId: Uuid, userId: Uuid): Client {
-        val personalInformation = userClient.getUserById(userId).getOrThrow()
-        val profile = Client.Integrated(
+    private suspend fun attachClient(businessId: Uuid, userId: Uuid): Client {
+        val profile = getProfile(userId)
+        val placeholder = findPlaceholder(businessId, profile.email)
+        val takenOver = placeholder?.let { clientDataSource.takeOverClient(businessId, it.id, profile) }
+        if (takenOver == null) return clientDataSource.getOrCreateIntegratedClient(businessId, profile)
+
+        announceTakeover(businessId, userId, takenOver)
+        return takenOver
+    }
+
+    private suspend fun getProfile(userId: Uuid): Client.Integrated {
+        val user = userClient.getUserById(userId).getOrThrow()
+        return Client.Integrated(
             id = Uuid.random(),
-            name = personalInformation.name,
-            lastName = personalInformation.lastName,
-            phone = personalInformation.phone,
-            email = personalInformation.email,
+            name = user.name,
+            lastName = user.lastName,
+            phone = user.phone,
+            email = user.email,
             userId = userId,
-            telegramUsername = personalInformation.telegramUsername,
+            telegramUsername = user.telegramUsername,
         )
-        val placeholder = clientDataSource.getClientsByEmails(businessId, listOf(personalInformation.email))
+    }
+
+    private suspend fun findPlaceholder(businessId: Uuid, email: String?): Client.Detached? {
+        if (email == null) return null
+
+        return clientDataSource.getClientsByEmails(businessId, listOf(email))
             .filterIsInstance<Client.Detached>()
             .firstOrNull()
-        val takenOver = placeholder?.let { clientDataSource.takeOverClient(businessId, it.id, profile) }
-            ?: return clientDataSource.getOrCreateIntegratedClient(businessId, profile)
+    }
 
-        eventProducer.send(
-            BusinessEvent.ClientLinked(
-                businessId,
-                clientId = takenOver.id,
-                userId = userId,
-                mergedClientIds = emptyList(),
-            ),
+    private suspend fun announceTakeover(businessId: Uuid, userId: Uuid, takenOver: Client) {
+        val link = BusinessEvent.ClientLinked(
+            businessId,
+            clientId = takenOver.id,
+            userId = userId,
+            details = ClientDetails.of(takenOver),
+            mergedClientIds = emptyList(),
         )
-        return takenOver
+        eventProducer.send(link)
+    }
+
+    private suspend fun getServices(businessId: Uuid, serviceIds: List<Uuid>): List<Service> {
+        return serviceDataSource.getServicesExpanded(businessId, serviceIds) ?: throw Error.ServiceNotFound()
     }
 }

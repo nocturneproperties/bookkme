@@ -3,11 +3,13 @@ package com.bookk.appointments.data.datasource
 import com.bookk.appointments.data.orm.entity.ClientDetails
 import com.bookk.appointments.data.orm.entity.DecryptedClient
 import com.bookk.appointments.data.orm.entity.DecryptedSnapshot
+import com.bookk.appointments.data.orm.entity.EncryptedClientContact
 import com.bookk.appointments.data.orm.entity.EncryptedClientDetails
 import com.bookk.appointments.data.orm.entity.EncryptedSnapshot
 import com.bookk.appointments.data.orm.entity.StoredSnapshot
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
+import com.bookk.appointments.domain.api.entity.ClientContact
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import library.encryption.BlindIndex
 import library.encryption.Decrypted
@@ -72,6 +74,16 @@ internal class SnapshotCipher(
 
     fun clientNameIndex(fullName: String): String? {
         return fullName.takeIf { it.isNotBlank() }?.let(blindIndex::ofCaseInsensitive)
+    }
+
+    suspend fun encryptContact(clientId: Uuid, contact: ClientContact): EncryptedClientContact? {
+        val encryptor = subjectKeys.encryptor(clientId) ?: return null
+        return EncryptedClientContact(
+            fullName = encryptor.encryptText(contact.fullName),
+            phone = contact.phone?.let { encryptor.encryptText(it) },
+            email = contact.email?.let { encryptor.encryptText(it) },
+            nameIndex = clientNameIndex(contact.fullName),
+        )
     }
 
     suspend fun reencryptClients(

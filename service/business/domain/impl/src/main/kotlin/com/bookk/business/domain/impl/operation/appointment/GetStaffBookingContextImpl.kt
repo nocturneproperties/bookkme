@@ -3,7 +3,7 @@ package com.bookk.business.domain.impl.operation.appointment
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
 import com.bookk.business.domain.api.appointment.operation.GetStaffBookingContext
 import com.bookk.business.domain.api.appointment.operation.GetStaffBookingContext.Error
-import com.bookk.business.domain.api.client.entity.toRemote
+import com.bookk.business.domain.api.service.entity.Service
 import com.bookk.business.domain.datasource.ClientDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
 import com.bookk.business.domain.datasource.ServiceDataSource
@@ -24,14 +24,18 @@ internal class GetStaffBookingContextImpl(
         serviceIds: List<Uuid>,
     ): Result<AppointmentBookingContext> {
         if (serviceIds.isEmpty()) return Result.failure(Error.EmptyServiceList())
+
         return transactionManager.transaction {
             val employee = employeeDataSource.getEmployee(businessId, employeeId) ?: throw Error.EmployeeNotFound()
             if (employee.isSuspended) throw Error.EmployeeSuspended()
             val client = clientDataSource.getClientById(businessId, clientId) ?: throw Error.ClientNotFound()
-            val services =
-                serviceDataSource.getServicesExpanded(businessId, serviceIds) ?: throw Error.ServiceNotFound()
 
-            AppointmentBookingContext(employee = employee, client = client.toRemote(), services = services)
+            val services = getServices(businessId, serviceIds)
+            AppointmentBookingContext.of(employee, client, services)
         }
+    }
+
+    private suspend fun getServices(businessId: Uuid, serviceIds: List<Uuid>): List<Service> {
+        return serviceDataSource.getServicesExpanded(businessId, serviceIds) ?: throw Error.ServiceNotFound()
     }
 }

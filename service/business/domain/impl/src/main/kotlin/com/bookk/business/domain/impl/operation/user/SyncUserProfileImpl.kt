@@ -1,5 +1,7 @@
 package com.bookk.business.domain.impl.operation.user
 
+import com.bookk.business.domain.api.client.entity.ClientDetailsChange
+import com.bookk.business.domain.api.client.entity.ClientMerge
 import com.bookk.business.domain.api.user.operation.SyncUserProfile
 import com.bookk.business.domain.datasource.ClientDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
@@ -7,6 +9,7 @@ import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.server.business.client.api.event.BusinessEvent
+import com.bookk.server.business.client.api.event.ClientDetails
 import library.encryption.SubjectKeys
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -30,19 +33,53 @@ internal class SyncUserProfileImpl(
         val merges = clientDataSource.findClientMergesForUser(userId, email, updatedAt)
         val mergedClientIds = merges.map { it.fromClientId }
         clientDataSource.deleteClients(mergedClientIds)
-        merges.groupBy { it.businessId to it.toClientId }.forEach { (kept, mergedInto) ->
-            val (businessId, keptClientId) = kept
-            eventProducer.send(
-                BusinessEvent.ClientLinked(
-                    businessId,
-                    clientId = keptClientId,
-                    userId = userId,
-                    mergedClientIds = mergedInto.map { it.fromClientId },
-                ),
-            )
-        }
-        clientDataSource.updateIntegratedClients(userId, name, lastName, email, phone, telegramUsername, updatedAt)
+        val changes = clientDataSource.updateIntegratedClients(
+            userId,
+            name,
+            lastName,
+            email,
+            phone,
+            telegramUsername,
+            updatedAt,
+        )
         employeeDataSource.updateIntegratedEmployees(userId, name, lastName, email, phone, updatedAt)
+        val keptClientIds = announceLinks(userId, merges, changes)
+        announceUpdates(changes.filterNot { it.client.id in keptClientIds })
         subjectKeys.shredAll(mergedClientIds)
+    }
+
+    private suspend fun announceLinks(
+        userId: Uuid,
+        merges: List<ClientMerge>,
+        changes: List<ClientDetailsChange>,
+    ): Set<Uuid> {
+        val detailsByClientId = changes.associate { it.client.id to ClientDetails.of(it.client) }
+        val links = merges.groupBy { it.toClientId }.values.map { merged -> linkOf(userId, merged, detailsByClientId) }
+        links.forEach { eventProducer.send(it) }
+        return links.map { it.clientId }.toSet()
+    }
+
+    private fun linkOf(
+        userId: Uuid,
+        merged: List<ClientMerge>,
+        detailsByClientId: Map<Uuid, ClientDetails?>,
+    ): BusinessEvent.ClientLinked {
+        val kept = merged.first()
+        return BusinessEvent.ClientLinked(
+            kept.businessId,
+            clientId = kept.toClientId,
+            userId = userId,
+            details = detailsByClientId[kept.toClientId],
+            mergedClientIds = merged.map { it.fromClientId },
+        )
+    }
+
+    private suspend fun announceUpdates(changes: List<ClientDetailsChange>) {
+        changes.mapNotNull { it.toClientUpdated() }.forEach { eventProducer.send(it) }
+    }
+
+    private fun ClientDetailsChange.toClientUpdated(): BusinessEvent.ClientUpdated? {
+        val details = ClientDetails.of(client) ?: return null
+        return BusinessEvent.ClientUpdated(businessId, client.id, client.userId, details)
     }
 }

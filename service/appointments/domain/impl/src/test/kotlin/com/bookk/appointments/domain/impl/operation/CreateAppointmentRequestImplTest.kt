@@ -153,7 +153,7 @@ internal class CreateAppointmentRequestImplTest {
         val employee = Employee.stub(id = employeeId, businessId = businessId)
         val client = ClientRemote.stub(id = clientId)
         val service = Service.stub(id = serviceId, businessId = businessId)
-        return AppointmentBookingContext(employee = employee, client = client, services = listOf(service))
+        return AppointmentBookingContext.stub(employee = employee, client = client, services = listOf(service))
     }
 
     private fun bookingContext(
@@ -164,7 +164,7 @@ internal class CreateAppointmentRequestImplTest {
     ): AppointmentBookingContext {
         val employee = Employee.stub(id = employeeId, businessId = businessId)
         val client = ClientRemote.stub(id = clientId)
-        return AppointmentBookingContext(employee = employee, client = client, services = services)
+        return AppointmentBookingContext.stub(employee = employee, client = client, services = services)
     }
 
     private fun draftFor(
@@ -196,6 +196,7 @@ internal class CreateAppointmentRequestImplTest {
         val userId = Uuid.random()
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+            .copy(clientDetailsUpdatedAt = Instant.fromEpochSeconds(7))
         val draft = draftFor(context, businessId, futureDate)
         val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
         val businessSnapshot = BusinessSnapshot.stub()
@@ -232,6 +233,7 @@ internal class CreateAppointmentRequestImplTest {
         assertEquals("${context.client.name} ${context.client.lastName}", created.client.fullName)
         assertEquals(context.client.phone, created.client.phone)
         assertEquals(context.client.email, created.client.email)
+        assertEquals(Instant.fromEpochSeconds(7), created.client.detailsUpdatedAt)
         assertEquals(context.services.map { it.id }, created.services.map { it.id })
         assertEquals(draft.date, created.date)
         assertEquals(draft.note, created.note)

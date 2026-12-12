@@ -488,7 +488,7 @@ internal class ClientDataSourceImplTest {
         val found = suspendTransaction { fixture.sut.getClientByUserId(fixture.businessId, userId) }
 
         then()
-        assertEquals(1, updated)
+        assertEquals(1, updated.size)
         assertNotNull(found)
         assertTrue(found is Client.Integrated)
         assertEquals("New", found!!.name)
@@ -612,7 +612,7 @@ internal class ClientDataSourceImplTest {
         val found = suspendTransaction { fixture.sut.getClientByUserId(fixture.businessId, userId) }
 
         then()
-        assertEquals(0, updated)
+        assertEquals(0, updated.size)
         assertEquals("Newer", found!!.name)
         assertEquals("newer@test.com", found.email)
     }
@@ -652,7 +652,7 @@ internal class ClientDataSourceImplTest {
         val found = suspendTransaction { fixture.sut.getClientByUserId(fixture.businessId, userId) }
 
         then()
-        assertEquals(1, updated)
+        assertEquals(1, updated.size)
         assertEquals("Second", found!!.name)
     }
 
@@ -681,7 +681,7 @@ internal class ClientDataSourceImplTest {
         val found = suspendTransaction { fixture.sut.getClientById(fixture.businessId, detached.id) }
 
         then()
-        assertEquals(0, updated)
+        assertEquals(0, updated.size)
         assertNotNull(found)
         assertEquals("Keep", found!!.name)
     }

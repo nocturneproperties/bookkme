@@ -10,6 +10,7 @@ import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class ClientEntity(id: EntityID<Uuid>) : UuidEntity(id) {
@@ -26,6 +27,7 @@ internal class ClientEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     val createdAt by ClientTable.createdAt
     var sourceUpdatedAt by ClientTable.sourceUpdatedAt
     var lastActivityAt by ClientTable.lastActivityAt
+    var detailsUpdatedAt by ClientTable.detailsUpdatedAt
 
     fun storedContact(): StoredContact {
         val encrypted = EncryptedContact(
@@ -50,6 +52,7 @@ internal class ClientEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 description = contact.description,
                 createdAt = createdAt,
                 telegramUsername = contact.telegramUsername,
+                detailsUpdatedAt = detailsUpdatedAt,
             )
 
             else -> Client.Integrated(
@@ -62,12 +65,17 @@ internal class ClientEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 description = contact.description,
                 createdAt = createdAt,
                 telegramUsername = contact.telegramUsername,
+                detailsUpdatedAt = detailsUpdatedAt,
             )
         }
     }
 
     companion object : DecoratorUuidEntityClass<ClientEntity>(ClientTable) {
-        fun UpdateBuilder<*>.writeContact(contact: EncryptedContact, indexes: ContactIndexes) {
+        fun UpdateBuilder<*>.writeContact(
+            contact: EncryptedContact,
+            indexes: ContactIndexes,
+            detailsUpdatedAt: Instant,
+        ) {
             this[ClientTable.nameEncrypted] = contact.name
             this[ClientTable.lastNameEncrypted] = contact.lastName
             this[ClientTable.phoneEncrypted] = contact.phone
@@ -76,9 +84,15 @@ internal class ClientEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             this[ClientTable.telegramUsernameEncrypted] = contact.telegramUsername
             this[ClientTable.emailIndex] = indexes.email
             this[ClientTable.phoneIndex] = indexes.phone
+            this[ClientTable.detailsUpdatedAt] = detailsUpdatedAt
         }
 
-        fun ClientEntity.storeContact(contact: EncryptedContact, indexes: ContactIndexes, reindex: ContactReindex) {
+        fun ClientEntity.storeContact(
+            contact: EncryptedContact,
+            indexes: ContactIndexes,
+            reindex: ContactReindex,
+            detailsUpdatedAt: Instant?,
+        ) {
             nameEncrypted = contact.name
             lastNameEncrypted = contact.lastName
             phoneEncrypted = contact.phone
@@ -88,6 +102,7 @@ internal class ClientEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             if (reindex.email) emailIndex = indexes.email
             if (reindex.phone) phoneIndex = indexes.phone
             if (reindex.name) replaceNameTokens(indexes.nameTokens)
+            if (detailsUpdatedAt != null) this.detailsUpdatedAt = detailsUpdatedAt
         }
 
         fun insertNameTokens(businessId: Uuid, tokensByClient: Map<Uuid, List<ByteArray>>) {

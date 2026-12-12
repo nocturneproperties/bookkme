@@ -87,6 +87,7 @@ import com.bookk.appointments.domain.impl.operation.SendRemindersImpl
 import com.bookk.appointments.domain.impl.operation.SyncEmployeePermission
 import com.bookk.appointments.domain.impl.operation.UpdateAppointmentImpl
 import com.bookk.appointments.domain.impl.operation.UpdateBusinessInformation
+import com.bookk.appointments.domain.impl.operation.UpdateClientContact
 import com.bookk.appointments.domain.impl.operation.WithdrawAppointmentRequestImpl
 import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.server.appointments.client.api.export.ExportBusinessAppointments
@@ -141,6 +142,7 @@ fun appointmentsDomainModule() = module {
         scopedOf(::EndAppointmentsDemo)
         scopedOf(::SyncEmployeePermission)
         scopedOf(::LinkClientUser)
+        scopedOf(::UpdateClientContact)
         scopedOf(::DeclineAppointmentRequestImpl) bind DeclineAppointmentRequest::class
         scopedOf(::WithdrawAppointmentRequestImpl) bind WithdrawAppointmentRequest::class
         scopedOf(::IsAppointmentsEnabledImpl) bind IsAppointmentsEnabled::class

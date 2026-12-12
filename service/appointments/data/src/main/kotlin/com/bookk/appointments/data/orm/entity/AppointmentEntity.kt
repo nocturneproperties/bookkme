@@ -19,6 +19,7 @@ import org.jetbrains.exposed.v1.dao.with
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.joda.money.Money
 import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
@@ -41,6 +42,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var noteEncrypted by AppointmentTable.noteEncrypted
     var clientNoteEncrypted by AppointmentTable.clientNoteEncrypted
     var clientNameIndex by AppointmentTable.clientNameIndex
+    var clientDetailsUpdatedAt by AppointmentTable.clientDetailsUpdatedAt
     var status by AppointmentTable.status
     var cancellationReason by AppointmentTable.cancellationReason
     var completedBy by AppointmentTable.completedBy
@@ -72,6 +74,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 email = client.email,
                 userId = clientUserId,
                 erased = snapshot.isClientErased,
+                detailsUpdatedAt = clientDetailsUpdatedAt,
             ),
             services = services.map { it.domain() },
             date = dateStart,
@@ -125,6 +128,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             employeeUserId = request.employee.userId
             clientId = request.client.id
             clientUserId = request.client.userId
+            clientDetailsUpdatedAt = request.client.detailsUpdatedAt
             dateStart = request.date
             dateEnd = request.dateEnd
             writeSnapshot(encrypted)
@@ -141,6 +145,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             employeeUserId = appointment.employee.userId
             clientId = appointment.client.id
             clientUserId = appointment.client.userId
+            clientDetailsUpdatedAt = appointment.client.detailsUpdatedAt
             dateStart = appointment.date
             dateEnd = appointment.dateEnd
             writeSnapshot(encrypted)
@@ -174,9 +179,11 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             id: Uuid,
             clientId: Uuid,
             encrypted: EncryptedClientDetails?,
+            detailsUpdatedAt: Instant?,
         ) = findByIdAndUpdate(id) {
             it.clientId = clientId
             it.writeClient(encrypted)
+            it.clientDetailsUpdatedAt = detailsUpdatedAt
         }
 
         private fun AppointmentEntity.writePrices(base: Money, adjusted: Money?) {

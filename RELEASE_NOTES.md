@@ -2,7 +2,7 @@
 
 ## 0.23.0
 
-Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account, gives more booking rejections their own error code, and records the group name each service was booked under.
+Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account, gives more booking rejections their own error code, records the group name each service was booked under, and keeps a client's name, phone and email current on all their appointments and requests.
 
 ### Clients
 
@@ -38,6 +38,7 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - `POST /api/appointments/request` and `POST /api/appointments/instant` answer an empty service list, a repeated service or a count below 1 with 422 `SERVICE_SELECTION_INVALID` (300024) instead of `SERVICES_VALIDATION_FAILED`, without spending the offer.
 - Both answer an offer older than its 10 minutes with the new 422 `OFFER_EXPIRED` (300040); fetch a new offer and retry, while `SERVICES_VALIDATION_FAILED` (300014) now means only a forged or mismatched offer.
 - `POST /api/appointments/request` and `POST /api/appointments/slots` answer a business that doesn't take appointments with 422 `APPOINTMENTS_NOT_ENABLED` (300030) instead of an empty 404.
+- Appointments and booking requests, past ones included, now show the client's current name, phone and email after staff edit a client or a user edits their profile, and history search finds the new name; rows booked before 0.23.0 change at the client's next edit.
 - `QUOTE_TOKEN_ALREADY_USED` and `SERVICES_VALIDATION_FAILED` have corrected messages; apps should show their own text per error code, not the server message.
 - `ServiceSnapshot` (in appointments, requests and price adjustments) has `groupName` (field 6), the service group's name at booking time; show it instead of looking up the current group by `groupId`.
 - `ServiceExport` in both data exports has `groupName` (field 4).
@@ -56,6 +57,10 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - The business in `business.updated` and the internal business read carries `currencyCode` (field 8); appointments keeps it as the business currency, and an event without it keeps the stored one.
 - `V16` also adds `business_has_appointments.currency`, fills it from each business's booked services and, for the eight prod businesses without appointments, from a list in the script, then makes it NOT NULL; `make migration-rehearsal` fails on it if a business was enabled for appointments since that list was taken.
 - `V16` also adds the indexes `appointment_analytics_visits`, `appointment_analytics_employee_visits` and `appointment_business_id_date_end` on `appointment` and the column `business_has_appointments.visits_rewritten_at`; `make migration-rehearsal` shows how long the indexes take on prod data.
+- New event `business.client_updated` (`BusinessEvent.ClientUpdated`, sealed under the client's key) carries a client's new name, phone and email with the time they changed, sent by a client edit and by a profile sync; appointments consumes it.
+- `business.client_linked` carries the kept client's details (field 7) and is now sealed under the client's key; an event without it links as before.
+- The internal booking context carries `clientDetailsUpdatedAt` (field 4), stored with the booking so older details never overwrite newer ones.
+- Business migration `V24` adds `client.details_updated_at`, and appointments `V16` also adds `client_details_updated_at` to `appointment` and `appointment_request`; both are nullable, with no backfill.
 - A stored idempotent response, and the lock of a request still running, now expire after 5 minutes instead of 10; an app retry later than that runs the write again, and Valkey needs about half the memory for responses.
 - Notifications migration `V8` adds the five switch columns to `notification_settings`, copies `appointment_enabled` into the personal appointments, personal reminders and business appointments ones, and gives `appointment_enabled` a default; it is no longer used and will be dropped in the next release.
 - nginx answers unknown paths on the API domain with 404 without looking for a file, so scanner requests no longer log `[error] open() … failed` lines; apply with `make infra tags=nginx` (a reload, no restart).

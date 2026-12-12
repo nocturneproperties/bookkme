@@ -2,6 +2,7 @@ package com.bookk.appointments.domain.datasource
 
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
+import com.bookk.appointments.domain.api.entity.ClientContact
 import com.bookk.appointments.domain.api.entity.OwnAppointmentRequestFilter
 import com.bookk.appointments.domain.api.entity.PendingRequestRef
 import com.bookk.appointments.domain.api.entity.StartBounds
@@ -45,6 +46,7 @@ interface AppointmentRequestDataSource {
     suspend fun deleteForClient(businessId: Uuid, clientId: Uuid)
     suspend fun reassignClients(businessId: Uuid, fromClientIds: Collection<Uuid>, toClientId: Uuid)
     suspend fun linkClientUser(businessId: Uuid, clientId: Uuid, userId: Uuid)
+    suspend fun updateClientContact(businessId: Uuid, clientId: Uuid, contact: ClientContact)
 
     suspend fun reserveOfferToken(token: String): Boolean
     suspend fun releaseOfferToken(token: String)
