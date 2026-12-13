@@ -16,10 +16,16 @@ plugins {
 }
 
 group = "com.bookk.server"
-version = "0.22.0"
+version = "0.23.0"
 
 application {
     mainClass.set("com.bookk.server.MonolithServerKt")
+}
+
+allprojects {
+    tasks.withType<Test>().configureEach {
+        systemProperty("user.timezone", "UTC")
+    }
 }
 
 subprojects {

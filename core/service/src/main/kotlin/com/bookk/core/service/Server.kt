@@ -2,6 +2,7 @@ package com.bookk.core.service
 
 import com.bookk.core.AppLevelConstants
 import com.bookk.core.AppLevelConstants.SupportedSerializers
+import com.bookk.core.data.repository.CacheIdempotentResponseRepository
 import com.bookk.core.service.di.commonModule
 import com.bookk.server.auth.client.authTokenValidator
 import io.ktor.http.HttpStatusCode
@@ -40,6 +41,7 @@ import org.koin.ktor.ext.get
 import org.koin.ktor.plugin.Koin
 import org.slf4j.event.Level
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.toJavaDuration
 
 fun startServer(
     diModules: List<Module> = emptyList(),
@@ -68,6 +70,7 @@ fun startServer(
             install(Resources)
             install(IdempotencyPlugin) {
                 idempotentResponseRepository = get()
+                storedResponseTTL = CacheIdempotentResponseRepository.RESPONSE_TTL.toJavaDuration()
                 cleanUpWorkerEnabled = false // We use Redis expiration time for cache management
             }
             installResponseSizeMetrics(prometheusRegistry)

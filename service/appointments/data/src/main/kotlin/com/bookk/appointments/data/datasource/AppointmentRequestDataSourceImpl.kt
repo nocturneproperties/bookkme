@@ -2,6 +2,8 @@ package com.bookk.appointments.data.datasource
 
 import com.bookk.appointments.data.orm.entity.AppointmentRequestEntity
 import com.bookk.appointments.data.orm.entity.AppointmentRequestServiceEntity
+import com.bookk.appointments.data.orm.entity.EncryptedClientContact
+import com.bookk.appointments.data.orm.entity.StoredClientContact
 import com.bookk.appointments.data.orm.entity.withDetails
 import com.bookk.appointments.data.orm.table.AppointmentRequestServicesTable
 import com.bookk.appointments.data.orm.table.AppointmentRequestTable
@@ -9,6 +11,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.BookingPeriod
+import com.bookk.appointments.domain.api.entity.ClientContact
 import com.bookk.appointments.domain.api.entity.HistoryOrder
 import com.bookk.appointments.domain.api.entity.OwnAppointmentRequestFilter
 import com.bookk.appointments.domain.api.entity.PendingRequestRef
@@ -31,6 +34,8 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
@@ -141,7 +146,12 @@ internal class AppointmentRequestDataSourceImpl(
         request.services.forEach {
             AppointmentRequestServiceEntity.new(requestEntity.id, it)
         }
-        request.copy(id = requestEntity.id.value, businessName = requestEntity.business.name)
+        request.copy(
+            id = requestEntity.id.value,
+            businessName = requestEntity.business.name,
+            createdAt = requestEntity.createdAt,
+            resolvedAt = null,
+        )
     }
 
     override suspend fun update(request: AppointmentRequest): AppointmentRequest = dbQuery {
@@ -170,23 +180,29 @@ internal class AppointmentRequestDataSourceImpl(
         AppointmentRequestTable.update(
             where = { AppointmentRequestTable.id eq request.id },
         ) {
+            val now = Clock.System.now()
             it[AppointmentRequestTable.status] = AppointmentRequestStatus.APPROVED
-            it[AppointmentRequestTable.updatedAt] = Clock.System.now()
+            it[AppointmentRequestTable.updatedAt] = now
+            it[AppointmentRequestTable.resolvedAt] = now
         }
     }
 
     override suspend fun decline(id: Uuid, reason: String) = dbQuery<AppointmentRequest> {
         AppointmentRequestEntity.findByIdAndUpdate(id) {
+            val now = Clock.System.now()
             it.status = AppointmentRequestStatus.DECLINED
             it.declineReason = reason
-            it.updatedAt = Clock.System.now()
+            it.updatedAt = now
+            it.resolvedAt = now
         }?.decrypted() ?: throw Error.NotFound()
     }
 
     override suspend fun withdraw(id: Uuid) = dbQuery<Unit> {
         AppointmentRequestEntity.findByIdAndUpdate(id) {
+            val now = Clock.System.now()
             it.status = AppointmentRequestStatus.CANCELLED
-            it.updatedAt = Clock.System.now()
+            it.updatedAt = now
+            it.resolvedAt = now
         } ?: throw Error.NotFound()
     }
 
@@ -194,8 +210,11 @@ internal class AppointmentRequestDataSourceImpl(
         val outdated = pendingRefsForUpdate(AppointmentRequestTable.dateEnd less before)
         if (outdated.isNotEmpty()) {
             AppointmentRequestTable.update(where = { AppointmentRequestTable.id inList outdated.map { it.id } }) {
+                val now = Clock.System.now()
                 it[AppointmentRequestTable.status] = AppointmentRequestStatus.CANCELLED
-                it[AppointmentRequestTable.updatedAt] = Clock.System.now()
+                it[AppointmentRequestTable.updatedAt] = now
+                it[AppointmentRequestTable.resolvedAt] = now
+                it[AppointmentRequestTable.expired] = true
             }
         }
         outdated
@@ -244,24 +263,63 @@ internal class AppointmentRequestDataSourceImpl(
 
     override suspend fun reassignClients(businessId: Uuid, fromClientIds: Collection<Uuid>, toClientId: Uuid) {
         if (fromClientIds.isEmpty()) return
+
         dbQuery {
-            val moved = AppointmentRequestEntity
-                .find {
-                    (AppointmentRequestTable.businessId eq businessId) and
-                        (AppointmentRequestTable.clientId inList fromClientIds)
-                }
-                .forUpdate()
-                .toList()
-            val snapshots = snapshotCipher.decryptAll(
-                moved.map {
-                    it.storedSnapshot()
-                },
-                AppointmentRequestTable.tableName,
+            val moved = getRequestsOfClientsForUpdate(businessId, fromClientIds)
+            val newest = newestContactOf(businessId, toClientId)
+            moveRequests(moved, toClientId, newest)
+        }
+    }
+
+    private fun getRequestsOfClientsForUpdate(
+        businessId: Uuid,
+        clientIds: Collection<Uuid>,
+    ): List<AppointmentRequestEntity> {
+        val ofClients = (AppointmentRequestTable.businessId eq businessId) and
+            (AppointmentRequestTable.clientId inList clientIds)
+        return AppointmentRequestEntity.find { ofClients }.forUpdate().toList()
+    }
+
+    private fun newestContactOf(businessId: Uuid, clientId: Uuid): StoredClientContact? {
+        val stamp = AppointmentRequestTable.clientDetailsUpdatedAt
+        return AppointmentRequestTable
+            .select(
+                AppointmentRequestTable.clientNameEncrypted,
+                AppointmentRequestTable.clientPhoneEncrypted,
+                AppointmentRequestTable.clientEmailEncrypted,
+                stamp,
             )
-            val clients = snapshotCipher.reencryptClients(snapshots, toClientId)
-            moved.zip(clients).forEach { (entity, client) ->
-                AppointmentRequestEntity.findByIdAndUpdateClient(entity.id.value, toClientId, client)
+            .where {
+                (AppointmentRequestTable.businessId eq businessId) and
+                    (AppointmentRequestTable.clientId eq clientId) and
+                    AppointmentRequestTable.clientNameEncrypted.isNotNull() and stamp.isNotNull()
             }
+            .orderBy(stamp, SortOrder.DESC)
+            .limit(1)
+            .forUpdate()
+            .firstOrNull()
+            ?.let { row ->
+                val contact = EncryptedClientContact(
+                    fullName = checkNotNull(row[AppointmentRequestTable.clientNameEncrypted]),
+                    phone = row[AppointmentRequestTable.clientPhoneEncrypted],
+                    email = row[AppointmentRequestTable.clientEmailEncrypted],
+                    nameIndex = null,
+                )
+                StoredClientContact(contact, checkNotNull(row[stamp]))
+            }
+    }
+
+    private suspend fun moveRequests(
+        moved: List<AppointmentRequestEntity>,
+        toClientId: Uuid,
+        newest: StoredClientContact?,
+    ) {
+        val snapshots = snapshotCipher.decryptAll(moved.map { it.storedSnapshot() }, AppointmentRequestTable.tableName)
+        val clients = snapshotCipher.reencryptClients(snapshots, toClientId)
+        moved.zip(clients).forEach { (entity, client) ->
+            val kept = client?.let { newest }
+            val details = kept?.let { client.withContact(it.encrypted) } ?: client
+            AppointmentRequestEntity.findByIdAndUpdateClient(entity.id.value, toClientId, details, kept?.updatedAt)
         }
     }
 
@@ -271,6 +329,36 @@ internal class AppointmentRequestDataSourceImpl(
                 (AppointmentRequestTable.clientId eq clientId)
         }) {
             it[clientUserId] = userId
+        }
+    }
+
+    override suspend fun updateClientContact(businessId: Uuid, clientId: Uuid, contact: ClientContact) =
+        dbQuery {
+            val outdated = outdatedContactOf(businessId, clientId, contact.updatedAt)
+            if (isUpToDate(outdated)) return@dbQuery
+            val encrypted = snapshotCipher.encryptContact(clientId, contact) ?: return@dbQuery
+
+            writeContact(outdated, encrypted, contact.updatedAt)
+        }
+
+    private fun outdatedContactOf(businessId: Uuid, clientId: Uuid, updatedAt: Instant): Op<Boolean> {
+        val stamp = AppointmentRequestTable.clientDetailsUpdatedAt
+        val isOlder = stamp.isNull() or (stamp less updatedAt)
+        return (AppointmentRequestTable.businessId eq businessId) and
+            (AppointmentRequestTable.clientId eq clientId) and
+            AppointmentRequestTable.clientNameEncrypted.isNotNull() and isOlder
+    }
+
+    private fun isUpToDate(outdated: Op<Boolean>): Boolean {
+        return AppointmentRequestTable.select(AppointmentRequestTable.id).where(outdated).forUpdate().empty()
+    }
+
+    private fun writeContact(outdated: Op<Boolean>, encrypted: EncryptedClientContact, updatedAt: Instant) {
+        AppointmentRequestTable.update(where = { outdated }) {
+            it[clientNameEncrypted] = encrypted.fullName
+            it[clientPhoneEncrypted] = encrypted.phone
+            it[clientEmailEncrypted] = encrypted.email
+            it[clientDetailsUpdatedAt] = updatedAt
         }
     }
 

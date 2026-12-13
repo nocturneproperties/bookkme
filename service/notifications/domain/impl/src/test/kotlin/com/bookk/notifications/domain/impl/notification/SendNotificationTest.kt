@@ -5,12 +5,15 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.notifications.domain.api.entity.BusinessNotifications
 import com.bookk.notifications.domain.api.entity.CommunicationChannel
+import com.bookk.notifications.domain.api.entity.Device
 import com.bookk.notifications.domain.api.entity.NotificationChannelSettings
 import com.bookk.notifications.domain.api.entity.NotificationSettings
+import com.bookk.notifications.domain.api.entity.PersonalNotifications
+import com.bookk.notifications.domain.datasource.DeviceDataSource
 import com.bookk.notifications.domain.datasource.NotificationSettingsDataSource
 import com.bookk.notifications.domain.datasource.NotificationTargetDataSource
-import com.bookk.notifications.domain.impl.channel.DataPushSender
 import com.bookk.notifications.domain.impl.channel.NotificationSender
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -26,6 +29,7 @@ internal class SendNotificationTest {
     private class SutFixture {
         val notificationDataSource = mockk<NotificationSettingsDataSource>()
         val targetDataSource = mockk<NotificationTargetDataSource>()
+        val deviceDataSource = mockk<DeviceDataSource>()
         val emailSender = mockk<NotificationSender>()
         val telegramSender = mockk<NotificationSender>()
         val pushSender = mockk<NotificationSender>()
@@ -34,14 +38,18 @@ internal class SendNotificationTest {
             CommunicationChannel.TELEGRAM to telegramSender,
             CommunicationChannel.PUSH_NOTIFICATIONS to pushSender,
         )
-        val dataPushSender = mockk<DataPushSender>()
         val transactionManager = mockedTransactionManager()
-        val sut =
-            SendNotification(notificationDataSource, targetDataSource, senderMap, dataPushSender, transactionManager)
+        val sut = SendNotification(
+            notificationDataSource,
+            targetDataSource,
+            deviceDataSource,
+            senderMap,
+            transactionManager,
+        )
     }
 
     private fun notificationParams() = NotificationParameters(
-        type = NotificationType.APPOINTMENT,
+        type = NotificationType.PERSONAL_APPOINTMENT,
         push = { PushNotification(title = "Title", body = "Subtitle") },
         email = { EmailNotification(subject = "Subject", body = "Body") },
         text = { TextNotification(text = "Text") },
@@ -118,7 +126,8 @@ internal class SendNotificationTest {
         val userId = Uuid.random()
         val settings = NotificationSettings.stub(
             userId = userId,
-            appointmentEnabled = false,
+            personal = PersonalNotifications.stub(appointments = false, reminders = false),
+            business = BusinessNotifications.stub(appointments = false, reminders = false, schedule = false),
             channels = listOf(
                 NotificationChannelSettings.stub(channel = CommunicationChannel.EMAIL, enabled = true),
                 NotificationChannelSettings.stub(channel = CommunicationChannel.TELEGRAM, enabled = true),
@@ -147,7 +156,8 @@ internal class SendNotificationTest {
         val notification = notificationParams().copyWithType(NotificationType.EMPLOYEE)
         val settings = NotificationSettings.stub(
             userId = userId,
-            appointmentEnabled = false,
+            personal = PersonalNotifications.stub(appointments = false, reminders = false),
+            business = BusinessNotifications.stub(appointments = false, reminders = false, schedule = false),
             channels = listOf(
                 NotificationChannelSettings.stub(channel = CommunicationChannel.EMAIL, enabled = true),
                 NotificationChannelSettings.stub(channel = CommunicationChannel.PUSH_NOTIFICATIONS, enabled = false),
@@ -175,7 +185,8 @@ internal class SendNotificationTest {
         val notification = notificationParams().copyWithType(NotificationType.ACCOUNT)
         val settings = NotificationSettings.stub(
             userId = userId,
-            appointmentEnabled = false,
+            personal = PersonalNotifications.stub(appointments = false, reminders = false),
+            business = BusinessNotifications.stub(appointments = false, reminders = false, schedule = false),
             channels = listOf(
                 NotificationChannelSettings.stub(channel = CommunicationChannel.EMAIL, enabled = true),
                 NotificationChannelSettings.stub(channel = CommunicationChannel.PUSH_NOTIFICATIONS, enabled = false),
@@ -478,7 +489,7 @@ internal class SendNotificationTest {
     }
 
     @Test
-    fun `should return failure when settings not found`() = runUnitTest {
+    fun `should drop the notification when the user has no settings because the account was deleted`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
@@ -490,8 +501,10 @@ internal class SendNotificationTest {
         val result = fixture.sut.invoke(userId, notificationParams())
 
         then()
-        assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) { fixture.emailSender.send(any(), any()) }
+        coVerify(exactly = 0) { fixture.telegramSender.send(any(), any()) }
+        coVerify(exactly = 0) { fixture.pushSender.send(any(), any()) }
     }
 
     @Test
@@ -541,101 +554,315 @@ internal class SendNotificationTest {
     }
 
     @Test
-    fun `should send a data push when push notifications are on for its type`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        val userId = Uuid.random()
-        val push = DataPush(type = NotificationType.APPOINTMENT, data = mapOf("type" to "resolved"))
-        val settings = NotificationSettings.stub(
-            userId = userId,
-            channels = listOf(
-                NotificationChannelSettings.stub(channel = CommunicationChannel.PUSH_NOTIFICATIONS, enabled = true),
-            ),
-        )
-        with(fixture) {
-            coEvery { notificationDataSource.getByUserId(userId) } returns settings
-            coEvery { dataPushSender.sendData(userId, push) } returns Result.success(Unit)
-        }
-
-        whenn()
-        val result = fixture.sut.data(userId, push)
-
-        then()
-        assertTrue(result.isSuccess)
-        coVerify(exactly = 1) { fixture.dataPushSender.sendData(userId, push) }
-    }
-
-    @Test
-    fun `should not send a data push when its notification type is off`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        val userId = Uuid.random()
-        val push = DataPush(type = NotificationType.APPOINTMENT, data = mapOf("type" to "resolved"))
-        val settings = NotificationSettings.stub(
-            userId = userId,
-            appointmentEnabled = false,
-            channels = listOf(
-                NotificationChannelSettings.stub(channel = CommunicationChannel.PUSH_NOTIFICATIONS, enabled = true),
-            ),
-        )
-        coEvery { fixture.notificationDataSource.getByUserId(userId) } returns settings
-
-        whenn()
-        val result = fixture.sut.data(userId, push)
-
-        then()
-        assertTrue(result.isSuccess)
-        coVerify(exactly = 0) { fixture.dataPushSender.sendData(any(), any()) }
-    }
-
-    @Test
-    fun `should not send a data push when the push channel is off`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        val userId = Uuid.random()
-        val push = DataPush(type = NotificationType.APPOINTMENT, data = mapOf("type" to "resolved"))
-        val settings = NotificationSettings.stub(
-            userId = userId,
-            channels = listOf(
-                NotificationChannelSettings.stub(channel = CommunicationChannel.EMAIL, enabled = true),
-                NotificationChannelSettings.stub(channel = CommunicationChannel.PUSH_NOTIFICATIONS, enabled = false),
-            ),
-        )
-        coEvery { fixture.notificationDataSource.getByUserId(userId) } returns settings
-
-        whenn()
-        val result = fixture.sut.data(userId, push)
-
-        then()
-        assertTrue(result.isSuccess)
-        coVerify(exactly = 0) { fixture.dataPushSender.sendData(any(), any()) }
-    }
-
-    @Test
-    fun `should send a data push outside the settings read transaction`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        val userId = Uuid.random()
-        val push = DataPush(type = NotificationType.APPOINTMENT, data = mapOf("type" to "resolved"))
-        val settings = NotificationSettings.stub(
-            userId = userId,
-            channels = listOf(
-                NotificationChannelSettings.stub(channel = CommunicationChannel.PUSH_NOTIFICATIONS, enabled = true),
-            ),
-        )
-        var sentInTransaction = true
-        with(fixture) {
-            coEvery { notificationDataSource.getByUserId(userId) } returns settings
-            coEvery { dataPushSender.sendData(userId, push) } coAnswers {
-                sentInTransaction = transactionManager.isInTransaction()
-                Result.success(Unit)
+    fun `should send a priority notification only through the enabled priority channels the user can be reached on`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val userId = Uuid.random()
+            val notification = priorityNotification()
+            val settings = channelsOn(
+                userId,
+                CommunicationChannel.EMAIL,
+                CommunicationChannel.TELEGRAM,
+                CommunicationChannel.PUSH_NOTIFICATIONS,
+            )
+            with(fixture) {
+                coEvery { notificationDataSource.getByUserId(userId) } returns settings
+                coEvery { targetDataSource.hasTelegram(userId) } returns true
+                coEvery { deviceDataSource.getByUserId(userId) } returns listOf(Device.stub(notificationToken = "fid"))
+                coEvery { telegramSender.send(userId, notification) } returns Result.success(Unit)
+                coEvery { pushSender.send(userId, notification) } returns Result.success(Unit)
             }
+
+            whenn()
+            val result = fixture.sut.invoke(userId, notification)
+
+            then()
+            assertTrue(result.isSuccess)
+            coVerify(exactly = 0) { fixture.emailSender.send(any(), any()) }
+            coVerify(exactly = 1) { fixture.telegramSender.send(userId, notification) }
+            coVerify(exactly = 1) { fixture.pushSender.send(userId, notification) }
+        }
+
+    @Test
+    fun `should skip an enabled priority channel the user cannot be reached on when another one can`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val notification = priorityNotification()
+        val settings = channelsOn(
+            userId,
+            CommunicationChannel.EMAIL,
+            CommunicationChannel.TELEGRAM,
+            CommunicationChannel.PUSH_NOTIFICATIONS,
+        )
+        with(fixture) {
+            coEvery { notificationDataSource.getByUserId(userId) } returns settings
+            coEvery { targetDataSource.hasTelegram(userId) } returns false
+            coEvery { deviceDataSource.getByUserId(userId) } returns listOf(Device.stub(notificationToken = "fid"))
+            coEvery { pushSender.send(userId, notification) } returns Result.success(Unit)
         }
 
         whenn()
-        fixture.sut.data(userId, push)
+        val result = fixture.sut.invoke(userId, notification)
 
         then()
-        assertFalse(sentInTransaction)
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) { fixture.emailSender.send(any(), any()) }
+        coVerify(exactly = 0) { fixture.telegramSender.send(any(), any()) }
+        coVerify(exactly = 1) { fixture.pushSender.send(userId, notification) }
+    }
+
+    @Test
+    fun `should send a priority notification by email when no priority channel is enabled`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val notification = priorityNotification()
+        val settings = channelsOn(userId, CommunicationChannel.EMAIL)
+        with(fixture) {
+            coEvery { notificationDataSource.getByUserId(userId) } returns settings
+            coEvery { emailSender.send(userId, notification) } returns Result.success(Unit)
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, notification)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.emailSender.send(userId, notification) }
+        coVerify(exactly = 0) { fixture.telegramSender.send(any(), any()) }
+        coVerify(exactly = 0) { fixture.pushSender.send(any(), any()) }
+    }
+
+    @Test
+    fun `should send a priority notification by email when the enabled priority channels cannot reach the user`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val userId = Uuid.random()
+            val notification = priorityNotification()
+            val settings = channelsOn(
+                userId,
+                CommunicationChannel.EMAIL,
+                CommunicationChannel.TELEGRAM,
+                CommunicationChannel.PUSH_NOTIFICATIONS,
+            )
+            with(fixture) {
+                coEvery { notificationDataSource.getByUserId(userId) } returns settings
+                coEvery { targetDataSource.hasTelegram(userId) } returns false
+                coEvery { deviceDataSource.getByUserId(userId) } returns listOf(Device.stub(notificationToken = null))
+                coEvery { emailSender.send(userId, notification) } returns Result.success(Unit)
+            }
+
+            whenn()
+            val result = fixture.sut.invoke(userId, notification)
+
+            then()
+            assertTrue(result.isSuccess)
+            coVerify(exactly = 1) { fixture.emailSender.send(userId, notification) }
+            coVerify(exactly = 0) { fixture.telegramSender.send(any(), any()) }
+            coVerify(exactly = 0) { fixture.pushSender.send(any(), any()) }
+        }
+
+    @Test
+    fun `should not look up push devices or Telegram for a notification without priority channels`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val notification = notificationParams()
+        val settings = channelsOn(userId, CommunicationChannel.EMAIL, CommunicationChannel.PUSH_NOTIFICATIONS)
+        with(fixture) {
+            coEvery { notificationDataSource.getByUserId(userId) } returns settings
+            coEvery { emailSender.send(userId, notification) } returns Result.success(Unit)
+            coEvery { pushSender.send(userId, notification) } returns Result.success(Unit)
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, notification)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.emailSender.send(userId, notification) }
+        coVerify(exactly = 1) { fixture.pushSender.send(userId, notification) }
+        coVerify(exactly = 0) { fixture.deviceDataSource.getByUserId(any()) }
+        coVerify(exactly = 0) { fixture.targetDataSource.hasTelegram(any()) }
+    }
+
+    private fun priorityNotification(): NotificationParameters {
+        return NotificationParameters(
+            type = NotificationType.PERSONAL_REMINDER,
+            push = { PushNotification(title = "Title", body = "Subtitle") },
+            email = { EmailNotification(subject = "Subject", body = "Body") },
+            text = { TextNotification(text = "Text") },
+            priorityChannels = FREE_CHANNELS,
+        )
+    }
+
+    private fun channelsOn(userId: Uuid, vararg enabled: CommunicationChannel): NotificationSettings {
+        return NotificationSettings.stub(
+            userId = userId,
+            channels = CommunicationChannel.entries.map { channel ->
+                NotificationChannelSettings.stub(channel = channel, enabled = channel in enabled)
+            },
+        )
+    }
+
+    private fun allChannelsOn(
+        personal: PersonalNotifications = PersonalNotifications.DEFAULT,
+        business: BusinessNotifications = BusinessNotifications.DEFAULT,
+    ): NotificationSettings {
+        return NotificationSettings.stub(
+            channels = listOf(
+                NotificationChannelSettings.stub(channel = CommunicationChannel.TELEGRAM, enabled = true),
+                NotificationChannelSettings.stub(channel = CommunicationChannel.PUSH_NOTIFICATIONS, enabled = true),
+            ),
+            personal = personal,
+            business = business,
+        )
+    }
+
+    private suspend fun SutFixture.pushesWith(type: NotificationType, settings: NotificationSettings): Boolean {
+        val userId = settings.userId
+        val notification = notificationParams().copyWithType(type)
+        var pushed = false
+        coEvery { notificationDataSource.getByUserId(userId) } returns settings
+        coEvery { telegramSender.send(userId, notification) } returns Result.success(Unit)
+        coEvery { pushSender.send(userId, notification) } answers {
+            pushed = true
+            Result.success(Unit)
+        }
+        sut.invoke(userId, notification).getOrThrow()
+        return pushed
+    }
+
+    @Test
+    fun `should send personal reminders by default`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val settings = allChannelsOn()
+
+        whenn()
+        val pushed = fixture.pushesWith(NotificationType.PERSONAL_REMINDER, settings)
+
+        then()
+        assertTrue(pushed)
+    }
+
+    @Test
+    fun `should not send personal reminders while they are off`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val settings = allChannelsOn(personal = PersonalNotifications.stub(reminders = false))
+
+        whenn()
+        val pushed = fixture.pushesWith(NotificationType.PERSONAL_REMINDER, settings)
+
+        then()
+        assertFalse(pushed)
+    }
+
+    @Test
+    fun `should send personal appointment notifications while only personal reminders are off`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val settings = allChannelsOn(personal = PersonalNotifications.stub(reminders = false))
+
+        whenn()
+        val pushed = fixture.pushesWith(NotificationType.PERSONAL_APPOINTMENT, settings)
+
+        then()
+        assertTrue(pushed)
+    }
+
+    @Test
+    fun `should send business appointment notifications by default`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val settings = allChannelsOn()
+
+        whenn()
+        val pushed = fixture.pushesWith(NotificationType.BUSINESS_APPOINTMENT, settings)
+
+        then()
+        assertTrue(pushed)
+    }
+
+    @Test
+    fun `should not send business appointment notifications while they are off`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val settings = allChannelsOn(business = BusinessNotifications.stub(appointments = false))
+
+        whenn()
+        val pushed = fixture.pushesWith(NotificationType.BUSINESS_APPOINTMENT, settings)
+
+        then()
+        assertFalse(pushed)
+    }
+
+    @Test
+    fun `should keep sending business appointment notifications while personal ones are off`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val settings = allChannelsOn(personal = PersonalNotifications.stub(appointments = false, reminders = false))
+
+        whenn()
+        val pushed = fixture.pushesWith(NotificationType.BUSINESS_APPOINTMENT, settings)
+
+        then()
+        assertTrue(pushed)
+    }
+
+    @Test
+    fun `should not send business reminders by default`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val settings = allChannelsOn()
+
+        whenn()
+        val pushed = fixture.pushesWith(NotificationType.BUSINESS_REMINDER, settings)
+
+        then()
+        assertFalse(pushed)
+    }
+
+    @Test
+    fun `should send business reminders once they are on`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val settings = allChannelsOn(business = BusinessNotifications.stub(reminders = true))
+
+        whenn()
+        val pushed = fixture.pushesWith(NotificationType.BUSINESS_REMINDER, settings)
+
+        then()
+        assertTrue(pushed)
+    }
+
+    @Test
+    fun `should not send the business schedule by default`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val settings = allChannelsOn()
+
+        whenn()
+        val pushed = fixture.pushesWith(NotificationType.BUSINESS_SCHEDULE, settings)
+
+        then()
+        assertFalse(pushed)
+    }
+
+    @Test
+    fun `should send the business schedule once it is turned on`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val settings = allChannelsOn(business = BusinessNotifications.stub(schedule = true))
+
+        whenn()
+        val pushed = fixture.pushesWith(NotificationType.BUSINESS_SCHEDULE, settings)
+
+        then()
+        assertTrue(pushed)
     }
 }

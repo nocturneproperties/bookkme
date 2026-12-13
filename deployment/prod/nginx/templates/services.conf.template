@@ -435,6 +435,9 @@ server {
   location /api/notifications {
       proxy_pass http://notifications.service;
   }
+  location / {
+      return 404;
+  }
 }
 
 server {

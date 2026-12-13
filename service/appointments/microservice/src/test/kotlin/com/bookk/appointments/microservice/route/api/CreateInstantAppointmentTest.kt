@@ -200,6 +200,30 @@ internal class CreateInstantAppointmentTest {
     }
 
     @Test
+    fun `should return unprocessable entity for an invalid service selection`() = routeTest {
+        given()
+        val error = CreateInstantAppointment.Error.InvalidServiceSelection()
+
+        whenn()
+        val response = respondsWithError(error)
+
+        then()
+        response.assertError(HttpStatusCode.UnprocessableEntity, AppointmentErrorCodes.SERVICE_SELECTION_INVALID)
+    }
+
+    @Test
+    fun `should return unprocessable entity when the offer expired`() = routeTest {
+        given()
+        val error = BookingQuoteError.OfferExpired()
+
+        whenn()
+        val response = respondsWithError(error)
+
+        then()
+        response.assertError(HttpStatusCode.UnprocessableEntity, AppointmentErrorCodes.OFFER_EXPIRED)
+    }
+
+    @Test
     fun `should return not found when the client is not a client of the business`() = routeTest {
         given()
         val error = GetStaffBookingContext.Error.ClientNotFound()
@@ -245,18 +269,6 @@ internal class CreateInstantAppointmentTest {
 
         then()
         response.assertError(HttpStatusCode.UnprocessableEntity, BusinessErrorCodes.BUSINESS_QUOTE_SERVICE_NOT_FOUND)
-    }
-
-    @Test
-    fun `should return unprocessable entity when no services are requested`() = routeTest {
-        given()
-        val error = GetStaffBookingContext.Error.EmptyServiceList()
-
-        whenn()
-        val response = respondsWithError(error)
-
-        then()
-        response.assertError(HttpStatusCode.UnprocessableEntity, BusinessErrorCodes.BUSINESS_QUOTE_EMPTY_SERVICE_LIST)
     }
 
     @Test

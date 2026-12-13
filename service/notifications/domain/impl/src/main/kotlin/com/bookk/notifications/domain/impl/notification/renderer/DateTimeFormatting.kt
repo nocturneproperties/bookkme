@@ -14,6 +14,17 @@ private val FORMATTERS: Map<Language, DateTimeFormatter> = mapOf(
     Language.PL to DateTimeFormatter.ofPattern("d MMMM yyyy, HH:mm", Language.PL.toLocale()),
 )
 
+private val TIME_FORMATTERS: Map<Language, DateTimeFormatter> = mapOf(
+    Language.EN to DateTimeFormatter.ofPattern("h:mm a", Language.EN.toLocale()),
+    Language.UK to DateTimeFormatter.ofPattern("HH:mm", Language.UK.toLocale()),
+    Language.PL to DateTimeFormatter.ofPattern("HH:mm", Language.PL.toLocale()),
+)
+
+internal fun Instant.formatLocalizedTime(timeZone: TimeZone, language: Language): String {
+    val javaDateTime = toLocalDateTime(timeZone).toJavaLocalDateTime()
+    return TIME_FORMATTERS.getValue(language).format(javaDateTime)
+}
+
 internal fun Instant.formatLocalized(timeZone: TimeZone, language: Language): String {
     val javaDateTime = toLocalDateTime(timeZone).toJavaLocalDateTime()
     return FORMATTERS.getValue(language).format(javaDateTime)

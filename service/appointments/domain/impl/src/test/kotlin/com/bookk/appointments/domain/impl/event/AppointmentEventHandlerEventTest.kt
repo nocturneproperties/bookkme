@@ -1,5 +1,6 @@
 package com.bookk.appointments.domain.impl.event
 
+import com.bookk.appointments.domain.api.entity.ClientContact
 import com.bookk.appointments.domain.api.operation.DeleteBusinessAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteClientAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteUserAppointmentData
@@ -8,6 +9,7 @@ import com.bookk.appointments.domain.impl.operation.EndAppointmentsDemo
 import com.bookk.appointments.domain.impl.operation.LinkClientUser
 import com.bookk.appointments.domain.impl.operation.SyncEmployeePermission
 import com.bookk.appointments.domain.impl.operation.UpdateBusinessInformation
+import com.bookk.appointments.domain.impl.operation.UpdateClientContact
 import com.bookk.business.domain.api.business.entity.BusinessPermissions
 import com.bookk.core.data.eventstreaming.impl.InMemoryExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.impl.inMemoryEventIdempotencyStorage
@@ -24,6 +26,7 @@ import com.bookk.core.test.whenn
 import com.bookk.server.auth.client.AuthEvent
 import com.bookk.server.business.client.api.BusinessDTO
 import com.bookk.server.business.client.api.event.BusinessEvent
+import com.bookk.server.business.client.api.event.ClientDetails
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -59,6 +62,7 @@ internal class AppointmentEventHandlerEventTest {
             KafkaTestBroker.createTopic(AuthEvent.UserDeleted.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(BusinessEvent.EmployeePermissionsChanged.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(BusinessEvent.ClientLinked.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(BusinessEvent.ClientUpdated.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(BusinessEvent.ClientDeleted.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(BusinessEvent.DemoBusinessSeeded.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AuthEvent.DemoUpgraded.TOPIC, partitions = 3)
@@ -71,6 +75,7 @@ internal class AppointmentEventHandlerEventTest {
         val deleteUserAppointmentData = mockk<DeleteUserAppointmentData>()
         val syncEmployeePermission = mockk<SyncEmployeePermission>()
         val linkClientUser = mockk<LinkClientUser>()
+        val updateClientContact = mockk<UpdateClientContact>()
         val deleteClientAppointmentData = mockk<DeleteClientAppointmentData>()
         val seedDemoAppointments = mockk<SeedDemoAppointments>()
         val endAppointmentsDemo = mockk<EndAppointmentsDemo>()
@@ -91,6 +96,7 @@ internal class AppointmentEventHandlerEventTest {
             deleteUserAppointmentData,
             syncEmployeePermission,
             linkClientUser,
+            updateClientContact,
             deleteClientAppointmentData,
             seedDemoAppointments,
             endAppointmentsDemo,
@@ -301,8 +307,10 @@ internal class AppointmentEventHandlerEventTest {
         val clientId = Uuid.random()
         val userId = Uuid.random()
         val mergedClientIds = listOf(Uuid.random())
+        val details = ClientDetails.stub(name = "Olena", lastName = "Kovalenko")
+        val contact = ClientContact("Olena Kovalenko", details.phone, details.email, details.updatedAt)
         val arrived = CountDownLatch(1)
-        coEvery { fixture.linkClientUser(businessId, clientId, userId, mergedClientIds) } answers {
+        coEvery { fixture.linkClientUser(businessId, clientId, userId, mergedClientIds, contact) } answers {
             arrived.countDown()
             Result.success(Unit)
         }
@@ -315,6 +323,7 @@ internal class AppointmentEventHandlerEventTest {
                     businessId,
                     clientId = clientId,
                     userId = userId,
+                    details = details,
                     mergedClientIds = mergedClientIds,
                 ),
             )
@@ -323,8 +332,35 @@ internal class AppointmentEventHandlerEventTest {
         fixture.stop()
 
         then()
-        coVerify(exactly = 1) { fixture.linkClientUser(businessId, clientId, userId, mergedClientIds) }
+        coVerify(exactly = 1) { fixture.linkClientUser(businessId, clientId, userId, mergedClientIds, contact) }
     }
+
+    @Test
+    fun `should update the client's snapshots when the business service announces new details`() =
+        runIntegrationTest {
+            given()
+            val fixture = SutFixture()
+            val businessId = Uuid.random()
+            val clientId = Uuid.random()
+            val details = ClientDetails.stub(name = "Olena", lastName = "", phone = null)
+            val contact = ClientContact("Olena", null, details.email, details.updatedAt)
+            val arrived = CountDownLatch(1)
+            coEvery { fixture.updateClientContact(businessId, clientId, null, contact) } answers {
+                arrived.countDown()
+                Result.success(Unit)
+            }
+
+            whenn()
+            withContext(Dispatchers.IO) {
+                fixture.start()
+                producer().send(BusinessEvent.ClientUpdated(businessId, clientId, userId = null, details = details))
+                arrived.await(20, TimeUnit.SECONDS)
+            }
+            fixture.stop()
+
+            then()
+            coVerify(exactly = 1) { fixture.updateClientContact(businessId, clientId, null, contact) }
+        }
 
     @Test
     fun `should erase the client from appointments when the business deletes it`() = runIntegrationTest {

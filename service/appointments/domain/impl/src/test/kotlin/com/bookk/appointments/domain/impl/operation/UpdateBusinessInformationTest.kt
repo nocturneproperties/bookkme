@@ -1,5 +1,6 @@
 package com.bookk.appointments.domain.impl.operation
 
+import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
@@ -106,6 +107,66 @@ internal class UpdateBusinessInformationTest {
         coVerify(exactly = 1) {
             fixture.subscriptionDataSource.updateBusiness(match { it.ownerUserId == ownerUserId }, updatedAt)
         }
+    }
+
+    @Test
+    fun `should pass on the business currency`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val dto = BusinessDTO.stub(currencyCode = "PLN")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { subscriptionDataSource.updateBusiness(any(), any()) } returns Unit
+        }
+
+        whenn()
+        fixture.sut.invoke(dto, updatedAt)
+
+        then()
+        coVerify(exactly = 1) {
+            fixture.subscriptionDataSource.updateBusiness(match { it.currency == "PLN" }, updatedAt)
+        }
+        coVerify(exactly = 0) { fixture.subscriptionDataSource.getBusinessSnapshot(any()) }
+    }
+
+    @Test
+    fun `should keep the stored currency for a business sent without one`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val dto = BusinessDTO.stub(currencyCode = "")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { subscriptionDataSource.getBusinessSnapshot(dto.id) } returns
+                BusinessSnapshot.stub(id = dto.id, currency = "UAH")
+            coEvery { subscriptionDataSource.updateBusiness(any(), any()) } returns Unit
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(dto, updatedAt)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) {
+            fixture.subscriptionDataSource.updateBusiness(match { it.currency == "UAH" }, updatedAt)
+        }
+    }
+
+    @Test
+    fun `should skip a business sent without a currency that is not stored`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val dto = BusinessDTO.stub(currencyCode = "")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { subscriptionDataSource.getBusinessSnapshot(dto.id) } returns null
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(dto, updatedAt)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) { fixture.subscriptionDataSource.updateBusiness(any(), any()) }
     }
 
     @Test

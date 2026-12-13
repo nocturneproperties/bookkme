@@ -21,6 +21,7 @@ internal object ClientTable : UuidTable("client") {
     val phoneIndex = char("phone_index", BLIND_INDEX_LENGTH).nullable()
     val createdAt = timestamp("created_at").clientDefault { Clock.System.now() }
     val lastActivityAt = timestamp("last_activity_at").clientDefault { Clock.System.now() }
+    val detailsUpdatedAt = timestamp("details_updated_at").nullable()
     val deletionHold = bool("deletion_hold").default(false)
 
     init {

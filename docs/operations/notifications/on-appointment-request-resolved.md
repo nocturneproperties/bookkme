@@ -1,6 +1,6 @@
 # React to a resolved appointment request
 
-Kafka topic `AppointmentEvent.RequestResolved` → `NotificationEventHandler` → `SendNotification.data`
+Kafka topic `AppointmentEvent.RequestResolved` → `NotificationEventHandler` → `SendDataPush`
 
 Produced whenever a pending request stops being pending: [approved](../appointments/create-appointment-from-request.md),
 [declined](../appointments/decline-appointment-request.md),
@@ -22,8 +22,9 @@ flowchart TD
     Start([Consume AppointmentEvent.RequestResolved]) --> Dedup{idempotencyKey already processed?}
     Dedup -- Yes --> Skip([Skip - already handled])
     Dedup -- No --> GetSettings[transaction - NotificationSettingsDataSource.getByUserId employeeUserId]
-    GetSettings -- not found --> Dlt([Sent to AppointmentEvent.RequestResolved_dlt topic, logged - no auto-retry])
-    GetSettings -- found --> Allowed{settings.appointmentEnabled and push channel enabled?}
+    GetSettings -- not found - account deleted --> Dropped([Marked processed - notification dropped, logged])
+    GetSettings -- throws --> Dlt([Sent to AppointmentEvent.RequestResolved_dlt topic, logged - no auto-retry])
+    GetSettings -- found --> Allowed{settings.business.appointments and push channel enabled?}
     Allowed -- No --> Suppressed([Marked processed - nothing sent])
     Allowed -- Yes --> Devices[transaction - DeviceDataSource.getByUserId employeeUserId]
     Devices --> Each[For each device with a push token, outside that transaction]

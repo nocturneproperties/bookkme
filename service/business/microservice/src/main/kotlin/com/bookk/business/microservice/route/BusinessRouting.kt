@@ -2,6 +2,7 @@ package com.bookk.business.microservice.route
 
 import com.bookk.business.domain.api.business.entity.BusinessResource
 import io.ktor.resources.Resource
+import kotlinx.datetime.LocalDate
 import kotlin.uuid.Uuid
 
 object BusinessRouting {
@@ -91,7 +92,13 @@ object BusinessRouting {
 
             @Resource("/import")
             class Import(val parent: Clients)
+
+            @Resource("/bulk")
+            class Bulk(val parent: Clients)
         }
+
+        @Resource("/business/{businessId}/analytics/clients")
+        class ClientAnalytics(val parent: Api = Api(), val businessId: Uuid, val from: LocalDate, val to: LocalDate)
 
         @Resource("/business/{businessId}/service")
         class Service(val parent: Api = Api(), val businessId: Uuid) {

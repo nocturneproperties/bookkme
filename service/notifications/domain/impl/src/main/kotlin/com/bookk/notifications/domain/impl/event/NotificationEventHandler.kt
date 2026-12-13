@@ -11,6 +11,7 @@ import com.bookk.notifications.domain.impl.UpdateDeviceLanguage
 import com.bookk.notifications.domain.impl.UpdateTargetInformation
 import com.bookk.notifications.domain.impl.UpdateTargetInformation.Target
 import com.bookk.notifications.domain.impl.notification.NotificationParameters
+import com.bookk.notifications.domain.impl.notification.SendDataPush
 import com.bookk.notifications.domain.impl.notification.SendNotification
 import com.bookk.notifications.domain.impl.notification.renderer.account.notification
 import com.bookk.notifications.domain.impl.notification.renderer.appointment.notification
@@ -32,6 +33,7 @@ internal class NotificationEventHandler(
     private val updateDeviceLanguage: UpdateDeviceLanguage,
     private val clearPushNotificationToken: ClearPushNotificationToken,
     private val sendNotification: SendNotification,
+    private val sendDataPush: SendDataPush,
     private val deleteUserNotificationData: DeleteUserNotificationData,
     private val telegramConfirmationChat: TelegramConfirmationChat,
 ) : EventHandler {
@@ -85,7 +87,7 @@ internal class NotificationEventHandler(
                 sendNotification(event.employeeUserId, event.notification)
             }
             .registerResultReceiver(AppointmentEvent.RequestResolved.TOPIC) { event: AppointmentEvent.RequestResolved ->
-                sendNotification.data(event.employeeUserId, event.push)
+                sendDataPush(event.employeeUserId, event.push)
             }
             .registerResultReceiver(AppointmentEvent.RequestApproved.TOPIC) { event: AppointmentEvent.RequestApproved ->
                 notifyClient(event.clientUserId, event.notification)
@@ -99,6 +101,19 @@ internal class NotificationEventHandler(
             .registerResultReceiver(
                 AppointmentEvent.CancelledForDeletedClient.TOPIC,
             ) { event: AppointmentEvent.CancelledForDeletedClient ->
+                sendNotification(event.employeeUserId, event.notification)
+            }
+            .registerResultReceiver(AppointmentEvent.Reminder.TOPIC) { event: AppointmentEvent.Reminder ->
+                sendNotification(event.clientUserId, event.notification)
+            }
+            .registerResultReceiver(
+                AppointmentEvent.EmployeeReminder.TOPIC,
+            ) { event: AppointmentEvent.EmployeeReminder ->
+                sendNotification(event.employeeUserId, event.notification)
+            }
+            .registerResultReceiver(
+                AppointmentEvent.EmployeeDaySummary.TOPIC,
+            ) { event: AppointmentEvent.EmployeeDaySummary ->
                 sendNotification(event.employeeUserId, event.notification)
             }
             .registerResultReceiver(

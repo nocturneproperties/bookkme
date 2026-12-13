@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test
 internal class NotificationEmailTest {
 
     private fun notification(
-        type: NotificationType = NotificationType.APPOINTMENT,
+        type: NotificationType = NotificationType.PERSONAL_APPOINTMENT,
         email: (Language) -> EmailNotification = { EmailNotification(subject = "Subject", body = "Body") },
     ) = NotificationParameters(
         type = type,
@@ -64,7 +64,7 @@ internal class NotificationEmailTest {
     @Test
     fun `should tell the user how to switch off emails they opted into`() = runUnitTest {
         given()
-        val params = notification(type = NotificationType.APPOINTMENT)
+        val params = notification(type = NotificationType.PERSONAL_APPOINTMENT)
 
         whenn()
         val content = params.emailContent(Language.EN)

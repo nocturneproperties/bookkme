@@ -23,8 +23,6 @@ import library.encryption.test.RecordingMissingKeys
 import library.encryption.test.UnkeyedBlindIndex
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.inList
-import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.jdbc.update
@@ -91,13 +89,6 @@ internal class ClientDataSourceImplPageTest {
 
         suspend fun storedRow(id: Uuid): ResultRow {
             return suspendTransaction { ClientTable.selectAll().where { ClientTable.id eq id }.single() }
-        }
-
-        suspend fun clearIndexes(ids: List<Uuid>) {
-            suspendTransaction {
-                ClientTable.update(where = { ClientTable.id inList ids }) { it[phoneIndex] = null }
-                ClientNameTokenTable.deleteWhere { ClientNameTokenTable.clientId inList ids }
-            }
         }
     }
 
@@ -533,72 +524,5 @@ internal class ClientDataSourceImplPageTest {
         assertEquals(listOf(integrated.id), fixture.search("dave brown"))
         assertEquals(listOf(integrated.id), fixture.search("+16666666666"))
         assertEquals(listOf(integrated.id), fixture.search("dave@example.com"))
-    }
-
-    @Test
-    fun `should index clients stored without indexes and return the last one's id`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        fixture.setup()
-        val clients = listOf(fixture.create(alice()), fixture.create(bob()))
-        fixture.clearIndexes(clients.map { it.id })
-        val last = clients.maxBy { it.id }
-
-        whenn()
-        val next = suspendTransaction { fixture.sut.indexClientContacts(after = Uuid.NIL, limit = 10) }
-
-        then()
-        assertEquals(last.id, next)
-        assertEquals(listOf(clients[0].id), fixture.search("alice smith"))
-        assertEquals(listOf(clients[1].id), fixture.search("+10000000002"))
-    }
-
-    @Test
-    fun `should report no further clients once every client is indexed`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        fixture.setup()
-        fixture.create(alice())
-
-        whenn()
-        val next = suspendTransaction { fixture.sut.indexClientContacts(after = Uuid.NIL, limit = 10) }
-
-        then()
-        assertNull(next)
-    }
-
-    @Test
-    fun `should move past a client whose key is missing without indexing it`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        fixture.setup()
-        val unreadable = fixture.create(alice())
-        fixture.clearIndexes(listOf(unreadable.id))
-        fixture.subjectKeys.loseKey(unreadable.id)
-
-        whenn()
-        val next = suspendTransaction { fixture.sut.indexClientContacts(after = Uuid.NIL, limit = 10) }
-
-        then()
-        assertEquals(unreadable.id, next)
-        assertEquals(emptyList<ByteArray>(), fixture.tokens(unreadable.id))
-        assertNull(fixture.storedRow(unreadable.id)[ClientTable.phoneIndex])
-    }
-
-    @Test
-    fun `should index at most the given number of clients after the given id`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        fixture.setup()
-        val clients = listOf(fixture.create(alice()), fixture.create(bob())).sortedBy { it.id }
-        fixture.clearIndexes(clients.map { it.id })
-
-        whenn()
-        val next = suspendTransaction { fixture.sut.indexClientContacts(after = Uuid.NIL, limit = 1) }
-
-        then()
-        assertEquals(clients[0].id, next)
-        assertTrue(fixture.tokens(clients[0].id).isNotEmpty())
-        assertEquals(emptyList<ByteArray>(), fixture.tokens(clients[1].id))
     }
 }

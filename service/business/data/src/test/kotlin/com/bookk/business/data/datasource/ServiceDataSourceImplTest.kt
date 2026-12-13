@@ -9,6 +9,7 @@ import com.bookk.business.data.orm.table.ServiceGroupTable
 import com.bookk.business.data.orm.table.ServiceTable
 import com.bookk.business.domain.api.service.entity.Service
 import com.bookk.business.domain.api.service.entity.ServiceGroup
+import com.bookk.core.data.map.toDomain
 import com.bookk.core.data.test.createTestDatabase
 import com.bookk.core.domain.entity.Error
 import com.bookk.core.test.given
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class ServiceDataSourceImplTest {
@@ -211,6 +213,104 @@ internal class ServiceDataSourceImplTest {
 
         then()
         assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun `should rename a service group and keep its stored creation time`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val group = suspendTransaction {
+            fixture.sut.createServiceGroup(ServiceGroup.stub(businessId = fixture.businessId, name = "Hair"))
+        }
+        val stored = suspendTransaction { fixture.sut.getServiceGroups(fixture.businessId) }.single()
+        val sent = group.copy(name = "Nails", createdAt = Instant.parse("2000-01-01T00:00:00Z"))
+
+        whenn()
+        val renamed = suspendTransaction { fixture.sut.editServiceGroup(sent) }
+        val groups = suspendTransaction { fixture.sut.getServiceGroups(fixture.businessId) }
+
+        then()
+        assertEquals(stored.copy(name = "Nails"), renamed)
+        assertEquals(listOf(renamed), groups)
+    }
+
+    @Test
+    fun `should keep the group of a renamed service group's services`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val group = suspendTransaction {
+            fixture.sut.createServiceGroup(ServiceGroup.stub(businessId = fixture.businessId, name = "Hair"))
+        }
+        suspendTransaction { fixture.sut.createService(Service.stub(businessId = fixture.businessId, group = group)) }
+
+        whenn()
+        suspendTransaction { fixture.sut.editServiceGroup(group.copy(name = "Nails")) }
+        val services = suspendTransaction { fixture.sut.getServices(fixture.businessId) }
+
+        then()
+        assertEquals(group.id, services.single().group.id)
+        assertEquals("Nails", services.single().group.name)
+    }
+
+    @Test
+    fun `should not rename a service group of another business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val otherBusinessId = suspendTransaction {
+            fixture.businessSut.createBusiness(Uuid.random(), "Other Business", "USD", TimeZone.UTC)
+        }.id
+        val otherGroup = suspendTransaction {
+            fixture.sut.createServiceGroup(ServiceGroup.stub(businessId = otherBusinessId, name = "Hair"))
+        }
+        val forged = otherGroup.copy(businessId = fixture.businessId, name = "Taken over")
+
+        whenn()
+        val result = runCatching { suspendTransaction { fixture.sut.editServiceGroup(forged) } }
+        val otherGroups = suspendTransaction { fixture.sut.getServiceGroups(otherBusinessId) }
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.NotFound)
+        assertEquals("Hair", otherGroups.single().name)
+        assertEquals(otherBusinessId, otherGroups.single().businessId)
+    }
+
+    @Test
+    fun `should fail with not found when renaming a service group that does not exist`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+
+        whenn()
+        val result = runCatching {
+            suspendTransaction { fixture.sut.editServiceGroup(ServiceGroup.stub(businessId = fixture.businessId)) }
+        }
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.NotFound)
+    }
+
+    @Test
+    fun `should refuse to rename a service group to the name of another group of the business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val group = suspendTransaction {
+            fixture.sut.createServiceGroup(ServiceGroup.stub(businessId = fixture.businessId, name = "Hair"))
+            fixture.sut.createServiceGroup(ServiceGroup.stub(businessId = fixture.businessId, name = "Nails"))
+        }
+
+        whenn()
+        val result = runCatching {
+            suspendTransaction { fixture.sut.editServiceGroup(group.copy(name = "Hair")) }
+        }
+        val names = suspendTransaction { fixture.sut.getServiceGroups(fixture.businessId) }.map { it.name }
+
+        then()
+        assertTrue(result.exceptionOrNull()?.toDomain() is Error.UniqueConstraintFailed) { result.toString() }
+        assertEquals(setOf("Hair", "Nails"), names.toSet())
     }
 
     @Test

@@ -38,12 +38,15 @@ internal class ExportBusinessAppointmentsImpl(
         )
     }
 
-    private fun AppointmentSettings.toExport() = SettingsExport(
-        automaticApproval = automaticApproval,
-        automaticCompletion = automaticCompletion,
-        breakBetweenAppointmentsMinutes = inBetweenBreakInMinutes,
-        appointmentNote = appointmentNote,
-    )
+    private fun AppointmentSettings.toExport(): SettingsExport {
+        return SettingsExport(
+            automaticApproval = automaticApproval,
+            automaticCompletion = automaticCompletion,
+            breakBetweenAppointmentsMinutes = inBetweenBreakInMinutes,
+            appointmentNote = appointmentNote,
+            clientReminders = clientReminders.offsets.map { it.name },
+        )
+    }
 
     private fun Appointment.toExport() = AppointmentExport(
         id = id,
@@ -66,6 +69,9 @@ internal class ExportBusinessAppointmentsImpl(
         },
         completedBy = completedBy?.name,
         clientNote = clientNote.ifBlank { null },
+        createdAt = createdAt,
+        requestedAt = requestedAt,
+        resolvedAt = resolvedAt,
     )
 
     private fun AppointmentRequest.toExport() = RequestExport(
@@ -76,6 +82,7 @@ internal class ExportBusinessAppointmentsImpl(
         employee = employee.toExport(),
         client = client.toClientSnapshot().toExport(),
         note = note.ifBlank { null },
+        createdAt = createdAt,
     )
 
     private fun EmployeeSnapshot.toExport(): EmployeeExport {
@@ -91,9 +98,12 @@ internal class ExportBusinessAppointmentsImpl(
         erased = erased,
     )
 
-    private fun ServiceSnapshot.toExport() = ServiceExport(
-        name = name,
-        price = price.toString(),
-        durationMinutes = duration.inWholeMinutes,
-    )
+    private fun ServiceSnapshot.toExport(): ServiceExport {
+        return ServiceExport(
+            name = name,
+            price = price.toString(),
+            durationMinutes = duration.inWholeMinutes,
+            groupName = groupName,
+        )
+    }
 }

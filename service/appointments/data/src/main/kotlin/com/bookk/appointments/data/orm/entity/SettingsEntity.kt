@@ -1,8 +1,10 @@
 package com.bookk.appointments.data.orm.entity
 
+import com.bookk.appointments.data.orm.table.ReminderOffsetBits
 import com.bookk.appointments.data.orm.table.SettingsTable
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentSettingsUpdate
+import com.bookk.appointments.domain.api.entity.ClientReminders
 import com.bookk.core.data.DecoratorUuidEntityClass
 import kotlinx.datetime.TimeZone
 import library.permissions.ResourcePermission
@@ -21,20 +23,24 @@ internal class SettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var appointmentNote by SettingsTable.appointmentNote
     var updatedAt by SettingsTable.updatedAt
     val maxPendingRequestsPerClient by SettingsTable.maxPendingRequestsPerClient
+    var clientReminders by SettingsTable.clientReminders
 
-    fun domain(): AppointmentSettings = AppointmentSettings(
-        id = id.value,
-        businessId = business.id.value,
-        timeZone = TimeZone.of(business.timezone),
-        schedule = business.schedule(),
-        automaticApproval = automaticApproval,
-        inBetweenBreakInMinutes = inBetweenBreakInMinutes,
-        appointmentNote = appointmentNote,
-        permissions = ResourcePermission.NONE,
-        automaticCompletion = automaticCompletion,
-        maxPendingRequestsPerClient = maxPendingRequestsPerClient
-            ?: AppointmentSettings.DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT,
-    )
+    fun domain(): AppointmentSettings {
+        return AppointmentSettings(
+            id = id.value,
+            businessId = business.id.value,
+            timeZone = TimeZone.of(business.timezone),
+            schedule = business.schedule(),
+            automaticApproval = automaticApproval,
+            inBetweenBreakInMinutes = inBetweenBreakInMinutes,
+            appointmentNote = appointmentNote,
+            permissions = ResourcePermission.NONE,
+            automaticCompletion = automaticCompletion,
+            maxPendingRequestsPerClient = maxPendingRequestsPerClient
+                ?: AppointmentSettings.DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT,
+            clientReminders = ClientReminders(ReminderOffsetBits.offsets(clientReminders)),
+        )
+    }
 
     companion object : DecoratorUuidEntityClass<SettingsEntity>(SettingsTable) {
         fun new(settings: AppointmentSettings): SettingsEntity = new {
@@ -43,6 +49,7 @@ internal class SettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             appointmentNote = settings.appointmentNote
             automaticApproval = settings.automaticApproval
             automaticCompletion = settings.automaticCompletion
+            clientReminders = ReminderOffsetBits.of(settings.clientReminders.offsets)
         }
 
         fun findByBusinessIdAndUpdate(update: AppointmentSettingsUpdate): SettingsEntity? = findSingleByAndUpdate(
@@ -53,6 +60,7 @@ internal class SettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             it.appointmentNote = update.appointmentNote
             it.automaticApproval = update.automaticApproval
             update.automaticCompletion?.let { automaticCompletion -> it.automaticCompletion = automaticCompletion }
+            update.clientReminders?.let { reminders -> it.clientReminders = ReminderOffsetBits.of(reminders.offsets) }
             it.updatedAt = Clock.System.now()
         }
     }

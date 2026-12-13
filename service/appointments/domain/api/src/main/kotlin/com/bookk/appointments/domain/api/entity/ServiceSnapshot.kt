@@ -12,18 +12,28 @@ data class ServiceSnapshot(
     @ProtoNumber(1) val id: Uuid,
     @ProtoNumber(2) val name: String,
     @ProtoNumber(3) val groupId: Uuid,
+    @ProtoNumber(6) val groupName: String,
     @ProtoNumber(4)
     @Serializable(with = MoneySerializer::class)
     val price: Money,
     @ProtoNumber(5) val duration: Duration,
 ) {
     companion object {
-        fun stub() = ServiceSnapshot(
-            id = Uuid.random(),
-            name = "Service Name",
-            groupId = Uuid.random(),
-            price = Money.parse("USD 100"),
-            duration = Duration.parse("30m"),
-        )
+        fun stub(
+            id: Uuid = Uuid.random(),
+            name: String = "Service Name",
+            groupName: String = "Group Name",
+            price: Money = Money.parse("USD 100"),
+            duration: Duration = Duration.parse("30m"),
+        ): ServiceSnapshot {
+            return ServiceSnapshot(
+                id = id,
+                name = name,
+                groupId = Uuid.random(),
+                groupName = groupName,
+                price = price,
+                duration = duration,
+            )
+        }
     }
 }

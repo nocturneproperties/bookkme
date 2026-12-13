@@ -8,6 +8,8 @@ import com.bookk.appointments.domain.impl.operation.EndAppointmentsDemo
 import com.bookk.appointments.domain.impl.operation.LinkClientUser
 import com.bookk.appointments.domain.impl.operation.SyncEmployeePermission
 import com.bookk.appointments.domain.impl.operation.UpdateBusinessInformation
+import com.bookk.appointments.domain.impl.operation.UpdateClientContact
+import com.bookk.appointments.domain.impl.operation.toClientContact
 import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.core.data.eventstreaming.StandardEventConsumer
 import com.bookk.core.data.eventstreaming.registerResultReceiver
@@ -22,6 +24,7 @@ internal class AppointmentEventHandler(
     private val deleteUserAppointmentData: DeleteUserAppointmentData,
     private val syncEmployeePermission: SyncEmployeePermission,
     private val linkClientUser: LinkClientUser,
+    private val updateClientContact: UpdateClientContact,
     private val deleteClientAppointmentData: DeleteClientAppointmentData,
     private val seedDemoAppointments: SeedDemoAppointments,
     private val endAppointmentsDemo: EndAppointmentsDemo,
@@ -48,7 +51,16 @@ internal class AppointmentEventHandler(
                 )
             }
             .registerResultReceiver(BusinessEvent.ClientLinked.TOPIC) { event: BusinessEvent.ClientLinked ->
-                linkClientUser(event.businessId, event.clientId, event.userId, event.mergedClientIds)
+                linkClientUser(
+                    event.businessId,
+                    event.clientId,
+                    event.userId,
+                    event.mergedClientIds,
+                    event.details?.toClientContact(),
+                )
+            }
+            .registerResultReceiver(BusinessEvent.ClientUpdated.TOPIC) { event: BusinessEvent.ClientUpdated ->
+                updateClientContact(event.businessId, event.clientId, event.userId, event.details.toClientContact())
             }
             .registerResultReceiver(
                 BusinessEvent.DemoBusinessSeeded.TOPIC,

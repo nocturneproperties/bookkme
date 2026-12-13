@@ -37,6 +37,9 @@ the account deletion was scheduled.
 | Request declined | The client | `appointment_request:<requestId>` | `appointment.request_rejected` | `appointmentRequestId`, `businessId` |
 | Appointment cancelled | The client | `appointment:<appointmentId>` | `appointment.cancelled` | `appointmentId`, `businessId` |
 | Appointment cancelled because the client deleted their account | The assigned employee | `appointment:<appointmentId>` | `appointment.cancelled_for_deleted_client` | `appointmentId`, `businessId` |
+| Your appointment is coming up | The client | `appointment:<appointmentId>` | `appointment.reminder` | `appointmentId`, `businessId` |
+| Your next appointment starts soon | The assigned employee | `appointment:<appointmentId>` | `appointment.employee_reminder` | `appointmentId`, `businessId` |
+| Your day tomorrow | The employee | `appointment_day:<businessId>:<date>` | `appointment.employee_day_summary` | `businessId`, `date` |
 | Employee joined through an invitation | Whoever sent the invitation | `employee:<employeeId>` | `employee.invitation_redeemed` | `businessId`, `employeeId` |
 | Business data export ready | The business owner | `business_data_export:<businessId>` | `account.business_data_export_ready` | `businessId` |
 | Personal data export ready | The account holder | `data_export` | `account.data_export_ready` | none |
@@ -51,7 +54,9 @@ Ids are in their standard 36-character form, the same ids the routes return:
 the request routes, `businessId` and `employeeId` for
 `GET /api/business/{businessId}/employee/{id}`. On an appointment or request
 push, `businessId` is the business it belongs to, so a user working for several
-businesses opens it in the right one. The thing a push points to
+businesses opens it in the right one; `date` on a day summary is the
+business-local day it lists (`YYYY-MM-DD`), so the app opens that day of the
+employee's schedule in that business. The thing a push points to
 may be gone by the time the user taps it (an appointment of a client the
 business removed, an employee removed again), so the app handles a 404 there.
 
@@ -73,7 +78,7 @@ A data-only push has no title or body and is never shown. It goes to every
 device of the user that has a push token, and never by email or Telegram. It
 follows the same notification settings as the shown push it belongs to: it is
 not sent when the user turned off push notifications or that kind of
-notification (appointment notifications for `appointment.request_resolved`),
+notification (`business.appointments` for `appointment.request_resolved`),
 since no shown push was sent either.
 
 | Field | Value |

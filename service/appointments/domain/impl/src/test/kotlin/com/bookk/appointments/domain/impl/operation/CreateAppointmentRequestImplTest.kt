@@ -29,6 +29,7 @@ import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
 import com.bookk.core.domain.entity.Error
+import com.bookk.core.test.TestClock
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -55,10 +56,11 @@ import library.schedule.Schedule
 import library.schedule.WorkHour
 import library.signing.TokenValidator
 import library.signing.TokenValidatorFactory
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import kotlin.test.assertEquals
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
@@ -99,6 +101,7 @@ internal class CreateAppointmentRequestImplTest {
                 coEvery { isDeletedForShare(any(), any()) } returns
                     false
             }
+        val clock = TestClock()
 
         val sut = CreateAppointmentRequestImpl(
             requestDataSource,
@@ -112,6 +115,7 @@ internal class CreateAppointmentRequestImplTest {
             businessClient,
             deletedUserDataSource,
             deletedClientDataSource,
+            clock,
         )
 
         fun mockValidToken(draft: AppointmentRequestDraft, totalAmount: String, totalDuration: String) {
@@ -149,7 +153,7 @@ internal class CreateAppointmentRequestImplTest {
         val employee = Employee.stub(id = employeeId, businessId = businessId)
         val client = ClientRemote.stub(id = clientId)
         val service = Service.stub(id = serviceId, businessId = businessId)
-        return AppointmentBookingContext(employee = employee, client = client, services = listOf(service))
+        return AppointmentBookingContext.stub(employee = employee, client = client, services = listOf(service))
     }
 
     private fun bookingContext(
@@ -160,7 +164,7 @@ internal class CreateAppointmentRequestImplTest {
     ): AppointmentBookingContext {
         val employee = Employee.stub(id = employeeId, businessId = businessId)
         val client = ClientRemote.stub(id = clientId)
-        return AppointmentBookingContext(employee = employee, client = client, services = services)
+        return AppointmentBookingContext.stub(employee = employee, client = client, services = services)
     }
 
     private fun draftFor(
@@ -192,6 +196,7 @@ internal class CreateAppointmentRequestImplTest {
         val userId = Uuid.random()
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+            .copy(clientDetailsUpdatedAt = Instant.fromEpochSeconds(7))
         val draft = draftFor(context, businessId, futureDate)
         val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
         val businessSnapshot = BusinessSnapshot.stub()
@@ -228,6 +233,7 @@ internal class CreateAppointmentRequestImplTest {
         assertEquals("${context.client.name} ${context.client.lastName}", created.client.fullName)
         assertEquals(context.client.phone, created.client.phone)
         assertEquals(context.client.email, created.client.email)
+        assertEquals(Instant.fromEpochSeconds(7), created.client.detailsUpdatedAt)
         assertEquals(context.services.map { it.id }, created.services.map { it.id })
         assertEquals(draft.date, created.date)
         assertEquals(draft.note, created.note)
@@ -290,50 +296,111 @@ internal class CreateAppointmentRequestImplTest {
     }
 
     @Test
-    fun `should return failure when a requested service has a non-positive count`() = runUnitTest {
+    fun `should reject a requested service with a non-positive count before using the offer`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val userId = Uuid.random()
-        val businessId = Uuid.random()
         val draft = AppointmentRequestDraft.stub(
-            businessId = businessId,
             services = listOf(RequestedService(Uuid.random(), 0)),
             date = futureDate,
         )
-        coEvery { fixture.requestDataSource.reserveOfferToken("token") } returns true
-        coEvery { fixture.requestDataSource.releaseOfferToken("token") } returns Unit
 
         whenn()
-        val result = fixture.sut.invoke(userId, draft, isDemo = false)
+        val result = fixture.sut.invoke(Uuid.random(), draft, isDemo = false)
 
         then()
-        assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull() is BookingQuoteError.ServicesSignatureMiss)
-        coVerify(exactly = 0) { fixture.businessClient.getAppointmentBookingContext(any(), any(), any(), any()) }
+        assertTrue(result.exceptionOrNull() is CreateAppointmentRequest.Error.InvalidServiceSelection)
+        coVerify(exactly = 0) { fixture.requestDataSource.reserveOfferToken(any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test
-    fun `should return failure when draft has duplicate entries for the same service`() = runUnitTest {
+    fun `should reject the same service requested twice before using the offer`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val serviceId = Uuid.random()
+        val draft = AppointmentRequestDraft.stub(
+            services = listOf(RequestedService(serviceId, 2), RequestedService(serviceId, 3)),
+            date = futureDate,
+        )
+
+        whenn()
+        val result = fixture.sut.invoke(Uuid.random(), draft, isDemo = false)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateAppointmentRequest.Error.InvalidServiceSelection)
+        coVerify(exactly = 0) { fixture.requestDataSource.reserveOfferToken(any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should reject a request without services before using the offer`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val draft = AppointmentRequestDraft.stub(services = emptyList(), date = futureDate)
+
+        whenn()
+        val result = fixture.sut.invoke(Uuid.random(), draft, isDemo = false)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateAppointmentRequest.Error.InvalidServiceSelection)
+        coVerify(exactly = 0) { fixture.requestDataSource.reserveOfferToken(any()) }
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should tell the client the business does not take appointments`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
         val businessId = Uuid.random()
-        val serviceId = Uuid.random()
-        val draft = AppointmentRequestDraft.stub(
-            businessId = businessId,
-            services = listOf(RequestedService(serviceId, 2), RequestedService(serviceId, 3)),
-            date = futureDate,
-        )
-        coEvery { fixture.requestDataSource.reserveOfferToken("token") } returns true
-        coEvery { fixture.requestDataSource.releaseOfferToken("token") } returns Unit
+        val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+        val draft = draftFor(context, businessId, futureDate)
+        with(fixture) {
+            coEvery {
+                businessClient.getAppointmentBookingContext(businessId, draft.employeeId, userId, distinctIds(draft))
+            } returns Result.success(context)
+            coEvery { settingsDataSource.getForUpdate(businessId) } returns null
+            mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
+            transactionManager.mockTransaction()
+        }
 
         whenn()
         val result = fixture.sut.invoke(userId, draft, isDemo = false)
 
         then()
-        assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull() is BookingQuoteError.ServicesSignatureMiss)
-        coVerify(exactly = 0) { fixture.businessClient.getAppointmentBookingContext(any(), any(), any(), any()) }
+        assertTrue(result.exceptionOrNull() is CreateAppointmentRequest.Error.AppointmentsNotEnabled)
+        coVerify(exactly = 0) { fixture.requestDataSource.create(any()) }
+    }
+
+    @Test
+    fun `should approve automatically with the booking time as the request's creation time`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+        val draft = draftFor(context, businessId, futureDate)
+        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val approved = slot<AppointmentRequest>()
+
+        with(fixture) {
+            coEvery {
+                businessClient.getAppointmentBookingContext(businessId, draft.employeeId, userId, distinctIds(draft))
+            } returns Result.success(context)
+            coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
+            coEvery { settings.automaticApproval } returns true
+            coEvery { createAppointment.createBypassingPermissions(capture(approved), any()) } returns
+                Result.success(mockk())
+            mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        fixture.sut.invoke(userId, draft, isDemo = false)
+
+        then()
+        assertEquals(fixture.clock.now, approved.captured.createdAt)
+        assertNull(approved.captured.resolvedAt)
     }
 
     @Test

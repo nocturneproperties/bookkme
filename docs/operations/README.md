@@ -28,7 +28,9 @@ jobs](scheduled-jobs.md).
 ## Appointments service
 
 The scheduled [appointment finalization](scheduled-jobs.md#appointment-finalization)
-flow covers end-of-day completion and unresolved outcomes after the edit window.
+flow covers end-of-day completion and unresolved outcomes after the edit window,
+and [appointment reminders](scheduled-jobs.md#appointment-reminders) covers the
+reminders sent to clients and employees.
 
 | Route | Diagram |
 |---|---|
@@ -55,6 +57,7 @@ Reactions to cross-service events:
 | `AuthEvent.UserDeleted` | [React to user deletion](appointments/on-user-deleted.md) |
 | `BusinessEvent.EmployeePermissionsChanged` | [React to an employee permissions change](appointments/on-employee-permissions-changed.md) |
 | `BusinessEvent.ClientLinked` | [React to a client getting an account](appointments/on-client-linked.md) |
+| `BusinessEvent.ClientUpdated` | [React to client details change](appointments/on-client-updated.md) |
 | `BusinessEvent.ClientDeleted` | [React to client deletion](appointments/on-client-deleted.md) |
 | `BusinessEvent.DemoBusinessSeeded` | [React to a seeded demo business](appointments/on-demo-business-seeded.md) |
 | `AuthEvent.DemoUpgraded` | [React to a demo upgrade](appointments/on-demo-upgraded.md) |
@@ -103,6 +106,7 @@ Reactions to cross-service events:
 | `PUT /api/business/{businessId}/service/{id}` | [Update service](business/update-service.md) |
 | `DELETE /api/business/{businessId}/service/{id}` | [Delete service](business/delete-service.md) |
 | `POST /api/business/{businessId}/service_group` | [Create service group](business/create-service-group.md) |
+| `PUT /api/business/{businessId}/service_group/{id}` | [Rename service group](business/update-service-group.md) |
 | `DELETE /api/business/{businessId}/service_group/{id}` | [Delete service group](business/delete-service-group.md) |
 | `POST /api/internal/business/{id}/appointment-booking-context` | [Get appointment booking context (internal)](business/get-appointment-booking-context.md) |
 | `POST /api/internal/business/{id}/staff-booking-context` | [Get staff booking context (internal)](business/get-staff-booking-context.md) |
@@ -148,6 +152,9 @@ Reactions to cross-service events (all handled by the same
 | `AppointmentEvent.RequestResolved` | [React to a resolved appointment request](notifications/on-appointment-request-resolved.md) |
 | `AppointmentEvent.Cancelled` | [React to appointment cancellation](notifications/on-appointment-cancelled.md) |
 | `AppointmentEvent.CancelledForDeletedClient` | [React to an appointment cancelled by a client's account deletion](notifications/on-appointment-cancelled-for-deleted-client.md) |
+| `AppointmentEvent.Reminder` | [React to a client appointment reminder](notifications/on-appointment-reminder.md) |
+| `AppointmentEvent.EmployeeReminder` | [React to an employee appointment reminder](notifications/on-appointment-employee-reminder.md) |
+| `AppointmentEvent.EmployeeDaySummary` | [React to an employee's day summary](notifications/on-appointment-employee-day-summary.md) |
 | `BusinessEvent.EmployeeInvitationRedeemed` | [React to an employee joining the business](notifications/on-employee-invitation-redeemed.md) |
 
 ## User service
@@ -201,6 +208,7 @@ the operation committed, and reaches its consumers at least once. See
 | `BusinessEvent.EmployeeInvitationRedeemed` | [Join business](business/join-business.md) | [notifications](notifications/on-employee-invitation-redeemed.md) |
 | `BusinessEvent.EmployeePermissionsChanged` | [Join business](business/join-business.md), [Set employee permissions](business/set-employee-permissions.md), [Set employee suspension](business/set-employee-suspension.md) | [appointments](appointments/on-employee-permissions-changed.md) |
 | `BusinessEvent.ClientLinked` | [Get appointment booking context (internal)](business/get-appointment-booking-context.md), [React to user profile update (business)](business/on-user-updated.md) | [appointments](appointments/on-client-linked.md) |
+| `BusinessEvent.ClientUpdated` | [Update client](business/update-client.md), [React to user profile update (business)](business/on-user-updated.md) | [appointments](appointments/on-client-updated.md) |
 | `BusinessEvent.ClientDeleted` | [Delete client](business/delete-client.md), [`business-deleteInactiveClients` job](scheduled-jobs.md), [`business-reapplyErasures` job](scheduled-jobs.md) | [appointments](appointments/on-client-deleted.md) |
 | `AppointmentEvent.ClientVisitBooked` | [Create appointment request](appointments/create-appointment-request.md), [Create appointment from a pending request](appointments/create-appointment-from-request.md), [Create instant appointment](appointments/create-appointment-instant.md), [Update appointment (reschedule)](appointments/update-appointment.md), [React to a seeded demo business](appointments/on-demo-business-seeded.md) | [business](business/on-client-visit-booked.md) |
 | `UserEvent.Updated` | [Create user (internal)](user/create-user-internal.md), [Update user](user/update-user.md), [Confirm an email change](authorization/confirm-email-change.md) through [Store a verified email](user/change-user-email-internal.md), [Sign in with Telegram](authorization/telegram-sign-in.md) through [Store the Telegram username](user/change-telegram-username-internal.md), [Upgrade a demo account](authorization/demo-upgrade.md) through [Replace a demo profile](user/upgrade-demo-profile-internal.md) | [business](business/on-user-updated.md), [notifications](notifications/on-user-updated.md) |
@@ -214,3 +222,6 @@ the operation committed, and reaches its consumers at least once. See
 | `AppointmentEvent.CancelledForDeletedClient` | [React to user deletion (appointments)](appointments/on-user-deleted.md), [React to a client getting an account (appointments)](appointments/on-client-linked.md) | [notifications](notifications/on-appointment-cancelled-for-deleted-client.md) |
 
 Device identity is `(authId, deviceUuid)` in authorization and notifications. `DeviceDeleted` and `DeviceLanguageUpdated` carry the account; legacy events without it stay parked for manual reconciliation.
+| `AppointmentEvent.Reminder` | [`appointments-sendReminders` job](scheduled-jobs.md#appointment-reminders) | [notifications](notifications/on-appointment-reminder.md) |
+| `AppointmentEvent.EmployeeReminder` | [`appointments-sendReminders` job](scheduled-jobs.md#appointment-reminders) | [notifications](notifications/on-appointment-employee-reminder.md) |
+| `AppointmentEvent.EmployeeDaySummary` | [`appointments-sendReminders` job](scheduled-jobs.md#appointment-reminders) | [notifications](notifications/on-appointment-employee-day-summary.md) |

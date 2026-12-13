@@ -27,6 +27,13 @@ object AppointmentTable : BaseUUIDTable("appointment") {
     val noteEncrypted = binary("note_encrypted", 8224).nullable()
     val clientNoteEncrypted = binary("client_note_encrypted", 8224).nullable()
     val clientNameIndex = char("client_name_index", BLIND_INDEX_LENGTH).nullable()
+    val clientDetailsUpdatedAt = timestamp("client_details_updated_at").nullable()
+    val requestedAt = timestamp("requested_at").nullable()
+    val resolvedAt = timestamp("resolved_at").nullable()
+    val priceCurrency = varchar("price_currency", 3)
+    val priceScale = integer("price_scale")
+    val basePriceUnscaled = long("base_price_unscaled")
+    val finalPriceUnscaled = long("final_price_unscaled")
 
     init {
         index(false, initiatorUserId, businessId, dateStart)
@@ -36,5 +43,44 @@ object AppointmentTable : BaseUUIDTable("appointment") {
         index("appointment_employee_id_date_start", false, employeeId, dateStart)
         index("appointment_client_id_date_start", false, clientId, dateStart)
         index("appointment_client_user_id_date_start", false, clientUserId, dateStart)
+        index("appointment_status_date_start", false, status, dateStart)
+        index(
+            "appointment_analytics",
+            false,
+            businessId,
+            dateStart,
+            status,
+            employeeId,
+            dateEnd,
+            finalPriceUnscaled,
+            basePriceUnscaled,
+            requestedAt,
+            resolvedAt,
+            createdAt,
+        )
+        index(
+            "appointment_analytics_visits",
+            false,
+            businessId,
+            status,
+            clientId,
+            dateStart,
+            employeeId,
+            finalPriceUnscaled,
+            clientUserId,
+        )
+        index("appointment_business_id_date_end", false, businessId, dateEnd, dateStart, employeeUserId)
+        index(
+            "appointment_analytics_employee_visits",
+            false,
+            employeeUserId,
+            businessId,
+            status,
+            clientId,
+            dateStart,
+            employeeId,
+            finalPriceUnscaled,
+            clientUserId,
+        )
     }
 }

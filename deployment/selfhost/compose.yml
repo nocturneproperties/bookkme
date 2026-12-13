@@ -1,0 +1,111 @@
+name: bookkme
+
+secrets:
+  signing_key_encryption_key:
+    file: secrets/signing_key_encryption_key
+  firebase_key:
+    file: secrets/firebase_key.json
+
+volumes:
+  database:
+  cache:
+
+services:
+  database:
+    image: mariadb:11.8.3-ubi9
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DATABASE_ROOT_PASSWORD:?run generate-secrets.sh first}
+      MARIADB_ROOT_HOST: localhost
+      MARIADB_USER: bookkme
+      MARIADB_PASSWORD: ${APPLICATION_DB_PASSWORD:?run generate-secrets.sh first}
+    volumes:
+      - database:/var/lib/mysql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./db/encryption.cnf:/etc/mysql/conf.d/encryption.cnf:ro
+      - ./secrets/database_encryption.key:/etc/mysql/encryption/encryption.key:ro
+    healthcheck:
+      test: [ "CMD", "healthcheck.sh", "--connect", "--innodb_initialized" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  cache:
+    image: valkey/valkey:8.1.11-alpine
+    restart: unless-stopped
+    command:
+      - valkey-server
+      - --requirepass
+      - ${APPLICATION_REDIS_PASSWORD:?run generate-secrets.sh first}
+      - --appendonly
+      - "yes"
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - cache:/data
+
+  server:
+    image: ${BOOKKME_IMAGE:-ghcr.io/nocturneproperties/bookkme-server}:${BOOKKME_VERSION:?set BOOKKME_VERSION in .env}
+    restart: unless-stopped
+    hostname: monolith.service
+    networks:
+      default:
+        aliases:
+          - monolith.service
+    depends_on:
+      database:
+        condition: service_healthy
+      cache:
+        condition: service_started
+    environment:
+      TZ: UTC
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError
+      APPLICATION_DOMAIN_NAME: ${APPLICATION_DOMAIN_NAME:?set APPLICATION_DOMAIN_NAME in .env}
+      APPLICATION_SITE_DOMAIN_NAME: ${APPLICATION_SITE_DOMAIN_NAME:-}
+      APPLICATION_SERVICE_NAME: monolith
+      APPLICATION_SERVICE_VERSION: ${BOOKKME_VERSION}
+      APPLICATION_SERVICE_HOSTNAME: monolith.service
+      APPLICATION_SERVICE_PORT: 80
+      APPLICATION_LOG_LEVEL: info
+      APPLICATION_AUTH_SERVICE_HOSTNAME: monolith.service
+      APPLICATION_USER_SERVICE_HOSTNAME: monolith.service
+      APPLICATION_BUSINESS_SERVICE_HOSTNAME: monolith.service
+      APPLICATION_APPOINTMENTS_SERVICE_HOSTNAME: monolith.service
+      APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME: monolith.service
+      APPLICATION_DB_URL: mariadb://database
+      APPLICATION_DB_PORT: 3306
+      APPLICATION_DB_USER: bookkme
+      APPLICATION_DB_PASSWORD: ${APPLICATION_DB_PASSWORD}
+      APPLICATION_REDIS_HOSTS: cache
+      APPLICATION_REDIS_PORT: 6379
+      APPLICATION_REDIS_PASSWORD: ${APPLICATION_REDIS_PASSWORD}
+      APPLICATION_HOSTINGER_MAIL_TOKEN: ${APPLICATION_HOSTINGER_MAIL_TOKEN:?set APPLICATION_HOSTINGER_MAIL_TOKEN in .env}
+      APPLICATION_HOSTINGER_MAILBOX_ID: ${APPLICATION_HOSTINGER_MAILBOX_ID:-}
+      APPLICATION_EMAIL_SENDER_NAME: ${APPLICATION_EMAIL_SENDER_NAME:?set APPLICATION_EMAIL_SENDER_NAME in .env}
+      APPLICATION_EMAIL_CODE_SECRET: ${APPLICATION_EMAIL_CODE_SECRET:?run generate-secrets.sh first}
+      APPLICATION_SUBJECT_MASTER_KEY: ${APPLICATION_SUBJECT_MASTER_KEY:?run generate-secrets.sh first}
+      APPLICATION_BLIND_INDEX_KEY: ${APPLICATION_BLIND_INDEX_KEY:?run generate-secrets.sh first}
+      APPLICATION_TELEGRAM_BOT_ID: ${APPLICATION_TELEGRAM_BOT_ID:-}
+      APPLICATION_TELEGRAM_BOT_TOKEN: ${APPLICATION_TELEGRAM_BOT_TOKEN:-}
+      APPLICATION_TELEGRAM_BOT_USERNAME: ${APPLICATION_TELEGRAM_BOT_USERNAME:-}
+    secrets:
+      - signing_key_encryption_key
+      - firebase_key
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+
+  proxy:
+    image: nginx:1.29.4
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+      - ./well-known:/srv/well-known:ro

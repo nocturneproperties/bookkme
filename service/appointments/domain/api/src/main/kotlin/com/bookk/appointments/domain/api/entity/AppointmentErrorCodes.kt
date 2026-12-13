@@ -29,4 +29,9 @@ object AppointmentErrorCodes {
     const val SLOT_RANGE_INVALID = BASE + 33
     const val HISTORY_DATE_RANGE_INVALID = BASE + 34
     const val APPOINTMENTS_DEMO_RESTRICTED = BASE + 35
+    const val CLIENT_REMINDERS_INVALID = BASE + 36
+    const val ANALYTICS_RANGE_INVALID = BASE + 37
+    const val ANALYTICS_ACCESS_DENIED = BASE + 38
+    const val ANALYTICS_SYNC_TOKEN_INVALID = BASE + 39
+    const val OFFER_EXPIRED = BASE + 40
 }

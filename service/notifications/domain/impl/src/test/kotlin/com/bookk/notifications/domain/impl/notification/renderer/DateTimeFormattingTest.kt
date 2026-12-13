@@ -59,4 +59,16 @@ internal class DateTimeFormattingTest {
         then()
         assertEquals("Mar 6, 2026 11:30 AM", formatted)
     }
+
+    @Test
+    fun `should format only the time of day in each language`() = runUnitTest {
+        given()
+        val instant = Instant.parse("2026-03-05T07:05:00Z")
+
+        whenn()
+        val formatted = Language.entries.associateWith { instant.formatLocalizedTime(TimeZone.UTC, it) }
+
+        then()
+        assertEquals(mapOf(Language.EN to "7:05 AM", Language.UK to "07:05", Language.PL to "07:05"), formatted)
+    }
 }

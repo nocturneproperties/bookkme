@@ -572,6 +572,129 @@ internal class EmployeeDataSourceImplTest {
     }
 
     @Test
+    fun `should give only the requested ids of employees of the business, suspended ones included`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val otherBusinessId = suspendTransaction {
+            fixture.businessSut.createBusiness(Uuid.random(), "Other", "USD", TimeZone.UTC)
+        }.id
+        val active = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        val suspended = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId))
+        }
+        suspendTransaction { fixture.sut.setSuspendedAt(suspended.id, Instant.parse("2000-01-01T00:00:00Z")) }
+        val notRequested = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId))
+        }
+        val foreign = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = otherBusinessId)) }
+        val requested = setOf(active.id, suspended.id, foreign.id, Uuid.random())
+
+        whenn()
+        val existing = suspendTransaction { fixture.sut.getExistingEmployeeIds(fixture.businessId, requested) }
+
+        then()
+        assertEquals(setOf(active.id, suspended.id), existing)
+        assertFalse(notRequested.id in existing)
+    }
+
+    @Test
+    fun `should give the ids of the employees who provide a service of the business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val provider = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        val service = fixture.createService()
+        suspendTransaction { fixture.sut.updateEmployee(updateModel(provider).copy(services = listOf(service))) }
+
+        whenn()
+        val ids = suspendTransaction { fixture.sut.getServiceEmployeeIds(fixture.businessId, service.id) }
+        val idsInOtherBusiness = suspendTransaction { fixture.sut.getServiceEmployeeIds(Uuid.random(), service.id) }
+
+        then()
+        assertEquals(setOf(provider.id), ids)
+        assertTrue(idsInOtherBusiness.isEmpty())
+    }
+
+    @Test
+    fun `should assign a service to employees and keep the services they already provide`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val first = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        val second = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        val provided = fixture.createService(name = "haircut")
+        val service = fixture.createService(name = "shave")
+        suspendTransaction { fixture.sut.updateEmployee(updateModel(first).copy(services = listOf(provided))) }
+
+        whenn()
+        suspendTransaction { fixture.sut.assignService(fixture.businessId, service.id, setOf(first.id, second.id)) }
+
+        then()
+        assertEquals(setOf(provided.id, service.id), suspendTransaction { fixture.sut.getServiceIds(first.id) }.toSet())
+        assertEquals(listOf(service.id), suspendTransaction { fixture.sut.getServiceIds(second.id) })
+    }
+
+    @Test
+    fun `should leave one row when assigning a service the employee already provides`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId))
+        }
+        val service = fixture.createService()
+        suspendTransaction { fixture.sut.updateEmployee(updateModel(employee).copy(services = listOf(service))) }
+
+        whenn()
+        suspendTransaction { fixture.sut.assignService(fixture.businessId, service.id, setOf(employee.id)) }
+
+        then()
+        assertEquals(listOf(service.id), suspendTransaction { fixture.sut.getServiceIds(employee.id) })
+    }
+
+    @Test
+    fun `should unassign a service from the given employees only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val removed = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        val kept = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        val other = fixture.createService(name = "haircut")
+        val service = fixture.createService(name = "shave")
+        suspendTransaction {
+            fixture.sut.updateEmployee(updateModel(removed).copy(services = listOf(other, service)))
+            fixture.sut.updateEmployee(updateModel(kept).copy(services = listOf(service)))
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.unassignService(fixture.businessId, service.id, setOf(removed.id)) }
+
+        then()
+        assertEquals(listOf(other.id), suspendTransaction { fixture.sut.getServiceIds(removed.id) })
+        assertEquals(listOf(service.id), suspendTransaction { fixture.sut.getServiceIds(kept.id) })
+    }
+
+    @Test
+    fun `should not unassign a service of another business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId))
+        }
+        val service = fixture.createService()
+        suspendTransaction { fixture.sut.updateEmployee(updateModel(employee).copy(services = listOf(service))) }
+
+        whenn()
+        suspendTransaction { fixture.sut.unassignService(Uuid.random(), service.id, setOf(employee.id)) }
+
+        then()
+        assertEquals(listOf(service.id), suspendTransaction { fixture.sut.getServiceIds(employee.id) })
+    }
+
+    @Test
     fun `should return employee by user id`() = runUnitTest {
         given()
         val fixture = SutFixture()

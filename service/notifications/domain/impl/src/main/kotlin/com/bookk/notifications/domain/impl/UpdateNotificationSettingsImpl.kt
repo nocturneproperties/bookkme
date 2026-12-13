@@ -21,8 +21,9 @@ internal class UpdateNotificationSettingsImpl(
         val requested = settings.channels.associate { it.channel to it.enabled }
         val saved = notificationSettingsDataSource.upsert(
             stored.copy(
-                appointmentEnabled = settings.appointmentEnabled,
                 channels = stored.channels.map { it.withRequestedState(requested) },
+                personal = settings.personal,
+                business = settings.business,
             ),
         )
         saved.copy(channels = saved.channels.filter { it.availableToClients })

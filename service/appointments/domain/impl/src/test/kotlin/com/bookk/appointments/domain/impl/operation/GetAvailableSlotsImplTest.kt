@@ -15,7 +15,6 @@ import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.service.entity.Service
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
-import com.bookk.core.domain.entity.Error
 import com.bookk.core.test.TestClock
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
@@ -261,7 +260,7 @@ internal class GetAvailableSlotsImplTest {
     }
 
     @Test
-    fun `should return not found when the business does not take appointments`() = runUnitTest {
+    fun `should report a business without appointment settings as not taking appointments`() = runUnitTest {
         given()
         val fixture = SutFixture()
         fixture.transactionManager.mockTransaction()
@@ -272,7 +271,7 @@ internal class GetAvailableSlotsImplTest {
         val result = fixture.slots(monday)
 
         then()
-        assertTrue(result.exceptionOrNull() is Error.NotFound)
+        assertTrue(result.exceptionOrNull() is GetAvailableSlots.Error.AppointmentsNotEnabled)
         coVerify(exactly = 0) { fixture.businessClient.getAppointmentRescheduleContext(any(), any(), any(), any()) }
     }
 
@@ -370,7 +369,7 @@ internal class GetAvailableSlotsImplTest {
     }
 
     @Test
-    fun `should return not found when the business turned appointments off`() = runUnitTest {
+    fun `should report a business that turned appointments off as not taking appointments`() = runUnitTest {
         given()
         val fixture = SutFixture()
         fixture.transactionManager.mockTransaction()
@@ -381,7 +380,7 @@ internal class GetAvailableSlotsImplTest {
         val result = fixture.slots(monday)
 
         then()
-        assertTrue(result.exceptionOrNull() is Error.NotFound)
+        assertTrue(result.exceptionOrNull() is GetAvailableSlots.Error.AppointmentsNotEnabled)
         coVerify(exactly = 0) { fixture.businessClient.getAppointmentRescheduleContext(any(), any(), any(), any()) }
     }
 

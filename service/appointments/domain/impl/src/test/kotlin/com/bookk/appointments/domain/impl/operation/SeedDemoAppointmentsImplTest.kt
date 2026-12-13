@@ -72,7 +72,7 @@ internal class SeedDemoAppointmentsImplTest {
             transactionManager,
         )
         val timeZone = TimeZone.of("Europe/Kyiv")
-        val business = BusinessDTO.stub(timeZone = timeZone, demo = true)
+        val business = BusinessDTO.stub(timeZone = timeZone, demo = true, currencyCode = "UAH")
         val settings = AppointmentSettings(business.id, timeZone)
         val employee = Employee.stub(
             businessId = business.id,
@@ -90,7 +90,7 @@ internal class SeedDemoAppointmentsImplTest {
             clients.forEach { client ->
                 coEvery {
                     businessClient.getStaffBookingContext(business.id, employee.id, client.id, services.map { it.id })
-                } returns Result.success(AppointmentBookingContext(employee, client, services))
+                } returns Result.success(AppointmentBookingContext.stub(employee, client, services))
             }
             coEvery { deletedUserDataSource.isDeletedForShare(business.ownerUserId) } returns false
             coEvery { settingsDataSource.get(business.id) } returns null
@@ -129,7 +129,8 @@ internal class SeedDemoAppointmentsImplTest {
                 match<BusinessSnapshot> {
                     it.id == fixture.business.id &&
                         it.isEnabled &&
-                        it.demo
+                        it.demo &&
+                        it.currency == "UAH"
                 },
             )
         }

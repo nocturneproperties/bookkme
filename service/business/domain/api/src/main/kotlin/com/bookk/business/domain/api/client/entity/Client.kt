@@ -53,6 +53,7 @@ sealed interface Client {
     val description: String?
     val createdAt: Instant?
     val telegramUsername: String?
+    val detailsUpdatedAt: Instant?
 
     data class Detached(
         override val id: Uuid,
@@ -63,6 +64,7 @@ sealed interface Client {
         override val description: String? = null,
         override val createdAt: Instant? = null,
         override val telegramUsername: String? = null,
+        override val detailsUpdatedAt: Instant? = null,
     ) : Client {
         companion object {
             fun stub(
@@ -74,6 +76,7 @@ sealed interface Client {
                 description: String? = null,
                 createdAt: Instant? = null,
                 telegramUsername: String? = null,
+                detailsUpdatedAt: Instant? = null,
             ): Detached {
                 return Detached(
                     id = id,
@@ -84,6 +87,7 @@ sealed interface Client {
                     description = description,
                     createdAt = createdAt,
                     telegramUsername = telegramUsername,
+                    detailsUpdatedAt = detailsUpdatedAt,
                 )
             }
         }
@@ -99,6 +103,7 @@ sealed interface Client {
         override val description: String? = null,
         override val createdAt: Instant? = null,
         override val telegramUsername: String? = null,
+        override val detailsUpdatedAt: Instant? = null,
     ) : Client {
         companion object {
             fun stub(
@@ -111,6 +116,7 @@ sealed interface Client {
                 description: String? = null,
                 createdAt: Instant? = null,
                 telegramUsername: String? = null,
+                detailsUpdatedAt: Instant? = null,
             ): Integrated {
                 return Integrated(
                     id = id,
@@ -122,6 +128,7 @@ sealed interface Client {
                     description = description,
                     createdAt = createdAt,
                     telegramUsername = telegramUsername,
+                    detailsUpdatedAt = detailsUpdatedAt,
                 )
             }
         }

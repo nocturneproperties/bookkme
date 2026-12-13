@@ -65,15 +65,23 @@ groups:
           description: "A permission failure is answered with 404, so a burst of 404s on /api/business and /api/appointments can be someone trying ids of other businesses. More than 30 in 10 minutes and 5 times last week's count. See the routes on the Application dashboard and the request lines ('[404 Not Found]') in the monolith's logs."
 
       - alert: MariaDBLoginFailed
-        expr: sum(increase(mysql_global_status_aborted_connects{job="mariadb"}[10m])) > 0
+        expr: sum(increase(mysql_global_status_aborted_connects{job="mariadb"}[10m])) - (sum(increase(mysql_global_status_aborted_connects_preauth{job="mariadb"}[10m])) or vector(0)) > 0
         labels:
           severity: critical
         annotations:
-          summary: "{{ $value | humanize }} failed connection attempts to MariaDB"
-          description: "Only the app, the exporters, NocoDB and the backup stack can reach the database, and all of them log in with stored passwords, so a failed login means a wrong password after a rotation, or someone on the storage network trying. MariaDB logs the user and address only with log_warnings >= 4, so start with 'docker service logs' of the clients above for 'Access denied'."
+          summary: "{{ $value | humanize }} failed logins to MariaDB"
+          description: "Only the app, the exporters, NocoDB and the backup stack can reach the database, and all of them log in with stored passwords, so a failed login means a wrong password after a rotation, or someone on the storage network trying. Connections dropped before the login are left out (MariaDBHandshakesAborted). MariaDB logs each one with its user and address: 'docker service logs monolith_database 2>&1 | grep \"Access denied\"'."
+
+      - alert: MariaDBHandshakesAborted
+        expr: sum(increase(mysql_global_status_aborted_connects_preauth{job="mariadb"}[10m])) > 10
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value | humanize }} connections to MariaDB dropped before logging in"
+          description: "A client opened a connection and it ended before the login, usually in the TLS handshake ('ERROR 2026 … TLS/SSL error' in the client, 'Aborted connection … user: unauthenticated' in MariaDB's log, which names the address). The backup stack connects from the manager across the encrypted storage overlay every 15 seconds, so a burst there points at the network between the nodes; a burst from an unknown address is someone scanning the storage network."
 
       - alert: MariaDBAccessDenied
-        expr: sum(increase(mysql_global_status_access_denied_errors{job="mariadb"}[10m])) - sum(increase(mysql_global_status_aborted_connects{job="mariadb"}[10m])) > 0
+        expr: sum(increase(mysql_global_status_access_denied_errors{job="mariadb"}[10m])) - (sum(increase(mysql_global_status_aborted_connects{job="mariadb"}[10m])) - (sum(increase(mysql_global_status_aborted_connects_preauth{job="mariadb"}[10m])) or vector(0))) > 0
         labels:
           severity: warning
         annotations:

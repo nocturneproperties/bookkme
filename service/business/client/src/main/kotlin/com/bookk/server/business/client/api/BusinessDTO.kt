@@ -16,6 +16,7 @@ data class BusinessDTO(
     @ProtoNumber(5) val schedule: Schedule,
     @ProtoNumber(6) val ownerUserId: Uuid,
     @ProtoNumber(7) val demo: Boolean = false,
+    @ProtoNumber(8) val currencyCode: String = "",
 ) {
     companion object {
         fun stub(
@@ -26,6 +27,7 @@ data class BusinessDTO(
             schedule: Schedule = Schedule(),
             ownerUserId: Uuid = Uuid.random(),
             demo: Boolean = false,
+            currencyCode: String = "USD",
         ): BusinessDTO {
             return BusinessDTO(
                 id = id,
@@ -35,6 +37,7 @@ data class BusinessDTO(
                 schedule = schedule,
                 ownerUserId = ownerUserId,
                 demo = demo,
+                currencyCode = currencyCode,
             )
         }
 
@@ -47,6 +50,7 @@ data class BusinessDTO(
                 schedule = business.schedule,
                 ownerUserId = business.ownerId,
                 demo = business.demo,
+                currencyCode = business.currencyCode,
             )
         }
     }

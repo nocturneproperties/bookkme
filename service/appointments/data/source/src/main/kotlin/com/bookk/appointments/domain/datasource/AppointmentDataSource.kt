@@ -5,6 +5,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentHistoryFilter
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
+import com.bookk.appointments.domain.api.entity.ClientContact
 import com.bookk.appointments.domain.api.entity.OwnAppointmentFilter
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
 import com.bookk.appointments.domain.api.entity.StartBounds
@@ -55,6 +56,7 @@ interface AppointmentDataSource {
     suspend fun getUpcomingIdsOfUserForUpdate(userId: Uuid, startingAfter: Instant): List<Uuid>
     suspend fun getUpcomingIdsOfClientForUpdate(businessId: Uuid, clientId: Uuid, startingAfter: Instant): List<Uuid>
     suspend fun anonymizeClient(businessId: Uuid, clientId: Uuid)
-    suspend fun reassignClients(businessId: Uuid, fromClientIds: Collection<Uuid>, toClientId: Uuid)
+    suspend fun reassignClients(businessId: Uuid, fromClientIds: Collection<Uuid>, toClientId: Uuid): Boolean
     suspend fun linkClientUser(businessId: Uuid, clientId: Uuid, userId: Uuid)
+    suspend fun updateClientContact(businessId: Uuid, clientId: Uuid, contact: ClientContact)
 }

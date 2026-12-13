@@ -1,7 +1,9 @@
 package com.bookk.appointments.domain.api.entity
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 @Serializable
@@ -12,6 +14,7 @@ data class RequestClientSnapshot(
     @ProtoNumber(4) val email: String?,
     @ProtoNumber(5) val userId: Uuid,
     @ProtoNumber(6) val erased: Boolean = false,
+    @Transient val detailsUpdatedAt: Instant? = null,
 ) {
     fun toClientSnapshot(): ClientSnapshot {
         return ClientSnapshot(
@@ -21,6 +24,7 @@ data class RequestClientSnapshot(
             email = email,
             userId = userId,
             erased = erased,
+            detailsUpdatedAt = detailsUpdatedAt,
         )
     }
 

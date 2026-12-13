@@ -38,12 +38,16 @@ internal class EmailNotificationSenderTest {
         val sut = EmailNotificationSender(transactionManager, targetDataSource, deviceDataSource, emailSender)
     }
 
-    private fun notificationParams(type: NotificationType = NotificationType.APPOINTMENT) = NotificationParameters(
-        type = type,
-        push = { PushNotification(title = "Title", body = "Subtitle") },
-        email = { language -> EmailNotification(subject = "Subject $language", body = "Body $language") },
-        text = { TextNotification(text = "Text") },
-    )
+    private fun notificationParams(
+        type: NotificationType = NotificationType.PERSONAL_APPOINTMENT,
+    ): NotificationParameters {
+        return NotificationParameters(
+            type = type,
+            push = { PushNotification(title = "Title", body = "Subtitle") },
+            email = { language -> EmailNotification(subject = "Subject $language", body = "Body $language") },
+            text = { TextNotification(text = "Text") },
+        )
+    }
 
     @Test
     fun `should email the stored address in the language the user last used`() = runUnitTest {

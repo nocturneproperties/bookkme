@@ -14,21 +14,25 @@ internal fun AppointmentBookingContext.employeeSnapshot() = EmployeeSnapshot(
     fullName = "${employee.name} ${employee.lastName}".trim(),
 )
 
-internal fun AppointmentBookingContext.clientSnapshot() = ClientSnapshot(
-    id = client.id,
-    fullName = "${client.name} ${client.lastName}".trim(),
-    phone = client.phone,
-    email = client.email,
-    userId = client.userId,
-)
+internal fun AppointmentBookingContext.clientSnapshot(): ClientSnapshot {
+    return ClientSnapshot(
+        id = client.id,
+        fullName = clientFullName(client.name, client.lastName),
+        phone = client.phone,
+        email = client.email,
+        userId = client.userId,
+        detailsUpdatedAt = clientDetailsUpdatedAt,
+    )
+}
 
 internal fun AppointmentBookingContext.requestClientSnapshot(requestingUserId: Uuid): RequestClientSnapshot {
     return RequestClientSnapshot(
         id = client.id,
-        fullName = "${client.name} ${client.lastName}".trim(),
+        fullName = clientFullName(client.name, client.lastName),
         phone = client.phone,
         email = client.email,
         userId = requestingUserId,
+        detailsUpdatedAt = clientDetailsUpdatedAt,
     )
 }
 
@@ -37,6 +41,13 @@ internal fun AppointmentBookingContext.serviceSnapshots(requested: List<Requeste
     return requested
         .flatMap { service -> List(service.count) { servicesById.getValue(service.serviceId) } }
         .map {
-            ServiceSnapshot(id = it.id, name = it.name, groupId = it.group.id, price = it.price, duration = it.duration)
+            ServiceSnapshot(
+                id = it.id,
+                name = it.name,
+                groupId = it.group.id,
+                groupName = it.group.name,
+                price = it.price,
+                duration = it.duration,
+            )
         }
 }

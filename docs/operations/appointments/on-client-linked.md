@@ -3,7 +3,11 @@
 Kafka topic `BusinessEvent.ClientLinked` → `AppointmentEventHandler` → `LinkClientUser`
 
 Says: client row `clientId` of the business belongs to `userId`, and the
-rows `mergedClientIds` were deleted as its duplicates. Produced by:
+rows `mergedClientIds` were deleted as its duplicates. It also carries the
+kept row's current name, phone and email with the time they last changed
+(`details`, empty in events published before 0.23.0 or when the row's
+details were never stamped), so it is sealed under the client's key in the
+outbox. Produced by:
 
 - [Get appointment booking context](../business/get-appointment-booking-context.md),
   when a user's first booking takes over the detached client of the
@@ -19,9 +23,14 @@ have `client_user_id` empty. In one transaction this moves every row of
 the duplicates onto `clientId`, then records the account on all of the
 kept client's appointments and requests, so that [account
 deletion](on-user-deleted.md), which erases by `client_user_id`, finds
-them. The stored name, phone, email and note are a snapshot of booking
-time and keep their values, but the moved rows are re-encrypted under the
-kept client's key before the duplicates' keys are shredded. Moving and linking travel in one event, because two
+them. The moved rows are re-encrypted under the kept client's key before the
+duplicates' keys are shredded; their notes stay, and their name, phone and
+email become the kept client's newest stamped details already in that table
+(if any), with that stamp. Then the event's details replace the name, phone
+and email on every row of the kept client whose stamp is older or empty
+(`updateClientContact`, see [React to client details
+change](on-client-updated.md)), so a newer `ClientUpdated` handled first is
+never overwritten. Moving and linking travel in one event, because two
 events on separate topics could arrive in either order and leave moved rows
 without the account.
 
@@ -59,11 +68,17 @@ flowchart TD
     Claim -- claimed --> Tx[[Begin transaction]]
     Tx --> Deleted["DeletedUserDataSource.isDeletedForShare userId - LOCK IN SHARE MODE"]
     Deleted --> ClientDeleted["DeletedClientDataSource.isDeletedForShare businessId clientId - LOCK IN SHARE MODE"]
-    ClientDeleted --> Move["AppointmentDataSource.reassignClients + AppointmentRequestDataSource.reassignClients businessId mergedIds clientId - per table, lock the merged rows FOR UPDATE, decrypt each under its old client key and store it under clientId's key"]
+    ClientDeleted --> Move["AppointmentDataSource.reassignClients + AppointmentRequestDataSource.reassignClients businessId mergedIds clientId - per table, lock the merged rows FOR UPDATE and the kept client's newest stamped row, decrypt each moved row under its old client key and store it under clientId's key, with the kept row's name, phone, email and stamp when there is one; the appointment one returns whether it moved any"]
     Move --> Merge["ClientAppointmentStatsDataSource.mergeClients businessId mergedIds clientId - the merged ids' client_appointment_stats rows locked FOR UPDATE, deleted and added to clientId's, nothing without merged ids"]
     Merge --> LinkA["AppointmentDataSource.linkClientUser businessId clientId userId - client_user_id = userId"]
     LinkA --> LinkR["AppointmentRequestDataSource.linkClientUser businessId clientId userId"]
-    LinkR --> Was{account already deleted?}
+    LinkR --> HasDetails{event carries details and neither tombstone found?}
+    HasDetails -- Yes --> Contact["AppointmentDataSource.updateClientContact + AppointmentRequestDataSource.updateClientContact businessId clientId details - name, phone, email, client_name_index and client_details_updated_at on rows not erased and stamped older or not at all"]
+    Contact --> Rewrote
+    HasDetails -- No --> Rewrote{merge moved any appointment?}
+    Rewrote -- Yes --> MarkVisits["AppointmentSubscriptionDataSource.markVisitsRewritten businessId - visits_rewritten_at = now, so the next analytics visits sync is a full one"]
+    MarkVisits --> Was
+    Rewrote -- No --> Was{account already deleted?}
     Was -- No --> WasClient
     Was -- Yes --> Erase["DeleteUserAppointmentData userId - same transaction, see on-user-deleted"]
     Erase --> WasClient{client already deleted?}

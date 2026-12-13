@@ -12,9 +12,12 @@ import com.bookk.appointments.domain.api.operation.DeleteClientAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteExpiredRequests
 import com.bookk.appointments.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.appointments.domain.api.operation.DeleteOutdatedRequests
+import com.bookk.appointments.domain.api.operation.DeleteSentReminders
 import com.bookk.appointments.domain.api.operation.DeleteUserAppointmentData
 import com.bookk.appointments.domain.api.operation.EditSettings
 import com.bookk.appointments.domain.api.operation.EnableAppointmentsForBusiness
+import com.bookk.appointments.domain.api.operation.GetAnalyticsDays
+import com.bookk.appointments.domain.api.operation.GetAnalyticsVisits
 import com.bookk.appointments.domain.api.operation.GetAppointment
 import com.bookk.appointments.domain.api.operation.GetAppointmentHistory
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequestHistory
@@ -35,6 +38,7 @@ import com.bookk.appointments.domain.api.operation.RemoveSavedBusiness
 import com.bookk.appointments.domain.api.operation.ReportOnboardingStages
 import com.bookk.appointments.domain.api.operation.SaveBusiness
 import com.bookk.appointments.domain.api.operation.SeedDemoAppointments
+import com.bookk.appointments.domain.api.operation.SendReminders
 import com.bookk.appointments.domain.api.operation.UpdateAppointment
 import com.bookk.appointments.domain.api.operation.WithdrawAppointmentRequest
 import com.bookk.appointments.domain.impl.event.AppointmentEventHandler
@@ -49,12 +53,15 @@ import com.bookk.appointments.domain.impl.operation.DeleteClientAppointmentDataI
 import com.bookk.appointments.domain.impl.operation.DeleteExpiredRequestsImpl
 import com.bookk.appointments.domain.impl.operation.DeleteExpiredTombstonesImpl
 import com.bookk.appointments.domain.impl.operation.DeleteOutdatedRequestsImpl
+import com.bookk.appointments.domain.impl.operation.DeleteSentRemindersImpl
 import com.bookk.appointments.domain.impl.operation.DeleteUserAppointmentDataImpl
 import com.bookk.appointments.domain.impl.operation.EditSettingsImpl
 import com.bookk.appointments.domain.impl.operation.EnableAppointmentsForBusinessImpl
 import com.bookk.appointments.domain.impl.operation.EndAppointmentsDemo
 import com.bookk.appointments.domain.impl.operation.ExportBusinessAppointmentsImpl
 import com.bookk.appointments.domain.impl.operation.ExportUserAppointmentsImpl
+import com.bookk.appointments.domain.impl.operation.GetAnalyticsDaysImpl
+import com.bookk.appointments.domain.impl.operation.GetAnalyticsVisitsImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentHistoryImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentRequestHistoryImpl
@@ -76,9 +83,11 @@ import com.bookk.appointments.domain.impl.operation.RemoveSavedBusinessImpl
 import com.bookk.appointments.domain.impl.operation.ReportOnboardingStagesImpl
 import com.bookk.appointments.domain.impl.operation.SaveBusinessImpl
 import com.bookk.appointments.domain.impl.operation.SeedDemoAppointmentsImpl
+import com.bookk.appointments.domain.impl.operation.SendRemindersImpl
 import com.bookk.appointments.domain.impl.operation.SyncEmployeePermission
 import com.bookk.appointments.domain.impl.operation.UpdateAppointmentImpl
 import com.bookk.appointments.domain.impl.operation.UpdateBusinessInformation
+import com.bookk.appointments.domain.impl.operation.UpdateClientContact
 import com.bookk.appointments.domain.impl.operation.WithdrawAppointmentRequestImpl
 import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.server.appointments.client.api.export.ExportBusinessAppointments
@@ -102,7 +111,22 @@ fun appointmentsDomainModule() = module {
         scopedOf(::DeleteBusinessAppointmentDataImpl) bind DeleteBusinessAppointmentData::class
         scopedOf(::EditSettingsImpl) bind EditSettings::class
         scopedOf(::GetSettingsImpl) bind GetSettings::class
-        scopedOf(::CreateAppointmentRequestImpl) bind CreateAppointmentRequest::class
+        scoped<CreateAppointmentRequest> {
+            CreateAppointmentRequestImpl(
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                get(),
+                Clock.System,
+            )
+        }
         scopedOf(::CreateInstantAppointmentImpl) bind CreateInstantAppointment::class
         scopedOf(::GetAppointmentRequestsImpl) bind GetAppointmentRequests::class
         scopedOf(::GetAppointmentRequestHistoryImpl) bind GetAppointmentRequestHistory::class
@@ -118,12 +142,17 @@ fun appointmentsDomainModule() = module {
         scopedOf(::EndAppointmentsDemo)
         scopedOf(::SyncEmployeePermission)
         scopedOf(::LinkClientUser)
+        scopedOf(::UpdateClientContact)
         scopedOf(::DeclineAppointmentRequestImpl) bind DeclineAppointmentRequest::class
         scopedOf(::WithdrawAppointmentRequestImpl) bind WithdrawAppointmentRequest::class
         scopedOf(::IsAppointmentsEnabledImpl) bind IsAppointmentsEnabled::class
         scopedOf(::GetUpcomingBookingsImpl) bind GetUpcomingBookings::class
         scoped<GetAvailableSlots> { GetAvailableSlotsImpl(get(), get(), get(), get(), get(), Clock.System) }
+        scoped<GetAnalyticsDays> { GetAnalyticsDaysImpl(get(), get(), get(), get(), Clock.System) }
+        scoped<GetAnalyticsVisits> { GetAnalyticsVisitsImpl(get(), get(), get(), get(), Clock.System) }
         scoped<GetOwnAppointmentHistory> { GetOwnAppointmentHistoryImpl(get(), get(), Clock.System) }
+        scoped<SendReminders> { SendRemindersImpl(get(), get(), get(), Clock.System) }
+        scoped<DeleteSentReminders> { DeleteSentRemindersImpl(get(), get(), Clock.System) }
         scoped<GetOwnAppointmentRequestHistory> { GetOwnAppointmentRequestHistoryImpl(get(), get(), Clock.System) }
         scopedOf(::GetSavedBusinessesImpl) bind GetSavedBusinesses::class
         scopedOf(::GetBookingInfoImpl) bind GetBookingInfo::class

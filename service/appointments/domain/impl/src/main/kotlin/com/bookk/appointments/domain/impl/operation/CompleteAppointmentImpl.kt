@@ -99,6 +99,13 @@ internal class CompleteAppointmentImpl(
     }
 
     private fun Service.snapshot(): ServiceSnapshot {
-        return ServiceSnapshot(id = id, name = name, groupId = group.id, price = price, duration = duration)
+        return ServiceSnapshot(
+            id = id,
+            name = name,
+            groupId = group.id,
+            groupName = group.name,
+            price = price,
+            duration = duration,
+        )
     }
 }

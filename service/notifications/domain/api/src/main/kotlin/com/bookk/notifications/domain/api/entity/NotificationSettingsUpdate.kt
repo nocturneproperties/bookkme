@@ -7,6 +7,7 @@ import kotlin.uuid.Uuid
 @Serializable
 data class NotificationSettingsUpdate(
     @ProtoNumber(1) val id: Uuid,
-    @ProtoNumber(2) val appointmentEnabled: Boolean,
     @ProtoNumber(3) val channels: List<NotificationChannelSettings>,
+    @ProtoNumber(4) val personal: PersonalNotifications,
+    @ProtoNumber(5) val business: BusinessNotifications,
 )

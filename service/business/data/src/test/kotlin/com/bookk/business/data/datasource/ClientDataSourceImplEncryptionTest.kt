@@ -292,7 +292,7 @@ internal class ClientDataSourceImplEncryptionTest {
         fixture.setup()
         val created = suspendTransaction { fixture.sut.createDetachedClient(fixture.businessId, fullClient()) }
         fixture.subjectKeys.loseKey(created.id)
-        suspendTransaction { fixture.sut.updateClient(fixture.businessId, nameEdit(created.id, "Again")) }
+        val edited = suspendTransaction { fixture.sut.updateClient(fixture.businessId, nameEdit(created.id, "Again")) }
         val reportedBefore = fixture.missingKeys.reported.size
 
         whenn()
@@ -307,6 +307,7 @@ internal class ClientDataSourceImplEncryptionTest {
                 phone = null,
                 email = null,
                 createdAt = created.createdAt,
+                detailsUpdatedAt = edited?.detailsUpdatedAt,
             ),
             read,
         )
@@ -389,6 +390,7 @@ internal class ClientDataSourceImplEncryptionTest {
                 phone = null,
                 email = null,
                 createdAt = created.createdAt,
+                detailsUpdatedAt = created.detailsUpdatedAt,
             ),
             read,
         )
@@ -418,6 +420,7 @@ internal class ClientDataSourceImplEncryptionTest {
                     phone = null,
                     email = null,
                     createdAt = created.createdAt,
+                    detailsUpdatedAt = created.detailsUpdatedAt,
                 ),
             ),
             read,
@@ -522,7 +525,7 @@ internal class ClientDataSourceImplEncryptionTest {
         }
 
         then()
-        assertEquals(0, updated)
+        assertEquals(0, updated.size)
         assertTrue(before.contentEquals(fixture.storedRow(created.id)[ClientTable.nameEncrypted]))
     }
 

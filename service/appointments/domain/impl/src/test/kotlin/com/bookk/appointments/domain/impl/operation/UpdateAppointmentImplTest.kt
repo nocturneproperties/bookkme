@@ -250,6 +250,7 @@ internal class UpdateAppointmentImplTest {
                 id = added.id,
                 name = added.name,
                 groupId = added.group.id,
+                groupName = added.group.name,
                 price = added.price,
                 duration = added.duration,
             )

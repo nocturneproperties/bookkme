@@ -142,4 +142,68 @@ internal class ResourcePermissionTest {
         then()
         assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
     }
+
+    @Test
+    fun `should allow a grant holder acting on several resources of others`() = runUnitTest {
+        given()
+        val permission = ResourcePermission(view = false, update = true, delete = false)
+        val assigneeIds = setOf(Uuid.random(), Uuid.random())
+
+        whenn()
+        val result = runCatching { permission.assertOrSelf(PermissionAction.UPDATE, Uuid.random(), assigneeIds) }
+
+        then()
+        assertTrue(result.isSuccess)
+    }
+
+    @Test
+    fun `should allow a view holder acting only on their own resource`() = runUnitTest {
+        given()
+        val actorId = Uuid.random()
+        val permission = ResourcePermission(view = true, update = false, delete = false)
+
+        whenn()
+        val result = runCatching { permission.assertOrSelf(PermissionAction.UPDATE, actorId, setOf(actorId)) }
+
+        then()
+        assertTrue(result.isSuccess)
+    }
+
+    @Test
+    fun `should reject a view holder acting on their own and someone elses resources`() = runUnitTest {
+        given()
+        val actorId = Uuid.random()
+        val permission = ResourcePermission(view = true, update = false, delete = false)
+        val assigneeIds = setOf(actorId, Uuid.random())
+
+        whenn()
+        val result = runCatching { permission.assertOrSelf(PermissionAction.UPDATE, actorId, assigneeIds) }
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+    }
+
+    @Test
+    fun `should reject a view holder acting on no resources`() = runUnitTest {
+        given()
+        val permission = ResourcePermission(view = true, update = false, delete = false)
+
+        whenn()
+        val result = runCatching { permission.assertOrSelf(PermissionAction.UPDATE, Uuid.random(), emptySet()) }
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+    }
+
+    @Test
+    fun `should reject a missing grant even when acting only on their own resource`() = runUnitTest {
+        given()
+        val actorId = Uuid.random()
+
+        whenn()
+        val result = runCatching { null.assertOrSelf(PermissionAction.UPDATE, actorId, setOf(actorId)) }
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+    }
 }

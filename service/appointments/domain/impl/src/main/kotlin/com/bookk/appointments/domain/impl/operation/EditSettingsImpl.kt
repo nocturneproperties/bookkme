@@ -15,7 +15,14 @@ internal class EditSettingsImpl(
     private val permissionsSource: AppointmentPermissionDataSource,
     private val transactionManager: TransactionManager,
 ) : EditSettings {
-    override suspend fun invoke(
+    override suspend fun invoke(userId: Uuid, update: AppointmentSettingsUpdate): Result<AppointmentSettings> {
+        if (update.clientReminders?.isValid() == false) {
+            return Result.failure(EditSettings.Error.ClientRemindersInvalid())
+        }
+        return save(userId, update)
+    }
+
+    private suspend fun save(
         userId: Uuid,
         update: AppointmentSettingsUpdate,
     ): Result<AppointmentSettings> = transactionManager.transaction {

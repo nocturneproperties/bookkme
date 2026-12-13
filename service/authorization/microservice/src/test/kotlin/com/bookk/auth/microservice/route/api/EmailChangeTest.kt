@@ -4,6 +4,8 @@ import com.bookk.auth.domain.api.email.operation.ConfirmEmailChange
 import com.bookk.auth.domain.api.email.operation.StartEmailChange
 import com.bookk.auth.domain.api.error.AuthErrorCodes
 import com.bookk.auth.microservice.route.AuthRouting
+import com.bookk.auth.microservice.route.api.model.EmailChangeRequest
+import com.bookk.auth.microservice.route.api.model.EmailConfirmation
 import com.bookk.core.domain.entity.BusinessError
 import com.bookk.core.domain.entity.Language
 import com.bookk.core.domain.entity.SimpleServerError

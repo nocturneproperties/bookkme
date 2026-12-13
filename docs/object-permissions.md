@@ -57,6 +57,15 @@ directly is unaffected — they can still act on anyone's appointment. A
 `view`-only holder acting on an appointment assigned to a different
 employee still gets `OperationNotAllowed`.
 
+An overload, `assertOrSelf(action, actorId, assigneeIds)`, covers a write
+that affects several assignees at once: a `view` holder passes only when the
+set is not empty and every id in it is `actorId`. Business uses it when a
+service is given to or taken from employees on `POST`/`PUT
+/api/business/{businessId}/service` (`ServiceEmployeeAssignment`): the
+caller's own employee id is `actorId` and the employees whose link changes
+are the assignees, so a caller who can view employees may add or remove only
+themselves, and changing anyone else needs `EMPLOYEES` update.
+
 `OperationNotAllowed` is a generic infrastructure error, not a
 `BusinessError`, so `call.respondWith(result)` maps it to **HTTP 404**, not
 403 — a permission failure looks identical to the object simply not
@@ -87,7 +96,7 @@ is keyed by `(userId, businessId)` alone.
 | `CLIENTS` | `view` | List clients (`GetClientsImpl`) |
 | `CLIENTS` | `update` | Create/update a client (`CreateClientImpl`, `UpdateClientImpl`) |
 | `CLIENTS` | `delete` | Delete a client (`DeleteClientImpl`) |
-| `SERVICES` | `update` | Create/update a service or service group (`CreateServiceImpl`, `UpdateServiceImpl`, `CreateServiceGroupImpl`) |
+| `SERVICES` | `update` | Create/update a service or service group (`CreateServiceImpl`, `UpdateServiceImpl`, `CreateServiceGroupImpl`, `UpdateServiceGroupImpl`) |
 | `SERVICES` | `delete` | Delete a service or service group (`DeleteServiceImpl`, `DeleteServiceGroupImpl`) |
 | appointments (local) | `view` | Get appointment settings/history/requests, check whether appointments are enabled (`GetSettingsImpl`, `GetAppointmentHistoryImpl`, `GetAppointmentsForDataImpl`, `GetAppointmentRequestHistoryImpl`, `IsAppointmentsEnabledImpl`) |
 | appointments (local) | `update` | Edit appointment settings, create/update/cancel/decline **any** employee's appointment (`EditSettingsImpl`, `CreateAppointmentImpl`, `UpdateAppointmentImpl`, `CancelAppointmentImpl`, `DeclineAppointmentRequestImpl`) — an employee with only `view` can still do this for their own, see [above](#managing-your-own-resource-on-a-view-grant) |

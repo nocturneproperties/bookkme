@@ -7,6 +7,8 @@ import com.bookk.appointments.data.orm.table.WorkingHoursTable
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentSettingsUpdate
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
+import com.bookk.appointments.domain.api.entity.ClientReminders
+import com.bookk.appointments.domain.api.entity.ReminderOffset
 import com.bookk.core.data.test.createTestDatabase
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
@@ -122,6 +124,7 @@ internal class AppointmentSettingsDataSourceImplTest {
                     appointmentNote = "",
                     automaticApproval = true,
                     automaticCompletion = null,
+                    clientReminders = null,
                 ),
             )
         }
@@ -312,5 +315,77 @@ internal class AppointmentSettingsDataSourceImplTest {
 
         then()
         assertNull(found)
+    }
+
+    @Test
+    fun `should store the client reminders of new settings`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val reminders = ClientReminders(listOf(ReminderOffset.TWO_HOURS, ReminderOffset.TWO_DAYS))
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.create(AppointmentSettings.stub(fixture.businessId).copy(clientReminders = reminders))
+        }
+        val found = suspendTransaction { fixture.sut.get(fixture.businessId) }
+
+        then()
+        assertEquals(reminders, found!!.clientReminders)
+    }
+
+    @Test
+    fun `should replace client reminders on update`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        suspendTransaction { fixture.sut.create(AppointmentSettings.stub(fixture.businessId)) }
+        val reminders = ClientReminders(listOf(ReminderOffset.ONE_HOUR))
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.update(AppointmentSettingsUpdate.stub(fixture.businessId, clientReminders = reminders))
+        }
+
+        then()
+        assertEquals(reminders, updated.clientReminders)
+    }
+
+    @Test
+    fun `should turn client reminders off with an empty list`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        suspendTransaction { fixture.sut.create(AppointmentSettings.stub(fixture.businessId)) }
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.update(
+                AppointmentSettingsUpdate.stub(fixture.businessId, clientReminders = ClientReminders(emptyList())),
+            )
+        }
+        val found = suspendTransaction { fixture.sut.get(fixture.businessId) }
+
+        then()
+        assertEquals(ClientReminders(emptyList()), found!!.clientReminders)
+    }
+
+    @Test
+    fun `should keep client reminders when the update has none`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val reminders = ClientReminders(listOf(ReminderOffset.ONE_DAY, ReminderOffset.ONE_HOUR))
+        suspendTransaction {
+            fixture.sut.create(AppointmentSettings.stub(fixture.businessId).copy(clientReminders = reminders))
+        }
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.update(AppointmentSettingsUpdate.stub(fixture.businessId, clientReminders = null))
+        }
+
+        then()
+        assertEquals(ClientReminders(listOf(ReminderOffset.ONE_HOUR, ReminderOffset.ONE_DAY)), updated.clientReminders)
     }
 }

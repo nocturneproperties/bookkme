@@ -19,7 +19,14 @@ internal fun NotificationParameters.emailContent(language: Language): EmailConte
 private val NotificationType.footerKey: String
     get() = when (this) {
         NotificationType.ACCOUNT -> "email.footer.account"
-        NotificationType.APPOINTMENT, NotificationType.EMPLOYEE -> "email.footer.settings"
+
+        NotificationType.PERSONAL_APPOINTMENT,
+        NotificationType.PERSONAL_REMINDER,
+        NotificationType.BUSINESS_APPOINTMENT,
+        NotificationType.BUSINESS_REMINDER,
+        NotificationType.BUSINESS_SCHEDULE,
+        NotificationType.EMPLOYEE,
+        -> "email.footer.settings"
     }
 
 private fun String.escapedHtml(): String = buildString(length) {

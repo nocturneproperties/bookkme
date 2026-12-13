@@ -29,7 +29,11 @@ internal class NotificationSettingsDataSourceImpl : DataSource(), NotificationSe
         val settingId = NotificationSettingsTable.upsertReturning(returning = listOf(NotificationSettingsTable.id)) {
             it[NotificationSettingsTable.id] = settings.id
             it[NotificationSettingsTable.userId] = settings.userId
-            it[NotificationSettingsTable.appointmentEnabled] = settings.appointmentEnabled
+            it[NotificationSettingsTable.personalAppointments] = settings.personal.appointments
+            it[NotificationSettingsTable.personalReminders] = settings.personal.reminders
+            it[NotificationSettingsTable.businessAppointments] = settings.business.appointments
+            it[NotificationSettingsTable.businessReminders] = settings.business.reminders
+            it[NotificationSettingsTable.businessSchedule] = settings.business.schedule
             it[NotificationSettingsTable.updatedAt] = Clock.System.now()
         }
             .map { it[NotificationSettingsTable.id] }

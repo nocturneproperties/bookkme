@@ -34,7 +34,7 @@ flowchart TD
     Status -- UNRESOLVED --> R422w
     Status -- SCHEDULED, COMPLETED or NO_SHOW --> Window{appointment dateEnd + 7 days before now?}
     Window -- Yes --> R422w([422 APPOINTMENT_EDIT_WINDOW_CLOSED 300026])
-    Window -- No --> Cancel[AppointmentDataSource.cancel id reason - clears completedBy]
+    Window -- No --> Cancel[AppointmentDataSource.cancel id reason - clears completedBy, sets resolvedAt = now]
     Cancel --> Count["ClientAppointmentStatsDataSource.record locked status to CANCELLED - takes the appointment off the client's client_appointment_stats"]
     Count --> Snapshot[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId]
     Snapshot -- missing --> R404b([404 Error.NotFound - logged as data inconsistency])

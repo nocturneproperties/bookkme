@@ -10,6 +10,7 @@ import com.bookk.core.test.whenn
 import com.bookk.notifications.domain.api.UpdatePushNotificationToken
 import com.bookk.notifications.domain.api.entity.Device
 import com.bookk.notifications.microservice.route.NotificationsRouting.Api
+import com.bookk.notifications.microservice.route.api.model.UpdateTokenRequest
 import com.bookk.server.auth.client.AppPrincipal
 import io.ktor.client.call.body
 import io.ktor.client.plugins.resources.put

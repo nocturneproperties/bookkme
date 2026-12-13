@@ -15,7 +15,7 @@ private const val KEY_PREFIX = "appointment.cancelled"
 
 internal val AppointmentEvent.Cancelled.notification: NotificationParameters
     get() = NotificationParameters(
-        type = NotificationType.APPOINTMENT,
+        type = NotificationType.PERSONAL_APPOINTMENT,
         push = { language ->
             val whenText = from.formatLocalized(timeZone, language)
             PushNotification(

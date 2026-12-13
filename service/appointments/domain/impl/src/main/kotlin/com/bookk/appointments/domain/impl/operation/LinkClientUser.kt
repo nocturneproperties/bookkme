@@ -1,9 +1,11 @@
 package com.bookk.appointments.domain.impl.operation
 
+import com.bookk.appointments.domain.api.entity.ClientContact
 import com.bookk.appointments.domain.api.operation.DeleteClientAppointmentData
 import com.bookk.appointments.domain.api.operation.DeleteUserAppointmentData
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
+import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
@@ -19,6 +21,7 @@ internal class LinkClientUser(
     private val deleteUserAppointmentData: DeleteUserAppointmentData,
     private val deletedClientDataSource: DeletedClientDataSource,
     private val deleteClientAppointmentData: DeleteClientAppointmentData,
+    private val subscriptionDataSource: AppointmentSubscriptionDataSource,
     private val subjectKeys: SubjectKeys,
     private val transactionManager: TransactionManager,
 ) {
@@ -28,16 +31,26 @@ internal class LinkClientUser(
         clientId: Uuid,
         userId: Uuid,
         mergedClientIds: List<Uuid>,
+        contact: ClientContact?,
     ): Result<Unit> = transactionManager.transaction {
         val accountAlreadyDeleted = deletedUserDataSource.isDeletedForShare(userId)
         val clientAlreadyDeleted = deletedClientDataSource.isDeletedForShare(businessId, clientId)
-        appointmentDataSource.reassignClients(businessId, mergedClientIds, clientId)
+        val isErased = accountAlreadyDeleted || clientAlreadyDeleted
+
+        val moved = appointmentDataSource.reassignClients(businessId, mergedClientIds, clientId)
         statsDataSource.mergeClients(businessId, mergedClientIds, clientId)
         appointmentRequestDataSource.reassignClients(businessId, mergedClientIds, clientId)
         appointmentDataSource.linkClientUser(businessId, clientId, userId)
         appointmentRequestDataSource.linkClientUser(businessId, clientId, userId)
+        if (contact != null && !isErased) updateContact(businessId, clientId, contact)
+        if (moved) subscriptionDataSource.markVisitsRewritten(businessId)
         if (accountAlreadyDeleted) deleteUserAppointmentData(userId).getOrThrow()
         if (clientAlreadyDeleted) deleteClientAppointmentData(businessId, clientId).getOrThrow()
         subjectKeys.shredAll(mergedClientIds)
+    }
+
+    private suspend fun updateContact(businessId: Uuid, clientId: Uuid, contact: ClientContact) {
+        appointmentDataSource.updateClientContact(businessId, clientId, contact)
+        appointmentRequestDataSource.updateClientContact(businessId, clientId, contact)
     }
 }

@@ -23,6 +23,8 @@ data class Service(
     @ProtoNumber(8) val createdAt: Instant,
 ) {
     companion object {
+        const val MAX_EMPLOYEES = 500
+
         fun stub(
             id: Uuid = Uuid.random(),
             businessId: Uuid = Uuid.random(),

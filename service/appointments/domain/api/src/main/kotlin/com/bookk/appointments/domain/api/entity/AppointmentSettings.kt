@@ -21,6 +21,7 @@ data class AppointmentSettings(
     @ProtoNumber(8) val permissions: ResourcePermission,
     @ProtoNumber(9) val automaticCompletion: Boolean,
     @ProtoNumber(10) val maxPendingRequestsPerClient: Int = DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT,
+    @ProtoNumber(11) val clientReminders: ClientReminders = ClientReminders.DEFAULT,
 ) {
     companion object {
         const val DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT = 10
@@ -38,6 +39,7 @@ data class AppointmentSettings(
         appointmentNote = "",
         permissions = ResourcePermission.NONE,
         automaticCompletion = true,
+        clientReminders = ClientReminders.DEFAULT,
     )
 
     fun requireBookable(date: Instant, dateEnd: Instant, employeeSchedule: Schedule?) {

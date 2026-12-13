@@ -20,6 +20,8 @@ data class AppointmentRequest(
     @ProtoNumber(9) val note: String,
     @ProtoNumber(10) val declineReason: String,
     @ProtoNumber(11) val businessName: String = "",
+    @ProtoNumber(12) val createdAt: Instant,
+    @ProtoNumber(13) val resolvedAt: Instant?,
 ) : AppointmentRepresentation {
 
     @Transient
@@ -50,18 +52,24 @@ data class AppointmentRequest(
             date: Instant = Instant.fromEpochMilliseconds(0),
             employee: EmployeeSnapshot = EmployeeSnapshot.stub(),
             businessName: String = "",
-        ) = AppointmentRequest(
-            id = id,
-            initiatorUserId = initiatorUserId,
-            businessId = businessId,
-            employee = employee,
-            client = RequestClientSnapshot.stub(userId = initiatorUserId),
-            services = listOf(ServiceSnapshot.stub()),
-            status = AppointmentRequestStatus.PENDING,
-            date = date,
-            note = "Note",
-            declineReason = "",
-            businessName = businessName,
-        )
+            createdAt: Instant = Instant.fromEpochMilliseconds(0),
+            resolvedAt: Instant? = null,
+        ): AppointmentRequest {
+            return AppointmentRequest(
+                id = id,
+                initiatorUserId = initiatorUserId,
+                businessId = businessId,
+                employee = employee,
+                client = RequestClientSnapshot.stub(userId = initiatorUserId),
+                services = listOf(ServiceSnapshot.stub()),
+                status = AppointmentRequestStatus.PENDING,
+                date = date,
+                note = "Note",
+                declineReason = "",
+                businessName = businessName,
+                createdAt = createdAt,
+                resolvedAt = resolvedAt,
+            )
+        }
     }
 }

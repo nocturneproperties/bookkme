@@ -15,18 +15,27 @@ window expires. Changing the setting does not reopen an unresolved appointment.
 The field is optional on the request — a `null` keeps the stored value, so
 clients that predate the field don't switch it back on.
 
+`clientReminders` chooses when clients get a reminder before their appointment:
+at most two different offsets out of 1 hour, 2 hours, 24 hours and 48 hours, or
+an empty list for none. New and existing businesses start with 24 hours. A
+`null` keeps the stored choice. It is checked before any transaction opens, and
+the [`appointments-sendReminders` job](../scheduled-jobs.md#appointment-reminders)
+reads it.
+
 ```mermaid
 flowchart TD
     Start([PUT /api/appointments/settings/businessId]) --> PathCheck{path businessId == body.businessId?}
     PathCheck -- No --> R400([400 Bad Request])
     PathCheck -- Yes --> Auth{JWT valid?}
     Auth -- No --> R401([401 Unauthorized])
-    Auth -- Yes --> Tx[[Begin transaction]]
+    Auth -- Yes --> Reminders{"clientReminders null, or at most 2 offsets without duplicates?"}
+    Reminders -- No --> R422([422 CLIENT_REMINDERS_INVALID 300036])
+    Reminders -- Yes --> Tx[[Begin transaction]]
     Tx --> Suspended{AppointmentPermissionDataSource.getPermission - grant row marked suspended?}
     Suspended -- Yes --> R403s([403 BUSINESS_EMPLOYEE_ACCESS_SUSPENDED 200034])
     Suspended -- No --> Perm{caller update permission?}
     Perm -- No --> R404([404 Error.OperationNotAllowed])
-    Perm -- Yes --> Update[AppointmentSettingsDataSource.update update - automaticCompletion only when non-null]
+    Perm -- Yes --> Update[AppointmentSettingsDataSource.update update - automaticCompletion and clientReminders only when non-null]
     Update --> Attach[Attach caller's permission onto the returned settings]
     Attach --> R200([200 Updated AppointmentSettings])
 ```

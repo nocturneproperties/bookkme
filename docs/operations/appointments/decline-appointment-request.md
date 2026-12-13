@@ -31,7 +31,7 @@ flowchart TD
     Perm -- Yes --> Status{AppointmentRequest.requirePending - request.status}
     Status -- APPROVED --> R422a([422 REQUEST_ALREADY_APPROVED 300008])
     Status -- DECLINED or CANCELLED --> R422b([422 REQUEST_ALREADY_DECLINED 300007])
-    Status -- PENDING --> Decline[AppointmentRequestDataSource.decline id reason]
+    Status -- PENDING --> Decline[AppointmentRequestDataSource.decline id reason - DECLINED, resolvedAt = now]
     Decline --> Snapshot[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId]
     Snapshot -- missing --> R404c([404 Error.NotFound - logged as data inconsistency])
     Snapshot -- found --> Event["eventProducer.send AppointmentEvent.RequestRejected - clientUserId = request.client.userId"]

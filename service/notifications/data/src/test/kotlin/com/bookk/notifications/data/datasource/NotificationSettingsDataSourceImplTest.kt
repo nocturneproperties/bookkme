@@ -9,8 +9,10 @@ import com.bookk.notifications.data.orm.entity.NotificationChannelsEntity
 import com.bookk.notifications.data.orm.entity.NotificationSettingsEntity
 import com.bookk.notifications.data.orm.table.NotificationChannelsTable
 import com.bookk.notifications.data.orm.table.NotificationSettingsTable
+import com.bookk.notifications.domain.api.entity.BusinessNotifications
 import com.bookk.notifications.domain.api.entity.CommunicationChannel
 import com.bookk.notifications.domain.api.entity.NotificationChannelSettings
+import com.bookk.notifications.domain.api.entity.PersonalNotifications
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -27,12 +29,12 @@ internal class NotificationSettingsDataSourceImplTest {
         val db = createTestDatabase(NotificationSettingsTable, NotificationChannelsTable)
         val sut = NotificationSettingsDataSourceImpl()
 
-        suspend fun insertSettings(userId: Uuid, appointmentEnabled: Boolean = true): Uuid {
+        suspend fun insertSettings(userId: Uuid, personalAppointments: Boolean = true): Uuid {
             val settingsId = Uuid.random()
             suspendTransaction {
                 NotificationSettingsEntity.new(settingsId) {
                     this.userId = userId
-                    this.appointmentEnabled = appointmentEnabled
+                    this.personalAppointments = personalAppointments
                 }
             }
             return settingsId
@@ -62,7 +64,7 @@ internal class NotificationSettingsDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
-        val settingsId = fixture.insertSettings(userId, appointmentEnabled = true)
+        val settingsId = fixture.insertSettings(userId, personalAppointments = true)
         fixture.insertChannel(settingsId, CommunicationChannel.EMAIL, enabled = true)
         fixture.insertChannel(settingsId, CommunicationChannel.PUSH_NOTIFICATIONS, enabled = false)
 
@@ -72,7 +74,7 @@ internal class NotificationSettingsDataSourceImplTest {
         then()
         assertNotNull(found)
         assertEquals(userId, found!!.userId)
-        assertEquals(true, found.appointmentEnabled)
+        assertEquals(true, found.personal.appointments)
         assertEquals(2, found.channels.size)
     }
 
@@ -93,14 +95,14 @@ internal class NotificationSettingsDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
-        fixture.insertSettings(userId, appointmentEnabled = false)
+        fixture.insertSettings(userId, personalAppointments = false)
 
         whenn()
         val found = suspendTransaction { fixture.sut.getByUserId(userId) }
 
         then()
         assertNotNull(found)
-        assertFalse(found!!.appointmentEnabled)
+        assertFalse(found!!.personal.appointments)
         assertEquals(0, found.channels.size)
     }
 
@@ -160,4 +162,44 @@ internal class NotificationSettingsDataSourceImplTest {
 
     // upsert(NotificationSettings) uses upsertReturning which is PostgreSQL-only and not
     // supported by H2. Covered in production; cannot be tested with the H2 test database.
+
+    @Test
+    fun `should read the default switches for a row that sets none`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        fixture.insertSettings(userId)
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.getByUserId(userId) }
+
+        then()
+        assertEquals(PersonalNotifications.DEFAULT, found!!.personal)
+        assertEquals(BusinessNotifications.DEFAULT, found.business)
+        assertFalse(found.business.schedule)
+    }
+
+    @Test
+    fun `should read every stored switch`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        suspendTransaction {
+            NotificationSettingsEntity.new(Uuid.random()) {
+                this.userId = userId
+                this.personalAppointments = false
+                this.personalReminders = true
+                this.businessAppointments = false
+                this.businessReminders = true
+                this.businessSchedule = false
+            }
+        }
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.getByUserId(userId) }
+
+        then()
+        assertEquals(PersonalNotifications(appointments = false, reminders = true), found!!.personal)
+        assertEquals(BusinessNotifications(appointments = false, reminders = true, schedule = false), found.business)
+    }
 }

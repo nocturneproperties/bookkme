@@ -26,7 +26,7 @@ flowchart TD
     Owner -- Yes --> Pending{AppointmentRequest.requirePending}
     Pending -- APPROVED --> R422a([422 REQUEST_ALREADY_APPROVED 300008])
     Pending -- DECLINED or CANCELLED --> R422d([422 REQUEST_ALREADY_DECLINED 300007])
-    Pending -- PENDING --> Withdraw[AppointmentRequestDataSource.withdraw id - status CANCELLED]
+    Pending -- PENDING --> Withdraw[AppointmentRequestDataSource.withdraw id - status CANCELLED, resolvedAt = now]
     Withdraw --> Resolved[eventProducer.send AppointmentEvent.RequestResolved requestId employeeUserId]
     Resolved --> R204([204 No Content])
 ```

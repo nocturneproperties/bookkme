@@ -26,6 +26,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -91,12 +92,14 @@ internal class SwaggerTest {
                 "put /api/business/{id}/link",
                 "post /api/business/{id}/export",
                 "post /api/business/{businessId}/clients/import",
+                "post /api/business/{businessId}/clients/bulk",
                 "post /api/business/{businessId}/clients",
                 "delete /api/business/{businessId}/clients/{id}",
                 "patch /api/business/{businessId}/clients/{id}",
                 "post /api/business/{businessId}/service",
                 "put /api/business/{businessId}/service/{id}",
                 "post /api/business/{businessId}/service_group",
+                "put /api/business/{businessId}/service_group/{id}",
                 "post /api/business/{businessId}/service/quote",
                 "post /api/business/employee_invitation/redeem",
                 "put /api/business/{businessId}/employee/{id}",
@@ -163,6 +166,7 @@ internal class SwaggerTest {
         ),
         Service.BUSINESS to mapOf(
             "post /api/business/bulk" to "Business",
+            "post /api/business/{businessId}/clients/bulk" to "ClientRemote",
             "get /api/business/{businessId}/employee" to "Employee",
             "get /api/business/{businessId}/employee/bookable" to "BookableEmployee",
             "get /api/business/{businessId}/employee_invitation" to "EmployeeInvitation",
@@ -274,11 +278,39 @@ internal class SwaggerTest {
                     "content",
                 ).jsonObject.getValue("application/x-protobuf").jsonObject.getValue("schema").jsonObject
             assertEquals("#/components/schemas/Appointment", schema.getValue("\$ref").jsonPrimitive.content)
+            val appointmentFields = resolveSchema(document, schema).getValue("properties").jsonObject
+            assertEquals(
+                mapOf(
+                    "createdAt" to "Protobuf field 15",
+                    "requestedAt" to "Protobuf field 16",
+                    "resolvedAt" to "Protobuf field 17",
+                    "employee" to "Protobuf field 4",
+                    "status" to "Protobuf field 7. Protobuf values: SCHEDULED 0, COMPLETED 1, CANCELLED 2, " +
+                        "NO_SHOW 3, UNRESOLVED 4",
+                ),
+                appointmentFields.descriptionsOf("createdAt", "requestedAt", "resolvedAt", "employee", "status"),
+            )
+            val employee = appointmentFields.getValue("employee").jsonObject.getValue("allOf").jsonArray.single()
+            assertEquals(
+                "#/components/schemas/EmployeeSnapshot",
+                employee.jsonObject.getValue("\$ref").jsonPrimitive.content,
+            )
+            val request = document.getValue("components").jsonObject.getValue("schemas").jsonObject
+                .getValue("AppointmentRequest").jsonObject.getValue("properties").jsonObject
+            assertEquals(
+                mapOf("createdAt" to "Protobuf field 12", "resolvedAt" to "Protobuf field 13"),
+                request.descriptionsOf("createdAt", "resolvedAt"),
+            )
             assertFalse(appointment["security"]?.let { it as JsonArray }.isNullOrEmpty())
             val notFoundContent = appointment.getValue(
                 "responses",
             ).jsonObject.getValue("404").jsonObject.getValue("content").jsonObject
             assertTrue("text/plain" in notFoundContent)
+            assertAnalyticsDays(document, operations.getValue("get /api/appointments/analytics/{businessId}/days"))
+            assertAnalyticsVisits(
+                document,
+                operations.getValue("get /api/appointments/analytics/{businessId}/visits"),
+            )
         }
         if (Service.NOTIFICATIONS in services) {
             val update = operations.getValue("put /api/notifications/settings")
@@ -289,7 +321,7 @@ internal class SwaggerTest {
                 schema.getValue("\$ref").jsonPrimitive.content,
             )
             assertEquals(
-                setOf("id", "appointmentEnabled", "channels"),
+                setOf("id", "channels", "personal", "business"),
                 resolveSchema(document, schema).getValue("properties").jsonObject.keys,
             )
         }
@@ -354,6 +386,92 @@ internal class SwaggerTest {
             val cancel = operations.getValue("delete /api/auth/account/deletion")
             assertTrue("204" in cancel.getValue("responses").jsonObject)
         }
+    }
+
+    private fun assertAnalyticsDays(document: JsonObject, operation: JsonObject) {
+        val responses = operation.getValue("responses").jsonObject
+        assertTrue(responses.keys.containsAll(setOf("200", "403", "404", "422")), responses.keys.toString())
+        assertFalse(operation["security"]?.let { it as JsonArray }.isNullOrEmpty())
+        val queryParameters = operation.getValue("parameters").jsonArray.map { it.jsonObject }
+            .filter { it.getValue("in").jsonPrimitive.content == "query" }
+            .map { it.getValue("name").jsonPrimitive.content }
+        assertEquals(setOf("from", "to"), queryParameters.toSet())
+        val schema = responses.getValue("200").jsonObject.getValue("content").jsonObject
+            .getValue("application/x-protobuf").jsonObject.getValue("schema").jsonObject
+        assertEquals("#/components/schemas/AnalyticsDays", schema.getValue("\$ref").jsonPrimitive.content)
+        val daysFields = resolveSchema(document, schema).getValue("properties").jsonObject
+        assertEquals(
+            mapOf(
+                "currency" to "Protobuf field 1",
+                "scale" to "Protobuf field 2",
+                "days" to "Protobuf field 3",
+            ),
+            daysFields.descriptionsOf("currency", "scale", "days"),
+        )
+        val day = daysFields.getValue("days").jsonObject.getValue("items").jsonObject
+        assertEquals("#/components/schemas/AnalyticsDay", day.getValue("\$ref").jsonPrimitive.content)
+        assertEquals(analyticsDayFields, resolveSchema(document, day).getValue("properties").jsonObject.keys)
+    }
+
+    private val analyticsDayFields = setOf(
+        "day",
+        "employeeId",
+        "completed",
+        "cancelled",
+        "noShow",
+        "unresolved",
+        "scheduled",
+        "earned",
+        "lost",
+        "scheduledValue",
+        "upsellValue",
+        "upsellVisits",
+        "bookedMinutes",
+        "fromNow",
+        "onlineCount",
+        "lastMinuteCancellations",
+        "leadTimeDays",
+        "completedByHour",
+        "services",
+        "requests",
+    )
+
+    private fun assertAnalyticsVisits(document: JsonObject, operation: JsonObject) {
+        val responses = operation.getValue("responses").jsonObject
+        assertTrue(responses.keys.containsAll(setOf("200", "403", "404", "422")), responses.keys.toString())
+        assertFalse(operation["security"]?.let { it as JsonArray }.isNullOrEmpty())
+        val queryParameters = operation.getValue("parameters").jsonArray.map { it.jsonObject }
+            .filter { it.getValue("in").jsonPrimitive.content == "query" }
+            .map { it.getValue("name").jsonPrimitive.content }
+        assertEquals(setOf("since"), queryParameters.toSet())
+        val schema = responses.getValue("200").jsonObject.getValue("content").jsonObject
+            .getValue("application/x-protobuf").jsonObject.getValue("schema").jsonObject
+        assertEquals("#/components/schemas/AnalyticsVisits", schema.getValue("\$ref").jsonPrimitive.content)
+        val visitsFields = resolveSchema(document, schema).getValue("properties").jsonObject
+        assertEquals(analyticsVisitsFields, visitsFields.keys)
+        val client = visitsFields.getValue("clients").jsonObject.getValue("items").jsonObject
+        val clientFields = resolveSchema(document, client).getValue("properties").jsonObject
+        assertEquals(setOf("clientId", "visits"), clientFields.keys)
+        val visit = clientFields.getValue("visits").jsonObject.getValue("items").jsonObject
+        assertEquals(
+            setOf("dayDelta", "employee", "status", "finalPrice", "hasAccount"),
+            resolveSchema(document, visit).getValue("properties").jsonObject.keys,
+        )
+    }
+
+    private val analyticsVisitsFields = setOf(
+        "currency",
+        "scale",
+        "full",
+        "visitsFrom",
+        "syncToken",
+        "employeeIds",
+        "clients",
+        "scheduledClientIds",
+    )
+
+    private fun JsonObject.descriptionsOf(vararg names: String): Map<String, String?> {
+        return names.associateWith { getValue(it).jsonObject["description"]?.jsonPrimitive?.content }
     }
 
     private fun resolveSchema(document: JsonObject, schema: JsonObject): JsonObject {

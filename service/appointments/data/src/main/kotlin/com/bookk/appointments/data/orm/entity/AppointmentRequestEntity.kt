@@ -7,17 +7,12 @@ import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.RequestClientSnapshot
-import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.core.data.DecoratorUuidEntityClass
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.dao.with
-import org.joda.money.CurrencyUnit
-import org.joda.money.Money
-import java.math.BigDecimal
-import java.math.BigInteger
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
@@ -37,9 +32,12 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var dateStart by AppointmentRequestTable.dateStart
     var dateEnd by AppointmentRequestTable.dateEnd
     var noteEncrypted by AppointmentRequestTable.noteEncrypted
+    var clientDetailsUpdatedAt by AppointmentRequestTable.clientDetailsUpdatedAt
     var status by AppointmentRequestTable.status
     var declineReason by AppointmentRequestTable.declineReason
+    val createdAt by AppointmentRequestTable.createdAt
     var updatedAt by AppointmentRequestTable.updatedAt
+    var resolvedAt by AppointmentRequestTable.resolvedAt
 
     fun domain(snapshot: DecryptedSnapshot): AppointmentRequest {
         val client = snapshot.client
@@ -60,24 +58,16 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 email = client.email,
                 userId = clientUserId,
                 erased = snapshot.isClientErased,
+                detailsUpdatedAt = clientDetailsUpdatedAt,
             ),
-            services = services.map {
-                ServiceSnapshot(
-                    id = it.serviceId,
-                    name = it.serviceName,
-                    groupId = it.serviceGroupId,
-                    price = Money.of(
-                        CurrencyUnit.of(it.priceCurrency),
-                        BigDecimal(BigInteger.valueOf(it.priceUnscaled), it.priceScale),
-                    ),
-                    duration = it.durationMinutes.minutes,
-                )
-            },
+            services = services.map { it.domain() },
             date = dateStart,
             note = client.note,
             status = status,
             declineReason = declineReason,
             businessName = business.name,
+            createdAt = createdAt,
+            resolvedAt = resolvedAt,
         )
     }
 
@@ -108,6 +98,7 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             employeeUserId = request.employee.userId
             clientId = request.client.id
             clientUserId = request.client.userId
+            clientDetailsUpdatedAt = request.client.detailsUpdatedAt
             dateStart = request.date
             dateEnd = request.dateEnd
             writeSnapshot(encrypted)
@@ -137,9 +128,11 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             id: Uuid,
             clientId: Uuid,
             encrypted: EncryptedClientDetails?,
+            detailsUpdatedAt: Instant?,
         ) = findByIdAndUpdate(id) {
             it.clientId = clientId
             it.writeClient(encrypted)
+            it.clientDetailsUpdatedAt = detailsUpdatedAt
         }
 
         private fun AppointmentRequestEntity.writeSnapshot(encrypted: EncryptedSnapshot) {

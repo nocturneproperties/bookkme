@@ -65,6 +65,20 @@ internal class GetStaffBookingContextImplTest {
     }
 
     @Test
+    fun `should carry when the client's details last changed`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val client = Client.Detached.stub(detailsUpdatedAt = Instant.fromEpochMilliseconds(42))
+        coEvery { fixture.clientDataSource.getClientById(fixture.businessId, client.id) } returns client
+
+        whenn()
+        val result = fixture.sut(fixture.businessId, fixture.employee.id, client.id, listOf(fixture.service.id))
+
+        then()
+        assertEquals(Instant.fromEpochMilliseconds(42), result.getOrThrow().clientDetailsUpdatedAt)
+    }
+
+    @Test
     fun `should carry the account of a client who has one`() = runUnitTest {
         given()
         val fixture = SutFixture()

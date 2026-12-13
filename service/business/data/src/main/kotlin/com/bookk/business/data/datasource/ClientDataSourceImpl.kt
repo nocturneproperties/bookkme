@@ -10,6 +10,8 @@ import com.bookk.business.data.orm.entity.EncryptedContact
 import com.bookk.business.data.orm.table.ClientNameTokenTable
 import com.bookk.business.data.orm.table.ClientTable
 import com.bookk.business.domain.api.client.entity.Client
+import com.bookk.business.domain.api.client.entity.ClientAnalytics
+import com.bookk.business.domain.api.client.entity.ClientDetailsChange
 import com.bookk.business.domain.api.client.entity.ClientMerge
 import com.bookk.business.domain.api.client.entity.ClientUpdateModel
 import com.bookk.business.domain.api.client.entity.ErasedClient
@@ -22,22 +24,25 @@ import com.bookk.core.domain.entity.Page
 import com.bookk.core.domain.entity.PageCursor
 import com.bookk.core.domain.entity.PageRequest
 import com.bookk.core.domain.entity.toPage
+import org.jetbrains.exposed.v1.core.Case
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.Sum
 import org.jetbrains.exposed.v1.core.alias
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.inSubQuery
+import org.jetbrains.exposed.v1.core.intLiteral
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
-import org.jetbrains.exposed.v1.core.notExists
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.orIfNotNull
+import org.jetbrains.exposed.v1.core.sum
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -52,7 +57,7 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
     override suspend fun createDetachedClient(businessId: Uuid, client: Client.Detached): Client = dbQuery {
         val id = Uuid.random()
         val createdAt = insertClient(businessId, id, client.trimmedContact(), userId = null)
-        client.copy(id = id, createdAt = createdAt)
+        client.copy(id = id, createdAt = createdAt, detailsUpdatedAt = createdAt)
     }
 
     override suspend fun createDetachedClients(
@@ -70,10 +75,12 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
             this[ClientTable.businessId] = businessId
             this[ClientTable.userId] = null
             this[ClientTable.createdAt] = createdAt
-            writeContact(row.encrypted, row.indexes)
+            writeContact(row.encrypted, row.indexes, detailsUpdatedAt = createdAt)
         }
         ClientEntity.insertNameTokens(businessId, rows.associate { it.id to it.indexes.nameTokens })
-        clients.zip(rows) { client, row -> client.copy(id = row.id, createdAt = createdAt) }
+        clients.zip(rows) { client, row ->
+            client.copy(id = row.id, createdAt = createdAt, detailsUpdatedAt = createdAt)
+        }
     }
 
     override suspend fun getClientsPage(businessId: Uuid, page: PageRequest, query: String?): Page<Client> = dbQuery {
@@ -85,6 +92,34 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
 
     override suspend fun countClients(businessId: Uuid): Long = dbQuery {
         ClientTable.selectAll().where { ClientTable.businessId eq businessId }.count()
+    }
+
+    override suspend fun getClientAnalytics(
+        businessId: Uuid,
+        createdDuring: OpenEndRange<Instant>,
+    ): ClientAnalytics = dbQuery {
+        val hasAccount = ClientTable.userId.isNotNull()
+        val hasNoAccount = ClientTable.userId.isNull()
+        val isNew = (ClientTable.createdAt greaterEq createdDuring.start) and
+            (ClientTable.createdAt less createdDuring.endExclusive)
+        val newOnline = countWhere(isNew and hasAccount)
+        val newByTeam = countWhere(isNew and hasNoAccount)
+        val withAccount = countWhere(hasAccount)
+        val withoutAccount = countWhere(hasNoAccount)
+        val counts = ClientTable
+            .select(newOnline, newByTeam, withAccount, withoutAccount)
+            .where { ClientTable.businessId eq businessId }
+            .single()
+        ClientAnalytics(
+            newOnline = counts[newOnline] ?: 0,
+            newByTeam = counts[newByTeam] ?: 0,
+            withAccount = counts[withAccount] ?: 0,
+            withoutAccount = counts[withoutAccount] ?: 0,
+        )
+    }
+
+    private fun countWhere(condition: Op<Boolean>): Sum<Int> {
+        return Case().When(condition, intLiteral(1)).Else(intLiteral(0)).sum()
     }
 
     override suspend fun getClientsByEmails(businessId: Uuid, emails: Collection<String>): List<Client> = dbQuery {
@@ -101,6 +136,13 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
         ClientEntity.findById(id)
             ?.takeIf { it.businessId.value == businessId }
             ?.domain()
+    }
+
+    override suspend fun getClientsByIds(businessId: Uuid, ids: Collection<Uuid>): List<Client> = dbQuery {
+        if (ids.isEmpty()) return@dbQuery emptyList()
+        ClientEntity.find { (ClientTable.businessId eq businessId) and (ClientTable.id inList ids) }
+            .toList()
+            .domains()
     }
 
     override suspend fun getClientForUpdate(businessId: Uuid, id: Uuid): Client? = dbQuery {
@@ -215,25 +257,29 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
         phone: String?,
         telegramUsername: String?,
         updatedAt: Instant,
-    ): Int = dbQuery {
-        val clients = ClientEntity.find {
-            (ClientTable.userId eq userId) and
-                (ClientTable.sourceUpdatedAt.isNull() or (ClientTable.sourceUpdatedAt less updatedAt))
-        }.forUpdate().toList()
+    ): List<ClientDetailsChange> = dbQuery {
+        val clients = getIntegratedClientsOlderThan(userId, updatedAt)
         val reads = contactCipher.readAll(clients.map { it.storedContact() }, SOURCE)
-        clients.zip(reads).count { (entity, read) ->
-            val synced = read.contact.copy(
-                name = name.trim(),
-                lastName = lastName.trim(),
-                email = email.trim(),
-                phone = phone?.trim() ?: read.contact.phone,
-                telegramUsername = telegramUsername,
-            )
-            val reindex = ContactReindex(email = true, name = true, phone = phone != null)
-            entity.write(read, synced, reindex).also { written ->
-                if (written) entity.sourceUpdatedAt = updatedAt
-            }
-        }
+        val sync = ProfileSync(name, lastName, email, phone, telegramUsername, updatedAt)
+        clients.zip(reads).mapNotNull { (entity, read) -> entity.sync(read, sync) }
+    }
+
+    private fun getIntegratedClientsOlderThan(userId: Uuid, updatedAt: Instant): List<ClientEntity> {
+        val isOutdated = ClientTable.sourceUpdatedAt.isNull() or (ClientTable.sourceUpdatedAt less updatedAt)
+        return ClientEntity.find { (ClientTable.userId eq userId) and isOutdated }.forUpdate().toList()
+    }
+
+    private suspend fun ClientEntity.sync(read: ReadContact, sync: ProfileSync): ClientDetailsChange? {
+        val synced = sync.appliedTo(read.contact)
+        if (!write(read, synced, sync.reindex)) return null
+
+        sourceUpdatedAt = sync.updatedAt
+        return detailsChangeOf(read, synced)
+    }
+
+    private fun ClientEntity.detailsChangeOf(read: ReadContact, synced: Contact): ClientDetailsChange? {
+        if (synced.hasSameDetailsAs(read.contact)) return null
+        return ClientDetailsChange(businessId.value, toDomain(synced) as Client.Integrated)
     }
 
     override suspend fun getClientsOfUserForUpdate(userId: Uuid): List<ErasedClient> = dbQuery {
@@ -280,35 +326,6 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
                 .forUpdate()
                 .map { it[ClientTable.id].value }
         }
-
-    override suspend fun indexClientContacts(after: Uuid, limit: Int): Uuid? = dbQuery {
-        val unindexed = findUnindexedClientsForUpdate(after, limit)
-        val contacts = contactCipher.decryptAll(unindexed.map { it.storedContact() }, SOURCE)
-        unindexed.zip(contacts).forEach { (client, contact) -> indexContact(client, contact) }
-        unindexed.lastOrNull()?.id?.value
-    }
-
-    private fun findUnindexedClientsForUpdate(after: Uuid, limit: Int): List<ClientEntity> {
-        return ClientEntity.find { (ClientTable.id greater after) and isUnindexed() }
-            .orderBy(ClientTable.id to SortOrder.ASC)
-            .limit(limit)
-            .forUpdate()
-            .toList()
-    }
-
-    private fun isUnindexed(): Op<Boolean> {
-        val nameTokensOfClient = ClientNameTokenTable.select(ClientNameTokenTable.clientId)
-            .where { ClientNameTokenTable.clientId eq ClientTable.id }
-        val nameUnindexed = notExists(nameTokensOfClient)
-        val phoneUnindexed = ClientTable.phoneEncrypted.isNotNull() and ClientTable.phoneIndex.isNull()
-        return nameUnindexed or phoneUnindexed
-    }
-
-    private fun indexContact(client: ClientEntity, contact: Contact) {
-        val nameTokens = contactCipher.nameTokens(client.businessId.value, contact.name, contact.lastName)
-        val phoneIndex = contactCipher.phoneIndex(contact.phone)
-        ClientEntity.findByIdAndUpdateSearchIndexes(client.id.value, nameTokens, phoneIndex)
-    }
 
     private suspend fun searchPage(businessId: Uuid, page: PageRequest, search: ClientSearch): Page<Client> {
         val nameHasWord = search.wordTokens.map { tokens ->
@@ -364,7 +381,7 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
     private suspend fun insertIntegratedClient(businessId: Uuid, client: Client.Integrated): Client {
         val id = Uuid.random()
         val createdAt = insertClient(businessId, id, client.trimmedContact(), userId = client.userId)
-        return client.copy(id = id, createdAt = createdAt)
+        return client.copy(id = id, createdAt = createdAt, detailsUpdatedAt = createdAt)
     }
 
     private suspend fun insertClient(businessId: Uuid, id: Uuid, contact: Contact, userId: Uuid?): Instant {
@@ -376,7 +393,7 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
             it[this.businessId] = businessId
             it[this.userId] = userId
             it[this.createdAt] = createdAt
-            it.writeContact(encrypted, indexes)
+            it.writeContact(encrypted, indexes, detailsUpdatedAt = createdAt)
         }
         ClientEntity.insertNameTokens(businessId, mapOf(id to indexes.nameTokens))
         return createdAt
@@ -394,7 +411,8 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
 
     private suspend fun ClientEntity.write(read: ReadContact, contact: Contact, reindex: ContactReindex): Boolean {
         val encrypted = contactCipher.encryptChanges(read, contact) ?: return false
-        storeContact(encrypted, contactCipher.indexes(businessId.value, contact), reindex)
+        val detailsUpdatedAt = storedNow().takeUnless { contact.hasSameDetailsAs(read.contact) }
+        storeContact(encrypted, contactCipher.indexes(businessId.value, contact), reindex, detailsUpdatedAt)
         return true
     }
 
@@ -425,6 +443,27 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
     private class MatchedClient(val client: Client, val cursor: PageCursor)
 
     private class NewClientRow(val id: Uuid, val encrypted: EncryptedContact, val indexes: ContactIndexes)
+
+    private class ProfileSync(
+        val name: String,
+        val lastName: String,
+        val email: String,
+        val phone: String?,
+        val telegramUsername: String?,
+        val updatedAt: Instant,
+    ) {
+        val reindex = ContactReindex(email = true, name = true, phone = phone != null)
+
+        fun appliedTo(contact: Contact): Contact {
+            return contact.copy(
+                name = name.trim(),
+                lastName = lastName.trim(),
+                email = email.trim(),
+                phone = phone?.trim() ?: contact.phone,
+                telegramUsername = telegramUsername,
+            )
+        }
+    }
 
     private companion object {
         const val SOURCE = "client"

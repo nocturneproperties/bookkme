@@ -55,6 +55,21 @@ internal class AppointmentPermissionDataSourceImpl : DataSource(), AppointmentPe
         )
     }
 
+    override suspend fun isMember(userId: Uuid, businessId: Uuid): Boolean {
+        val suspended = dbQuery {
+            AppointmentPermissionGrantsTable
+                .select(AppointmentPermissionGrantsTable.suspended)
+                .where {
+                    (AppointmentPermissionGrantsTable.userId eq userId) and
+                        (AppointmentPermissionGrantsTable.businessId eq businessId)
+                }
+                .singleOrNull()
+                ?.get(AppointmentPermissionGrantsTable.suspended)
+        } ?: return false
+        if (suspended) throw EmployeeAccessSuspended()
+        return true
+    }
+
     override suspend fun deleteForUser(userId: Uuid) = dbQuery<Unit> {
         AppointmentPermissionGrantsTable.deleteWhere { AppointmentPermissionGrantsTable.userId eq userId }
     }

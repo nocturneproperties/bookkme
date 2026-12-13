@@ -47,7 +47,12 @@ internal class ExportUserAppointmentsImplTest {
         val businessId = Uuid.random()
         val someoneElse = Uuid.random()
         val readInTransaction = mutableListOf<Boolean>()
-        val service = ServiceSnapshot(Uuid.random(), "Haircut", Uuid.random(), Money.parse("UAH 450.00"), 45.minutes)
+        val service = ServiceSnapshot.stub(
+            price = Money.parse("UAH 450.00"),
+            duration = 45.minutes,
+            name = "Haircut",
+            groupName = "Hair",
+        )
 
         init {
             transactionManager.mockTransaction()
@@ -81,6 +86,9 @@ internal class ExportUserAppointmentsImplTest {
             initiatorUserId = initiator,
             businessId = businessId,
             date = Instant.fromEpochMilliseconds(3_600_000),
+            createdAt = Instant.parse("2026-11-30T18:30:05Z"),
+            requestedAt = Instant.parse("2026-11-30T18:29:40Z"),
+            resolvedAt = Instant.parse("2026-12-01T08:00:00Z"),
         ).copy(
             client = client,
             employee = employee,
@@ -107,6 +115,8 @@ internal class ExportUserAppointmentsImplTest {
             initiatorUserId = initiator,
             businessId = businessId,
             employee = employee,
+            createdAt = Instant.parse("2026-11-30T18:29:40Z"),
+            resolvedAt = Instant.parse("2026-11-30T20:00:00Z"),
         ).copy(
             client = client,
             services = listOf(service),
@@ -152,7 +162,7 @@ internal class ExportUserAppointmentsImplTest {
                 start = Instant.fromEpochMilliseconds(3_600_000),
                 end = appointment.dateEnd,
                 status = "CANCELLED",
-                services = listOf(ServiceExport("Haircut", "UAH 450.00", durationMinutes = 45)),
+                services = listOf(ServiceExport("Haircut", "UAH 450.00", durationMinutes = 45, groupName = "Hair")),
                 employeeName = appointment.employee.fullName,
                 client = ClientDetailsExport(
                     "Olena Koval",
@@ -164,10 +174,13 @@ internal class ExportUserAppointmentsImplTest {
                 cancellationReason = "client is ill",
                 priceAdjustment = PriceAdjustmentExport(
                     "UAH 500.00",
-                    List(2) { ServiceExport("Haircut", "UAH 450.00", durationMinutes = 45) },
+                    List(2) { ServiceExport("Haircut", "UAH 450.00", durationMinutes = 45, groupName = "Hair") },
                     reason = "extra styling",
                 ),
                 completedBy = "USER",
+                createdAt = Instant.parse("2026-11-30T18:30:05Z"),
+                requestedAt = Instant.parse("2026-11-30T18:29:40Z"),
+                resolvedAt = Instant.parse("2026-12-01T08:00:00Z"),
             ),
             export.appointments.single(),
         )
@@ -192,10 +205,16 @@ internal class ExportUserAppointmentsImplTest {
         assertNull(exported.client)
         assertNull(exported.cancellationReason)
         assertEquals(
-            PriceAdjustmentExport("UAH 500.00", List(2) { ServiceExport("Haircut", "UAH 450.00", 45) }, reason = null),
+            PriceAdjustmentExport(
+                "UAH 500.00",
+                List(2) {
+                    ServiceExport("Haircut", "UAH 450.00", 45, groupName = "Hair")
+                },
+                reason = null,
+            ),
             exported.priceAdjustment,
         )
-        assertEquals(listOf(ServiceExport("Haircut", "UAH 450.00", 45)), exported.services)
+        assertEquals(listOf(ServiceExport("Haircut", "UAH 450.00", 45, groupName = "Hair")), exported.services)
         assertEquals("CANCELLED", exported.status)
     }
 
@@ -290,7 +309,7 @@ internal class ExportUserAppointmentsImplTest {
                 start = request.date,
                 end = request.dateEnd,
                 status = "DECLINED",
-                services = listOf(ServiceExport("Haircut", "UAH 450.00", 45)),
+                services = listOf(ServiceExport("Haircut", "UAH 450.00", 45, groupName = "Hair")),
                 employeeName = request.employee.fullName,
                 client = ClientDetailsExport(
                     "Olena Koval",
@@ -300,6 +319,8 @@ internal class ExportUserAppointmentsImplTest {
                     clientNote = null,
                 ),
                 declineReason = "fully booked",
+                createdAt = Instant.parse("2026-11-30T18:29:40Z"),
+                resolvedAt = Instant.parse("2026-11-30T20:00:00Z"),
             ),
             exported,
         )

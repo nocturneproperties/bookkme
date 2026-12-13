@@ -13,6 +13,7 @@ import com.bookk.core.data.DataSource
 import com.bookk.core.domain.entity.Error
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
@@ -20,6 +21,7 @@ import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.dao.with
 import org.jetbrains.exposed.v1.jdbc.SizedIterable
+import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -152,6 +154,35 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
             .where { EmployeeCanProvideServiceTable.serviceId eq serviceId }
 
         EmployeeEntity.find { EmployeeTable.id inSubQuery employeeIds }.withRelations()
+    }
+
+    override suspend fun getExistingEmployeeIds(businessId: Uuid, ids: Set<Uuid>): Set<Uuid> = dbQuery {
+        EmployeeTable.select(EmployeeTable.id)
+            .where { (EmployeeTable.businessId eq businessId) and (EmployeeTable.id inList ids) }
+            .mapTo(mutableSetOf()) { it[EmployeeTable.id].value }
+    }
+
+    override suspend fun getServiceEmployeeIds(businessId: Uuid, serviceId: Uuid): Set<Uuid> = dbQuery {
+        val inService = EmployeeCanProvideServiceTable.serviceId eq serviceId
+        EmployeeCanProvideServiceTable.select(EmployeeCanProvideServiceTable.employeeId)
+            .where { (EmployeeCanProvideServiceTable.businessId eq businessId) and inService }
+            .mapTo(mutableSetOf()) { it[EmployeeCanProvideServiceTable.employeeId].value }
+    }
+
+    override suspend fun assignService(businessId: Uuid, serviceId: Uuid, employeeIds: Set<Uuid>) = dbQuery<Unit> {
+        EmployeeCanProvideServiceTable.batchInsert(employeeIds, ignore = true) { employeeId ->
+            this[EmployeeCanProvideServiceTable.employeeId] = employeeId
+            this[EmployeeCanProvideServiceTable.serviceId] = serviceId
+            this[EmployeeCanProvideServiceTable.businessId] = businessId
+        }
+    }
+
+    override suspend fun unassignService(businessId: Uuid, serviceId: Uuid, employeeIds: Set<Uuid>) = dbQuery<Unit> {
+        EmployeeCanProvideServiceTable.deleteWhere {
+            val inService = EmployeeCanProvideServiceTable.serviceId eq serviceId
+            val ofEmployees = EmployeeCanProvideServiceTable.employeeId inList employeeIds
+            (EmployeeCanProvideServiceTable.businessId eq businessId) and inService and ofEmployees
+        }
     }
 
     override suspend fun getOwnedBusinessMemberUserIds(ownerUserId: Uuid): List<Uuid> = dbQuery {

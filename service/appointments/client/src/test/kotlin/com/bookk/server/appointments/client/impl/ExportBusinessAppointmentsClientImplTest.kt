@@ -37,7 +37,9 @@ internal class ExportBusinessAppointmentsClientImplTest {
                     start = Instant.fromEpochMilliseconds(1_000),
                     end = Instant.fromEpochMilliseconds(2_000),
                     status = "SCHEDULED",
-                    services = listOf(AppointmentsUserDataExport.ServiceExport("Haircut", "UAH 450.00", 45)),
+                    services = listOf(
+                        AppointmentsUserDataExport.ServiceExport("Haircut", "UAH 450.00", 45, groupName = "Hair"),
+                    ),
                     employee = AppointmentsBusinessDataExport.EmployeeExport(Uuid.random(), "Olena Koval"),
                     client = AppointmentsBusinessDataExport.ClientExport(
                         Uuid.random(),
@@ -51,6 +53,9 @@ internal class ExportBusinessAppointmentsClientImplTest {
                     priceAdjustment = null,
                     completedBy = null,
                     clientNote = "please call on arrival",
+                    createdAt = Instant.fromEpochMilliseconds(500),
+                    requestedAt = Instant.fromEpochMilliseconds(400),
+                    resolvedAt = Instant.fromEpochMilliseconds(2_500),
                 ),
             ),
         )

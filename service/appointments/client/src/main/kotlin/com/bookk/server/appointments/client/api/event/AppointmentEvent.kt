@@ -1,6 +1,7 @@
 package com.bookk.server.appointments.client.api.event
 
 import com.bookk.core.data.eventstreaming.EventStreaming
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -127,6 +128,66 @@ interface AppointmentEvent : EventStreaming.Event<String> {
 
         companion object {
             const val TOPIC = "appointment.cancelled_for_deleted_client"
+        }
+    }
+
+    @Serializable
+    data class Reminder(
+        @ProtoNumber(1) val clientUserId: Uuid,
+        @ProtoNumber(2) val appointmentId: Uuid,
+        @ProtoNumber(3) val businessId: Uuid,
+        @ProtoNumber(4) val from: Instant,
+        @ProtoNumber(5) val to: Instant,
+        @ProtoNumber(6) val timeZone: TimeZone,
+        @ProtoNumber(7) val businessName: String,
+        @ProtoNumber(8) val address: String,
+        @ProtoNumber(9) val serviceNames: List<String> = emptyList(),
+        @ProtoNumber(10) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AppointmentEvent {
+        @ProtoNumber(11)
+        override val topic: String = TOPIC
+
+        companion object {
+            const val TOPIC = "appointment.reminder"
+        }
+    }
+
+    @Serializable
+    data class EmployeeReminder(
+        @ProtoNumber(1) val employeeUserId: Uuid,
+        @ProtoNumber(2) val appointmentId: Uuid,
+        @ProtoNumber(3) val businessId: Uuid,
+        @ProtoNumber(4) val from: Instant,
+        @ProtoNumber(5) val to: Instant,
+        @ProtoNumber(6) val timeZone: TimeZone,
+        @ProtoNumber(7) val businessName: String,
+        @ProtoNumber(8) val serviceNames: List<String> = emptyList(),
+        @ProtoNumber(9) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AppointmentEvent {
+        @ProtoNumber(10)
+        override val topic: String = TOPIC
+
+        companion object {
+            const val TOPIC = "appointment.employee_reminder"
+        }
+    }
+
+    @Serializable
+    data class EmployeeDaySummary(
+        @ProtoNumber(1) val employeeUserId: Uuid,
+        @ProtoNumber(2) val businessId: Uuid,
+        @ProtoNumber(3) val businessName: String,
+        @ProtoNumber(4) val timeZone: TimeZone,
+        @ProtoNumber(5) val date: LocalDate,
+        @ProtoNumber(6) val appointmentCount: Int,
+        @ProtoNumber(7) val firstStart: Instant,
+        @ProtoNumber(8) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AppointmentEvent {
+        @ProtoNumber(9)
+        override val topic: String = TOPIC
+
+        companion object {
+            const val TOPIC = "appointment.employee_day_summary"
         }
     }
 

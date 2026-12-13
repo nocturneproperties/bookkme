@@ -5,6 +5,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookingQuoteError
 import com.bookk.appointments.domain.api.entity.InstantAppointmentDraft
+import com.bookk.appointments.domain.api.entity.RequestedService
 import com.bookk.appointments.domain.api.operation.CreateInstantAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
@@ -50,7 +51,21 @@ internal class CreateInstantAppointmentImpl(
     private val quoteVerifier = BookingQuoteVerifier(tokenValidatorFactory)
     private val employeeBookings = EmployeeBookings(appointmentDataSource)
 
-    override suspend fun invoke(
+    override suspend fun invoke(userId: Uuid, draft: InstantAppointmentDraft): Result<Appointment> {
+        if (!draft.services.isValidSelection()) {
+            return Result.failure(CreateInstantAppointment.Error.InvalidServiceSelection())
+        }
+        return reserveAndBook(userId, draft)
+    }
+
+    private fun List<RequestedService>.isValidSelection(): Boolean {
+        val serviceIds = map { it.serviceId }
+        val hasPositiveCounts = all { it.count > 0 }
+        val isDistinct = serviceIds.distinct().size == serviceIds.size
+        return isNotEmpty() && hasPositiveCounts && isDistinct
+    }
+
+    private suspend fun reserveAndBook(
         userId: Uuid,
         draft: InstantAppointmentDraft,
     ): Result<Appointment> = runSuspendCatching {
@@ -124,6 +139,9 @@ internal class CreateInstantAppointmentImpl(
         cancellationReason = "",
         completedBy = null,
         priceAdjustment = null,
+        createdAt = Clock.System.now(),
+        requestedAt = null,
+        resolvedAt = null,
     )
 
     private suspend fun releaseOfferTokenBestEffort(offerToken: String) {

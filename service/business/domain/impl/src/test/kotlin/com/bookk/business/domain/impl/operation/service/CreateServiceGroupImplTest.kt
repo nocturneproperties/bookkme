@@ -161,6 +161,20 @@ internal class CreateServiceGroupImplTest {
     }
 
     @Test
+    fun `should return validation error without opening a transaction when the name is too long`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val group = ServiceGroup.stub(name = "a".repeat(ServiceGroup.MAX_NAME_LENGTH + 1))
+
+        whenn()
+        val result = fixture.sut(Uuid.random(), group)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateServiceGroup.Error.ValidationError)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
     fun `should return failure when service group already exists`() = runUnitTest {
         given()
         val fixture = SutFixture()

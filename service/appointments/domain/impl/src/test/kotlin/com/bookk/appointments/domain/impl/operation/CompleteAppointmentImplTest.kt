@@ -294,6 +294,7 @@ internal class CompleteAppointmentImplTest {
             id = manicure.id,
             name = manicure.name,
             groupId = manicure.group.id,
+            groupName = manicure.group.name,
             price = manicure.price,
             duration = manicure.duration,
         )
@@ -301,6 +302,7 @@ internal class CompleteAppointmentImplTest {
             id = polish.id,
             name = polish.name,
             groupId = polish.group.id,
+            groupName = polish.group.name,
             price = polish.price,
             duration = polish.duration,
         )

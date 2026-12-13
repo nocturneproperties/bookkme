@@ -5,9 +5,11 @@ import com.bookk.appointments.domain.api.entity.AppointmentCompletedBy
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
+import com.bookk.appointments.domain.api.entity.ClientReminders
 import com.bookk.appointments.domain.api.entity.ClientSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
+import com.bookk.appointments.domain.api.entity.ReminderOffset
 import com.bookk.appointments.domain.api.entity.RequestClientSnapshot
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
@@ -53,7 +55,12 @@ internal class ExportBusinessAppointmentsImplTest {
             )
         val businessId = Uuid.random()
         val readInTransaction = mutableListOf<Boolean>()
-        val service = ServiceSnapshot(Uuid.random(), "Haircut", Uuid.random(), Money.parse("UAH 450.00"), 45.minutes)
+        val service = ServiceSnapshot.stub(
+            price = Money.parse("UAH 450.00"),
+            duration = 45.minutes,
+            name = "Haircut",
+            groupName = "Hair",
+        )
         val employee = EmployeeSnapshot.stub().copy(fullName = "Olena Koval")
         val client = ClientSnapshot.stub(
             userId = Uuid.random(),
@@ -79,6 +86,9 @@ internal class ExportBusinessAppointmentsImplTest {
         val appointment = Appointment.stub(
             businessId = fixture.businessId,
             date = Instant.fromEpochMilliseconds(3_600_000),
+            createdAt = Instant.parse("2026-11-30T18:30:05Z"),
+            requestedAt = Instant.parse("2026-11-30T18:29:40Z"),
+            resolvedAt = Instant.parse("2026-12-01T11:05:00Z"),
         ).copy(
             employee = fixture.employee,
             client = fixture.client,
@@ -107,7 +117,7 @@ internal class ExportBusinessAppointmentsImplTest {
                     start = appointment.date,
                     end = appointment.dateEnd,
                     status = "COMPLETED",
-                    services = listOf(ServiceExport("Haircut", "UAH 450.00", 45)),
+                    services = listOf(ServiceExport("Haircut", "UAH 450.00", 45, groupName = "Hair")),
                     employee = EmployeeExport(fixture.employee.id, "Olena Koval"),
                     client = ClientExport(
                         fixture.client.id,
@@ -121,6 +131,9 @@ internal class ExportBusinessAppointmentsImplTest {
                     priceAdjustment = PriceAdjustmentExport("UAH 500.00", emptyList(), "extra styling"),
                     completedBy = "USER",
                     clientNote = "please call on arrival",
+                    createdAt = Instant.parse("2026-11-30T18:30:05Z"),
+                    requestedAt = Instant.parse("2026-11-30T18:29:40Z"),
+                    resolvedAt = Instant.parse("2026-12-01T11:05:00Z"),
                 ),
             ),
             export.appointments,
@@ -152,7 +165,11 @@ internal class ExportBusinessAppointmentsImplTest {
     fun `should export the pending requests of the business`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val request = AppointmentRequest.stub(businessId = fixture.businessId, employee = fixture.employee).copy(
+        val request = AppointmentRequest.stub(
+            businessId = fixture.businessId,
+            employee = fixture.employee,
+            createdAt = Instant.parse("2026-11-30T18:29:40Z"),
+        ).copy(
             client = fixture.requestingClient,
             services = listOf(fixture.service),
             note = "",
@@ -169,7 +186,7 @@ internal class ExportBusinessAppointmentsImplTest {
                     id = request.id,
                     start = request.date,
                     end = request.dateEnd,
-                    services = listOf(ServiceExport("Haircut", "UAH 450.00", 45)),
+                    services = listOf(ServiceExport("Haircut", "UAH 450.00", 45, groupName = "Hair")),
                     employee = EmployeeExport(fixture.employee.id, "Olena Koval"),
                     client = ClientExport(
                         fixture.requestingClient.id,
@@ -179,6 +196,7 @@ internal class ExportBusinessAppointmentsImplTest {
                         hasAccount = true,
                     ),
                     note = null,
+                    createdAt = Instant.parse("2026-11-30T18:29:40Z"),
                 ),
             ),
             export.pendingRequests,
@@ -195,6 +213,7 @@ internal class ExportBusinessAppointmentsImplTest {
                 automaticCompletion = false,
                 inBetweenBreakInMinutes = 15,
                 appointmentNote = "Bring your card",
+                clientReminders = ClientReminders.stub(listOf(ReminderOffset.TWO_HOURS, ReminderOffset.TWO_DAYS)),
             )
 
         whenn()
@@ -207,6 +226,7 @@ internal class ExportBusinessAppointmentsImplTest {
                 automaticCompletion = false,
                 breakBetweenAppointmentsMinutes = 15,
                 appointmentNote = "Bring your card",
+                clientReminders = listOf("TWO_HOURS", "TWO_DAYS"),
             ),
             export.settings,
         )

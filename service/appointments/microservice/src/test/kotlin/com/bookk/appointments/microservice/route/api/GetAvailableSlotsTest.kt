@@ -6,9 +6,9 @@ import com.bookk.appointments.domain.api.entity.RequestedService
 import com.bookk.appointments.domain.api.entity.TimeSlot
 import com.bookk.appointments.domain.api.operation.GetAvailableSlots
 import com.bookk.appointments.microservice.route.AppointmentsRouting.Api
+import com.bookk.appointments.microservice.route.api.model.AvailableSlotsRequest
 import com.bookk.business.domain.api.appointment.operation.GetAppointmentRescheduleContext
 import com.bookk.business.domain.api.error.BusinessErrorCodes
-import com.bookk.core.domain.entity.Error
 import com.bookk.core.domain.entity.SimpleServerError
 import com.bookk.core.service.test.createTestClient
 import com.bookk.core.service.test.routeTest
@@ -137,9 +137,9 @@ internal class GetAvailableSlotsTest {
     }
 
     @Test
-    fun `should return not found when the business does not take appointments`() = routeTest {
+    fun `should answer APPOINTMENTS_NOT_ENABLED when the business does not take appointments`() = routeTest {
         given()
-        val useCase = respondingWith(Result.failure(Error.NotFound()))
+        val useCase = respondingWith(Result.failure(GetAvailableSlots.Error.AppointmentsNotEnabled()))
         setupApplication(
             extension = authenticated,
             diModule = module { single { useCase } },
@@ -150,7 +150,8 @@ internal class GetAvailableSlotsTest {
         val response = createTestClient().post(Api.Appointment.Slots()) { setBody(request) }
 
         then()
-        assertEquals(HttpStatusCode.NotFound, response.status)
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(AppointmentErrorCodes.APPOINTMENTS_NOT_ENABLED, response.body<SimpleServerError>().errorCode)
     }
 
     @Test

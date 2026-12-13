@@ -8,10 +8,12 @@ import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import com.bookk.notifications.domain.api.GetNotificationSettings
 import com.bookk.notifications.domain.api.UpdateNotificationSettings
+import com.bookk.notifications.domain.api.entity.BusinessNotifications
 import com.bookk.notifications.domain.api.entity.CommunicationChannel
 import com.bookk.notifications.domain.api.entity.NotificationChannelSettings
 import com.bookk.notifications.domain.api.entity.NotificationSettings
 import com.bookk.notifications.domain.api.entity.NotificationSettingsUpdate
+import com.bookk.notifications.domain.api.entity.PersonalNotifications
 import com.bookk.notifications.microservice.route.NotificationsRouting.Api
 import com.bookk.server.auth.client.AppPrincipal
 import io.ktor.client.call.body
@@ -128,7 +130,11 @@ internal class NotificationSettingsTest {
             NotificationChannelSettings.stub(channel = CommunicationChannel.EMAIL, enabled = false),
             NotificationChannelSettings.stub(channel = CommunicationChannel.PUSH_NOTIFICATIONS, enabled = true),
         )
-        val settings = NotificationSettings.stub(userId = userId, appointmentEnabled = false, channels = channels)
+        val settings = NotificationSettings.stub(
+            userId = userId,
+            channels = channels,
+            personal = PersonalNotifications.stub(appointments = false),
+        )
         coEvery { useCase.invoke(userId, any()) } returns Result.success(settings)
         setupApplication(
             extension = {
@@ -147,7 +153,14 @@ internal class NotificationSettingsTest {
         whenn()
         val client = createTestClient()
         val response = client.put(Api.Notification.Settings()) {
-            setBody(NotificationSettingsUpdate(id = Uuid.random(), appointmentEnabled = false, channels = channels))
+            setBody(
+                NotificationSettingsUpdate(
+                    id = Uuid.random(),
+                    channels = channels,
+                    personal = PersonalNotifications.DEFAULT,
+                    business = BusinessNotifications.DEFAULT,
+                ),
+            )
         }
 
         then()
@@ -178,7 +191,14 @@ internal class NotificationSettingsTest {
         whenn()
         val client = createTestClient()
         val response = client.put(Api.Notification.Settings()) {
-            setBody(NotificationSettingsUpdate(id = Uuid.random(), appointmentEnabled = true, channels = emptyList()))
+            setBody(
+                NotificationSettingsUpdate(
+                    id = Uuid.random(),
+                    channels = emptyList(),
+                    personal = PersonalNotifications.DEFAULT,
+                    business = BusinessNotifications.DEFAULT,
+                ),
+            )
         }
 
         then()
@@ -202,7 +222,14 @@ internal class NotificationSettingsTest {
         whenn()
         val client = createTestClient()
         val response = client.put(Api.Notification.Settings()) {
-            setBody(NotificationSettingsUpdate(id = Uuid.random(), appointmentEnabled = true, channels = emptyList()))
+            setBody(
+                NotificationSettingsUpdate(
+                    id = Uuid.random(),
+                    channels = emptyList(),
+                    personal = PersonalNotifications.DEFAULT,
+                    business = BusinessNotifications.DEFAULT,
+                ),
+            )
         }
 
         then()

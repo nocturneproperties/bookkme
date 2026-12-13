@@ -13,6 +13,7 @@ import io.ktor.server.request.uri
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
+import io.ktor.util.AttributeKey
 import io.ktor.util.logging.KtorSimpleLogger
 import io.ktor.util.logging.debug
 import io.ktor.util.toMap
@@ -184,6 +185,11 @@ private suspend fun storeResponse(
     val idempotencyKey = getIdempotencyKey(call) ?: return
     val requestIdentity = getRequestIdentity(call)
 
+    if (call.attributes.contains(skippedResponseKey)) {
+        pluginConfig.idempotentResponseRepository?.release(requestIdentity, idempotencyKey)
+        return
+    }
+
     val status =
         when (content) {
             is OutgoingContent.ByteArrayContent -> content.status?.value ?: call.response.status()?.value
@@ -239,6 +245,12 @@ private suspend fun getStoredResponseContent(content: OutgoingContent) = when (c
 }
 
 private const val IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
+
+private val skippedResponseKey = AttributeKey<Unit>("skippedIdempotentResponse")
+
+fun ApplicationCall.skipIdempotentResponse() {
+    attributes.put(skippedResponseKey, Unit)
+}
 
 fun getIdempotencyKey(call: ApplicationCall): IdempotencyKey? = call.request.headers[IDEMPOTENCY_KEY_HEADER]?.let(
     ::IdempotencyKey,

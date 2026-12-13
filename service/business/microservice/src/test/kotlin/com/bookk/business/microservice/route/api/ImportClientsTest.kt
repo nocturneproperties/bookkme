@@ -5,6 +5,8 @@ import com.bookk.business.domain.api.client.entity.RejectedClient
 import com.bookk.business.domain.api.client.operation.ImportClients
 import com.bookk.business.domain.api.error.BusinessErrorCodes
 import com.bookk.business.microservice.route.BusinessRouting
+import com.bookk.business.microservice.route.api.model.ClientImportEntry
+import com.bookk.business.microservice.route.api.model.ClientImportRequest
 import com.bookk.core.domain.entity.Error
 import com.bookk.core.domain.entity.SimpleServerError
 import com.bookk.core.service.test.createTestClient

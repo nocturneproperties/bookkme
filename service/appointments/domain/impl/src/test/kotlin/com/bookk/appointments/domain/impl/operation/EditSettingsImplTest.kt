@@ -2,6 +2,9 @@ package com.bookk.appointments.domain.impl.operation
 
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentSettingsUpdate
+import com.bookk.appointments.domain.api.entity.ClientReminders
+import com.bookk.appointments.domain.api.entity.ReminderOffset
+import com.bookk.appointments.domain.api.operation.EditSettings
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -93,5 +96,62 @@ internal class EditSettingsImplTest {
 
         then()
         assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun `should refuse more than two client reminders before opening a transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val update = AppointmentSettingsUpdate.stub(
+            clientReminders = ClientReminders(
+                offsets = listOf(ReminderOffset.ONE_HOUR, ReminderOffset.TWO_HOURS, ReminderOffset.ONE_DAY),
+            ),
+        )
+
+        whenn()
+        val result = fixture.sut.invoke(Uuid.random(), update)
+
+        then()
+        assertTrue(result.exceptionOrNull() is EditSettings.Error.ClientRemindersInvalid)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should refuse a client reminder given twice before opening a transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val update = AppointmentSettingsUpdate.stub(
+            clientReminders = ClientReminders(offsets = listOf(ReminderOffset.ONE_DAY, ReminderOffset.ONE_DAY)),
+        )
+
+        whenn()
+        val result = fixture.sut.invoke(Uuid.random(), update)
+
+        then()
+        assertTrue(result.exceptionOrNull() is EditSettings.Error.ClientRemindersInvalid)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should save valid client reminders`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val reminders = ClientReminders(offsets = listOf(ReminderOffset.ONE_DAY, ReminderOffset.TWO_HOURS))
+        val update = AppointmentSettingsUpdate.stub(businessId = businessId, clientReminders = reminders)
+        val settings = AppointmentSettings.stub(businessId = businessId).copy(clientReminders = reminders)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { permissionsSource.getPermission(userId, businessId) } returns
+                ResourcePermission(view = false, update = true, delete = false)
+            coEvery { settingsSource.update(update) } returns settings
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, update)
+
+        then()
+        assertEquals(reminders, result.getOrNull()?.clientReminders)
     }
 }

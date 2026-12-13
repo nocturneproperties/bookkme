@@ -6,6 +6,7 @@ import com.bookk.business.domain.api.employee.operation.JoinBusiness
 import com.bookk.business.domain.api.employee.operation.RevokeEmployeeInvitation
 import com.bookk.business.domain.impl.di.BusinessScope
 import com.bookk.business.microservice.route.BusinessRouting.Api
+import com.bookk.business.microservice.route.api.model.EmployeeInvitationRedeemRequest
 import com.bookk.core.service.di.injectScoped
 import com.bookk.core.service.enity.respondWith
 import com.bookk.server.auth.client.AppPrincipal
@@ -16,13 +17,6 @@ import io.ktor.server.resources.get
 import io.ktor.server.resources.post
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.application
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.protobuf.ProtoNumber
-
-@Serializable
-internal class EmployeeInvitationRedeemRequest(
-    @ProtoNumber(1) val code: String,
-)
 
 fun Route.employeeInvitationCrud() {
     authenticate {
@@ -69,7 +63,7 @@ fun Route.employeeInvitationCrud() {
          * Description: Joins the business as an employee using an invite code shared by the owner
          * Tag: employee
          * Security: jwt
-         * Body: application/x-protobuf [com.bookk.business.microservice.route.api.EmployeeInvitationRedeemRequest]
+         * Body: application/x-protobuf [com.bookk.business.microservice.route.api.model.EmployeeInvitationRedeemRequest]
          * Response: 200 application/x-protobuf [com.bookk.business.domain.api.employee.entity.Employee] Created employee
          * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Invite code is unknown
          * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Join business errors<br>BUSINESS_EMPLOYEE_INVITATION_CODE_EMPTY (200031) Invitation code must not be empty<br>BUSINESS_EMPLOYEE_INVITATION_ALREADY_PROCESSED (200017) Invitation is already processed<br>BUSINESS_EMPLOYEE_EXISTS (200018) User is already an employee of this business<br>BUSINESS_EMPLOYEES_LIMIT_REACHED (200044) Business already has the maximum number of employees

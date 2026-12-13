@@ -128,6 +128,25 @@ internal class EnableAppointmentsForBusinessImplTest {
     }
 
     @Test
+    fun `should keep the business currency in the business replica`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            acceptAttach()
+            coEvery { businessClient.getBusinessById(testBusinessId) } returns
+                Result.success(BusinessDTO.stub(id = testBusinessId, currencyCode = "PLN"))
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(testUserId, testBusinessId)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.subscriptionSource.attachBusiness(match { it.currency == "PLN" }) }
+    }
+
+    @Test
     fun `should return failure when the business service does not know the business`() = runUnitTest {
         given()
         val fixture = SutFixture()
