@@ -4,6 +4,7 @@ import com.bookk.business.domain.api.service.entity.ServiceGroup
 import com.bookk.business.domain.api.service.operation.CreateServiceGroup
 import com.bookk.business.domain.api.service.operation.DeleteServiceGroup
 import com.bookk.business.domain.api.service.operation.GetServiceGroups
+import com.bookk.business.domain.api.service.operation.UpdateServiceGroup
 import com.bookk.business.domain.impl.di.BusinessScope
 import com.bookk.business.microservice.route.BusinessRouting.Api
 import com.bookk.core.service.di.injectScoped
@@ -16,6 +17,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.resources.delete
 import io.ktor.server.resources.get
 import io.ktor.server.resources.post
+import io.ktor.server.resources.put
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.application
@@ -65,6 +67,33 @@ fun Route.serviceGroupCrud() {
             val getGroups by application.injectScoped<GetServiceGroups>(BusinessScope)
 
             call.respondWith(getGroups(it.businessId))
+        }
+
+        /**
+         * Rename service group
+         *
+         * Summary: Rename service group
+         * Description: Changes the name of a service group and returns the stored group. Only the name is taken from the body, its services stay in the group, and appointments already booked keep the group name they were booked under
+         * Tag: service_group
+         * Security: jwt
+         * Body: application/x-protobuf [com.bookk.business.domain.api.service.entity.ServiceGroup]
+         * Response: 200 application/x-protobuf [com.bookk.business.domain.api.service.entity.ServiceGroup] Renamed service group
+         * Response: 400 application/x-protobuf Path business id or group id does not match the body
+         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Business not found, the caller may not update its services, or the group does not belong to it
+         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Rename service group errors<br>BUSINESS_SERVICE_GROUP_EXISTS (200010) Service group with this name already exists<br>BUSINESS_SERVICE_GROUP_VALIDATION_ERROR (200011) Invalid service group name
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         * See: docs/operations/business/update-service-group.md
+         */
+        put<Api.ServiceGroup.Id> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val body = call.receive<ServiceGroup>()
+            val updateServiceGroup by application.injectScoped<UpdateServiceGroup>(BusinessScope)
+
+            if (it.parent.businessId != body.businessId || it.id != body.id) {
+                call.respond(HttpStatusCode.BadRequest, "Bad request")
+            } else {
+                call.respondWith(updateServiceGroup(requestUserId = principal.userId, group = body))
+            }
         }
 
         /**

@@ -1,0 +1,59 @@
+# Running as microservices
+
+BookkMe is made of five services:
+
+| Service | Responsibility |
+|---|---|
+| `auth` | Accounts, sign-up and email changes with email verification, passkey and Telegram sign-in, access tokens, devices |
+| `user` | Profiles, legal document versions and acceptance, data export |
+| `business` | Businesses, services, staff and invitations, permissions, clients, price quotes |
+| `appointments` | Booking requests, approvals, appointments, schedules and history |
+| `notifications` | Push, email and Telegram notifications, device tokens, notification settings |
+
+The same code runs in two ways:
+
+- **As one server** (the default in the [README](../README.md)). All five services start in one process and pass events to each other in memory. You only need MariaDB and Valkey. This is what we run in production, and it is the right choice for a single business.
+- **As five separate services.** Each service has its own entry point, its own image and its own database user that can only reach its own schema. The services send events to each other through **Apache Kafka** and call each other over internal HTTP. Choose this when you need to scale or deploy the services independently.
+
+## Try it locally
+
+Create the two local files described under [Try it locally](../README.md#try-it-locally) in the README, then:
+
+```sh
+cd deployment/dev
+sh rollout.sh
+```
+
+The script starts MariaDB, Valkey, Kafka (with Kafka UI on `http://localhost:8080`) and nginx, builds an image for each service and starts them. nginx on `http://localhost` routes `/api/auth`, `/api/user`, `/api/business`, `/api/appointments` and `/api/notifications` to the matching service, and each service serves its own Swagger UI, for example `http://localhost/api/appointments/internal/swagger`. Ports `8000`–`8004` are Java debugger ports, one per service, so you can attach your IDE.
+
+## Configuration
+
+Each service takes the variables from [Configuration](configuration.md), with its own values; `deployment/dev/service/<service>.env` has an example for each. The differences from the single server:
+
+| Variable | Purpose |
+|---|---|
+| `APPLICATION_SERVICE_NAME` | `auth`, `user`, `business`, `appointments` or `notifications`; it also sets the route prefix `/api/<name>` |
+| `APPLICATION_DB_USER`, `APPLICATION_DB_PASSWORD` | The service's own database user, with rights on its own schema and, for every service but `auth`, on its `<service>_short_retention` key schema |
+| `APPLICATION_KAFKA_HOSTS` | Kafka bootstrap servers, separated by commas |
+| `APPLICATION_<SERVICE>_SERVICE_HOSTNAME` | Where to reach the other services it calls, on port 80 |
+
+Mount `signing_key_encryption_key` into `auth` and `business`, which sign tokens, and `firebase_key` into `notifications`. `auth` and `notifications` also need the email settings, `notifications` needs `APPLICATION_TELEGRAM_BOT_TOKEN` and `APPLICATION_TELEGRAM_BOT_USERNAME` for Telegram notifications and confirmation links, and `auth` needs `APPLICATION_BLIND_INDEX_KEY` (the same value as the other services) for Telegram sign-in and `APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME` to have the bot send confirmation links.
+
+## Images
+
+`./gradlew :service:<service>:microservice:publishImageToLocalRegistry` builds one service's image (`<service>` is `authorization`, `user`, `business`, `appointments` or `notifications`). Release images are published as `ghcr.io/nocturneproperties/bookkme-<service>:<version>`. `deployment/prod/microservice` and `deployment/prod/kafka` show a Docker Swarm setup for this mode.
+
+## How the services communicate
+
+Each service owns its data and never reads another service's database. They work together in two ways:
+
+- **Events** for anything that happened. A service announces a change, such as `appointment.request_created`, `business.client_deleted` or `auth.user_deleted`, and every service that cares reacts to it in its own time. Notifications, for example, reacts to booking requests, approvals and cancellations by sending pushes, emails and Telegram messages, and every service deletes its own data when it receives `auth.user_deleted`.
+- **Internal HTTP calls** for data a service needs right away, such as the booking flow asking `business` for a service's price and duration. These routes live under `/api/internal` and need no sign-in, so they must never be reachable from the internet.
+
+Events are reliable:
+
+- **Transactional outbox.** A service saves an event in its own `outbox_event` table in the same database transaction as the change it describes. A background relay publishes saved events afterwards. A failed change never produces an event, and an event is not lost when Kafka is down; it waits in the outbox.
+- **At-least-once delivery, handled once.** An event can arrive more than once, after a crash or a restart, so each consumer records which events it has handled in Valkey and skips the repeats.
+- **Retries and parking.** A failed handler is retried through a retry topic of its own. After the last attempt the event is parked in an `exhausted_event` table and raises a metric for alerts. Parked events are replayed on the next start, or when an operator asks for it, and are deleted after 30 days.
+
+The single server uses exactly the same producers, outbox and consumers, with an in-memory transport in place of Kafka. Events are encoded as ProtoBuf and described by the `client` module of the service that publishes them. [`transactional-outbox.md`](transactional-outbox.md) and [`exhausted-events.md`](exhausted-events.md) go into detail.

@@ -13,6 +13,8 @@ data class ServiceGroup(
     @ProtoNumber(4) val createdAt: Instant,
 ) {
     companion object {
+        const val MAX_NAME_LENGTH = 512
+
         fun stub(
             id: Uuid = Uuid.random(),
             businessId: Uuid = Uuid.random(),

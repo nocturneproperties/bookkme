@@ -106,6 +106,7 @@ Reactions to cross-service events:
 | `PUT /api/business/{businessId}/service/{id}` | [Update service](business/update-service.md) |
 | `DELETE /api/business/{businessId}/service/{id}` | [Delete service](business/delete-service.md) |
 | `POST /api/business/{businessId}/service_group` | [Create service group](business/create-service-group.md) |
+| `PUT /api/business/{businessId}/service_group/{id}` | [Rename service group](business/update-service-group.md) |
 | `DELETE /api/business/{businessId}/service_group/{id}` | [Delete service group](business/delete-service-group.md) |
 | `POST /api/internal/business/{id}/appointment-booking-context` | [Get appointment booking context (internal)](business/get-appointment-booking-context.md) |
 | `POST /api/internal/business/{id}/staff-booking-context` | [Get staff booking context (internal)](business/get-staff-booking-context.md) |

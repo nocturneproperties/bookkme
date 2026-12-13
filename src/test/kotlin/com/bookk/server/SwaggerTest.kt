@@ -99,6 +99,7 @@ internal class SwaggerTest {
                 "post /api/business/{businessId}/service",
                 "put /api/business/{businessId}/service/{id}",
                 "post /api/business/{businessId}/service_group",
+                "put /api/business/{businessId}/service_group/{id}",
                 "post /api/business/{businessId}/service/quote",
                 "post /api/business/employee_invitation/redeem",
                 "put /api/business/{businessId}/employee/{id}",
