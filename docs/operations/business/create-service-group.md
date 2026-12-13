@@ -8,7 +8,7 @@ flowchart TD
     PathCheck -- No --> R400([400 Bad Request])
     PathCheck -- Yes --> Auth{JWT valid?}
     Auth -- No --> R401([401 Unauthorized])
-    Auth -- Yes --> NameCheck{group.name blank?}
+    Auth -- Yes --> NameCheck{group.name blank or longer than 512 characters?}
     NameCheck -- Yes --> R422a([422 BUSINESS_SERVICE_GROUP_VALIDATION_ERROR 200011])
     NameCheck -- No --> Tx[[Begin transaction]]
     Tx --> Lock[BusinessDataSource.lockBusiness businessId EXCLUSIVE - first statement, gives LockedBusiness.limits]

@@ -2,7 +2,7 @@
 
 ## 0.23.0
 
-Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account, gives more booking rejections their own error code, records the group name each service was booked under, and keeps a client's name, phone and email current on all their appointments and requests.
+Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account, gives more booking rejections their own error code, records the group name each service was booked under, keeps a client's name, phone and email current on all their appointments and requests, and lets a service group be renamed.
 
 ### Clients
 
@@ -42,6 +42,9 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - `QUOTE_TOKEN_ALREADY_USED` and `SERVICES_VALIDATION_FAILED` have corrected messages; apps should show their own text per error code, not the server message.
 - `ServiceSnapshot` (in appointments, requests and price adjustments) has `groupName` (field 6), the service group's name at booking time; show it instead of looking up the current group by `groupId`.
 - `ServiceExport` in both data exports has `groupName` (field 4).
+- New `PUT /api/business/{businessId}/service_group/{id}` renames a service group: send the `ServiceGroup` with the new `name` and get the stored group back; it needs the `SERVICES` update permission (else 404) and answers 422 `BUSINESS_SERVICE_GROUP_EXISTS` (200010) for a name another group of the business has.
+- A renamed group keeps its id and its services, and existing bookings keep the `groupName` they were booked under.
+- A service group name longer than 512 characters answers 422 `BUSINESS_SERVICE_GROUP_VALIDATION_ERROR` (200011) on create and rename, instead of a 500 on create.
 - The business data export has the three times on appointments (fields 13 to 15) and `createdAt` on pending requests (field 8); the personal data export has them on appointments (fields 15 to 17) and `createdAt`/`resolvedAt` on requests (fields 12 and 13).
 
 ### Services
@@ -73,6 +76,7 @@ Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen 
 - Deploy with `make deploy v=0.23.0 stop_first=1`: a 0.22.0 copy left running next to the new one can't create appointments once the price and service group name columns are NOT NULL.
 - Release an app version with the new notification settings and the client reminder choice together with this server: older apps fail to save notification settings, and until then every business reminds clients 24 hours ahead and employees can't turn on the evening summary or the 15-minute reminder.
 - The BookkMe privacy policy and record of processing should list the reminder records kept for a day; update them with this release.
+- If you self-host behind your own reverse proxy, check that it forwards only `/api/auth`, `/api/user`, `/api/business`, `/api/appointments` and `/api/notifications`: `/api/internal`, `/metrics` and Swagger UI need no sign-in, and the dev nginx file the README used to point to forwards all of `/api/`. `deployment/selfhost` is a ready setup that does this.
 
 ## 0.22.0
 

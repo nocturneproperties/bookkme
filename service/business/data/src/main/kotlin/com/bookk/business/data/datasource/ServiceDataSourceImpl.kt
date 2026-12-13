@@ -93,6 +93,10 @@ internal class ServiceDataSourceImpl : DataSource(), ServiceDataSource {
         group.copy(id = id.value)
     }
 
+    override suspend fun editServiceGroup(group: ServiceGroup): ServiceGroup = dbQuery {
+        (ServiceGroupEntity.findInBusinessAndRename(group) ?: throw Error.NotFound()).toDomain()
+    }
+
     override suspend fun deleteServiceGroup(id: Uuid, businessId: Uuid) {
         dbQuery {
             ServiceGroupTable.deleteWhere {

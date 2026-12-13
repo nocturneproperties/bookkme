@@ -61,6 +61,7 @@ import com.bookk.business.domain.api.service.operation.GetServices
 import com.bookk.business.domain.api.service.operation.GetServicesByIds
 import com.bookk.business.domain.api.service.operation.IssueServiceQuote
 import com.bookk.business.domain.api.service.operation.UpdateService
+import com.bookk.business.domain.api.service.operation.UpdateServiceGroup
 import com.bookk.business.domain.api.user.operation.DeleteUserBusinessData
 import com.bookk.business.domain.api.user.operation.SyncUserProfile
 import com.bookk.business.domain.impl.event.BusinessEventHandlerImpl
@@ -124,6 +125,7 @@ import com.bookk.business.domain.impl.operation.service.GetServiceGroupsImpl
 import com.bookk.business.domain.impl.operation.service.GetServicesByIdsImpl
 import com.bookk.business.domain.impl.operation.service.GetServicesImpl
 import com.bookk.business.domain.impl.operation.service.IssueQuoteImpl
+import com.bookk.business.domain.impl.operation.service.UpdateServiceGroupImpl
 import com.bookk.business.domain.impl.operation.service.UpdateServiceImpl
 import com.bookk.business.domain.impl.operation.user.DeleteUserBusinessDataImpl
 import com.bookk.business.domain.impl.operation.user.SyncUserProfileImpl
@@ -193,6 +195,7 @@ fun businessDomainModule() = module {
         scopedOf(::CreateServiceImpl) bind CreateService::class
         scopedOf(::DeleteServiceGroupImpl) bind DeleteServiceGroup::class
         scopedOf(::CreateServiceGroupImpl) bind CreateServiceGroup::class
+        scopedOf(::UpdateServiceGroupImpl) bind UpdateServiceGroup::class
         scopedOf(::DeleteServiceImpl) bind DeleteService::class
         scopedOf(::UpdateServiceImpl) bind UpdateService::class
         scopedOf(::GetServicesImpl) bind GetServices::class

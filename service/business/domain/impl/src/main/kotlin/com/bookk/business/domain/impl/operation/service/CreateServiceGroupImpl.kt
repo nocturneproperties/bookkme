@@ -21,7 +21,8 @@ internal class CreateServiceGroupImpl(
     private val transactionManager: TransactionManager,
 ) : CreateServiceGroup {
     override suspend fun invoke(requestUserId: Uuid, service: ServiceGroup): Result<ServiceGroup> {
-        if (service.name.isBlank()) return Result.failure(CreateServiceGroup.Error.ValidationError())
+        if (!isValidName(service.name)) return Result.failure(CreateServiceGroup.Error.ValidationError())
+
         return transactionManager.transaction {
             val locked = businessDataSource.lockBusiness(service.businessId, RowLock.EXCLUSIVE)
                 ?: throw Error.NotFound()
@@ -34,5 +35,9 @@ internal class CreateServiceGroupImpl(
         }.onConstraintFailure {
             throw CreateServiceGroup.Error.ServiceGroupExist()
         }
+    }
+
+    private fun isValidName(name: String): Boolean {
+        return name.isNotBlank() && name.length <= ServiceGroup.MAX_NAME_LENGTH
     }
 }
