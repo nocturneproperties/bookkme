@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, lets staff edit pending requests, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, and refuses to suspend an employee who still has upcoming bookings.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, lets staff edit pending requests, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, and refuses to join a business while one's own account deletion is scheduled.
 
 ### Clients
 
@@ -21,6 +21,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Instant booking, `PUT /api/appointments/{id}`, `PUT /api/appointments/request/{id}` and approving a request refuse a slot ending after the employee's `leavesAt` with 422 `EMPLOYEE_LEAVING` (300042); the bulk reassignment keeps such bookings with that code, and `POST /api/appointments/slots` offers no such time.
 - The personal data export lists `leavesAt` (field 12) on each employment, and the business data export on each employee.
 - `PUT /api/business/{businessId}/employee/{id}/suspension` refuses to suspend an employee who has scheduled appointments or pending requests starting later with 422 `BUSINESS_EMPLOYEE_HAS_UPCOMING_BOOKINGS` (200063); move them with `POST /api/appointments/reassign/{businessId}` first. Reinstating is unchanged.
+- `POST /api/business/employee_invitation/redeem` refuses a user whose account deletion is scheduled with 422 `BUSINESS_JOIN_ACCOUNT_DELETION_SCHEDULED` (200064), and the invitation stays usable; the app can tell the user to cancel the deletion first.
 
 ### Services
 
@@ -31,6 +32,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - New events `business.employee_leaving` and `business.employee_staying`, sent by business and consumed by notifications; business now also consumes `auth.account_deletion_scheduled` and `auth.account_deletion_cancelled`.
 - Business migration `V25` adds `employee.leaves_at`.
 - New internal route `GET /api/internal/bookings/business/{businessId}/employee/{employeeId}` on appointments, called by business before a suspension; it uses the existing `APPLICATION_APPOINTMENTS_SERVICE_HOSTNAME`, so no new setting.
+- New internal route `GET /api/internal/account-deletion/{userId}` on auth, called by business when a user joins a business; it uses the existing `APPLICATION_AUTH_SERVICE_HOSTNAME`, so no new setting.
 
 ### Upgrade
 

@@ -9,7 +9,6 @@ import com.bookk.auth.domain.api.authentication.operation.SignIn
 import com.bookk.auth.domain.api.authentication.operation.StartAssertion
 import com.bookk.auth.domain.api.delete_account.operation.CancelAccountDeletion
 import com.bookk.auth.domain.api.delete_account.operation.DeleteAccount
-import com.bookk.auth.domain.api.delete_account.operation.GetAccountDeletion
 import com.bookk.auth.domain.api.delete_account.operation.HandleScheduledAccountDeletions
 import com.bookk.auth.domain.api.demo.operation.DeleteExpiredDemoAccounts
 import com.bookk.auth.domain.api.demo.operation.FinishDemoUpgrade
@@ -73,6 +72,7 @@ import com.bookk.auth.domain.impl.operation.token.RefreshTokenImpl
 import com.bookk.auth.domain.impl.telegram.Ed25519TelegramInitDataVerifier
 import com.bookk.auth.domain.impl.telegram.TelegramInitDataVerifier
 import com.bookk.notifications.client.di.notificationsClientModule
+import com.bookk.server.auth.client.deletion.GetAccountDeletion
 import com.bookk.server.auth.client.export.ExportAccountData
 import com.bookk.server.user.client.di.userClientModule
 import org.koin.core.module.dsl.scopedOf

@@ -382,6 +382,33 @@ internal class EmployeeInvitationCrudTest {
     }
 
     @Test
+    fun `should return unprocessable entity when the joining user's account deletion is scheduled`() = routeTest {
+        given()
+        val useCase: JoinBusiness = mockk()
+        coEvery { useCase.invoke(userId, "ABCD1234") } returns
+            Result.failure(JoinBusiness.Error.AccountDeletionScheduled())
+
+        setupApplication(
+            extension = jwtAuthentication(),
+            diModule = module { single { useCase } },
+            routeUnderTest = { employeeInvitationCrud() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.post(BusinessRouting.Api.RedeemEmployeeInvitation()) {
+            setBody(EmployeeInvitationRedeemRequest(code = "ABCD1234"))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_JOIN_ACCOUNT_DELETION_SCHEDULED,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
     fun `should return unauthorized when redeeming invitation without authentication`() = routeTest {
         given()
         val useCase: JoinBusiness = mockk()

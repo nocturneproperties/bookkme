@@ -133,6 +133,7 @@ import com.bookk.business.domain.impl.operation.user.DeleteUserBusinessDataImpl
 import com.bookk.business.domain.impl.operation.user.SyncUserProfileImpl
 import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.server.appointments.client.di.appointmentsClientModule
+import com.bookk.server.auth.client.di.authClientModule
 import com.bookk.server.business.client.api.onboarding.OnboardingStageGauges
 import com.bookk.server.user.client.di.userClientModule
 import library.export.DataExportAssembler
@@ -149,6 +150,7 @@ fun businessDomainModule() = module {
     includes(
         userClientModule(BusinessScope, BUSINESS_SERVICE_NAME),
         appointmentsClientModule(BusinessScope, BUSINESS_SERVICE_NAME),
+        authClientModule(BusinessScope, BUSINESS_SERVICE_NAME),
     )
     scope(BusinessScope) {
         scopedOf(::GetBusinessByIdImpl) bind GetBusinessById::class

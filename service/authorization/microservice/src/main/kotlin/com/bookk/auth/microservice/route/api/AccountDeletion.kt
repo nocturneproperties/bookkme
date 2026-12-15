@@ -1,12 +1,12 @@
 package com.bookk.auth.microservice.route.api
 
 import com.bookk.auth.domain.api.delete_account.operation.CancelAccountDeletion
-import com.bookk.auth.domain.api.delete_account.operation.GetAccountDeletion
 import com.bookk.auth.domain.impl.di.AuthScope
 import com.bookk.auth.microservice.route.AuthRouting.Api
 import com.bookk.core.service.di.injectScoped
 import com.bookk.core.service.enity.respondWith
 import com.bookk.server.auth.client.AppPrincipal
+import com.bookk.server.auth.client.deletion.GetAccountDeletion
 import io.ktor.server.auth.authenticate
 import io.ktor.server.auth.principal
 import io.ktor.server.resources.delete
@@ -23,7 +23,7 @@ internal fun Route.accountDeletion() {
          * Description: Returns when the caller's account will be deleted, or no date when no deletion is pending. A deletion requested with DELETE /api/auth/account runs 7 days later unless it is cancelled
          * Tag: auth
          * Security: jwt
-         * Response: 200 application/x-protobuf [com.bookk.auth.domain.api.delete_account.entity.AccountDeletionStatus] Pending deletion date, empty when none is pending
+         * Response: 200 application/x-protobuf [com.bookk.server.auth.client.deletion.AccountDeletionStatus] Pending deletion date, empty when none is pending
          */
         get<Api.Auth.Account.Deletion> {
             val principal = requireNotNull(call.principal<AppPrincipal>())

@@ -8,6 +8,7 @@ import com.bookk.auth.microservice.route.api.demoUpgrade
 import com.bookk.auth.microservice.route.api.emailChange
 import com.bookk.auth.microservice.route.api.healthCheck
 import com.bookk.auth.microservice.route.api.internal.exportAccountData
+import com.bookk.auth.microservice.route.api.internal.getAccountDeletionOfUser
 import com.bookk.auth.microservice.route.api.logOut
 import com.bookk.auth.microservice.route.api.passkeyOperations
 import com.bookk.auth.microservice.route.api.postRefreshToken
@@ -33,4 +34,5 @@ fun Routing.authRoute() {
     confirmAction()
     telegramConfirmAction()
     exportAccountData()
+    getAccountDeletionOfUser()
 }

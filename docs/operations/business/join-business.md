@@ -24,7 +24,16 @@ The limit is checked before the invitation is redeemed, so a refused join
 leaves the code usable. Joining has no per-person limit: `max_businesses`
 counts only the businesses a person owns. The joiner's profile
 is fetched from the user service before the second transaction, so no
-cross-service call runs while the business row is locked. `JoinBusinessImpl` (not the
+cross-service call runs while the business row is locked. Before that, auth
+is asked whether the joiner's account deletion is scheduled
+(`GetAccountDeletion`, `GET /api/internal/account-deletion/{userId}`); if it
+is, the join is refused with 422 `BUSINESS_JOIN_ACCOUNT_DELETION_SCHEDULED`
+and the invitation stays usable, so a person who is leaving never gets an
+employee row that the departure notices missed. A deletion asked for in the
+instant between that answer and the commit is not caught here: the next
+deletion reminder marks the new row as leaving and tells the business, as
+[React to a scheduled account deletion](on-account-deletion-scheduled.md) does for every
+row of the user. `JoinBusinessImpl` (not the
 datasource — see below) hashes the
 submitted plaintext code (SHA-256, `EmployeeInvitationCode.hash`) and
 looks it up via `EmployeeInvitationDataSource.getInvitationByCodeHash` —
@@ -60,7 +69,10 @@ flowchart TD
     HashCode --> Tx1[[Transaction 1]]
     Tx1 --> FindInvite[EmployeeInvitationDataSource.getInvitationByCodeHash code_hash - businessId only]
     FindInvite -- not found or hash already cleared --> R404a([404 Error.NotFound])
-    FindInvite -- found --> GetUser[UserClient.getUserById requestUserId - outside any transaction]
+    FindInvite -- found --> Deletion[GetAccountDeletion requestUserId - auth internal route, outside any transaction]
+    Deletion -- error --> RErrAuth([Propagate auth error])
+    Deletion -- deletesAt set --> R422d([422 BUSINESS_JOIN_ACCOUNT_DELETION_SCHEDULED 200064])
+    Deletion -- none scheduled --> GetUser[UserClient.getUserById requestUserId - outside any transaction]
     GetUser -- error --> RErr([Propagate user-service error])
     GetUser -- ok --> Tx2[[Transaction 2]]
     Tx2 --> LockBiz[BusinessDataSource.lockBusiness businessId EXCLUSIVE - first statement, gives LockedBusiness.limits]

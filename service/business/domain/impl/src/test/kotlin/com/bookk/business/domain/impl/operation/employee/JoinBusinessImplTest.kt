@@ -20,6 +20,8 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.server.auth.client.deletion.AccountDeletionStatus
+import com.bookk.server.auth.client.deletion.GetAccountDeletion
 import com.bookk.server.business.client.api.event.BusinessEvent
 import com.bookk.server.user.client.UserClient
 import com.bookk.server.user.client.api.UserSnapshot
@@ -38,6 +40,7 @@ import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class JoinBusinessImplTest {
@@ -49,6 +52,7 @@ internal class JoinBusinessImplTest {
         val userClient = mockk<UserClient> {
             coEvery { getUserById(any()) } answers { Result.success(UserSnapshot.stub(id = firstArg())) }
         }
+        val getAccountDeletion = mockk<GetAccountDeletion>()
         val transactionManager = mockk<TransactionManager>()
         val eventProducer = mockk<StandardEventProducer>(relaxed = true)
         val sut = JoinBusinessImpl(
@@ -56,9 +60,14 @@ internal class JoinBusinessImplTest {
             employeeDataSource,
             businessDataSource,
             userClient,
+            getAccountDeletion,
             transactionManager,
             eventProducer,
         )
+
+        init {
+            coEvery { getAccountDeletion(any()) } returns Result.success(AccountDeletionStatus.stub(deletesAt = null))
+        }
     }
 
     private fun business(id: Uuid, name: String = "Barbershop") = Business.stub(
@@ -261,6 +270,73 @@ internal class JoinBusinessImplTest {
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is Error.NotFound)
         coVerify(exactly = 0) { fixture.eventProducer.send(any(), any()) }
+    }
+
+    @Test
+    fun `should refuse to join while the user's account deletion is scheduled`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val requestUserId = Uuid.random()
+        val invitation = EmployeeInvitation.stub()
+        with(fixture) {
+            stubHappyPath(requestUserId, invitation, Employee.stub(businessId = invitation.businessId))
+            coEvery { getAccountDeletion(requestUserId) } returns
+                Result.success(AccountDeletionStatus.stub(Instant.parse("2026-12-20T10:00:00Z")))
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, requireNotNull(invitation.code))
+
+        then()
+        assertTrue(result.exceptionOrNull() is JoinBusiness.Error.AccountDeletionScheduled)
+        coVerify(exactly = 0) { fixture.businessDataSource.lockBusiness(any(), any()) }
+        coVerify(exactly = 0) { fixture.invitationDataSource.redeemInvitation(any()) }
+        coVerify(exactly = 0) { fixture.employeeDataSource.createEmployee(any()) }
+        coVerify(exactly = 0) { fixture.eventProducer.send(any(), any()) }
+    }
+
+    @Test
+    fun `should not join when auth can't tell whether the account deletion is scheduled`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val requestUserId = Uuid.random()
+        val invitation = EmployeeInvitation.stub()
+        val authFailure = IllegalStateException("auth unavailable")
+        with(fixture) {
+            stubHappyPath(requestUserId, invitation, Employee.stub(businessId = invitation.businessId))
+            coEvery { getAccountDeletion(requestUserId) } returns Result.failure(authFailure)
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, requireNotNull(invitation.code))
+
+        then()
+        assertEquals(authFailure, result.exceptionOrNull())
+        coVerify(exactly = 0) { fixture.businessDataSource.lockBusiness(any(), any()) }
+        coVerify(exactly = 0) { fixture.employeeDataSource.createEmployee(any()) }
+    }
+
+    @Test
+    fun `should ask auth about the joining user's account deletion outside any transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val requestUserId = Uuid.random()
+        val invitation = EmployeeInvitation.stub()
+        val askedInTransaction = mutableListOf<Boolean>()
+        with(fixture) {
+            stubHappyPath(requestUserId, invitation, Employee.stub(businessId = invitation.businessId))
+            coEvery { getAccountDeletion(requestUserId) } coAnswers {
+                askedInTransaction += transactionManager.isInTransaction()
+                Result.success(AccountDeletionStatus.stub(deletesAt = null))
+            }
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, requireNotNull(invitation.code))
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(false), askedInTransaction)
     }
 
     @Test
