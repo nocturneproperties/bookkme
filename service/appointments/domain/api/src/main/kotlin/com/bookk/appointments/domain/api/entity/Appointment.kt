@@ -44,7 +44,7 @@ data class Appointment(
         return status == AppointmentStatus.SCHEDULED && !hasStarted(now)
     }
 
-    fun hasOtherServicesThan(other: Appointment): Boolean {
+    fun servicesDifferFrom(other: Appointment): Boolean {
         return serviceCounts() != other.serviceCounts()
     }
 

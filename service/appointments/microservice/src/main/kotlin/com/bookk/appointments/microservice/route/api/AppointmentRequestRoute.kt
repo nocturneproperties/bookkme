@@ -8,6 +8,7 @@ import com.bookk.appointments.domain.api.entity.HistoryDates
 import com.bookk.appointments.domain.api.entity.HistoryOrder
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest
 import com.bookk.appointments.domain.api.operation.DeclineAppointmentRequest
+import com.bookk.appointments.domain.api.operation.GetAppointmentRequest
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequestHistory
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequests
 import com.bookk.appointments.domain.api.operation.UpdateAppointmentRequest
@@ -101,10 +102,29 @@ fun Routing.requests() {
         }
 
         /**
+         * Get appointment request by id
+         *
+         * Summary: Get appointment request by id
+         * Description: Get one appointment request of the business in any status, for example to refresh its details or to open it from a push. Needs the appointments view grant for its business, which an employee holds for the requests assigned to them. editedAt is set once the business has changed the request's date, employee or services
+         * Tag: appointment
+         * Security: jwt
+         * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentRequest] Appointment request
+         * Response: 401 application/x-protobuf Authentication required
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         * Response: 404 text/plain Request not found or caller lacks the appointments view grant for its business
+         */
+        get<Api.Appointment.RequestId> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val getRequest by application.injectScoped<GetAppointmentRequest>(AppointmentsScope)
+
+            call.respondWith(getRequest(principal.userId, it.id))
+        }
+
+        /**
          * Edit appointment request
          *
          * Summary: Edit appointment request
-         * Description: Edit a pending appointment request - date, employee and services - for example to give a request left without an employee to another one. The client, their note and the business never change. The body carries only ids, the employee and any newly added service are resolved from the business service, a service already on the request keeps its stored price. The edited request must fit both the business schedule and the employee's schedule, and the employee must be free. The client is told the request changed; when the employee changes, the new one gets the new request push and the previous one's is removed
+         * Description: Edit a pending appointment request - date, employee and services - for example to give a request left without an employee to another one. The client, their note and the business never change. The body carries only ids, the employee and any newly added service are resolved from the business service, a service already on the request keeps its stored price. The edited request must fit both the business schedule and the employee's schedule, and the employee must be free. The client is told the request changed and editedAt is set; when the employee changes, the new one gets the new request push and the previous one's is removed
          * Tag: appointment
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentRequestUpdate]

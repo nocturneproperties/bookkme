@@ -92,6 +92,7 @@ internal class ExportUserAppointmentsImpl(
             declineReason = declineReason.takeIf { isClient }?.ifBlank { null },
             createdAt = createdAt,
             resolvedAt = resolvedAt,
+            editedAt = editedAt,
         )
     }
 

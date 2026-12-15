@@ -169,6 +169,7 @@ internal class ExportBusinessAppointmentsImplTest {
             businessId = fixture.businessId,
             employee = fixture.employee,
             createdAt = Instant.parse("2026-11-30T18:29:40Z"),
+            editedAt = Instant.parse("2026-11-30T19:10:00Z"),
         ).copy(
             client = fixture.requestingClient,
             services = listOf(fixture.service),
@@ -197,6 +198,7 @@ internal class ExportBusinessAppointmentsImplTest {
                     ),
                     note = null,
                     createdAt = Instant.parse("2026-11-30T18:29:40Z"),
+                    editedAt = Instant.parse("2026-11-30T19:10:00Z"),
                 ),
             ),
             export.pendingRequests,

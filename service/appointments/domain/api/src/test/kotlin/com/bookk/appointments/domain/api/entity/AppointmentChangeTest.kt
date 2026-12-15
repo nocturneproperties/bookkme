@@ -58,39 +58,39 @@ internal class AppointmentChangeTest {
     }
 
     @Test
-    fun `should not see other services when the same services are listed in another order`() = runUnitTest {
+    fun `should not report differing services when the same services are listed in another order`() = runUnitTest {
         given()
         val stored = withServices(haircut, beard, haircut)
         val edited = withServices(beard, haircut, haircut)
 
         whenn()
-        val changed = edited.hasOtherServicesThan(stored)
+        val changed = edited.servicesDifferFrom(stored)
 
         then()
         assertFalse(changed)
     }
 
     @Test
-    fun `should see other services when a service is booked once more`() = runUnitTest {
+    fun `should report differing services when a service is booked once more`() = runUnitTest {
         given()
         val stored = withServices(haircut)
         val edited = withServices(haircut, haircut)
 
         whenn()
-        val changed = edited.hasOtherServicesThan(stored)
+        val changed = edited.servicesDifferFrom(stored)
 
         then()
         assertTrue(changed)
     }
 
     @Test
-    fun `should see other services when a service is replaced`() = runUnitTest {
+    fun `should report differing services when a service is replaced`() = runUnitTest {
         given()
         val stored = withServices(haircut)
         val edited = withServices(beard)
 
         whenn()
-        val changed = edited.hasOtherServicesThan(stored)
+        val changed = edited.servicesDifferFrom(stored)
 
         then()
         assertTrue(changed)

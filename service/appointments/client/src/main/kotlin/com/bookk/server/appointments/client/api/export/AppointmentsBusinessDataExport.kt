@@ -68,6 +68,7 @@ data class AppointmentsBusinessDataExport(
         @ProtoNumber(6) val client: ClientExport,
         @ProtoNumber(7) val note: String?,
         @ProtoNumber(8) val createdAt: Instant,
+        @ProtoNumber(9) val editedAt: Instant?,
     )
 
     companion object {

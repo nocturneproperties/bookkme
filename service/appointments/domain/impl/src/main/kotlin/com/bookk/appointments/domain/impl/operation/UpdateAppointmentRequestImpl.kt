@@ -115,13 +115,18 @@ internal class UpdateAppointmentRequestImpl(
         } else {
             existing.employee
         }
-        return existing.copy(
+        val edited = existing.copy(
             employee = employee,
             services = update.services.flatMap { requested ->
                 List(requested.count) { availableServices.getValue(requested.serviceId) }
             },
             date = update.date,
         )
+        return edited.markedEditedIfChanged(existing)
+    }
+
+    private fun AppointmentRequest.markedEditedIfChanged(existing: AppointmentRequest): AppointmentRequest {
+        return if (bookingDiffersFrom(existing)) copy(editedAt = Clock.System.now()) else this
     }
 
     private suspend fun store(

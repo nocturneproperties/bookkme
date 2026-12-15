@@ -12,6 +12,8 @@ different time with the client before approving it. The body (`AppointmentReques
 - An **unchanged employee** keeps the stored `EmployeeSnapshot`; a new one is resolved from the business.
 - A **service already on the request** keeps its stored `ServiceSnapshot` and price; only **newly added**
   services are resolved from the catalog.
+- `editedAt` is set to now when the date, the employee or the services change (the same services in another
+  order are no change); an edit that changes nothing keeps it.
 
 It runs like [Update appointment](update-appointment.md), in two transactions with the call to business
 between them:
@@ -68,7 +70,7 @@ flowchart TD
     Resolve -- new employee missing --> R404e([404 BUSINESS_EMPLOYEE_NOT_EXISTS 200024])
     Resolve -- new employee suspended --> R422es([422 BUSINESS_EMPLOYEE_SUSPENDED 200033])
     Resolve -- service missing or foreign --> R422sv([422 BUSINESS_QUOTE_SERVICE_NOT_FOUND 200013])
-    Resolve -- resolved --> Rebuild[edited = checked copy with date, employee snapshot, services expanded per count - stored snapshots reused, client, note and business kept]
+    Resolve -- resolved --> Rebuild[edited = checked copy with date, employee snapshot, services expanded per count - stored snapshots reused, client, note and business kept - editedAt = now when date, employee or services changed]
     Rebuild --> Tx2[[Transaction 2 - book]]
     Tx2 --> Settings[AppointmentSettingsDataSource.getForUpdate businessId - first lock]
     Settings -- missing --> R404s([404 Error.NotFound])
@@ -90,7 +92,7 @@ flowchart TD
     Busy -- No --> Biz
     SlotMoved -- No --> Biz[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId - plain read after the locks]
     Biz -- missing --> R404bz([404 Error.NotFound])
-    Biz -- found --> Write[AppointmentRequestDataSource.update edited - replaces services, employee_removed_at cleared when the employee changes]
+    Biz -- found --> Write[AppointmentRequestDataSource.update edited - replaces services, writes edited_at, employee_removed_at cleared when the employee changes]
     Write --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id dateEnd]
     Visit --> Moved{employee changed?}
     Moved -- Yes --> Erased{previous employee erased?}

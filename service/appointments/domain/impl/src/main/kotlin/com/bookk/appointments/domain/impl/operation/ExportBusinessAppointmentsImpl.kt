@@ -74,16 +74,19 @@ internal class ExportBusinessAppointmentsImpl(
         resolvedAt = resolvedAt,
     )
 
-    private fun AppointmentRequest.toExport() = RequestExport(
-        id = id,
-        start = date,
-        end = dateEnd,
-        services = services.map { it.toExport() },
-        employee = employee.toExport(),
-        client = client.toClientSnapshot().toExport(),
-        note = note.ifBlank { null },
-        createdAt = createdAt,
-    )
+    private fun AppointmentRequest.toExport(): RequestExport {
+        return RequestExport(
+            id = id,
+            start = date,
+            end = dateEnd,
+            services = services.map { it.toExport() },
+            employee = employee.toExport(),
+            client = client.toClientSnapshot().toExport(),
+            note = note.ifBlank { null },
+            createdAt = createdAt,
+            editedAt = editedAt,
+        )
+    }
 
     private fun EmployeeSnapshot.toExport(): EmployeeExport {
         return EmployeeExport(id = id, name = fullName, erased = erased)

@@ -184,5 +184,6 @@ internal class CreateAppointmentRequestImpl(
         declineReason = "",
         createdAt = clock.now(),
         resolvedAt = null,
+        editedAt = null,
     )
 }

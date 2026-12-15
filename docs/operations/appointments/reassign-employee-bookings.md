@@ -67,7 +67,7 @@ flowchart TD
     Keep --> Loop
     KeepBusy --> Loop
     Take --> Loop
-    Loop -- done --> Write[moveToEmployee on appointments, then on requests - one UPDATE each, scoped by business_id, employee_removed_at cleared]
+    Loop -- done --> Write[moveToEmployee on appointments, then on requests - one UPDATE each, scoped by business_id, employee_removed_at cleared, request edited_at set to now]
     Write --> Events[[events per moved booking, in the transaction]]
     Events --> Reassigned["appointment: one AppointmentEvent.Reassigned each to the client, the new employee and the previous one, caller left out, previous one left out when erased"]
     Events --> RequestEvents["request: RequestResolved to the previous employee unless erased, RequestCreated to the new one unless the caller, RequestUpdated to the client with employeeChanged unless the caller"]

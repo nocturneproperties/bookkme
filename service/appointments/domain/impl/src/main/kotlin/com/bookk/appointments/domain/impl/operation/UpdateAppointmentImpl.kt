@@ -106,7 +106,7 @@ internal class UpdateAppointmentImpl(
     }
 
     private fun clientToTell(actorId: Uuid, previous: Appointment, edited: Appointment): Uuid? {
-        val changesBooking = edited.date != previous.date || edited.hasOtherServicesThan(previous)
+        val changesBooking = edited.date != previous.date || edited.servicesDifferFrom(previous)
         if (!changesBooking || !edited.isUpcoming()) return null
         return edited.client.userId?.takeUnless { it == actorId }
     }
@@ -124,7 +124,7 @@ internal class UpdateAppointmentImpl(
             from = edited.date,
             to = edited.dateEnd,
             previousFrom = previous.date,
-            servicesChanged = edited.hasOtherServicesThan(previous),
+            servicesChanged = edited.servicesDifferFrom(previous),
             timeZone = business.timeZone,
             businessName = business.name,
             serviceNames = edited.services.map { it.name },
