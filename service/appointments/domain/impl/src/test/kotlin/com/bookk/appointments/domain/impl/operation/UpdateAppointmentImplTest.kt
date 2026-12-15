@@ -106,6 +106,9 @@ internal class UpdateAppointmentImplTest {
             coEvery { appointmentPermissionDataSource.getPermission(userId, stored.businessId) } returns permission
             coEvery { appointmentDataSource.reopen(stored.id) } just runs
             coEvery { appointmentDataSource.update(any<Appointment>()) } answers { firstArg() }
+            coEvery {
+                subscriptionDataSource.getBusinessSnapshot(stored.businessId)
+            } returns BusinessSnapshot.stub(id = stored.businessId)
             coEvery { eventProducer.send(any<AppointmentEvent>(), any()) } coAnswers {
                 sentEvents += firstArg<AppointmentEvent>()
                 sentInTransaction += transactionManager.isInTransaction()
@@ -121,6 +124,10 @@ internal class UpdateAppointmentImplTest {
 
         fun reassignmentRecipients(): List<Pair<ReassignmentRole, Uuid>> {
             return sentEvents.filterIsInstance<AppointmentEvent.Reassigned>().map { it.role to it.recipientUserId }
+        }
+
+        fun changeNotices(): List<AppointmentEvent.Changed> {
+            return sentEvents.filterIsInstance<AppointmentEvent.Changed>()
         }
     }
 
@@ -725,7 +732,7 @@ internal class UpdateAppointmentImplTest {
         assertEquals(stored.businessId, visit.businessId)
         assertEquals(stored.client.id, visit.clientId)
         assertEquals(rescheduled.dateEnd, visit.visitEnd)
-        assertEquals(listOf(true), fixture.sentInTransaction)
+        assertTrue(fixture.sentInTransaction.all { it })
     }
 
     @Test
@@ -1363,5 +1370,221 @@ internal class UpdateAppointmentImplTest {
         then()
         assertTrue(result.exceptionOrNull() is Error.NotFound)
         assertTrue(fixture.sentEvents.none { it is AppointmentEvent.Reassigned })
+    }
+
+    @Test
+    fun `should tell the client the new time when their appointment is rescheduled`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val clientUserId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate).copy(
+            client = ClientSnapshot.stub(userId = clientUserId),
+            services = listOf(ServiceSnapshot.stub(name = "Haircut")),
+        )
+        val business = BusinessSnapshot.stub(id = stored.businessId, name = "Barbershop", timeZone = TimeZone.UTC)
+        with(fixture) {
+            givenValidUpdate(userId, stored)
+            coEvery { subscriptionDataSource.getBusinessSnapshot(stored.businessId) } returns business
+        }
+
+        whenn()
+        val moved = fixture.sut(userId, keepingEverything(stored)).getOrThrow()
+
+        then()
+        val expected = AppointmentEvent.Changed(
+            clientUserId = clientUserId,
+            appointmentId = stored.id,
+            businessId = stored.businessId,
+            from = laterDate,
+            to = moved.dateEnd,
+            previousFrom = futureDate,
+            servicesChanged = false,
+            timeZone = TimeZone.UTC,
+            businessName = "Barbershop",
+            serviceNames = listOf("Haircut"),
+        )
+        assertEquals(
+            listOf(expected),
+            fixture.changeNotices().map {
+                it.copy(idempotencyKey = expected.idempotencyKey)
+            },
+        )
+        assertTrue(fixture.sentInTransaction.all { it })
+    }
+
+    @Test
+    fun `should tell the client when the services of their upcoming appointment change`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate).copy(
+            services = listOf(ServiceSnapshot.stub(name = "Haircut")),
+        )
+        fixture.givenValidUpdate(userId, stored)
+        val update = keepingEverything(stored, date = stored.date).copy(
+            services = stored.services.map { RequestedService(serviceId = it.id, count = 2) },
+        )
+
+        whenn()
+        fixture.sut(userId, update)
+
+        then()
+        val notice = fixture.changeNotices().single()
+        assertEquals(stored.client.userId, notice.clientUserId)
+        assertTrue(notice.servicesChanged)
+        assertEquals(futureDate, notice.from)
+        assertEquals(futureDate, notice.previousFrom)
+        assertEquals(listOf("Haircut", "Haircut"), notice.serviceNames)
+    }
+
+    @Test
+    fun `should tell the client once when the time and the services change together`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        fixture.givenValidUpdate(userId, stored)
+        val update = keepingEverything(stored).copy(
+            services = stored.services.map { RequestedService(serviceId = it.id, count = 2) },
+        )
+
+        whenn()
+        fixture.sut(userId, update)
+
+        then()
+        val notice = fixture.changeNotices().single()
+        assertTrue(notice.servicesChanged)
+        assertEquals(laterDate, notice.from)
+        assertEquals(futureDate, notice.previousFrom)
+    }
+
+    @Test
+    fun `should tell nobody when only the note changes`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        fixture.givenValidUpdate(userId, stored)
+
+        whenn()
+        fixture.sut(userId, keepingEverything(stored, date = stored.date))
+
+        then()
+        assertTrue(fixture.changeNotices().isEmpty())
+        assertTrue(fixture.reassignmentRecipients().isEmpty())
+        coVerify(exactly = 0) { fixture.subscriptionDataSource.getBusinessSnapshot(any()) }
+    }
+
+    @Test
+    fun `should tell nobody when the services of a completed appointment are corrected`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = Clock.System.now() - 1.days).copy(
+            status = AppointmentStatus.COMPLETED,
+            completedBy = AppointmentCompletedBy.USER,
+        )
+        fixture.givenValidUpdate(userId, stored)
+        val update = keepingEverything(stored, date = stored.date).copy(
+            services = stored.services.map { RequestedService(serviceId = it.id, count = 2) },
+        )
+
+        whenn()
+        val result = fixture.sut(userId, update)
+
+        then()
+        assertTrue(result.isSuccess)
+        assertTrue(fixture.changeNotices().isEmpty())
+    }
+
+    @Test
+    fun `should tell nobody when the services of an appointment that has started change`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = Clock.System.now() - 10.minutes)
+        fixture.givenValidUpdate(userId, stored)
+        val update = keepingEverything(stored, date = stored.date).copy(
+            services = stored.services.map { RequestedService(serviceId = it.id, count = 2) },
+        )
+
+        whenn()
+        val result = fixture.sut(userId, update)
+
+        then()
+        assertTrue(result.isSuccess)
+        assertTrue(fixture.changeNotices().isEmpty())
+    }
+
+    @Test
+    fun `should not tell a client without an account about the new time`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate).copy(client = ClientSnapshot.stub(userId = null))
+        fixture.givenValidUpdate(userId, stored)
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        assertTrue(result.isSuccess)
+        assertTrue(fixture.changeNotices().isEmpty())
+    }
+
+    @Test
+    fun `should not tell a client who rescheduled their own appointment`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val stored = Appointment.stub(date = futureDate)
+        val clientUserId = requireNotNull(stored.client.userId)
+        fixture.givenValidUpdate(clientUserId, stored)
+
+        whenn()
+        val result = fixture.sut(clientUserId, keepingEverything(stored))
+
+        then()
+        assertTrue(result.isSuccess)
+        assertTrue(fixture.changeNotices().isEmpty())
+    }
+
+    @Test
+    fun `should tell the client only of the new employee when the time changes too`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        val newEmployee = Employee.stub(businessId = stored.businessId)
+        with(fixture) {
+            givenValidUpdate(userId, stored)
+            givenNewEmployee(stored, newEmployee, BusinessSnapshot.stub(id = stored.businessId))
+        }
+
+        whenn()
+        fixture.sut(userId, keepingEverything(stored).copy(employeeId = newEmployee.id))
+
+        then()
+        assertTrue(fixture.changeNotices().isEmpty())
+        assertTrue(ReassignmentRole.CLIENT to stored.client.userId in fixture.reassignmentRecipients())
+    }
+
+    @Test
+    fun `should not reschedule the appointment when its business is no longer known`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        with(fixture) {
+            givenValidUpdate(userId, stored)
+            coEvery { subscriptionDataSource.getBusinessSnapshot(stored.businessId) } returns null
+        }
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.NotFound)
+        assertTrue(fixture.changeNotices().isEmpty())
     }
 }

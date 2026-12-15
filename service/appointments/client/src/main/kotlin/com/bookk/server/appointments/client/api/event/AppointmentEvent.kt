@@ -171,6 +171,28 @@ interface AppointmentEvent : EventStreaming.Event<String> {
     }
 
     @Serializable
+    data class Changed(
+        @ProtoNumber(1) val clientUserId: Uuid,
+        @ProtoNumber(2) val appointmentId: Uuid,
+        @ProtoNumber(3) val businessId: Uuid,
+        @ProtoNumber(4) val from: Instant,
+        @ProtoNumber(5) val to: Instant,
+        @ProtoNumber(6) val previousFrom: Instant,
+        @ProtoNumber(7) val servicesChanged: Boolean,
+        @ProtoNumber(8) val timeZone: TimeZone,
+        @ProtoNumber(9) val businessName: String,
+        @ProtoNumber(10) val serviceNames: List<String>,
+        @ProtoNumber(11) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AppointmentEvent {
+        @ProtoNumber(12)
+        override val topic: String = TOPIC
+
+        companion object {
+            const val TOPIC = "appointment.changed"
+        }
+    }
+
+    @Serializable
     data class RequestUpdated(
         @ProtoNumber(1) val clientUserId: Uuid,
         @ProtoNumber(2) val requestId: Uuid,

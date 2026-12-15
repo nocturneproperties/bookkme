@@ -66,6 +66,7 @@ internal class NotificationEventHandlerEventTest {
             KafkaTestBroker.createTopic(AppointmentEvent.CancelledForDeletedClient.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.LeftWithoutEmployee.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.Reassigned.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AppointmentEvent.Changed.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.RequestUpdated.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(BusinessEvent.EmployeeInvitationRedeemed.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.Reminder.TOPIC, partitions = 3)
@@ -500,6 +501,32 @@ internal class NotificationEventHandlerEventTest {
 
         then()
         coVerify(exactly = 1) { fixture.sendNotification(recipientUserId, any()) }
+    }
+
+    @Test
+    fun `should notify the client when the business changes their appointment`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val clientUserId = Uuid.random()
+        val arrived = fixture.awaitNotificationTo(clientUserId)
+        val event = AppointmentEvent.Changed(
+            clientUserId = clientUserId,
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = from,
+            to = to,
+            previousFrom = from,
+            servicesChanged = true,
+            timeZone = TimeZone.UTC,
+            businessName = "Salon",
+            serviceNames = listOf("Haircut"),
+        )
+
+        whenn()
+        publishAndAwait(fixture, arrived, event, typeOf<AppointmentEvent.Changed>())
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification(clientUserId, any()) }
     }
 
     @Test

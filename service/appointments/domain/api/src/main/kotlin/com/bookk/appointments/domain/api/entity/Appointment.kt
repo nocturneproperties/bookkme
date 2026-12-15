@@ -40,6 +40,18 @@ data class Appointment(
 
     fun hasStarted(now: Instant = Clock.System.now()): Boolean = date <= now
 
+    fun isUpcoming(now: Instant = Clock.System.now()): Boolean {
+        return status == AppointmentStatus.SCHEDULED && !hasStarted(now)
+    }
+
+    fun hasOtherServicesThan(other: Appointment): Boolean {
+        return serviceCounts() != other.serviceCounts()
+    }
+
+    private fun serviceCounts(): Map<Uuid, Int> {
+        return services.groupingBy { it.id }.eachCount()
+    }
+
     fun requireEditable(now: Instant = Clock.System.now()) {
         when (status) {
             AppointmentStatus.CANCELLED -> throw AppointmentStatusError.AlreadyCancelled()

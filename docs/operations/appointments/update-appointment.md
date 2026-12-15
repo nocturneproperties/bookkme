@@ -49,7 +49,19 @@ people it concerns with one `AppointmentEvent.Reassigned` each (`recipientUserId
 another specialist now has it, the new employee that they have a new appointment, and the previous
 employee, unless their account was erased, that it went to someone else. Whoever made the change is not
 told, so an employee who takes an appointment themselves gets no notice. When nobody is left
-to tell, no event is sent. The business name and time zone come from `AppointmentSubscriptionDataSource.getBusinessSnapshot`, a plain read after both locks; a business that is no longer known answers 404 and nothing is written.
+to tell, no event is sent.
+
+An edit that keeps the employee but gives an upcoming appointment (`Appointment.isUpcoming`: still
+`SCHEDULED` and not started) a new start or other services (`Appointment.hasOtherServicesThan`, the
+same services in another order are no change) tells the client with one `AppointmentEvent.Changed`:
+the new start and end, the previous start, whether the services changed, and the service names. It is
+sent only when the client has an account and did not make the change themselves. A note-only edit,
+and any edit of a started, completed or no-show appointment, tells nobody. When the employee changes
+too, the client's `Reassigned` already carries the new time, so no `Changed` is sent and the client
+gets one notice. Reminders need nothing: a sent reminder is recorded for the start it was sent for,
+so a moved appointment is reminded about again for its new start.
+
+The business name and time zone come from `AppointmentSubscriptionDataSource.getBusinessSnapshot`, a plain read after both locks, done only when one of these events is sent; a business that is no longer known answers 404 and nothing is written.
 
 It runs in two transactions, so that no lock is held during the call to
 business and the booking transaction still takes its locks before its first
@@ -160,7 +172,12 @@ flowchart TD
     Reopen -- No --> Write[AppointmentDataSource.update rescheduled - replaces services and base_price_unscaled, final price stays the adjusted one if any, employee_removed_at cleared when the employee changes, never status, checkout, createdAt or requestedAt]
     Write --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id rescheduled dateEnd]
     Visit --> Moved{stored employee.id differs from the locked one?}
-    Moved -- No --> R200([200 Stored Appointment])
+    Moved -- No --> ClientTold{"date or services changed - service ids counted, order ignored - and stored appointment SCHEDULED and not started, and client.userId set and not the caller?"}
+    ClientTold -- No --> R200([200 Stored Appointment])
+    ClientTold -- Yes --> BizC[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId - plain read after the locks]
+    BizC -- missing --> R404b3([404 Error.NotFound - rolled back])
+    BizC -- found --> Changed["eventProducer.send AppointmentEvent.Changed clientUserId appointmentId businessId from to previousFrom servicesChanged timeZone businessName serviceNames"]
+    Changed --> R200
     Moved -- Yes --> Biz[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId - plain read after the locks]
     Biz -- missing --> R404b2([404 Error.NotFound - rolled back])
     Biz -- found --> Reassigned["Per recipient - CLIENT client.userId, EMPLOYEE new employee.userId, PREVIOUS_EMPLOYEE the previous one unless erased - when set and not the caller: eventProducer.send AppointmentEvent.Reassigned recipientUserId role appointmentId businessId from to timeZone businessName serviceNames"]
@@ -169,4 +186,5 @@ flowchart TD
 
 **Consumed by:** `AppointmentEvent.ClientVisitBooked` → [business: record the client's
 visit](../business/on-client-visit-booked.md). `AppointmentEvent.Reassigned` →
-[notifications: tell the client and both employees](../notifications/on-appointment-reassigned.md).
+[notifications: tell the client and both employees](../notifications/on-appointment-reassigned.md). `AppointmentEvent.Changed` →
+[notifications: tell the client](../notifications/on-appointment-changed.md).

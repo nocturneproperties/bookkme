@@ -630,6 +630,33 @@ internal class AppointmentEventTest {
     }
 
     @Test
+    fun `should round trip the changed event through protobuf`() = runUnitTest {
+        given()
+        val event = AppointmentEvent.Changed(
+            clientUserId = Uuid.random(),
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = Instant.parse("2099-03-05T14:30:00Z"),
+            to = Instant.parse("2099-03-05T15:00:00Z"),
+            previousFrom = Instant.parse("2099-03-04T10:00:00Z"),
+            servicesChanged = true,
+            timeZone = TimeZone.of("Europe/Kyiv"),
+            businessName = "Barbershop",
+            serviceNames = listOf("Haircut", "Beard"),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            AppointmentEvent.Changed.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.Changed.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+        assertEquals("appointment.changed", decoded.topic)
+    }
+
+    @Test
     fun `should not treat reminders as personal data`() = runUnitTest {
         given()
         val events: List<AppointmentEvent> = listOf(
