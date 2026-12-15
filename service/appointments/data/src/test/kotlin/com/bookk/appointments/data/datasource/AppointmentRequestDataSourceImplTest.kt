@@ -10,6 +10,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus.DECLINED
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus.PENDING
+import com.bookk.appointments.domain.api.entity.AssignedRequestRef
 import com.bookk.appointments.domain.api.entity.BookingPeriod
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
@@ -27,6 +28,7 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -595,7 +597,7 @@ internal class AppointmentRequestDataSourceImplTest {
         val created = suspendTransaction { fixture.sut.create(fixture.buildRequest(userId = userId)) }
 
         whenn()
-        suspendTransaction { fixture.sut.deleteForUser(userId) }
+        suspendTransaction { fixture.sut.deleteForClientUser(userId) }
         val found = suspendTransaction { fixture.sut.get(created.id) }
 
         then()
@@ -614,7 +616,7 @@ internal class AppointmentRequestDataSourceImplTest {
         val created = suspendTransaction { fixture.sut.create(request) }
 
         whenn()
-        suspendTransaction { fixture.sut.deleteForUser(userId) }
+        suspendTransaction { fixture.sut.deleteForClientUser(userId) }
         val found = suspendTransaction { fixture.sut.get(created.id) }
 
         then()
@@ -633,7 +635,7 @@ internal class AppointmentRequestDataSourceImplTest {
         val created = suspendTransaction { fixture.sut.create(request) }
 
         whenn()
-        suspendTransaction { fixture.sut.deleteForUser(userId) }
+        suspendTransaction { fixture.sut.deleteForClientUser(userId) }
         val found = suspendTransaction { fixture.sut.get(created.id) }
 
         then()
@@ -641,7 +643,7 @@ internal class AppointmentRequestDataSourceImplTest {
     }
 
     @Test
-    fun `should delete requests assigned to the deleted user as employee`() = runUnitTest {
+    fun `should delete answered requests assigned to the deleted user as employee`() = runUnitTest {
         given()
         val fixture = SutFixture()
         fixture.setup()
@@ -650,9 +652,10 @@ internal class AppointmentRequestDataSourceImplTest {
             it.copy(employee = it.employee.copy(userId = userId))
         }
         val created = suspendTransaction { fixture.sut.create(request) }
+        suspendTransaction { fixture.sut.decline(created.id, "Busy") }
 
         whenn()
-        suspendTransaction { fixture.sut.deleteForUser(userId) }
+        suspendTransaction { fixture.sut.deleteAnsweredAssignedTo(userId) }
         val found = suspendTransaction { fixture.sut.get(created.id) }
 
         then()
@@ -711,7 +714,7 @@ internal class AppointmentRequestDataSourceImplTest {
         val untouched = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
 
         whenn()
-        suspendTransaction { fixture.sut.deleteForUser(userId) }
+        suspendTransaction { fixture.sut.deleteForClientUser(userId) }
         val found = suspendTransaction { fixture.sut.get(untouched.id) }
 
         then()
@@ -725,7 +728,7 @@ internal class AppointmentRequestDataSourceImplTest {
         fixture.setup()
 
         whenn()
-        val result = runCatching { suspendTransaction { fixture.sut.deleteForUser(Uuid.random()) } }
+        val result = runCatching { suspendTransaction { fixture.sut.deleteForClientUser(Uuid.random()) } }
 
         then()
         assertTrue(result.isSuccess)
@@ -1254,5 +1257,125 @@ internal class AppointmentRequestDataSourceImplTest {
         val after = Clock.System.now()
         assertStampedBetween(before, after, suspendTransaction { fixture.sut.get(outdated.id) }?.resolvedAt)
         assertNull(suspendTransaction { fixture.sut.get(future.id) }?.resolvedAt)
+    }
+
+    @Test
+    fun `should give the pending requests assigned to the user for other clients with business and employee`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.setup()
+            val userId = Uuid.random()
+            val employee = EmployeeSnapshot.stub(userId = userId)
+            val pending = suspendTransaction { fixture.sut.create(fixture.buildRequest(employee = employee)) }
+            val declined = suspendTransaction { fixture.sut.create(fixture.buildRequest(employee = employee)) }
+            suspendTransaction { fixture.sut.decline(declined.id, "Busy") }
+            suspendTransaction {
+                val own = fixture.buildRequest(employee = employee)
+                fixture.sut.create(own.copy(client = own.client.copy(userId = userId)))
+            }
+            suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+
+            whenn()
+            val found = suspendTransaction { fixture.sut.getPendingAssignedToUserForUpdate(userId) }
+
+            then()
+            assertEquals(listOf(AssignedRequestRef(pending.id, fixture.businessId, employee.id)), found)
+        }
+
+    @Test
+    fun `should keep the pending requests assigned to the deleted employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val userId = Uuid.random()
+        val employee = EmployeeSnapshot.stub(userId = userId)
+        val pending = suspendTransaction { fixture.sut.create(fixture.buildRequest(employee = employee)) }
+
+        whenn()
+        suspendTransaction { fixture.sut.deleteAnsweredAssignedTo(userId) }
+
+        then()
+        assertEquals(PENDING, suspendTransaction { fixture.sut.get(pending.id) }?.status)
+    }
+
+    @Test
+    fun `should stamp the requests left without employee and only those`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val left = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val assigned = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+
+        whenn()
+        suspendTransaction { fixture.sut.markEmployeeRemoved(listOf(left.id)) }
+
+        then()
+        val stamps = suspendTransaction {
+            AppointmentRequestTable.select(AppointmentRequestTable.id, AppointmentRequestTable.employeeRemovedAt)
+                .associate { it[AppointmentRequestTable.id].value to it[AppointmentRequestTable.employeeRemovedAt] }
+        }
+        assertNotNull(stamps[left.id])
+        assertNull(stamps[assigned.id])
+    }
+
+    @Test
+    fun `should clear the stamp when a request left without employee gets another employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val left = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val kept = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        suspendTransaction { fixture.sut.markEmployeeRemoved(listOf(left.id, kept.id)) }
+
+        whenn()
+        suspendTransaction { fixture.sut.update(left.copy(employee = EmployeeSnapshot.stub())) }
+        suspendTransaction { fixture.sut.update(kept.copy(note = "Call the client")) }
+
+        then()
+        val stamps = suspendTransaction {
+            AppointmentRequestTable.select(AppointmentRequestTable.id, AppointmentRequestTable.employeeRemovedAt)
+                .associate { it[AppointmentRequestTable.id].value to it[AppointmentRequestTable.employeeRemovedAt] }
+        }
+        assertNull(stamps[left.id])
+        assertNotNull(stamps[kept.id])
+    }
+
+    @Test
+    fun `should keep the requests of other employees and the deleted employee's requests as client`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val userId = Uuid.random()
+        val otherEmployee = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        suspendTransaction { fixture.sut.decline(otherEmployee.id, "Busy") }
+        val asClient = suspendTransaction {
+            fixture.sut.create(fixture.buildRequest().let { it.copy(client = it.client.copy(userId = userId)) })
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.deleteAnsweredAssignedTo(userId) }
+
+        then()
+        assertNotNull(suspendTransaction { fixture.sut.get(otherEmployee.id) })
+        assertNotNull(suspendTransaction { fixture.sut.get(asClient.id) })
+    }
+
+    @Test
+    fun `should keep requests assigned to the deleted user when erasing them as client`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val userId = Uuid.random()
+        val assigned = suspendTransaction {
+            fixture.sut.create(fixture.buildRequest(employee = EmployeeSnapshot.stub(userId = userId)))
+        }
+        suspendTransaction { fixture.sut.decline(assigned.id, "Busy") }
+
+        whenn()
+        suspendTransaction { fixture.sut.deleteForClientUser(userId) }
+
+        then()
+        assertNotNull(suspendTransaction { fixture.sut.get(assigned.id) })
     }
 }

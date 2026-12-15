@@ -63,6 +63,7 @@ internal class NotificationEventHandlerEventTest {
             KafkaTestBroker.createTopic(AppointmentEvent.RequestRejected.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.Cancelled.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.CancelledForDeletedClient.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AppointmentEvent.LeftWithoutEmployee.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(BusinessEvent.EmployeeInvitationRedeemed.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.Reminder.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.EmployeeReminder.TOPIC, partitions = 3)
@@ -445,6 +446,32 @@ internal class NotificationEventHandlerEventTest {
 
         then()
         coVerify(exactly = 1) { fixture.sendNotification(employeeUserId, any()) }
+    }
+
+    @Test
+    fun `should notify the recipient when appointments are left without employee`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val recipientUserId = Uuid.random()
+        val arrived = fixture.awaitNotificationTo(recipientUserId)
+
+        whenn()
+        publishAndAwait(
+            fixture,
+            arrived,
+            AppointmentEvent.LeftWithoutEmployee(
+                recipientUserId = recipientUserId,
+                businessId = Uuid.random(),
+                businessName = "Salon",
+                employeeId = Uuid.random(),
+                appointmentCount = 2,
+                requestCount = 1,
+            ),
+            typeOf<AppointmentEvent.LeftWithoutEmployee>(),
+        )
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification(recipientUserId, any()) }
     }
 
     @Test

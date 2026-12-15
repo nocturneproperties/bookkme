@@ -38,6 +38,7 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     val createdAt by AppointmentRequestTable.createdAt
     var updatedAt by AppointmentRequestTable.updatedAt
     var resolvedAt by AppointmentRequestTable.resolvedAt
+    var employeeRemovedAt by AppointmentRequestTable.employeeRemovedAt
 
     fun domain(snapshot: DecryptedSnapshot): AppointmentRequest {
         val client = snapshot.client
@@ -112,6 +113,7 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         ) = findByIdAndUpdate(request.id) {
             it.initiatorUserId = request.initiatorUserId
             it.businessId = EntityID(request.businessId, table = AppointmentBusinessTable)
+            if (it.employeeId != request.employee.id) it.employeeRemovedAt = null
             it.employeeId = request.employee.id
             it.employeeUserId = request.employee.userId
             it.clientId = request.client.id

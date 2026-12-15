@@ -292,6 +292,7 @@ internal class AppointmentDataSourceImpl(
                         AppointmentTable.status.eq(AppointmentStatus.SCHEDULED)
                             .and(AppointmentTable.dateEnd.less(now.startOfLocalDay(TimeZone.of(timeZoneId))))
                             .and(AppointmentTable.businessId.inList(businessIds))
+                            .and(AppointmentTable.employeeRemovedAt.isNull())
                     },
                 ) {
                     it[AppointmentTable.status] = AppointmentStatus.COMPLETED
@@ -387,6 +388,15 @@ internal class AppointmentDataSourceImpl(
             }
             .forUpdate()
             .map { it[AppointmentTable.id].value }
+    }
+
+    override suspend fun markEmployeeRemoved(ids: Collection<Uuid>) {
+        if (ids.isEmpty()) return
+        dbQuery {
+            AppointmentTable.update(where = { AppointmentTable.id inList ids }) {
+                it[employeeRemovedAt] = Clock.System.now()
+            }
+        }
     }
 
     override suspend fun reassignClients(

@@ -10,6 +10,7 @@ import com.bookk.appointments.data.orm.table.AppointmentRequestTable
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
+import com.bookk.appointments.domain.api.entity.AssignedRequestRef
 import com.bookk.appointments.domain.api.entity.BookingPeriod
 import com.bookk.appointments.domain.api.entity.ClientContact
 import com.bookk.appointments.domain.api.entity.HistoryOrder
@@ -244,12 +245,47 @@ internal class AppointmentRequestDataSourceImpl(
             .toSet()
     }
 
-    override suspend fun deleteForUser(userId: Uuid) = dbQuery<Unit> {
-        AppointmentRequestTable.deleteWhere {
-            (AppointmentRequestTable.clientUserId eq userId) or (AppointmentRequestTable.employeeUserId eq userId)
+    override suspend fun getPendingAssignedToUserForUpdate(employeeUserId: Uuid): List<AssignedRequestRef> = dbQuery {
+        AppointmentRequestTable
+            .select(AppointmentRequestTable.id, AppointmentRequestTable.businessId, AppointmentRequestTable.employeeId)
+            .where { pendingAssignedTo(employeeUserId) }
+            .orderBy(AppointmentRequestTable.id)
+            .forUpdate()
+            .map {
+                AssignedRequestRef(
+                    id = it[AppointmentRequestTable.id].value,
+                    businessId = it[AppointmentRequestTable.businessId].value,
+                    employeeId = it[AppointmentRequestTable.employeeId],
+                )
+            }
+    }
+
+    private fun pendingAssignedTo(employeeUserId: Uuid): Op<Boolean> {
+        return (AppointmentRequestTable.employeeUserId eq employeeUserId) and
+            (AppointmentRequestTable.clientUserId neq employeeUserId) and
+            (AppointmentRequestTable.status eq AppointmentRequestStatus.PENDING)
+    }
+
+    override suspend fun markEmployeeRemoved(ids: Collection<Uuid>) {
+        if (ids.isEmpty()) return
+        dbQuery {
+            AppointmentRequestTable.update(where = { AppointmentRequestTable.id inList ids }) {
+                it[employeeRemovedAt] = Clock.System.now()
+            }
         }
-        AppointmentRequestTable.update(where = { AppointmentRequestTable.initiatorUserId eq userId }) {
+    }
+
+    override suspend fun deleteForClientUser(clientUserId: Uuid) = dbQuery<Unit> {
+        AppointmentRequestTable.deleteWhere { AppointmentRequestTable.clientUserId eq clientUserId }
+        AppointmentRequestTable.update(where = { AppointmentRequestTable.initiatorUserId eq clientUserId }) {
             it[initiatorUserId] = Uuid.NIL
+        }
+    }
+
+    override suspend fun deleteAnsweredAssignedTo(employeeUserId: Uuid) = dbQuery<Unit> {
+        AppointmentRequestTable.deleteWhere {
+            (AppointmentRequestTable.employeeUserId eq employeeUserId) and
+                (AppointmentRequestTable.status neq AppointmentRequestStatus.PENDING)
         }
     }
 

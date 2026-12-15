@@ -40,6 +40,7 @@ the account deletion was scheduled.
 | Your appointment is coming up | The client | `appointment:<appointmentId>` | `appointment.reminder` | `appointmentId`, `businessId` |
 | Your next appointment starts soon | The assigned employee | `appointment:<appointmentId>` | `appointment.employee_reminder` | `appointmentId`, `businessId` |
 | Your day tomorrow | The employee | `appointment_day:<businessId>:<date>` | `appointment.employee_day_summary` | `businessId`, `date` |
+| Appointments and requests left without an employee because the employee deleted their account | The business owner and everyone allowed to update appointments | `employee:<employeeId>` | `appointment.left_without_employee` | `businessId`, `employeeId` |
 | Employee joined through an invitation | Whoever sent the invitation | `employee:<employeeId>` | `employee.invitation_redeemed` | `businessId`, `employeeId` |
 | Business data export ready | The business owner | `business_data_export:<businessId>` | `account.business_data_export_ready` | `businessId` |
 | Personal data export ready | The account holder | `data_export` | `account.data_export_ready` | none |

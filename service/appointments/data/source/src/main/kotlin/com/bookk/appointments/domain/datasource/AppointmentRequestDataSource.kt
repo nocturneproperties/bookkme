@@ -2,6 +2,7 @@ package com.bookk.appointments.domain.datasource
 
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
+import com.bookk.appointments.domain.api.entity.AssignedRequestRef
 import com.bookk.appointments.domain.api.entity.ClientContact
 import com.bookk.appointments.domain.api.entity.OwnAppointmentRequestFilter
 import com.bookk.appointments.domain.api.entity.PendingRequestRef
@@ -42,7 +43,10 @@ interface AppointmentRequestDataSource {
     suspend fun getClientIdsOfUserForUpdate(clientUserId: Uuid): Set<Uuid>
     suspend fun getPendingOfClientUserForUpdate(clientUserId: Uuid): List<PendingRequestRef>
     suspend fun getPendingOfClientForUpdate(businessId: Uuid, clientId: Uuid): List<PendingRequestRef>
-    suspend fun deleteForUser(userId: Uuid)
+    suspend fun getPendingAssignedToUserForUpdate(employeeUserId: Uuid): List<AssignedRequestRef>
+    suspend fun markEmployeeRemoved(ids: Collection<Uuid>)
+    suspend fun deleteForClientUser(clientUserId: Uuid)
+    suspend fun deleteAnsweredAssignedTo(employeeUserId: Uuid)
     suspend fun deleteForClient(businessId: Uuid, clientId: Uuid)
     suspend fun reassignClients(businessId: Uuid, fromClientIds: Collection<Uuid>, toClientId: Uuid)
     suspend fun linkClientUser(businessId: Uuid, clientId: Uuid, userId: Uuid)

@@ -57,7 +57,9 @@ Registered in `registerAppointmentsJobs` (`AppointmentsMicroservice.kt`).
 used by a business with the setting enabled, `markCompleted(now)` calculates
 the start of the current local date with `atStartOfDayIn`. Scheduled appointments
 whose `dateEnd` is strictly before that instant become `COMPLETED`, with
-`completedBy = SYSTEM`. This handles daylight-saving changes and offsets
+`completedBy = SYSTEM`, except those left without an employee by an erased
+account (`employee_removed_at` set), which are never counted as a visit
+automatically: staff resolve them by hand or they become `UNRESOLVED` below. This handles daylight-saving changes and offsets
 without relying on the database's timezone configuration. A visit crossing
 midnight belongs to the day it ends; an appointment ending exactly at midnight
 belongs to the new day and waits until that day has passed.
@@ -175,7 +177,8 @@ A reminder whose time passed before the appointment was booked or last changed
 (`updated_at`, else `created_at`) is skipped, so a booking made 30 minutes
 ahead gets no 1-hour reminder, while its later offsets still fire. Suspended
 employees (`appointment_permission_grants.suspended`) get no employee reminders
-or summaries.
+or summaries, and neither do appointments left without an employee by an erased
+account (`employee_removed_at` set); their clients still get theirs.
 
 Every reminder is claimed before its event is sent, with an `INSERT IGNORE` on
 the claim table's primary key in the same transaction as the outbox write:

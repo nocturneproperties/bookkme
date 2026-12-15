@@ -1,6 +1,7 @@
 package com.bookk.appointments.domain.impl.operation
 
 import com.bookk.appointments.domain.api.entity.Appointment
+import com.bookk.appointments.domain.api.entity.AssignedRequestRef
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.entity.PendingRequestRef
 import com.bookk.appointments.domain.api.operation.DeleteUserAppointmentData
@@ -36,79 +37,102 @@ internal class DeleteUserAppointmentDataImpl(
     private val subjectKeys: SubjectKeys,
     private val transactionManager: TransactionManager,
 ) : DeleteUserAppointmentData {
+
     override suspend fun invoke(userId: Uuid): Result<Unit> = transactionManager.transaction {
         deletedUserDataSource.markDeleted(userId)
         val erasure = select(userId)
-        delete(userId, erasure)
-        notifyCancellations(userId, erasure)
-        eventProducer.sendRequestsResolved(erasure.pendingRequests)
-        subjectKeys.shredAll(erasure.subjectIds)
+
+        deleteClientData(userId, erasure.client)
+        deleteBusinessData(userId, erasure.business)
+
+        notifyClientErasure(erasure.client, erasure.businesses)
+        notifyBusinessErasure(userId, erasure.business, erasure.businesses)
+
+        subjectKeys.shredAll(erasure.subjectIds(userId))
     }
 
     private suspend fun select(userId: Uuid): UserErasure {
         val upcomingIds = appointmentDataSource.getUpcomingIdsOfUserForUpdate(userId, Clock.System.now())
-        val appointmentClientIds = appointmentDataSource.getClientIdsOfUserForUpdate(userId)
-        val clientIds = appointmentClientIds + requestDataSource.getClientIdsOfUserForUpdate(userId)
-        val pendingRequests = requestDataSource.getPendingOfClientUserForUpdate(userId)
-        val ownedBusinessIds = subscriptionDataSource.getBusinessIdsOwnedByForUpdate(userId)
-        val ownedBusinessClientIds = subscriptionDataSource.getClientIdsForUpdate(ownedBusinessIds)
-        val upcoming = appointmentDataSource.getAllByIds(upcomingIds)
-        return UserErasure(
-            upcoming = upcoming,
-            businesses = businessesToNotify(userId, upcoming),
-            ownedBusinessIds = ownedBusinessIds,
-            pendingRequests = pendingRequests,
-            appointmentClientIds = appointmentClientIds,
-            subjectIds = setOf(userId) + clientIds + ownedBusinessClientIds,
+        val clientRows = lockClientRows(userId)
+        val businessRows = lockBusinessRows(userId)
+        val (booked, served) = appointmentDataSource.getAllByIds(upcomingIds).partition { it.client.userId == userId }
+        val client = clientErasure(userId, clientRows, booked)
+        val business = businessErasure(businessRows, served)
+        val businesses = businessSnapshots(client.notifiedBusinessIds + business.notifiedBusinessIds)
+        return UserErasure(client, business, businesses)
+    }
+
+    private suspend fun lockClientRows(userId: Uuid): LockedClientRows {
+        return LockedClientRows(
+            appointmentClientIds = appointmentDataSource.getClientIdsOfUserForUpdate(userId),
+            requestClientIds = requestDataSource.getClientIdsOfUserForUpdate(userId),
+            pendingRequests = requestDataSource.getPendingOfClientUserForUpdate(userId),
         )
     }
 
-    private suspend fun businessesToNotify(userId: Uuid, upcoming: List<Appointment>): Map<Uuid, BusinessSnapshot> {
-        val businessIds = upcoming.filterNot { it.isOwnBookingOf(userId) }.map { it.businessId }.distinct()
-        return businessIds.mapNotNull { businessId ->
+    private suspend fun lockBusinessRows(userId: Uuid): LockedBusinessRows {
+        val assignedRequests = requestDataSource.getPendingAssignedToUserForUpdate(userId)
+        val ownedBusinessIds = subscriptionDataSource.getBusinessIdsOwnedByForUpdate(userId)
+        val ownedBusinessClientIds = subscriptionDataSource.getClientIdsForUpdate(ownedBusinessIds)
+        return LockedBusinessRows(assignedRequests, ownedBusinessIds, ownedBusinessClientIds)
+    }
+
+    private fun clientErasure(userId: Uuid, rows: LockedClientRows, booked: List<Appointment>): ClientErasure {
+        val bookedWithOthers = booked.filterNot { it.employee.userId == userId }
+        return ClientErasure(rows, booked, bookedWithOthers)
+    }
+
+    private suspend fun businessErasure(rows: LockedBusinessRows, served: List<Appointment>): BusinessErasure {
+        val owned = rows.ownedBusinessIds.toSet()
+        val (cancelled, unassigned) = served.partition { it.businessId in owned }
+        val unassignedRequests = rows.assignedRequests.filterNot { it.businessId in owned }
+        val unassignedBusinessIds = (unassigned.map { it.businessId } + unassignedRequests.map { it.businessId })
+            .distinct()
+        val allowedToUpdate = appointmentPermissionDataSource.getUserIdsAllowedToUpdate(unassignedBusinessIds)
+        return BusinessErasure(rows, cancelled, unassigned, unassignedRequests, allowedToUpdate)
+    }
+
+    private suspend fun businessSnapshots(businessIds: List<Uuid>): Map<Uuid, BusinessSnapshot> {
+        return businessIds.distinct().mapNotNull { businessId ->
             subscriptionDataSource.getBusinessSnapshot(businessId) ?: run {
                 deleteUserAppointmentDataLogger.error(
-                    "No business with id $businessId exists, nobody is notified of the cancellations",
+                    "No business with id $businessId exists, nobody is notified of the user's appointments",
                 )
                 null
             }
         }.associateBy { it.id }
     }
 
-    private suspend fun delete(userId: Uuid, erasure: UserErasure) {
-        val (asClient, asEmployee) = erasure.upcoming.partition { it.client.userId == userId }
-        val clientCancellations =
-            appointmentDataSource.cancelAll(asClient.map { it.id }, ACCOUNT_DELETED_CANCELLATION_REASON)
-        val employeeCancellations =
-            appointmentDataSource.cancelAll(asEmployee.map { it.id }, EMPLOYEE_DELETED_CANCELLATION_REASON)
+    private suspend fun deleteClientData(userId: Uuid, client: ClientErasure) {
+        val cancellations =
+            appointmentDataSource.cancelAll(client.booked.map { it.id }, ACCOUNT_DELETED_CANCELLATION_REASON)
         appointmentDataSource.anonymizeClientUser(userId)
-        statsDataSource.recordAll(clientCancellations + employeeCancellations)
-        statsDataSource.deleteForClients(erasure.appointmentClientIds)
+        statsDataSource.recordAll(cancellations)
+        statsDataSource.deleteForClients(client.rows.appointmentClientIds)
         appointmentDataSource.unlinkInitiator(userId)
-        requestDataSource.deleteForUser(userId)
-        appointmentPermissionDataSource.deleteForUser(userId)
+        requestDataSource.deleteForClientUser(userId)
         savedBusinessDataSource.deleteForUser(userId)
-        subscriptionDataSource.detachBusinesses(erasure.ownedBusinessIds)
     }
 
-    private suspend fun notifyCancellations(userId: Uuid, erasure: UserErasure) {
-        erasure.upcoming.filterNot { it.isOwnBookingOf(userId) }.forEach { appointment ->
-            val business = erasure.businesses[appointment.businessId] ?: return@forEach
-            if (appointment.client.userId == userId) {
-                eventProducer.send(employeeNotification(appointment, business))
-            } else {
-                releaseAppointmentOfDeletedEmployee(appointment, business)
-            }
+    private suspend fun deleteBusinessData(userId: Uuid, business: BusinessErasure) {
+        val cancellations =
+            appointmentDataSource.cancelAll(business.cancelled.map { it.id }, EMPLOYEE_DELETED_CANCELLATION_REASON)
+        statsDataSource.recordAll(cancellations)
+        appointmentDataSource.markEmployeeRemoved(business.unassigned.map { it.id })
+        requestDataSource.markEmployeeRemoved(business.unassignedRequests.map { it.id })
+        requestDataSource.deleteAnsweredAssignedTo(userId)
+        appointmentPermissionDataSource.deleteForUser(userId)
+        subscriptionDataSource.detachBusinesses(business.rows.ownedBusinessIds)
+    }
+
+    private suspend fun notifyClientErasure(client: ClientErasure, businesses: Map<Uuid, BusinessSnapshot>) {
+        client.bookedWithOthers.forEach { appointment ->
+            val business = businesses[appointment.businessId] ?: return@forEach
+            eventProducer.send(employeeNotification(appointment, business))
         }
-    }
-
-    private suspend fun releaseAppointmentOfDeletedEmployee(appointment: Appointment, business: BusinessSnapshot) {
-        val clientUserId = appointment.client.userId ?: return
-        eventProducer.send(clientNotification(clientUserId, appointment, business))
-    }
-
-    private fun Appointment.isOwnBookingOf(userId: Uuid): Boolean {
-        return client.userId == userId && employee.userId == userId
+        client.rows.pendingRequests.forEach { request ->
+            eventProducer.send(AppointmentEvent.RequestResolved(request.id, request.employeeUserId))
+        }
     }
 
     private fun employeeNotification(
@@ -124,6 +148,23 @@ internal class DeleteUserAppointmentDataImpl(
             appointmentId = appointment.id,
             businessId = appointment.businessId,
         )
+    }
+
+    private suspend fun notifyBusinessErasure(
+        userId: Uuid,
+        business: BusinessErasure,
+        businesses: Map<Uuid, BusinessSnapshot>,
+    ) {
+        notifyCancelledClients(business.cancelled, businesses)
+        notifyLeftWithoutEmployee(userId, business, businesses)
+    }
+
+    private suspend fun notifyCancelledClients(cancelled: List<Appointment>, businesses: Map<Uuid, BusinessSnapshot>) {
+        cancelled.forEach { appointment ->
+            val business = businesses[appointment.businessId] ?: return@forEach
+            val clientUserId = appointment.client.userId ?: return@forEach
+            eventProducer.send(clientNotification(clientUserId, appointment, business))
+        }
     }
 
     private fun clientNotification(
@@ -146,14 +187,96 @@ internal class DeleteUserAppointmentDataImpl(
         )
     }
 
+    private suspend fun notifyLeftWithoutEmployee(
+        userId: Uuid,
+        business: BusinessErasure,
+        businesses: Map<Uuid, BusinessSnapshot>,
+    ) {
+        business.unassignedByEmployee().forEach { (employment, counts) ->
+            val snapshot = businesses[employment.businessId] ?: return@forEach
+            recipientsOf(snapshot, business.allowedToUpdate, userId).forEach { recipientUserId ->
+                eventProducer.send(leftWithoutEmployee(recipientUserId, snapshot, employment, counts))
+            }
+        }
+    }
+
+    private fun recipientsOf(
+        business: BusinessSnapshot,
+        allowedToUpdate: Map<Uuid, Set<Uuid>>,
+        erasedUserId: Uuid,
+    ): Set<Uuid> {
+        return setOf(business.ownerUserId) + allowedToUpdate[business.id].orEmpty() - erasedUserId
+    }
+
+    private fun leftWithoutEmployee(
+        recipientUserId: Uuid,
+        business: BusinessSnapshot,
+        employment: Employment,
+        counts: UnassignedCounts,
+    ): AppointmentEvent.LeftWithoutEmployee {
+        return AppointmentEvent.LeftWithoutEmployee(
+            recipientUserId = recipientUserId,
+            businessId = business.id,
+            businessName = business.name,
+            employeeId = employment.employeeId,
+            appointmentCount = counts.appointments,
+            requestCount = counts.requests,
+        )
+    }
+
     private class UserErasure(
-        val upcoming: List<Appointment>,
+        val client: ClientErasure,
+        val business: BusinessErasure,
         val businesses: Map<Uuid, BusinessSnapshot>,
-        val ownedBusinessIds: List<Uuid>,
-        val pendingRequests: List<PendingRequestRef>,
+    ) {
+        fun subjectIds(userId: Uuid): Set<Uuid> {
+            val clientIds = client.rows.appointmentClientIds + client.rows.requestClientIds
+            return setOf(userId) + clientIds + business.rows.ownedBusinessClientIds
+        }
+    }
+
+    private class LockedClientRows(
         val appointmentClientIds: Set<Uuid>,
-        val subjectIds: Set<Uuid>,
+        val requestClientIds: Set<Uuid>,
+        val pendingRequests: List<PendingRequestRef>,
     )
+
+    private class ClientErasure(
+        val rows: LockedClientRows,
+        val booked: List<Appointment>,
+        val bookedWithOthers: List<Appointment>,
+    ) {
+        val notifiedBusinessIds: List<Uuid> = bookedWithOthers.map { it.businessId }
+    }
+
+    private class LockedBusinessRows(
+        val assignedRequests: List<AssignedRequestRef>,
+        val ownedBusinessIds: List<Uuid>,
+        val ownedBusinessClientIds: Set<Uuid>,
+    )
+
+    private class BusinessErasure(
+        val rows: LockedBusinessRows,
+        val cancelled: List<Appointment>,
+        val unassigned: List<Appointment>,
+        val unassignedRequests: List<AssignedRequestRef>,
+        val allowedToUpdate: Map<Uuid, Set<Uuid>>,
+    ) {
+        val notifiedBusinessIds: List<Uuid> =
+            (cancelled + unassigned).map { it.businessId } + unassignedRequests.map { it.businessId }
+
+        fun unassignedByEmployee(): Map<Employment, UnassignedCounts> {
+            val appointments = unassigned.groupingBy { Employment(it.businessId, it.employee.id) }.eachCount()
+            val requests = unassignedRequests.groupingBy { Employment(it.businessId, it.employeeId) }.eachCount()
+            return (appointments.keys + requests.keys).associateWith {
+                UnassignedCounts(appointments = appointments[it] ?: 0, requests = requests[it] ?: 0)
+            }
+        }
+    }
+
+    private data class Employment(val businessId: Uuid, val employeeId: Uuid)
+
+    private class UnassignedCounts(val appointments: Int, val requests: Int)
 
     companion object {
         const val ACCOUNT_DELETED_CANCELLATION_REASON = "User deleted their account"

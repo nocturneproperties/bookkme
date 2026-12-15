@@ -96,7 +96,7 @@ erDiagram
         uuid initiator_user_id "logical FK -> user.profile.id of whoever booked; non-unique index with business_id, date_start"
         uuid business_id FK
         uuid employee_id "logical FK -> business.employee.id; non-unique index with date_end (employee busy time: booking checks and free slots)"
-        uuid employee_user_id "indexed; logical FK -> user.profile.id (employee's own userId); what account deletion cancels and renames by"
+        uuid employee_user_id "indexed; logical FK -> user.profile.id (employee's own userId); what account deletion finds the employee's rows by; kept after erasure"
         bytes employee_name_encrypted "nullable; under the employee_user_id key, NULL when erased"
         uuid client_id "logical FK -> business.client.id"
         uuid client_user_id "nullable, non-unique index with date_start (the client's own history pages); logical FK -> user.profile.id of the client's own account, empty for a client without one or once erased; who client notifications go to, and what account deletion erases by"
@@ -118,6 +118,7 @@ erDiagram
         int price_scale "scale of both prices below"
         long base_price_unscaled "sum of the booked services (APPOINTMENT_SERVICES), rewritten whenever they change"
         long final_price_unscaled "the price adjustment's price when there is one, else base_price_unscaled; the analytics amounts"
+        timestamp employee_removed_at "nullable; set when the employee's account is erased while the appointment is upcoming and SCHEDULED in a business they don't own, cleared when an update gives it another employee; such rows are never completed automatically and get no employee reminders"
         timestamp createdAt "insert time, exposed as Appointment.createdAt; kept by rescheduling"
         timestamp updatedAt
     }
@@ -169,7 +170,7 @@ erDiagram
         uuid initiator_user_id "logical FK -> user.profile.id of whoever booked; non-unique indexes with business_id, date_start and with date_start (the client's own request history pages)"
         uuid business_id FK
         uuid employee_id "logical FK -> business.employee.id"
-        uuid employee_user_id "indexed; logical FK -> user.profile.id (employee's own userId); what account deletion cancels and renames by"
+        uuid employee_user_id "indexed; logical FK -> user.profile.id (employee's own userId); what account deletion finds the employee's rows by; kept after erasure"
         bytes employee_name_encrypted "nullable; under the employee_user_id key, NULL when erased"
         uuid client_id "logical FK -> business.client.id"
         uuid client_user_id "NOT NULL, indexed; logical FK -> user.profile.id of the client's own account, the user who booked the request (only a client books one, for themselves); who client notifications go to, and what account deletion deletes the request by"
@@ -184,6 +185,7 @@ erDiagram
         string decline_reason
         timestamp resolved_at "nullable; set when status leaves PENDING (approved, declined, withdrawn or outdated); rows before 0.23.0 backfilled from updatedAt"
         boolean expired "true only when appointments-deleteOutdatedRequests cancelled the request because its slot passed unanswered; withdrawn ones stay false; rows before 0.23.0 backfilled as cancelled with resolved_at after date_end"
+        timestamp employee_removed_at "nullable; set when the employee's account is erased while the request is PENDING for another client in a business they don't own, cleared when an update gives it another employee"
         timestamp createdAt "insert time, exposed as AppointmentRequest.createdAt"
         timestamp updatedAt
     }

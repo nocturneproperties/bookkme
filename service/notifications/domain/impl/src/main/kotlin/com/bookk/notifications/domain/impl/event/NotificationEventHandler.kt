@@ -103,6 +103,11 @@ internal class NotificationEventHandler(
             ) { event: AppointmentEvent.CancelledForDeletedClient ->
                 sendNotification(event.employeeUserId, event.notification)
             }
+            .registerResultReceiver(
+                AppointmentEvent.LeftWithoutEmployee.TOPIC,
+            ) { event: AppointmentEvent.LeftWithoutEmployee ->
+                sendNotification(event.recipientUserId, event.notification)
+            }
             .registerResultReceiver(AppointmentEvent.Reminder.TOPIC) { event: AppointmentEvent.Reminder ->
                 sendNotification(event.clientUserId, event.notification)
             }

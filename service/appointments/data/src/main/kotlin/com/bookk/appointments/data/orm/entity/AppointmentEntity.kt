@@ -54,6 +54,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var priceScale by AppointmentTable.priceScale
     var basePriceUnscaled by AppointmentTable.basePriceUnscaled
     var finalPriceUnscaled by AppointmentTable.finalPriceUnscaled
+    var employeeRemovedAt by AppointmentTable.employeeRemovedAt
 
     fun domain(snapshot: DecryptedSnapshot): Appointment {
         val client = snapshot.client
@@ -160,6 +161,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         ) = findByIdAndUpdate(appointment.id) {
             it.initiatorUserId = appointment.initiatorUserId
             it.businessId = EntityID(appointment.businessId, table = AppointmentBusinessTable)
+            if (it.employeeId != appointment.employee.id) it.employeeRemovedAt = null
             it.employeeId = appointment.employee.id
             it.employeeUserId = appointment.employee.userId
             it.clientId = appointment.client.id

@@ -565,4 +565,53 @@ internal class AppointmentReminderDataSourceImplTest {
     private fun Schedule.withSortedHours(): Schedule {
         return copy(days = days.mapValues { (_, day) -> day.copy(workingTime = day.workingTime.sortedBy { it.from }) })
     }
+
+    @Test
+    fun `should not remind the erased employee of an appointment left without employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val business = fixture.business()
+        val left = fixture.book(business.id)
+        val assigned = fixture.book(business.id)
+        suspendTransaction { fixture.appointmentSut.markEmployeeRemoved(listOf(left.id)) }
+
+        whenn()
+        val candidates = fixture.employeeCandidates()
+
+        then()
+        assertEquals(listOf(assigned.id), candidates.map { it.appointmentId })
+    }
+
+    @Test
+    fun `should leave appointments left without employee out of the day summaries`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val business = fixture.business()
+        val erased = Uuid.random()
+        val waiting = Uuid.random()
+        val left = fixture.book(business.id, employeeUserId = erased)
+        fixture.book(business.id, employeeUserId = waiting)
+        suspendTransaction { fixture.appointmentSut.markEmployeeRemoved(listOf(left.id)) }
+
+        whenn()
+        val days = fixture.employeeDays(listOf(business.id))
+
+        then()
+        assertEquals(listOf(waiting), days.map { it.employeeUserId })
+    }
+
+    @Test
+    fun `should still remind the client of an appointment left without employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val business = fixture.business()
+        val left = fixture.book(business.id)
+        suspendTransaction { fixture.appointmentSut.markEmployeeRemoved(listOf(left.id)) }
+
+        whenn()
+        val candidates = fixture.clientCandidates()
+
+        then()
+        assertEquals(listOf(left.id), candidates.map { it.appointmentId })
+    }
 }

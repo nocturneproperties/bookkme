@@ -132,6 +132,24 @@ interface AppointmentEvent : EventStreaming.Event<String> {
     }
 
     @Serializable
+    data class LeftWithoutEmployee(
+        @ProtoNumber(1) val recipientUserId: Uuid,
+        @ProtoNumber(2) val businessId: Uuid,
+        @ProtoNumber(3) val businessName: String,
+        @ProtoNumber(4) val employeeId: Uuid,
+        @ProtoNumber(5) val appointmentCount: Int,
+        @ProtoNumber(6) val requestCount: Int,
+        @ProtoNumber(7) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AppointmentEvent {
+        @ProtoNumber(8)
+        override val topic: String = TOPIC
+
+        companion object {
+            const val TOPIC = "appointment.left_without_employee"
+        }
+    }
+
+    @Serializable
     data class Reminder(
         @ProtoNumber(1) val clientUserId: Uuid,
         @ProtoNumber(2) val appointmentId: Uuid,

@@ -530,6 +530,29 @@ internal class AppointmentEventTest {
     }
 
     @Test
+    fun `should round trip the left without employee event through protobuf`() = runUnitTest {
+        given()
+        val event = AppointmentEvent.LeftWithoutEmployee(
+            recipientUserId = Uuid.random(),
+            businessId = Uuid.random(),
+            businessName = "Barbershop",
+            employeeId = Uuid.random(),
+            appointmentCount = 3,
+            requestCount = 1,
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            AppointmentEvent.LeftWithoutEmployee.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.LeftWithoutEmployee.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+        assertEquals("appointment.left_without_employee", decoded.topic)
+    }
+
+    @Test
     fun `should not treat reminders as personal data`() = runUnitTest {
         given()
         val events: List<AppointmentEvent> = listOf(

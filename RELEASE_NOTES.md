@@ -1,5 +1,27 @@
 # Release notes
 
+## 0.24.0
+
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, and tells the business about them.
+
+### Clients
+
+- When an employee deletes their account, their upcoming appointments and pending requests in a business they don't own are no longer cancelled or deleted: they stay scheduled or pending, and the client is not told.
+- Such rows read with an empty employee name and `employee.erased` set; the app shows a scheduled appointment or pending request like that as needing an employee, and gives it to another employee with `PUT /api/appointments/{id}`.
+- The owner and everyone allowed to update appointments get the new shown push `appointment.left_without_employee` (key `employee:<employeeId>`, data `businessId`, `employeeId`), with email and Telegram forms, under the business appointments switch; on tap, list that employee's appointments and requests with the `employeeId` history filter.
+- An appointment left without an employee is never completed automatically and its employee gets no reminders; staff complete, mark or cancel it by hand, or it becomes `UNRESOLVED` 7 days after its end. Its client still gets their reminders.
+- In a business the deleted user owns, their appointments are still cancelled and clients told, since the business is deleted with the account.
+
+### Services
+
+- New event `appointment.left_without_employee`, sent by appointments when an account is erased and consumed by notifications.
+- Appointments migration `V17` adds `appointment.employee_removed_at` and `appointment_request.employee_removed_at`.
+
+### Upgrade
+
+- Release an app version that shows appointments and requests without an employee and opens the new push; older apps show them with an empty employee name.
+- The BookkMe privacy policy, DPA and record of processing should say that a deleted employee's upcoming appointments stay with the business for reassignment; update them with this release.
+
 ## 0.23.0
 
 Changes since `monolith/0.22.0`. Lets the staff who provide a service be chosen when the service is created or edited, and sends appointment reminders to clients at the times their business chooses and to employees who turn them on as an evening summary of tomorrow and 15 minutes before each appointment, splits the notification settings into personal and business switches, records when appointments and requests were created, requested and resolved, numbers the fields in the API documentation, and serves per-day analytics totals and client visit history for the business app, reads up to 100 clients by id at once and counts the owner's new clients by source and clients with an account, gives more booking rejections their own error code, records the group name each service was booked under, keeps a client's name, phone and email current on all their appointments and requests, and lets a service group be renamed.
