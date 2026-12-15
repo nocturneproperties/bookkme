@@ -23,6 +23,7 @@ internal class AppointmentReassignedNotificationTest {
     private fun event(serviceNames: List<String> = listOf("Haircut")) = AppointmentEvent.Reassigned(
         clientUserId = Uuid.random(),
         employeeUserId = Uuid.random(),
+        previousEmployeeUserId = Uuid.random(),
         appointmentId = appointmentId,
         businessId = businessId,
         from = Instant.parse("2027-03-11T14:30:00Z"),
@@ -203,5 +204,86 @@ internal class AppointmentReassignedNotificationTest {
         assertEquals("Masz nową wizytę", push.title)
         assertEquals("Haircut w Barbershop — $whenText", push.body)
         assertEquals("Przekazano Ci wizytę: Haircut w Barbershop — $whenText.", text.text)
+    }
+
+    @Test
+    fun `should send the previous employee a business appointment notification on every channel`() = runUnitTest {
+        given()
+        val event = event()
+
+        whenn()
+        val notification = event.previousEmployeeNotification
+
+        then()
+        assertEquals(NotificationType.BUSINESS_APPOINTMENT, notification.type)
+        assertTrue(notification.priorityChannels.isEmpty())
+    }
+
+    @Test
+    fun `should open the appointment when the previous employee taps the push`() = runUnitTest {
+        given()
+        val event = event()
+
+        whenn()
+        val subject = event.previousEmployeeNotification.push(Language.EN).subject
+
+        then()
+        assertEquals("appointment:$appointmentId", subject?.key)
+        assertEquals("appointment.unassigned", subject?.data?.get("type"))
+    }
+
+    @Test
+    fun `should tell the previous employee in English that another employee has the appointment`() = runUnitTest {
+        given()
+        val event = event()
+        val whenText = event.from.formatLocalized(event.timeZone, Language.EN)
+
+        whenn()
+        val push = event.previousEmployeeNotification.push(Language.EN)
+        val email = event.previousEmployeeNotification.email(Language.EN)
+        val text = event.previousEmployeeNotification.text(Language.EN)
+
+        then()
+        assertEquals("Appointment given to another employee", push.title)
+        assertEquals("Your appointment (Haircut) at Barbershop on $whenText was given to another employee", push.body)
+        assertEquals("Your appointment at Barbershop was given to another employee", email.subject)
+        assertEquals(
+            "Your appointment (Haircut) at Barbershop on $whenText was given to another employee.",
+            email.body,
+        )
+        assertEquals(email.body, text.text)
+    }
+
+    @Test
+    fun `should tell the previous employee in Ukrainian without services`() = runUnitTest {
+        given()
+        val event = event(serviceNames = emptyList())
+        val whenText = event.from.formatLocalized(event.timeZone, Language.UK)
+
+        whenn()
+        val push = event.previousEmployeeNotification.push(Language.UK)
+        val email = event.previousEmployeeNotification.email(Language.UK)
+
+        then()
+        assertEquals("Запис передали іншому працівнику", push.title)
+        assertEquals("Ваш запис у Barbershop — $whenText передали іншому працівнику", push.body)
+        assertEquals("Ваш запис у Barbershop передали іншому працівнику", email.subject)
+        assertEquals("Ваш запис у Barbershop — $whenText передали іншому працівнику.", email.body)
+    }
+
+    @Test
+    fun `should tell the previous employee in Polish`() = runUnitTest {
+        given()
+        val event = event()
+        val whenText = event.from.formatLocalized(event.timeZone, Language.PL)
+
+        whenn()
+        val push = event.previousEmployeeNotification.push(Language.PL)
+        val text = event.previousEmployeeNotification.text(Language.PL)
+
+        then()
+        assertEquals("Wizyta przekazana innemu pracownikowi", push.title)
+        assertEquals("Twoją wizytę (Haircut) w Barbershop — $whenText przekazano innemu pracownikowi", push.body)
+        assertEquals("Twoją wizytę (Haircut) w Barbershop — $whenText przekazano innemu pracownikowi.", text.text)
     }
 }

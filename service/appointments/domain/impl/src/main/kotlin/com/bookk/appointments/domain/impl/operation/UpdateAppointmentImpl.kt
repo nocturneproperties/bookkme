@@ -70,7 +70,7 @@ internal class UpdateAppointmentImpl(
             appointmentDataSource.update(rescheduled).also {
                 if (reschedules) statsDataSource.record(AppointmentStatusChange.between(locked, it))
                 eventProducer.send(AppointmentEvent.ClientVisitBooked(it.businessId, it.client.id, it.dateEnd))
-                if (it.employee.id != locked.employee.id) announceReassignment(userId, it)
+                if (it.employee.id != locked.employee.id) announceReassignment(userId, locked, it)
             }
         }
         stored
@@ -89,8 +89,8 @@ internal class UpdateAppointmentImpl(
         }
     }
 
-    private suspend fun announceReassignment(actorId: Uuid, appointment: Appointment) {
-        val told = ReassignmentRecipients.of(actorId, appointment)
+    private suspend fun announceReassignment(actorId: Uuid, previous: Appointment, appointment: Appointment) {
+        val told = ReassignmentRecipients.of(actorId, previous, appointment)
         if (told.isEmpty()) return
         val business = getBusiness(appointment.businessId)
         eventProducer.send(reassigned(told, appointment, business))
@@ -111,6 +111,7 @@ internal class UpdateAppointmentImpl(
         return AppointmentEvent.Reassigned(
             clientUserId = told.clientUserId,
             employeeUserId = told.employeeUserId,
+            previousEmployeeUserId = told.previousEmployeeUserId,
             appointmentId = appointment.id,
             businessId = appointment.businessId,
             from = appointment.date,
@@ -195,16 +196,22 @@ internal class UpdateAppointmentImpl(
         )
     }
 
-    private class ReassignmentRecipients(val clientUserId: Uuid?, val employeeUserId: Uuid?) {
+    private class ReassignmentRecipients(
+        val clientUserId: Uuid?,
+        val employeeUserId: Uuid?,
+        val previousEmployeeUserId: Uuid?,
+    ) {
         fun isEmpty(): Boolean {
-            return clientUserId == null && employeeUserId == null
+            return clientUserId == null && employeeUserId == null && previousEmployeeUserId == null
         }
 
         companion object {
-            fun of(actorId: Uuid, appointment: Appointment): ReassignmentRecipients {
+            fun of(actorId: Uuid, previous: Appointment, appointment: Appointment): ReassignmentRecipients {
+                val previousEmployee = previous.employee.takeUnless { it.erased }
                 return ReassignmentRecipients(
                     clientUserId = appointment.client.userId?.takeIf { it != actorId },
                     employeeUserId = appointment.employee.userId.takeIf { it != actorId },
+                    previousEmployeeUserId = previousEmployee?.userId?.takeIf { it != actorId },
                 )
             }
         }

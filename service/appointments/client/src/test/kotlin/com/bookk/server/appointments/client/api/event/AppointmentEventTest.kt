@@ -558,6 +558,7 @@ internal class AppointmentEventTest {
         val event = AppointmentEvent.Reassigned(
             clientUserId = Uuid.random(),
             employeeUserId = Uuid.random(),
+            previousEmployeeUserId = Uuid.random(),
             appointmentId = Uuid.random(),
             businessId = Uuid.random(),
             from = Instant.parse("2099-03-05T14:30:00Z"),
@@ -584,6 +585,7 @@ internal class AppointmentEventTest {
         val event = AppointmentEvent.Reassigned(
             clientUserId = null,
             employeeUserId = Uuid.random(),
+            previousEmployeeUserId = null,
             appointmentId = Uuid.random(),
             businessId = Uuid.random(),
             from = Instant.parse("2099-03-05T14:30:00Z"),
@@ -602,6 +604,31 @@ internal class AppointmentEventTest {
         then()
         assertEquals(event, decoded)
         assertNull(decoded.clientUserId)
+    }
+
+    @Test
+    fun `should round trip the request updated event through protobuf`() = runUnitTest {
+        given()
+        val event = AppointmentEvent.RequestUpdated(
+            clientUserId = Uuid.random(),
+            requestId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = Instant.parse("2099-03-05T14:30:00Z"),
+            to = Instant.parse("2099-03-05T15:00:00Z"),
+            timeZone = TimeZone.of("Europe/Kyiv"),
+            businessName = "Barbershop",
+            serviceNames = listOf("Haircut"),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            AppointmentEvent.RequestUpdated.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.RequestUpdated.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+        assertEquals("appointment.request_updated", decoded.topic)
     }
 
     @Test

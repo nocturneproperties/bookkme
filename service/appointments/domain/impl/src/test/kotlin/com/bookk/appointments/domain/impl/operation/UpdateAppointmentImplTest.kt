@@ -1113,7 +1113,50 @@ internal class UpdateAppointmentImplTest {
         assertEquals(TimeZone.UTC, reassigned.timeZone)
         assertEquals("Barbershop", reassigned.businessName)
         assertEquals(listOf("Haircut"), reassigned.serviceNames)
+        assertEquals(stored.employee.userId, reassigned.previousEmployeeUserId)
         assertTrue(fixture.sentInTransaction.all { it })
+    }
+
+    @Test
+    fun `should not tell a previous employee whose account was erased`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate).let { it.copy(employee = it.employee.copy(erased = true)) }
+        val newEmployee = Employee.stub(businessId = stored.businessId)
+        with(fixture) {
+            givenValidUpdate(userId, stored)
+            givenNewEmployee(stored, newEmployee, BusinessSnapshot.stub(id = stored.businessId))
+        }
+
+        whenn()
+        fixture.sut(userId, keepingEverything(stored).copy(employeeId = newEmployee.id))
+
+        then()
+        val reassigned = fixture.sentEvents.filterIsInstance<AppointmentEvent.Reassigned>().single()
+        assertNull(reassigned.previousEmployeeUserId)
+        assertEquals(newEmployee.userId, reassigned.employeeUserId)
+    }
+
+    @Test
+    fun `should not tell the previous employee who gave their appointment away themselves`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val stored = Appointment.stub(date = futureDate)
+        val previousEmployeeUserId = stored.employee.userId
+        val newEmployee = Employee.stub(businessId = stored.businessId)
+        with(fixture) {
+            givenValidUpdate(previousEmployeeUserId, stored)
+            givenNewEmployee(stored, newEmployee, BusinessSnapshot.stub(id = stored.businessId))
+        }
+
+        whenn()
+        fixture.sut(previousEmployeeUserId, keepingEverything(stored).copy(employeeId = newEmployee.id))
+
+        then()
+        val reassigned = fixture.sentEvents.filterIsInstance<AppointmentEvent.Reassigned>().single()
+        assertNull(reassigned.previousEmployeeUserId)
+        assertEquals(newEmployee.userId, reassigned.employeeUserId)
     }
 
     @Test
@@ -1161,7 +1204,9 @@ internal class UpdateAppointmentImplTest {
     fun `should send no reassignment when nobody else is left to tell`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val stored = Appointment.stub(date = futureDate).copy(client = ClientSnapshot.stub(userId = null))
+        val stored = Appointment.stub(date = futureDate).let {
+            it.copy(client = ClientSnapshot.stub(userId = null), employee = it.employee.copy(erased = true))
+        }
         val newEmployee = Employee.stub(businessId = stored.businessId)
         with(fixture) {
             givenValidUpdate(newEmployee.userId, stored)

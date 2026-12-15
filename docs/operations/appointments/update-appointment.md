@@ -46,8 +46,9 @@ job. The response is the stored appointment, not an echo of the body.
 Giving the appointment to another employee clears its `employee_removed_at` mark (set when the previous
 employee's account was erased), so it is completed automatically and reminded about again, and tells the
 people it concerns with one `AppointmentEvent.Reassigned`: the client, when they have an account, that
-another specialist now has it, and the new employee that they have a new appointment. Whoever made the
-change is not told, so an employee who takes an appointment themselves gets no notice. When nobody is left
+another specialist now has it, the new employee that they have a new appointment, and the previous
+employee, unless their account was erased, that it went to someone else. Whoever made the change is not
+told, so an employee who takes an appointment themselves gets no notice. When nobody is left
 to tell, no event is sent. The business name and time zone come from `AppointmentSubscriptionDataSource.getBusinessSnapshot`, a plain read after both locks; a business that is no longer known answers 404 and nothing is written.
 
 It runs in two transactions, so that no lock is held during the call to
@@ -158,14 +159,14 @@ flowchart TD
     Write --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id rescheduled dateEnd]
     Visit --> Moved{stored employee.id differs from the locked one?}
     Moved -- No --> R200([200 Stored Appointment])
-    Moved -- Yes --> Told{"client.userId or employee.userId set and not the caller?"}
+    Moved -- Yes --> Told{"client.userId, new employee.userId or the previous one, unless erased, set and not the caller?"}
     Told -- No --> R200
     Told -- Yes --> Biz[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId - plain read after the locks]
     Biz -- missing --> R404b2([404 Error.NotFound - rolled back])
-    Biz -- found --> Reassigned["eventProducer.send AppointmentEvent.Reassigned clientUserId employeeUserId - the caller left out - appointmentId businessId from to timeZone businessName serviceNames"]
+    Biz -- found --> Reassigned["eventProducer.send AppointmentEvent.Reassigned clientUserId employeeUserId previousEmployeeUserId - the caller left out - appointmentId businessId from to timeZone businessName serviceNames"]
     Reassigned --> R200
 ```
 
 **Consumed by:** `AppointmentEvent.ClientVisitBooked` → [business: record the client's
 visit](../business/on-client-visit-booked.md). `AppointmentEvent.Reassigned` →
-[notifications: tell the client and the new employee](../notifications/on-appointment-reassigned.md).
+[notifications: tell the client and both employees](../notifications/on-appointment-reassigned.md).

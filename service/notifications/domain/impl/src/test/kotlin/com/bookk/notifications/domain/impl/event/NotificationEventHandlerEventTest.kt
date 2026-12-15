@@ -475,9 +475,14 @@ internal class NotificationEventHandlerEventTest {
         coVerify(exactly = 1) { fixture.sendNotification(recipientUserId, any()) }
     }
 
-    private fun reassigned(clientUserId: Uuid?, employeeUserId: Uuid?) = AppointmentEvent.Reassigned(
+    private fun reassigned(
+        clientUserId: Uuid?,
+        employeeUserId: Uuid?,
+        previousEmployeeUserId: Uuid? = null,
+    ) = AppointmentEvent.Reassigned(
         clientUserId = clientUserId,
         employeeUserId = employeeUserId,
+        previousEmployeeUserId = previousEmployeeUserId,
         appointmentId = Uuid.random(),
         businessId = Uuid.random(),
         from = from,
@@ -488,25 +493,28 @@ internal class NotificationEventHandlerEventTest {
     )
 
     @Test
-    fun `should notify the client and the new employee when an appointment is reassigned`() = runIntegrationTest {
+    fun `should notify everyone a reassigned appointment concerns`() = runIntegrationTest {
         given()
         val fixture = SutFixture()
         val clientUserId = Uuid.random()
         val employeeUserId = Uuid.random()
+        val previousEmployeeUserId = Uuid.random()
         fixture.awaitNotificationTo(clientUserId)
-        val arrived = fixture.awaitNotificationTo(employeeUserId)
+        fixture.awaitNotificationTo(employeeUserId)
+        val arrived = fixture.awaitNotificationTo(previousEmployeeUserId)
 
         whenn()
         publishAndAwait(
             fixture,
             arrived,
-            reassigned(clientUserId, employeeUserId),
+            reassigned(clientUserId, employeeUserId, previousEmployeeUserId),
             typeOf<AppointmentEvent.Reassigned>(),
         )
 
         then()
         coVerify(exactly = 1) { fixture.sendNotification(clientUserId, any()) }
         coVerify(exactly = 1) { fixture.sendNotification(employeeUserId, any()) }
+        coVerify(exactly = 1) { fixture.sendNotification(previousEmployeeUserId, any()) }
     }
 
     @Test

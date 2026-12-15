@@ -17,6 +17,7 @@ import com.bookk.notifications.domain.impl.notification.renderer.account.notific
 import com.bookk.notifications.domain.impl.notification.renderer.appointment.clientNotification
 import com.bookk.notifications.domain.impl.notification.renderer.appointment.employeeNotification
 import com.bookk.notifications.domain.impl.notification.renderer.appointment.notification
+import com.bookk.notifications.domain.impl.notification.renderer.appointment.previousEmployeeNotification
 import com.bookk.notifications.domain.impl.notification.renderer.appointment.push
 import com.bookk.notifications.domain.impl.notification.renderer.employee.notification
 import com.bookk.notifications.domain.impl.telegram.TelegramConfirmationChat
@@ -143,8 +144,9 @@ internal class NotificationEventHandler(
     }
 
     private suspend fun notifyReassignment(event: AppointmentEvent.Reassigned): Result<Unit> {
-        val client = event.clientUserId?.let { sendNotification(it,  event.clientNotification) }
+        val client = event.clientUserId?.let { sendNotification(it, event.clientNotification) }
         val employee = event.employeeUserId?.let { sendNotification(it, event.employeeNotification) }
-        return listOfNotNull(client, employee).firstOrNull { it.isFailure } ?: Result.success(Unit)
+        val previous = event.previousEmployeeUserId?.let { sendNotification(it, event.previousEmployeeNotification) }
+        return listOfNotNull(client, employee, previous).firstOrNull { it.isFailure } ?: Result.success(Unit)
     }
 }

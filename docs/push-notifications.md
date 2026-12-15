@@ -39,6 +39,7 @@ the account deletion was scheduled.
 | Appointment cancelled because the client deleted their account | The assigned employee | `appointment:<appointmentId>` | `appointment.cancelled_for_deleted_client` | `appointmentId`, `businessId` |
 | Appointment given to another specialist | The client | `appointment:<appointmentId>` | `appointment.reassigned` | `appointmentId`, `businessId` |
 | You were given an appointment | The new employee | `appointment:<appointmentId>` | `appointment.assigned` | `appointmentId`, `businessId` |
+| Your appointment was given to another employee | The previous employee | `appointment:<appointmentId>` | `appointment.unassigned` | `appointmentId`, `businessId` |
 | Your appointment is coming up | The client | `appointment:<appointmentId>` | `appointment.reminder` | `appointmentId`, `businessId` |
 | Your next appointment starts soon | The assigned employee | `appointment:<appointmentId>` | `appointment.employee_reminder` | `appointmentId`, `businessId` |
 | Your day tomorrow | The employee | `appointment_day:<businessId>:<date>` | `appointment.employee_day_summary` | `businessId`, `date` |
