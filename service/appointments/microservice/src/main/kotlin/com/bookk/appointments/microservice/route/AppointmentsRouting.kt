@@ -21,6 +21,9 @@ object AppointmentsRouting {
                 @Resource("/appointments/business/{businessId}")
                 class Business(val parent: Export = Export(), val businessId: Uuid)
             }
+
+            @Resource("/bookings/business/{businessId}/employee/{employeeId}")
+            class EmployeeBookings(val parent: Internal = Internal(), val businessId: Uuid, val employeeId: Uuid)
         }
 
         @Resource("/appointments")

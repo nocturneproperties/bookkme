@@ -1410,6 +1410,45 @@ internal class AppointmentRequestDataSourceImplTest {
         }
 
     @Test
+    fun `should count only the employee's pending requests in the business that start later`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val now = Clock.System.now()
+        val employee = EmployeeSnapshot.stub()
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 48.hours, employee = employee)) }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 24.hours, employee = employee)) }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now - 24.hours, employee = employee)) }
+        val declined = suspendTransaction {
+            fixture.sut.create(fixture.buildRequest(date = now + 24.hours, employee = employee))
+        }
+        suspendTransaction { fixture.sut.decline(declined.id, "Busy") }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 24.hours)) }
+
+        whenn()
+        val count = suspendTransaction { fixture.sut.countPendingOfEmployee(fixture.businessId, employee.id, now) }
+
+        then()
+        assertEquals(2L, count)
+    }
+
+    @Test
+    fun `should not count the employee's pending requests in another business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val now = Clock.System.now()
+        val employee = EmployeeSnapshot.stub()
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 24.hours, employee = employee)) }
+
+        whenn()
+        val count = suspendTransaction { fixture.sut.countPendingOfEmployee(Uuid.random(), employee.id, now) }
+
+        then()
+        assertEquals(0L, count)
+    }
+
+    @Test
     fun `should read requests by their ids with their services`() = runUnitTest {
         given()
         val fixture = SutFixture()

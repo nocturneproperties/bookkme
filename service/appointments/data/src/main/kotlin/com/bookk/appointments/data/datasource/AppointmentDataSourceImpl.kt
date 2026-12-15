@@ -53,6 +53,7 @@ import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.statements.UpdateStatement
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -406,15 +407,25 @@ internal class AppointmentDataSourceImpl(
         startingAfter: Instant,
     ): List<Uuid> = dbQuery {
         AppointmentTable.select(AppointmentTable.id)
-            .where {
-                (AppointmentTable.employeeId eq employeeId)
-                    .and(AppointmentTable.businessId eq businessId)
-                    .and(AppointmentTable.status eq AppointmentStatus.SCHEDULED)
-                    .and(AppointmentTable.dateStart greater startingAfter)
-            }
+            .where { upcomingOfEmployee(businessId, employeeId, startingAfter) }
             .orderBy(AppointmentTable.dateStart to SortOrder.ASC, AppointmentTable.id to SortOrder.ASC)
             .forUpdate()
             .map { it[AppointmentTable.id].value }
+    }
+
+    private fun upcomingOfEmployee(businessId: Uuid, employeeId: Uuid, startingAfter: Instant): Op<Boolean> {
+        return (AppointmentTable.employeeId eq employeeId)
+            .and(AppointmentTable.businessId eq businessId)
+            .and(AppointmentTable.status eq AppointmentStatus.SCHEDULED)
+            .and(AppointmentTable.dateStart greater startingAfter)
+    }
+
+    override suspend fun countUpcomingOfEmployee(
+        businessId: Uuid,
+        employeeId: Uuid,
+        startingAfter: Instant,
+    ): Long = dbQuery {
+        AppointmentTable.selectAll().where { upcomingOfEmployee(businessId, employeeId, startingAfter) }.count()
     }
 
     override suspend fun moveToEmployee(businessId: Uuid, ids: Collection<Uuid>, employee: EmployeeSnapshot) {

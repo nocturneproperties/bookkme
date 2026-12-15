@@ -61,6 +61,7 @@ interface AppointmentDataSource {
         employeeId: Uuid,
         startingAfter: Instant,
     ): List<Uuid>
+    suspend fun countUpcomingOfEmployee(businessId: Uuid, employeeId: Uuid, startingAfter: Instant): Long
     suspend fun moveToEmployee(businessId: Uuid, ids: Collection<Uuid>, employee: EmployeeSnapshot)
     suspend fun getUpcomingIdsOfClientForUpdate(businessId: Uuid, clientId: Uuid, startingAfter: Instant): List<Uuid>
     suspend fun anonymizeClient(businessId: Uuid, clientId: Uuid)

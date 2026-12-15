@@ -282,15 +282,25 @@ internal class AppointmentRequestDataSourceImpl(
         startingAfter: Instant,
     ): List<Uuid> = dbQuery {
         AppointmentRequestTable.select(AppointmentRequestTable.id)
-            .where {
-                (AppointmentRequestTable.businessId eq businessId)
-                    .and(AppointmentRequestTable.employeeId eq employeeId)
-                    .and(AppointmentRequestTable.status eq AppointmentRequestStatus.PENDING)
-                    .and(AppointmentRequestTable.dateStart greater startingAfter)
-            }
+            .where { pendingOfEmployee(businessId, employeeId, startingAfter) }
             .orderBy(AppointmentRequestTable.dateStart to SortOrder.ASC, AppointmentRequestTable.id to SortOrder.ASC)
             .forUpdate()
             .map { it[AppointmentRequestTable.id].value }
+    }
+
+    private fun pendingOfEmployee(businessId: Uuid, employeeId: Uuid, startingAfter: Instant): Op<Boolean> {
+        return (AppointmentRequestTable.businessId eq businessId)
+            .and(AppointmentRequestTable.employeeId eq employeeId)
+            .and(AppointmentRequestTable.status eq AppointmentRequestStatus.PENDING)
+            .and(AppointmentRequestTable.dateStart greater startingAfter)
+    }
+
+    override suspend fun countPendingOfEmployee(
+        businessId: Uuid,
+        employeeId: Uuid,
+        startingAfter: Instant,
+    ): Long = dbQuery {
+        AppointmentRequestTable.selectAll().where { pendingOfEmployee(businessId, employeeId, startingAfter) }.count()
     }
 
     override suspend fun getAllByIds(ids: Collection<Uuid>): List<AppointmentRequest> {

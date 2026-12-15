@@ -3022,6 +3022,45 @@ internal class AppointmentDataSourceImplTest {
     }
 
     @Test
+    fun `should count only the employee's scheduled appointments in the business that start later`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val now = Clock.System.now()
+        val employee = EmployeeSnapshot.stub()
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 48.hours, employee = employee)) }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 24.hours, employee = employee)) }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now - 24.hours, employee = employee)) }
+        val cancelled =
+            suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 24.hours, employee = employee)) }
+        suspendTransaction { fixture.sut.cancel(cancelled.id, "Closed") }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 24.hours)) }
+
+        whenn()
+        val count = suspendTransaction { fixture.sut.countUpcomingOfEmployee(fixture.businessId, employee.id, now) }
+
+        then()
+        assertEquals(2L, count)
+    }
+
+    @Test
+    fun `should not count the employee's appointments in another business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val now = Clock.System.now()
+        val employee = EmployeeSnapshot.stub()
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 24.hours, employee = employee)) }
+        val otherBusinessId = fixture.attachBusiness(automaticCompletion = true)
+
+        whenn()
+        val count = suspendTransaction { fixture.sut.countUpcomingOfEmployee(otherBusinessId, employee.id, now) }
+
+        then()
+        assertEquals(0L, count)
+    }
+
+    @Test
     fun `should not lock the employee's appointments in another business`() = runUnitTest {
         given()
         val fixture = SutFixture()

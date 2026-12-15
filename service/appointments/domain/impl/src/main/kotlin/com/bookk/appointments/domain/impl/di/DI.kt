@@ -72,6 +72,7 @@ import com.bookk.appointments.domain.impl.operation.GetAppointmentsForDateImpl
 import com.bookk.appointments.domain.impl.operation.GetAvailableSlotsImpl
 import com.bookk.appointments.domain.impl.operation.GetBookingInfoImpl
 import com.bookk.appointments.domain.impl.operation.GetClientAppointmentStatsImpl
+import com.bookk.appointments.domain.impl.operation.GetEmployeeUpcomingBookingsImpl
 import com.bookk.appointments.domain.impl.operation.GetOwnAppointmentHistoryImpl
 import com.bookk.appointments.domain.impl.operation.GetOwnAppointmentRequestHistoryImpl
 import com.bookk.appointments.domain.impl.operation.GetSavedBusinessesImpl
@@ -94,6 +95,7 @@ import com.bookk.appointments.domain.impl.operation.UpdateBusinessInformation
 import com.bookk.appointments.domain.impl.operation.UpdateClientContact
 import com.bookk.appointments.domain.impl.operation.WithdrawAppointmentRequestImpl
 import com.bookk.core.data.eventstreaming.EventHandler
+import com.bookk.server.appointments.client.api.employee.GetEmployeeUpcomingBookings
 import com.bookk.server.appointments.client.api.export.ExportBusinessAppointments
 import com.bookk.server.appointments.client.api.export.ExportUserAppointments
 import com.bookk.server.business.client.api.onboarding.OnboardingStageGauges
@@ -173,6 +175,7 @@ fun appointmentsDomainModule() = module {
         scopedOf(::DeleteUserAppointmentDataImpl) bind DeleteUserAppointmentData::class
         scopedOf(::ExportUserAppointmentsImpl) bind ExportUserAppointments::class
         scopedOf(::ExportBusinessAppointmentsImpl) bind ExportBusinessAppointments::class
+        scopedOf(::GetEmployeeUpcomingBookingsImpl) bind GetEmployeeUpcomingBookings::class
         scopedOf(::DeleteClientAppointmentDataImpl) bind DeleteClientAppointmentData::class
     }
 }

@@ -154,6 +154,10 @@ Body: EmployeeSuspensionRequest(suspended: Boolean)
 ```
 
 which sets or clears `employee.suspended_at` (`Employee.suspendedAt`).
+Suspending is refused with 422 `BUSINESS_EMPLOYEE_HAS_UPCOMING_BOOKINGS`
+(200063) while the employee has scheduled appointments or pending requests
+starting later; the owner moves them with
+`POST /api/appointments/reassign/{businessId}` first.
 The stored grants are left untouched. Enforcement lives in the
 permission reads, not in the operations. Both inner-join `employee` on
 `business_permission_grants.employee_id`:

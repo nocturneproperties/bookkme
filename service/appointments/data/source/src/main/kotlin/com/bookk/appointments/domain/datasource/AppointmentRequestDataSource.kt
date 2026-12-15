@@ -47,6 +47,7 @@ interface AppointmentRequestDataSource {
     suspend fun getPendingAssignedToUserForUpdate(employeeUserId: Uuid): List<AssignedRequestRef>
     suspend fun markEmployeeRemoved(ids: Collection<Uuid>)
     suspend fun getPendingIdsOfEmployeeForUpdate(businessId: Uuid, employeeId: Uuid, startingAfter: Instant): List<Uuid>
+    suspend fun countPendingOfEmployee(businessId: Uuid, employeeId: Uuid, startingAfter: Instant): Long
     suspend fun getAllByIds(ids: Collection<Uuid>): List<AppointmentRequest>
     suspend fun moveToEmployee(businessId: Uuid, ids: Collection<Uuid>, employee: EmployeeSnapshot)
     suspend fun deleteForClientUser(clientUserId: Uuid)
