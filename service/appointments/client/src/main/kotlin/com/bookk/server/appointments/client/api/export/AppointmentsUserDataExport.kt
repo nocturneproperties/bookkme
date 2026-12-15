@@ -99,6 +99,7 @@ data class AppointmentsUserDataExport(
         @ProtoNumber(11) val declineReason: String?,
         @ProtoNumber(12) val createdAt: Instant,
         @ProtoNumber(13) val resolvedAt: Instant?,
+        @ProtoNumber(14) val editedAt: Instant?,
     ) {
         companion object {
             fun stub(
@@ -115,6 +116,7 @@ data class AppointmentsUserDataExport(
                 declineReason: String? = null,
                 createdAt: Instant = Instant.fromEpochMilliseconds(0),
                 resolvedAt: Instant? = null,
+                editedAt: Instant? = null,
             ): AppointmentRequestExport {
                 return AppointmentRequestExport(
                     id,
@@ -130,6 +132,7 @@ data class AppointmentsUserDataExport(
                     declineReason,
                     createdAt,
                     resolvedAt,
+                    editedAt,
                 )
             }
         }

@@ -117,6 +117,7 @@ internal class ExportUserAppointmentsImplTest {
             employee = employee,
             createdAt = Instant.parse("2026-11-30T18:29:40Z"),
             resolvedAt = Instant.parse("2026-11-30T20:00:00Z"),
+            editedAt = Instant.parse("2026-11-30T19:10:00Z"),
         ).copy(
             client = client,
             services = listOf(service),
@@ -321,6 +322,7 @@ internal class ExportUserAppointmentsImplTest {
                 declineReason = "fully booked",
                 createdAt = Instant.parse("2026-11-30T18:29:40Z"),
                 resolvedAt = Instant.parse("2026-11-30T20:00:00Z"),
+                editedAt = Instant.parse("2026-11-30T19:10:00Z"),
             ),
             exported,
         )
