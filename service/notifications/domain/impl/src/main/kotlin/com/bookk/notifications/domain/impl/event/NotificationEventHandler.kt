@@ -14,6 +14,8 @@ import com.bookk.notifications.domain.impl.notification.NotificationParameters
 import com.bookk.notifications.domain.impl.notification.SendDataPush
 import com.bookk.notifications.domain.impl.notification.SendNotification
 import com.bookk.notifications.domain.impl.notification.renderer.account.notification
+import com.bookk.notifications.domain.impl.notification.renderer.appointment.clientNotification
+import com.bookk.notifications.domain.impl.notification.renderer.appointment.employeeNotification
 import com.bookk.notifications.domain.impl.notification.renderer.appointment.notification
 import com.bookk.notifications.domain.impl.notification.renderer.appointment.push
 import com.bookk.notifications.domain.impl.notification.renderer.employee.notification
@@ -108,6 +110,9 @@ internal class NotificationEventHandler(
             ) { event: AppointmentEvent.LeftWithoutEmployee ->
                 sendNotification(event.recipientUserId, event.notification)
             }
+            .registerResultReceiver(AppointmentEvent.Reassigned.TOPIC) { event: AppointmentEvent.Reassigned ->
+                notifyReassignment(event)
+            }
             .registerResultReceiver(AppointmentEvent.Reminder.TOPIC) { event: AppointmentEvent.Reminder ->
                 sendNotification(event.clientUserId, event.notification)
             }
@@ -133,6 +138,13 @@ internal class NotificationEventHandler(
         return listOfNotNull(Target.Email(email), telegramUserId?.let(Target::Telegram))
     }
 
-    private suspend fun notifyClient(clientUserId: Uuid?, notification: NotificationParameters): Result<Unit> =
-        clientUserId?.let { sendNotification(it, notification) } ?: Result.success(Unit)
+    private suspend fun notifyClient(clientUserId: Uuid?, notification: NotificationParameters): Result<Unit> {
+        return clientUserId?.let { sendNotification(it, notification) } ?: Result.success(Unit)
+    }
+
+    private suspend fun notifyReassignment(event: AppointmentEvent.Reassigned): Result<Unit> {
+        val client = event.clientUserId?.let { sendNotification(it,  event.clientNotification) }
+        val employee = event.employeeUserId?.let { sendNotification(it, event.employeeNotification) }
+        return listOfNotNull(client, employee).firstOrNull { it.isFailure } ?: Result.success(Unit)
+    }
 }

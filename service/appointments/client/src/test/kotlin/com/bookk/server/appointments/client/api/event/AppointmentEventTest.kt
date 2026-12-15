@@ -553,6 +553,58 @@ internal class AppointmentEventTest {
     }
 
     @Test
+    fun `should round trip the reassigned event through protobuf`() = runUnitTest {
+        given()
+        val event = AppointmentEvent.Reassigned(
+            clientUserId = Uuid.random(),
+            employeeUserId = Uuid.random(),
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = Instant.parse("2099-03-05T14:30:00Z"),
+            to = Instant.parse("2099-03-05T15:00:00Z"),
+            timeZone = TimeZone.of("Europe/Kyiv"),
+            businessName = "Barbershop",
+            serviceNames = listOf("Haircut", "Beard"),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            AppointmentEvent.Reassigned.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.Reassigned.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+        assertEquals("appointment.reassigned", decoded.topic)
+    }
+
+    @Test
+    fun `should round trip a reassigned event for a client without an account`() = runUnitTest {
+        given()
+        val event = AppointmentEvent.Reassigned(
+            clientUserId = null,
+            employeeUserId = Uuid.random(),
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = Instant.parse("2099-03-05T14:30:00Z"),
+            to = Instant.parse("2099-03-05T15:00:00Z"),
+            timeZone = TimeZone.UTC,
+            businessName = "Barbershop",
+            serviceNames = emptyList(),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            AppointmentEvent.Reassigned.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.Reassigned.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+        assertNull(decoded.clientUserId)
+    }
+
+    @Test
     fun `should not treat reminders as personal data`() = runUnitTest {
         given()
         val events: List<AppointmentEvent> = listOf(

@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, and tells the business about them.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, and tells the client and the new employee when an appointment is reassigned.
 
 ### Clients
 
@@ -11,10 +11,12 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - The owner and everyone allowed to update appointments get the new shown push `appointment.left_without_employee` (key `employee:<employeeId>`, data `businessId`, `employeeId`), with email and Telegram forms, under the business appointments switch; on tap, list that employee's appointments and requests with the `employeeId` history filter.
 - An appointment left without an employee is never completed automatically and its employee gets no reminders; staff complete, mark or cancel it by hand, or it becomes `UNRESOLVED` 7 days after its end. Its client still gets their reminders.
 - In a business the deleted user owns, their appointments are still cancelled and clients told, since the business is deleted with the account.
+- Giving an appointment to another employee with `PUT /api/appointments/{id}` now tells the client (push `appointment.reassigned`) and the new employee (push `appointment.assigned`), both keyed `appointment:<appointmentId>` with data `appointmentId`, `businessId`; whoever made the change is not told.
 
 ### Services
 
 - New event `appointment.left_without_employee`, sent by appointments when an account is erased and consumed by notifications.
+- New event `appointment.reassigned`, sent by appointments when an appointment gets another employee and consumed by notifications.
 - Appointments migration `V17` adds `appointment.employee_removed_at` and `appointment_request.employee_removed_at`.
 
 ### Upgrade

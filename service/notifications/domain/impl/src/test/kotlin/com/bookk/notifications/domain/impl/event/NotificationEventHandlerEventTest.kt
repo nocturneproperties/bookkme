@@ -64,6 +64,7 @@ internal class NotificationEventHandlerEventTest {
             KafkaTestBroker.createTopic(AppointmentEvent.Cancelled.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.CancelledForDeletedClient.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.LeftWithoutEmployee.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AppointmentEvent.Reassigned.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(BusinessEvent.EmployeeInvitationRedeemed.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.Reminder.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.EmployeeReminder.TOPIC, partitions = 3)
@@ -473,6 +474,60 @@ internal class NotificationEventHandlerEventTest {
         then()
         coVerify(exactly = 1) { fixture.sendNotification(recipientUserId, any()) }
     }
+
+    private fun reassigned(clientUserId: Uuid?, employeeUserId: Uuid?) = AppointmentEvent.Reassigned(
+        clientUserId = clientUserId,
+        employeeUserId = employeeUserId,
+        appointmentId = Uuid.random(),
+        businessId = Uuid.random(),
+        from = from,
+        to = to,
+        timeZone = TimeZone.UTC,
+        businessName = "Salon",
+        serviceNames = listOf("Haircut"),
+    )
+
+    @Test
+    fun `should notify the client and the new employee when an appointment is reassigned`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val clientUserId = Uuid.random()
+        val employeeUserId = Uuid.random()
+        fixture.awaitNotificationTo(clientUserId)
+        val arrived = fixture.awaitNotificationTo(employeeUserId)
+
+        whenn()
+        publishAndAwait(
+            fixture,
+            arrived,
+            reassigned(clientUserId, employeeUserId),
+            typeOf<AppointmentEvent.Reassigned>(),
+        )
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification(clientUserId, any()) }
+        coVerify(exactly = 1) { fixture.sendNotification(employeeUserId, any()) }
+    }
+
+    @Test
+    fun `should notify only the new employee of a reassigned appointment whose client has no account`() =
+        runIntegrationTest {
+            given()
+            val fixture = SutFixture()
+            val employeeUserId = Uuid.random()
+            val arrived = fixture.awaitNotificationTo(employeeUserId)
+
+            whenn()
+            publishAndAwait(
+                fixture,
+                arrived,
+                reassigned(clientUserId = null, employeeUserId = employeeUserId),
+                typeOf<AppointmentEvent.Reassigned>(),
+            )
+
+            then()
+            coVerify(exactly = 1) { fixture.sendNotification(employeeUserId, any()) }
+        }
 
     @Test
     fun `should notify the inviter when an employee invitation is redeemed`() = runIntegrationTest {

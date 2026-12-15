@@ -4,12 +4,14 @@ import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.AppointmentUpdate
+import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.appointments.domain.api.operation.UpdateAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
+import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentRescheduleContext
 import com.bookk.business.domain.api.employee.entity.Employee
@@ -24,14 +26,18 @@ import com.bookk.server.appointments.client.api.event.AppointmentEvent
 import com.bookk.server.business.client.api.BusinessClient
 import library.permissions.PermissionAction
 import library.permissions.assertOrSelf
+import org.slf4j.LoggerFactory
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
+
+private val updateAppointmentLogger = LoggerFactory.getLogger(UpdateAppointmentImpl::class.java)
 
 internal class UpdateAppointmentImpl(
     private val appointmentDataSource: AppointmentDataSource,
     private val settingsDataSource: AppointmentSettingsDataSource,
     private val statsDataSource: ClientAppointmentStatsDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
+    private val subscriptionDataSource: AppointmentSubscriptionDataSource,
     private val businessClient: BusinessClient,
     private val transactionManager: TransactionManager,
     private val eventProducer: StandardEventProducer,
@@ -64,6 +70,7 @@ internal class UpdateAppointmentImpl(
             appointmentDataSource.update(rescheduled).also {
                 if (reschedules) statsDataSource.record(AppointmentStatusChange.between(locked, it))
                 eventProducer.send(AppointmentEvent.ClientVisitBooked(it.businessId, it.client.id, it.dateEnd))
+                if (it.employee.id != locked.employee.id) announceReassignment(userId, it)
             }
         }
         stored
@@ -80,6 +87,38 @@ internal class UpdateAppointmentImpl(
         if (update.reschedules(appointment) && update.date < Clock.System.now()) {
             throw UpdateAppointment.Error.DateInThePastNotAllowed()
         }
+    }
+
+    private suspend fun announceReassignment(actorId: Uuid, appointment: Appointment) {
+        val told = ReassignmentRecipients.of(actorId, appointment)
+        if (told.isEmpty()) return
+        val business = getBusiness(appointment.businessId)
+        eventProducer.send(reassigned(told, appointment, business))
+    }
+
+    private suspend fun getBusiness(businessId: Uuid): BusinessSnapshot {
+        return subscriptionDataSource.getBusinessSnapshot(businessId) ?: run {
+            updateAppointmentLogger.error("No business with id $businessId exists")
+            throw Error.NotFound()
+        }
+    }
+
+    private fun reassigned(
+        told: ReassignmentRecipients,
+        appointment: Appointment,
+        business: BusinessSnapshot,
+    ): AppointmentEvent.Reassigned {
+        return AppointmentEvent.Reassigned(
+            clientUserId = told.clientUserId,
+            employeeUserId = told.employeeUserId,
+            appointmentId = appointment.id,
+            businessId = appointment.businessId,
+            from = appointment.date,
+            to = appointment.dateEnd,
+            timeZone = business.timeZone,
+            businessName = business.name,
+            serviceNames = appointment.services.map { it.name },
+        )
     }
 
     private fun Appointment.occupiesOtherTimeThan(stored: Appointment): Boolean {
@@ -154,5 +193,20 @@ internal class UpdateAppointmentImpl(
             price = price,
             duration = duration,
         )
+    }
+
+    private class ReassignmentRecipients(val clientUserId: Uuid?, val employeeUserId: Uuid?) {
+        fun isEmpty(): Boolean {
+            return clientUserId == null && employeeUserId == null
+        }
+
+        companion object {
+            fun of(actorId: Uuid, appointment: Appointment): ReassignmentRecipients {
+                return ReassignmentRecipients(
+                    clientUserId = appointment.client.userId?.takeIf { it != actorId },
+                    employeeUserId = appointment.employee.userId.takeIf { it != actorId },
+                )
+            }
+        }
     }
 }

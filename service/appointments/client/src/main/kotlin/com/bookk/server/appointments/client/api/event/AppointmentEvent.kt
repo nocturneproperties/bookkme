@@ -150,6 +150,27 @@ interface AppointmentEvent : EventStreaming.Event<String> {
     }
 
     @Serializable
+    data class Reassigned(
+        @ProtoNumber(1) val clientUserId: Uuid?,
+        @ProtoNumber(2) val employeeUserId: Uuid?,
+        @ProtoNumber(3) val appointmentId: Uuid,
+        @ProtoNumber(4) val businessId: Uuid,
+        @ProtoNumber(5) val from: Instant,
+        @ProtoNumber(6) val to: Instant,
+        @ProtoNumber(7) val timeZone: TimeZone,
+        @ProtoNumber(8) val businessName: String,
+        @ProtoNumber(9) val serviceNames: List<String>,
+        @ProtoNumber(10) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AppointmentEvent {
+        @ProtoNumber(11)
+        override val topic: String = TOPIC
+
+        companion object {
+            const val TOPIC = "appointment.reassigned"
+        }
+    }
+
+    @Serializable
     data class Reminder(
         @ProtoNumber(1) val clientUserId: Uuid,
         @ProtoNumber(2) val appointmentId: Uuid,
