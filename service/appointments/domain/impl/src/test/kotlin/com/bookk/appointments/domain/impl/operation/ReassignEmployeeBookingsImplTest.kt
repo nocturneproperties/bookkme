@@ -29,6 +29,7 @@ import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
+import com.bookk.server.appointments.client.api.event.ReassignmentRole
 import com.bookk.server.business.client.api.BusinessClient
 import io.ktor.http.HttpStatusCode
 import io.mockk.Runs
@@ -438,12 +439,14 @@ internal class ReassignEmployeeBookingsImplTest {
         fixture.sut(userId, businessId, reassignment)
 
         then()
-        val reassigned = fixture.sentEvents.filterIsInstance<AppointmentEvent.Reassigned>().single()
-        assertEquals(appointment.id, reassigned.appointmentId)
-        assertEquals(appointment.client.userId, reassigned.clientUserId)
-        assertEquals(toEmployee.userId, reassigned.employeeUserId)
-        assertEquals(from.userId, reassigned.previousEmployeeUserId)
-        assertEquals("Barbershop", reassigned.businessName)
+        val reassigned = fixture.sentEvents.filterIsInstance<AppointmentEvent.Reassigned>()
+        val expectedRecipients = listOf(
+            ReassignmentRole.CLIENT to appointment.client.userId,
+            ReassignmentRole.EMPLOYEE to toEmployee.userId,
+            ReassignmentRole.PREVIOUS_EMPLOYEE to from.userId,
+        )
+        assertEquals(expectedRecipients, reassigned.map { it.role to it.recipientUserId })
+        assertTrue(reassigned.all { it.appointmentId == appointment.id && it.businessName == "Barbershop" })
         val resolved = fixture.sentEvents.filterIsInstance<AppointmentEvent.RequestResolved>().single()
         assertEquals(from.userId, resolved.employeeUserId)
         assertEquals(

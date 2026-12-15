@@ -7,6 +7,7 @@ import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.library.serializer.moneyFormatter
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
+import com.bookk.server.appointments.client.api.event.ReassignmentRole
 import kotlin.uuid.Uuid
 
 internal class EmployeeChangeEvents(
@@ -18,9 +19,9 @@ internal class EmployeeChangeEvents(
         moved: Appointment,
         business: BusinessSnapshot,
     ) {
-        val told = ReassignmentRecipients.of(actorId, previous, moved)
-        if (told.isEmpty()) return
-        eventProducer.send(reassigned(told, moved, business))
+        reassignmentRecipients(actorId, previous, moved).forEach { (role, recipientUserId) ->
+            eventProducer.send(reassigned(recipientUserId, role, moved, business))
+        }
     }
 
     suspend fun requestEdited(
@@ -33,15 +34,29 @@ internal class EmployeeChangeEvents(
         if (edited.client.userId != actorId) eventProducer.send(requestUpdated(edited, business))
     }
 
+    private fun reassignmentRecipients(
+        actorId: Uuid,
+        previous: Appointment,
+        moved: Appointment,
+    ): List<Pair<ReassignmentRole, Uuid>> {
+        val previousEmployee = previous.employee.takeUnless { it.erased }
+        val concerned = listOf(
+            ReassignmentRole.CLIENT to moved.client.userId,
+            ReassignmentRole.EMPLOYEE to moved.employee.userId,
+            ReassignmentRole.PREVIOUS_EMPLOYEE to previousEmployee?.userId,
+        )
+        return concerned.mapNotNull { (role, userId) -> userId?.takeIf { it != actorId }?.let { role to it } }
+    }
+
     private fun reassigned(
-        told: ReassignmentRecipients,
+        recipientUserId: Uuid,
+        role: ReassignmentRole,
         appointment: Appointment,
         business: BusinessSnapshot,
     ): AppointmentEvent.Reassigned {
         return AppointmentEvent.Reassigned(
-            clientUserId = told.clientUserId,
-            employeeUserId = told.employeeUserId,
-            previousEmployeeUserId = told.previousEmployeeUserId,
+            recipientUserId = recipientUserId,
+            role = role,
             appointmentId = appointment.id,
             businessId = appointment.businessId,
             from = appointment.date,
@@ -95,26 +110,5 @@ internal class EmployeeChangeEvents(
             businessName = business.name,
             serviceNames = request.services.map { it.name },
         )
-    }
-
-    private class ReassignmentRecipients(
-        val clientUserId: Uuid?,
-        val employeeUserId: Uuid?,
-        val previousEmployeeUserId: Uuid?,
-    ) {
-        fun isEmpty(): Boolean {
-            return clientUserId == null && employeeUserId == null && previousEmployeeUserId == null
-        }
-
-        companion object {
-            fun of(actorId: Uuid, previous: Appointment, appointment: Appointment): ReassignmentRecipients {
-                val previousEmployee = previous.employee.takeUnless { it.erased }
-                return ReassignmentRecipients(
-                    clientUserId = appointment.client.userId?.takeIf { it != actorId },
-                    employeeUserId = appointment.employee.userId.takeIf { it != actorId },
-                    previousEmployeeUserId = previousEmployee?.userId?.takeIf { it != actorId },
-                )
-            }
-        }
     }
 }

@@ -34,12 +34,12 @@ internal class BusinessEventHandlerImpl(
             .registerResultReceiver(
                 AuthEvent.AccountDeletionScheduled.TOPIC,
             ) { event: AuthEvent.AccountDeletionScheduled ->
-                updateEmployeeDeparture(event.userId, event.deletesAt)
+                updateEmployeeDeparture(event.userId)
             }
             .registerResultReceiver(
                 AuthEvent.AccountDeletionCancelled.TOPIC,
             ) { event: AuthEvent.AccountDeletionCancelled ->
-                updateEmployeeDeparture(event.userId, null)
+                updateEmployeeDeparture(event.userId)
             }
             .registerResultReceiver(AuthEvent.DemoAccountCreated.TOPIC) { event: AuthEvent.DemoAccountCreated ->
                 seedDemoBusiness(event.userId, event.timeZoneId, event.language, event.businessKind)

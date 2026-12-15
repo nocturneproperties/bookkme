@@ -45,7 +45,7 @@ job. The response is the stored appointment, not an echo of the body.
 
 Giving the appointment to another employee clears its `employee_removed_at` mark (set when the previous
 employee's account was erased), so it is completed automatically and reminded about again, and tells the
-people it concerns with one `AppointmentEvent.Reassigned`: the client, when they have an account, that
+people it concerns with one `AppointmentEvent.Reassigned` each (`recipientUserId`, `role`): the client, when they have an account, that
 another specialist now has it, the new employee that they have a new appointment, and the previous
 employee, unless their account was erased, that it went to someone else. Whoever made the change is not
 told, so an employee who takes an appointment themselves gets no notice. When nobody is left
@@ -161,11 +161,9 @@ flowchart TD
     Write --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id rescheduled dateEnd]
     Visit --> Moved{stored employee.id differs from the locked one?}
     Moved -- No --> R200([200 Stored Appointment])
-    Moved -- Yes --> Told{"client.userId, new employee.userId or the previous one, unless erased, set and not the caller?"}
-    Told -- No --> R200
-    Told -- Yes --> Biz[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId - plain read after the locks]
+    Moved -- Yes --> Biz[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId - plain read after the locks]
     Biz -- missing --> R404b2([404 Error.NotFound - rolled back])
-    Biz -- found --> Reassigned["eventProducer.send AppointmentEvent.Reassigned clientUserId employeeUserId previousEmployeeUserId - the caller left out - appointmentId businessId from to timeZone businessName serviceNames"]
+    Biz -- found --> Reassigned["Per recipient - CLIENT client.userId, EMPLOYEE new employee.userId, PREVIOUS_EMPLOYEE the previous one unless erased - when set and not the caller: eventProducer.send AppointmentEvent.Reassigned recipientUserId role appointmentId businessId from to timeZone businessName serviceNames"]
     Reassigned --> R200
 ```
 

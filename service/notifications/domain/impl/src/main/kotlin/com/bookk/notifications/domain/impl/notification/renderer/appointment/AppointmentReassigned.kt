@@ -9,19 +9,21 @@ import com.bookk.notifications.domain.impl.notification.TextNotification
 import com.bookk.notifications.domain.impl.notification.renderer.formatLocalized
 import com.bookk.notifications.domain.impl.notification.renderer.message
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
+import com.bookk.server.appointments.client.api.event.ReassignmentRole
 
 private const val CLIENT_KEY_PREFIX = "appointment.reassigned"
 private const val EMPLOYEE_KEY_PREFIX = "appointment.assigned"
 private const val PREVIOUS_EMPLOYEE_KEY_PREFIX = "appointment.unassigned"
 
-internal val AppointmentEvent.Reassigned.clientNotification: NotificationParameters
-    get() = notification(NotificationType.PERSONAL_APPOINTMENT, CLIENT_KEY_PREFIX)
+internal val AppointmentEvent.Reassigned.notification: NotificationParameters
+    get() = when (role) {
+        ReassignmentRole.CLIENT -> notification(NotificationType.PERSONAL_APPOINTMENT, CLIENT_KEY_PREFIX)
 
-internal val AppointmentEvent.Reassigned.employeeNotification: NotificationParameters
-    get() = notification(NotificationType.BUSINESS_APPOINTMENT, EMPLOYEE_KEY_PREFIX)
+        ReassignmentRole.EMPLOYEE -> notification(NotificationType.BUSINESS_APPOINTMENT, EMPLOYEE_KEY_PREFIX)
 
-internal val AppointmentEvent.Reassigned.previousEmployeeNotification: NotificationParameters
-    get() = notification(NotificationType.BUSINESS_APPOINTMENT, PREVIOUS_EMPLOYEE_KEY_PREFIX)
+        ReassignmentRole.PREVIOUS_EMPLOYEE ->
+            notification(NotificationType.BUSINESS_APPOINTMENT, PREVIOUS_EMPLOYEE_KEY_PREFIX)
+    }
 
 private fun AppointmentEvent.Reassigned.notification(
     type: NotificationType,

@@ -556,9 +556,8 @@ internal class AppointmentEventTest {
     fun `should round trip the reassigned event through protobuf`() = runUnitTest {
         given()
         val event = AppointmentEvent.Reassigned(
-            clientUserId = Uuid.random(),
-            employeeUserId = Uuid.random(),
-            previousEmployeeUserId = Uuid.random(),
+            recipientUserId = Uuid.random(),
+            role = ReassignmentRole.CLIENT,
             appointmentId = Uuid.random(),
             businessId = Uuid.random(),
             from = Instant.parse("2099-03-05T14:30:00Z"),
@@ -580,12 +579,11 @@ internal class AppointmentEventTest {
     }
 
     @Test
-    fun `should round trip a reassigned event for a client without an account`() = runUnitTest {
+    fun `should round trip a reassigned event for the previous employee`() = runUnitTest {
         given()
         val event = AppointmentEvent.Reassigned(
-            clientUserId = null,
-            employeeUserId = Uuid.random(),
-            previousEmployeeUserId = null,
+            recipientUserId = Uuid.random(),
+            role = ReassignmentRole.PREVIOUS_EMPLOYEE,
             appointmentId = Uuid.random(),
             businessId = Uuid.random(),
             from = Instant.parse("2099-03-05T14:30:00Z"),
@@ -603,7 +601,7 @@ internal class AppointmentEventTest {
 
         then()
         assertEquals(event, decoded)
-        assertNull(decoded.clientUserId)
+        assertEquals(ReassignmentRole.PREVIOUS_EMPLOYEE, decoded.role)
     }
 
     @Test

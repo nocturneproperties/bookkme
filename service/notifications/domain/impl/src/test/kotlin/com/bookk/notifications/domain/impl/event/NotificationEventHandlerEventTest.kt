@@ -24,6 +24,7 @@ import com.bookk.notifications.domain.impl.notification.SendDataPush
 import com.bookk.notifications.domain.impl.notification.SendNotification
 import com.bookk.notifications.domain.impl.telegram.TelegramConfirmationChat
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
+import com.bookk.server.appointments.client.api.event.ReassignmentRole
 import com.bookk.server.auth.client.AuthEvent
 import com.bookk.server.business.client.api.event.BusinessEvent
 import com.bookk.server.user.client.api.event.UserEvent
@@ -476,67 +477,30 @@ internal class NotificationEventHandlerEventTest {
         coVerify(exactly = 1) { fixture.sendNotification(recipientUserId, any()) }
     }
 
-    private fun reassigned(
-        clientUserId: Uuid?,
-        employeeUserId: Uuid?,
-        previousEmployeeUserId: Uuid? = null,
-    ) = AppointmentEvent.Reassigned(
-        clientUserId = clientUserId,
-        employeeUserId = employeeUserId,
-        previousEmployeeUserId = previousEmployeeUserId,
-        appointmentId = Uuid.random(),
-        businessId = Uuid.random(),
-        from = from,
-        to = to,
-        timeZone = TimeZone.UTC,
-        businessName = "Salon",
-        serviceNames = listOf("Haircut"),
-    )
-
     @Test
-    fun `should notify everyone a reassigned appointment concerns`() = runIntegrationTest {
+    fun `should notify the recipient a reassigned appointment event names`() = runIntegrationTest {
         given()
         val fixture = SutFixture()
-        val clientUserId = Uuid.random()
-        val employeeUserId = Uuid.random()
-        val previousEmployeeUserId = Uuid.random()
-        fixture.awaitNotificationTo(clientUserId)
-        fixture.awaitNotificationTo(employeeUserId)
-        val arrived = fixture.awaitNotificationTo(previousEmployeeUserId)
-
-        whenn()
-        publishAndAwait(
-            fixture,
-            arrived,
-            reassigned(clientUserId, employeeUserId, previousEmployeeUserId),
-            typeOf<AppointmentEvent.Reassigned>(),
+        val recipientUserId = Uuid.random()
+        val arrived = fixture.awaitNotificationTo(recipientUserId)
+        val event = AppointmentEvent.Reassigned(
+            recipientUserId = recipientUserId,
+            role = ReassignmentRole.PREVIOUS_EMPLOYEE,
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = from,
+            to = to,
+            timeZone = TimeZone.UTC,
+            businessName = "Salon",
+            serviceNames = listOf("Haircut"),
         )
 
+        whenn()
+        publishAndAwait(fixture, arrived, event, typeOf<AppointmentEvent.Reassigned>())
+
         then()
-        coVerify(exactly = 1) { fixture.sendNotification(clientUserId, any()) }
-        coVerify(exactly = 1) { fixture.sendNotification(employeeUserId, any()) }
-        coVerify(exactly = 1) { fixture.sendNotification(previousEmployeeUserId, any()) }
+        coVerify(exactly = 1) { fixture.sendNotification(recipientUserId, any()) }
     }
-
-    @Test
-    fun `should notify only the new employee of a reassigned appointment whose client has no account`() =
-        runIntegrationTest {
-            given()
-            val fixture = SutFixture()
-            val employeeUserId = Uuid.random()
-            val arrived = fixture.awaitNotificationTo(employeeUserId)
-
-            whenn()
-            publishAndAwait(
-                fixture,
-                arrived,
-                reassigned(clientUserId = null, employeeUserId = employeeUserId),
-                typeOf<AppointmentEvent.Reassigned>(),
-            )
-
-            then()
-            coVerify(exactly = 1) { fixture.sendNotification(employeeUserId, any()) }
-        }
 
     @Test
     fun `should notify the client when their appointment request is edited`() = runIntegrationTest {

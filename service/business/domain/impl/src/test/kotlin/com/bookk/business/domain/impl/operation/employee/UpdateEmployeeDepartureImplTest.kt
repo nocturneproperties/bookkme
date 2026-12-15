@@ -14,6 +14,8 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.server.auth.client.deletion.AccountDeletionStatus
+import com.bookk.server.auth.client.deletion.GetAccountDeletion
 import com.bookk.server.business.client.api.event.BusinessEvent
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -40,9 +42,11 @@ internal class UpdateEmployeeDepartureImplTest {
         val businessPermissionDataSource = mockk<BusinessPermissionDataSource>()
         val transactionManager = mockk<TransactionManager>()
         val eventProducer = mockk<StandardEventProducer>()
+        val getAccountDeletion = mockk<GetAccountDeletion>()
         val sent = mutableListOf<EventStreaming.Event<String>>()
         val sentInTransaction = mutableListOf<Boolean>()
         val sut = UpdateEmployeeDepartureImpl(
+            getAccountDeletion,
             employeeDataSource,
             businessDataSource,
             businessPermissionDataSource,
@@ -65,9 +69,10 @@ internal class UpdateEmployeeDepartureImplTest {
         val fixture = SutFixture()
         val employee = Employee.stub(businessId = business.id, userId = userId, name = "Olena", lastName = "Koval")
         fixture.stubEmployments(listOf(employee), listOf(business), setOf(managerId, userId))
+        fixture.givenAccountDeletion(leavesAt)
 
         whenn()
-        val result = fixture.sut(userId, leavesAt)
+        val result = fixture.sut(userId)
 
         then()
         assertTrue(result.isSuccess)
@@ -96,9 +101,10 @@ internal class UpdateEmployeeDepartureImplTest {
         val owned = Business.stub(ownerId = userId)
         val employee = Employee.stub(businessId = owned.id, userId = userId)
         fixture.stubEmployments(listOf(employee), listOf(owned), emptySet())
+        fixture.givenAccountDeletion(leavesAt)
 
         whenn()
-        val result = fixture.sut(userId, leavesAt)
+        val result = fixture.sut(userId)
 
         then()
         assertTrue(result.isSuccess)
@@ -112,9 +118,10 @@ internal class UpdateEmployeeDepartureImplTest {
         val fixture = SutFixture()
         val employee = Employee.stub(businessId = business.id, userId = userId, leavesAt = leavesAt)
         fixture.stubEmployments(listOf(employee), listOf(business), setOf(managerId))
+        fixture.givenAccountDeletion(leavesAt)
 
         whenn()
-        val result = fixture.sut(userId, leavesAt)
+        val result = fixture.sut(userId)
 
         then()
         assertTrue(result.isSuccess)
@@ -132,9 +139,10 @@ internal class UpdateEmployeeDepartureImplTest {
             leavesAt = Instant.parse("2030-01-01T00:00:00Z"),
         )
         fixture.stubEmployments(listOf(employee), listOf(business), emptySet())
+        fixture.givenAccountDeletion(leavesAt)
 
         whenn()
-        val result = fixture.sut(userId, leavesAt)
+        val result = fixture.sut(userId)
 
         then()
         assertTrue(result.isSuccess)
@@ -154,9 +162,10 @@ internal class UpdateEmployeeDepartureImplTest {
             leavesAt = leavesAt,
         )
         fixture.stubEmployments(listOf(employee), listOf(business), setOf(managerId))
+        fixture.givenAccountDeletion(null)
 
         whenn()
-        val result = fixture.sut(userId, null)
+        val result = fixture.sut(userId)
 
         then()
         assertTrue(result.isSuccess)
@@ -181,9 +190,10 @@ internal class UpdateEmployeeDepartureImplTest {
         val fixture = SutFixture()
         val employee = Employee.stub(businessId = business.id, userId = userId)
         fixture.stubEmployments(listOf(employee), listOf(business), setOf(managerId))
+        fixture.givenAccountDeletion(null)
 
         whenn()
-        val result = fixture.sut(userId, null)
+        val result = fixture.sut(userId)
 
         then()
         assertTrue(result.isSuccess)
@@ -196,9 +206,10 @@ internal class UpdateEmployeeDepartureImplTest {
         given()
         val fixture = SutFixture()
         coEvery { fixture.employeeDataSource.getEmployeesOfUserForUpdate(userId) } returns emptyList()
+        fixture.givenAccountDeletion(leavesAt)
 
         whenn()
-        val result = fixture.sut(userId, leavesAt)
+        val result = fixture.sut(userId)
 
         then()
         assertTrue(result.isSuccess)
@@ -212,9 +223,10 @@ internal class UpdateEmployeeDepartureImplTest {
         val fixture = SutFixture()
         val employee = Employee.stub(businessId = business.id, userId = userId)
         fixture.stubEmployments(listOf(employee), listOf(business), emptySet())
+        fixture.givenAccountDeletion(leavesAt)
 
         whenn()
-        fixture.sut(userId, leavesAt)
+        fixture.sut(userId)
 
         then()
         coVerifyOrder {
@@ -223,6 +235,39 @@ internal class UpdateEmployeeDepartureImplTest {
             fixture.businessPermissionDataSource.getUserIdsAllowedToUpdate(any(), BusinessResource.APPOINTMENTS)
             fixture.employeeDataSource.setLeavesAt(any(), any())
         }
+    }
+
+    @Test
+    fun `should keep the employee staying when a late deletion notice arrives after the cancellation`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val employee = Employee.stub(businessId = business.id, userId = userId)
+            fixture.stubEmployments(listOf(employee), listOf(business), setOf(managerId))
+            fixture.givenAccountDeletion(null)
+
+            whenn()
+            val result = fixture.sut(userId)
+
+            then()
+            assertTrue(result.isSuccess)
+            coVerify(exactly = 0) { fixture.employeeDataSource.setLeavesAt(any(), any()) }
+            assertTrue(fixture.sent.isEmpty())
+        }
+
+    @Test
+    fun `should fail without opening a transaction when the deletion state cannot be read`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val unreachable = IllegalStateException("auth is down")
+        coEvery { fixture.getAccountDeletion(userId) } returns Result.failure(unreachable)
+
+        whenn()
+        val result = fixture.sut(userId)
+
+        then()
+        assertEquals(unreachable, result.exceptionOrNull())
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     private fun SutFixture.stubEmployments(
@@ -234,6 +279,10 @@ internal class UpdateEmployeeDepartureImplTest {
         coEvery { businessDataSource.getBusinessesByIds(any()) } returns businesses
         coEvery { businessPermissionDataSource.getUserIdsAllowedToUpdate(any(), BusinessResource.APPOINTMENTS) } returns
             businesses.associate { it.id to managers }
+    }
+
+    private fun SutFixture.givenAccountDeletion(deletesAt: Instant?) {
+        coEvery { getAccountDeletion(userId) } returns Result.success(AccountDeletionStatus.stub(deletesAt))
     }
 
     private fun SutFixture.sentWithoutKeys(): List<EventStreaming.Event<String>> {

@@ -4,14 +4,15 @@ Kafka topic `AppointmentEvent.Reassigned` → `NotificationEventHandler` → `Se
 
 Produced by [Update appointment](../appointments/update-appointment.md) when staff give an appointment to
 another employee, for example one left without an employee after its employee deleted their account.
-One event carries everyone to tell; whoever made the change is left out (null), and so are a client
-without an account and a previous employee whose account was erased.
+One event is sent per person to tell, naming them (`recipientUserId`) and why they are told (`role`);
+whoever made the change gets none, and neither do a client without an account and a previous employee
+whose account was erased.
 
-- The client gets `appointment.reassigned.*`: their appointment (services, business, time) is now with
+- `CLIENT`: the client gets `appointment.reassigned.*`: their appointment (services, business, time) is now with
   another specialist. Personal appointments switch (`NotificationType.PERSONAL_APPOINTMENT`).
-- The new employee gets `appointment.assigned.*`: they were given an appointment (services, business,
+- `EMPLOYEE`: the new employee gets `appointment.assigned.*`: they were given an appointment (services, business,
   time). Business appointments switch (`NotificationType.BUSINESS_APPOINTMENT`).
-- The previous employee gets `appointment.unassigned.*`: their appointment (services, business, time) was
+- `PREVIOUS_EMPLOYEE`: the previous employee gets `appointment.unassigned.*`: their appointment (services, business, time) was
   given to another employee. Business appointments switch.
 
 All are sent in every channel (no priority channels: they are rare). The event carries no name. Every
@@ -20,24 +21,21 @@ push is identified by the appointment (`appointment:<appointmentId>`, data `appo
 employee and `appointment.unassigned` for the previous one, so a later cancellation or reminder of the same appointment replaces them. See
 [Push notifications](../../push-notifications.md).
 
-The client is told first, then the new employee, then the previous one. If one send fails, the event is
-retried and the ones that already went out can go out again.
+Each event is claimed, retried and parked on its own, so a failed send to one person is retried without
+repeating the notices the others already got.
 
 ```mermaid
 flowchart TD
     Start([Consume AppointmentEvent.Reassigned]) --> Claim{"IdempotentDelivery.claim event:notifications:topic:idempotencyKey"}
     Claim -- already processed --> Skip([Skip - SKIPPED_DUPLICATE])
     Claim -- held by another delivery --> Wait[Re-claim every second, up to the 1-minute claim TTL] --> Claim
-    Claim -- claimed --> HasClient{clientUserId set?}
-    HasClient -- Yes --> SendClient["SendNotification to=clientUserId - appointment.reassigned, settings.personal.appointments"]
-    HasClient -- No --> HasEmployee
-    SendClient --> HasEmployee{employeeUserId set?}
-    HasEmployee -- Yes --> SendEmployee["SendNotification to=employeeUserId - appointment.assigned, settings.business.appointments"]
-    HasEmployee -- No --> HasPrevious
-    SendEmployee --> HasPrevious{previousEmployeeUserId set?}
-    HasPrevious -- Yes --> SendPrevious["SendNotification to=previousEmployeeUserId - appointment.unassigned, settings.business.appointments"]
-    HasPrevious -- No --> Result
-    SendPrevious --> Result{every send succeeded?}
+    Claim -- claimed --> Role{role}
+    Role -- CLIENT --> SendClient["SendNotification to=recipientUserId - appointment.reassigned, settings.personal.appointments"]
+    Role -- EMPLOYEE --> SendEmployee["SendNotification to=recipientUserId - appointment.assigned, settings.business.appointments"]
+    Role -- PREVIOUS_EMPLOYEE --> SendPrevious["SendNotification to=recipientUserId - appointment.unassigned, settings.business.appointments"]
+    SendClient --> Result{sent?}
+    SendEmployee --> Result
+    SendPrevious --> Result
     Result -- Yes --> Processed([markProcessed - kept 1 hour])
     Result -- No --> Release[Release the claim] --> Dlt["Retried through appointment.reassigned_notifications_dlt, up to 3 attempts"]
     Dlt -- every attempt failed --> Parked(["Saved to exhausted_event - EventsExhausted alert, replayed on the next start or when replay_requested is set"])

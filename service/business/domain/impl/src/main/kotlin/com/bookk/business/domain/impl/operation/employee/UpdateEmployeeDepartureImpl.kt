@@ -10,21 +10,29 @@ import com.bookk.business.domain.datasource.EmployeeDataSource
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
+import com.bookk.server.auth.client.deletion.GetAccountDeletion
 import com.bookk.server.business.client.api.event.BusinessEvent
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class UpdateEmployeeDepartureImpl(
+    private val getAccountDeletion: GetAccountDeletion,
     private val employeeDataSource: EmployeeDataSource,
     private val businessDataSource: BusinessDataSource,
     private val businessPermissionDataSource: BusinessPermissionDataSource,
     private val transactionManager: TransactionManager,
     private val eventProducer: StandardEventProducer,
 ) : UpdateEmployeeDeparture {
-    override suspend fun invoke(userId: Uuid, leavesAt: Instant?): Result<Unit> = transactionManager.transaction {
+    override suspend fun invoke(userId: Uuid): Result<Unit> {
+        val deletion = getAccountDeletion(userId).getOrElse { return Result.failure(it) }
+
+        return transactionManager.transaction { updateDeparture(userId, deletion.deletesAt) }
+    }
+
+    private suspend fun updateDeparture(userId: Uuid, leavesAt: Instant?) {
         val employments = employeeDataSource.getEmployeesOfUserForUpdate(userId)
         val departures = getDepartures(userId, employments.filter { it.leavesAt != leavesAt })
-        if (departures.isEmpty()) return@transaction
+        if (departures.isEmpty()) return
 
         employeeDataSource.setLeavesAt(departures.map { it.employee.id }, leavesAt)
         departures.forEach { announce(it, leavesAt) }

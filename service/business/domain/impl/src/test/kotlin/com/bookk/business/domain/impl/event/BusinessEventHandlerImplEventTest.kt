@@ -97,14 +97,14 @@ internal class BusinessEventHandlerImplEventTest {
     private fun producer() = KafkaEventProducer(KafkaTestBroker.servers, "handler-test", KafkaTestBroker.protoBuf)
 
     @Test
-    fun `should mark the user as leaving every business on each deletion notice, reminders included`() =
+    fun `should sync the user's departure on each deletion notice, reminders included`() =
         runIntegrationTest {
             given()
             val fixture = SutFixture()
             val userId = Uuid.random()
             val deletesAt = Instant.fromEpochMilliseconds(1_700_000_000_000)
             val arrived = CountDownLatch(2)
-            coEvery { fixture.updateEmployeeDeparture(userId, deletesAt) } answers {
+            coEvery { fixture.updateEmployeeDeparture(userId) } answers {
                 arrived.countDown()
                 Result.success(Unit)
             }
@@ -119,16 +119,16 @@ internal class BusinessEventHandlerImplEventTest {
             fixture.stop()
 
             then()
-            coVerify(exactly = 2) { fixture.updateEmployeeDeparture(userId, deletesAt) }
+            coVerify(exactly = 2) { fixture.updateEmployeeDeparture(userId) }
         }
 
     @Test
-    fun `should clear the leaving date when the account deletion is cancelled`() = runIntegrationTest {
+    fun `should sync the user's departure when the account deletion is cancelled`() = runIntegrationTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
         val arrived = CountDownLatch(1)
-        coEvery { fixture.updateEmployeeDeparture(userId, null) } answers {
+        coEvery { fixture.updateEmployeeDeparture(userId) } answers {
             arrived.countDown()
             Result.success(Unit)
         }
@@ -142,7 +142,7 @@ internal class BusinessEventHandlerImplEventTest {
         fixture.stop()
 
         then()
-        coVerify(exactly = 1) { fixture.updateEmployeeDeparture(userId, null) }
+        coVerify(exactly = 1) { fixture.updateEmployeeDeparture(userId) }
     }
 
     @Test

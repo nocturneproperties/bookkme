@@ -8,6 +8,7 @@ import com.bookk.core.test.whenn
 import com.bookk.notifications.domain.impl.notification.NotificationType
 import com.bookk.notifications.domain.impl.notification.renderer.formatLocalized
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
+import com.bookk.server.appointments.client.api.event.ReassignmentRole
 import kotlinx.datetime.TimeZone
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -20,26 +21,32 @@ internal class AppointmentReassignedNotificationTest {
     private val appointmentId = Uuid.parse("0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44")
     private val businessId = Uuid.parse("5f1d2a3b-8c4e-4f6a-9b7d-1e2f3a4b5c6d")
 
-    private fun event(serviceNames: List<String> = listOf("Haircut")) = AppointmentEvent.Reassigned(
-        clientUserId = Uuid.random(),
-        employeeUserId = Uuid.random(),
-        previousEmployeeUserId = Uuid.random(),
-        appointmentId = appointmentId,
-        businessId = businessId,
-        from = Instant.parse("2027-03-11T14:30:00Z"),
-        to = Instant.parse("2027-03-11T15:00:00Z"),
-        timeZone = TimeZone.UTC,
-        businessName = "Barbershop",
-        serviceNames = serviceNames,
-    )
+    private fun event(
+        role: ReassignmentRole,
+        serviceNames: List<String> = listOf(
+            "Haircut",
+        ),
+    ): AppointmentEvent.Reassigned {
+        return AppointmentEvent.Reassigned(
+            recipientUserId = Uuid.random(),
+            role = role,
+            appointmentId = appointmentId,
+            businessId = businessId,
+            from = Instant.parse("2027-03-11T14:30:00Z"),
+            to = Instant.parse("2027-03-11T15:00:00Z"),
+            timeZone = TimeZone.UTC,
+            businessName = "Barbershop",
+            serviceNames = serviceNames,
+        )
+    }
 
     @Test
     fun `should send the client a personal appointment notification on every channel`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.CLIENT)
 
         whenn()
-        val notification = event.clientNotification
+        val notification = event.notification
 
         then()
         assertEquals(NotificationType.PERSONAL_APPOINTMENT, notification.type)
@@ -49,10 +56,10 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should send the new employee a business appointment notification on every channel`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.EMPLOYEE)
 
         whenn()
-        val notification = event.employeeNotification
+        val notification = event.notification
 
         then()
         assertEquals(NotificationType.BUSINESS_APPOINTMENT, notification.type)
@@ -62,10 +69,10 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should open the appointment when the client taps the push`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.CLIENT)
 
         whenn()
-        val subject = event.clientNotification.push(Language.EN).subject
+        val subject = event.notification.push(Language.EN).subject
 
         then()
         assertEquals("appointment:$appointmentId", subject?.key)
@@ -82,10 +89,10 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should open the appointment when the new employee taps the push`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.EMPLOYEE)
 
         whenn()
-        val subject = event.employeeNotification.push(Language.EN).subject
+        val subject = event.notification.push(Language.EN).subject
 
         then()
         assertEquals("appointment:$appointmentId", subject?.key)
@@ -102,13 +109,13 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should tell the client in English that another specialist has the appointment`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.CLIENT)
         val whenText = event.from.formatLocalized(event.timeZone, Language.EN)
 
         whenn()
-        val push = event.clientNotification.push(Language.EN)
-        val email = event.clientNotification.email(Language.EN)
-        val text = event.clientNotification.text(Language.EN)
+        val push = event.notification.push(Language.EN)
+        val email = event.notification.email(Language.EN)
+        val text = event.notification.text(Language.EN)
 
         then()
         assertEquals("Your appointment has a new specialist", push.title)
@@ -124,12 +131,12 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should tell the client in Ukrainian without services`() = runUnitTest {
         given()
-        val event = event(serviceNames = emptyList())
+        val event = event(ReassignmentRole.CLIENT, serviceNames = emptyList())
         val whenText = event.from.formatLocalized(event.timeZone, Language.UK)
 
         whenn()
-        val push = event.clientNotification.push(Language.UK)
-        val email = event.clientNotification.email(Language.UK)
+        val push = event.notification.push(Language.UK)
+        val email = event.notification.email(Language.UK)
 
         then()
         assertEquals("У вашого запису новий фахівець", push.title)
@@ -141,12 +148,12 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should tell the client in Polish`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.CLIENT)
         val whenText = event.from.formatLocalized(event.timeZone, Language.PL)
 
         whenn()
-        val push = event.clientNotification.push(Language.PL)
-        val text = event.clientNotification.text(Language.PL)
+        val push = event.notification.push(Language.PL)
+        val text = event.notification.text(Language.PL)
 
         then()
         assertEquals("Twoja wizyta ma nowego specjalistę", push.title)
@@ -157,13 +164,13 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should tell the new employee in English about the appointment`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.EMPLOYEE)
         val whenText = event.from.formatLocalized(event.timeZone, Language.EN)
 
         whenn()
-        val push = event.employeeNotification.push(Language.EN)
-        val email = event.employeeNotification.email(Language.EN)
-        val text = event.employeeNotification.text(Language.EN)
+        val push = event.notification.push(Language.EN)
+        val email = event.notification.email(Language.EN)
+        val text = event.notification.text(Language.EN)
 
         then()
         assertEquals("You have a new appointment", push.title)
@@ -176,12 +183,12 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should tell the new employee in Ukrainian without services`() = runUnitTest {
         given()
-        val event = event(serviceNames = emptyList())
+        val event = event(ReassignmentRole.EMPLOYEE, serviceNames = emptyList())
         val whenText = event.from.formatLocalized(event.timeZone, Language.UK)
 
         whenn()
-        val push = event.employeeNotification.push(Language.UK)
-        val email = event.employeeNotification.email(Language.UK)
+        val push = event.notification.push(Language.UK)
+        val email = event.notification.email(Language.UK)
 
         then()
         assertEquals("У вас новий запис", push.title)
@@ -193,12 +200,12 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should tell the new employee in Polish`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.EMPLOYEE)
         val whenText = event.from.formatLocalized(event.timeZone, Language.PL)
 
         whenn()
-        val push = event.employeeNotification.push(Language.PL)
-        val text = event.employeeNotification.text(Language.PL)
+        val push = event.notification.push(Language.PL)
+        val text = event.notification.text(Language.PL)
 
         then()
         assertEquals("Masz nową wizytę", push.title)
@@ -209,10 +216,10 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should send the previous employee a business appointment notification on every channel`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.PREVIOUS_EMPLOYEE)
 
         whenn()
-        val notification = event.previousEmployeeNotification
+        val notification = event.notification
 
         then()
         assertEquals(NotificationType.BUSINESS_APPOINTMENT, notification.type)
@@ -222,10 +229,10 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should open the appointment when the previous employee taps the push`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.PREVIOUS_EMPLOYEE)
 
         whenn()
-        val subject = event.previousEmployeeNotification.push(Language.EN).subject
+        val subject = event.notification.push(Language.EN).subject
 
         then()
         assertEquals("appointment:$appointmentId", subject?.key)
@@ -235,13 +242,13 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should tell the previous employee in English that another employee has the appointment`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.PREVIOUS_EMPLOYEE)
         val whenText = event.from.formatLocalized(event.timeZone, Language.EN)
 
         whenn()
-        val push = event.previousEmployeeNotification.push(Language.EN)
-        val email = event.previousEmployeeNotification.email(Language.EN)
-        val text = event.previousEmployeeNotification.text(Language.EN)
+        val push = event.notification.push(Language.EN)
+        val email = event.notification.email(Language.EN)
+        val text = event.notification.text(Language.EN)
 
         then()
         assertEquals("Appointment given to another employee", push.title)
@@ -257,12 +264,12 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should tell the previous employee in Ukrainian without services`() = runUnitTest {
         given()
-        val event = event(serviceNames = emptyList())
+        val event = event(ReassignmentRole.PREVIOUS_EMPLOYEE, serviceNames = emptyList())
         val whenText = event.from.formatLocalized(event.timeZone, Language.UK)
 
         whenn()
-        val push = event.previousEmployeeNotification.push(Language.UK)
-        val email = event.previousEmployeeNotification.email(Language.UK)
+        val push = event.notification.push(Language.UK)
+        val email = event.notification.email(Language.UK)
 
         then()
         assertEquals("Запис передали іншому працівнику", push.title)
@@ -274,12 +281,12 @@ internal class AppointmentReassignedNotificationTest {
     @Test
     fun `should tell the previous employee in Polish`() = runUnitTest {
         given()
-        val event = event()
+        val event = event(ReassignmentRole.PREVIOUS_EMPLOYEE)
         val whenText = event.from.formatLocalized(event.timeZone, Language.PL)
 
         whenn()
-        val push = event.previousEmployeeNotification.push(Language.PL)
-        val text = event.previousEmployeeNotification.text(Language.PL)
+        val push = event.notification.push(Language.PL)
+        val text = event.notification.text(Language.PL)
 
         then()
         assertEquals("Wizyta przekazana innemu pracownikowi", push.title)

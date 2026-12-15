@@ -69,7 +69,7 @@ flowchart TD
     Take --> Loop
     Loop -- done --> Write[moveToEmployee on appointments, then on requests - one UPDATE each, scoped by business_id, employee_removed_at cleared]
     Write --> Events[[events per moved booking, in the transaction]]
-    Events --> Reassigned["appointment: AppointmentEvent.Reassigned to the client, the new employee and the previous one, caller left out, previous one left out when erased"]
+    Events --> Reassigned["appointment: one AppointmentEvent.Reassigned each to the client, the new employee and the previous one, caller left out, previous one left out when erased"]
     Events --> RequestEvents["request: RequestResolved to the previous employee unless erased, RequestCreated to the new one unless the caller, RequestUpdated to the client unless the caller"]
     Reassigned --> R200([200 ReassignmentResult])
     RequestEvents --> R200

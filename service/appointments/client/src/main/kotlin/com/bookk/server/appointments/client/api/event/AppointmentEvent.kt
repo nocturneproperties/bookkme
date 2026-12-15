@@ -151,19 +151,18 @@ interface AppointmentEvent : EventStreaming.Event<String> {
 
     @Serializable
     data class Reassigned(
-        @ProtoNumber(1) val clientUserId: Uuid?,
-        @ProtoNumber(2) val employeeUserId: Uuid?,
-        @ProtoNumber(3) val previousEmployeeUserId: Uuid?,
-        @ProtoNumber(4) val appointmentId: Uuid,
-        @ProtoNumber(5) val businessId: Uuid,
-        @ProtoNumber(6) val from: Instant,
-        @ProtoNumber(7) val to: Instant,
-        @ProtoNumber(8) val timeZone: TimeZone,
-        @ProtoNumber(9) val businessName: String,
-        @ProtoNumber(10) val serviceNames: List<String>,
-        @ProtoNumber(11) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(1) val recipientUserId: Uuid,
+        @ProtoNumber(2) val role: ReassignmentRole,
+        @ProtoNumber(3) val appointmentId: Uuid,
+        @ProtoNumber(4) val businessId: Uuid,
+        @ProtoNumber(5) val from: Instant,
+        @ProtoNumber(6) val to: Instant,
+        @ProtoNumber(7) val timeZone: TimeZone,
+        @ProtoNumber(8) val businessName: String,
+        @ProtoNumber(9) val serviceNames: List<String>,
+        @ProtoNumber(10) override val idempotencyKey: String = Uuid.random().toString(),
     ) : AppointmentEvent {
-        @ProtoNumber(12)
+        @ProtoNumber(11)
         override val topic: String = TOPIC
 
         companion object {
@@ -278,4 +277,16 @@ enum class CancellationReasonKind {
 
     @ProtoNumber(3)
     EMPLOYEE_DELETED,
+}
+
+@Serializable
+enum class ReassignmentRole {
+    @ProtoNumber(1)
+    CLIENT,
+
+    @ProtoNumber(2)
+    EMPLOYEE,
+
+    @ProtoNumber(3)
+    PREVIOUS_EMPLOYEE,
 }

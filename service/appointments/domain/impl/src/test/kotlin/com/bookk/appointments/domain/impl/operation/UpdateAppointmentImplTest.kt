@@ -34,6 +34,7 @@ import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
+import com.bookk.server.appointments.client.api.event.ReassignmentRole
 import com.bookk.server.business.client.api.BusinessClient
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -52,7 +53,6 @@ import library.schedule.DayOffRange
 import library.schedule.Schedule
 import org.joda.money.Money
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Clock
@@ -117,6 +117,10 @@ internal class UpdateAppointmentImplTest {
                 businessClient.getAppointmentRescheduleContext(stored.businessId, newEmployee.id, emptyList(), false)
             } returns Result.success(AppointmentRescheduleContext(employee = newEmployee, services = emptyList()))
             coEvery { subscriptionDataSource.getBusinessSnapshot(stored.businessId) } returns business
+        }
+
+        fun reassignmentRecipients(): List<Pair<ReassignmentRole, Uuid>> {
+            return sentEvents.filterIsInstance<AppointmentEvent.Reassigned>().map { it.role to it.recipientUserId }
         }
     }
 
@@ -1152,7 +1156,7 @@ internal class UpdateAppointmentImplTest {
     }
 
     @Test
-    fun `should tell the client and the new employee when the appointment moves to another employee`() = runUnitTest {
+    fun `should tell the client and both employees when the appointment moves to another employee`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
@@ -1172,17 +1176,21 @@ internal class UpdateAppointmentImplTest {
         val moved = fixture.sut(userId, keepingEverything(stored).copy(employeeId = newEmployee.id)).getOrThrow()
 
         then()
-        val reassigned = fixture.sentEvents.filterIsInstance<AppointmentEvent.Reassigned>().single()
-        assertEquals(clientUserId, reassigned.clientUserId)
-        assertEquals(newEmployee.userId, reassigned.employeeUserId)
-        assertEquals(stored.id, reassigned.appointmentId)
-        assertEquals(stored.businessId, reassigned.businessId)
-        assertEquals(moved.date, reassigned.from)
-        assertEquals(moved.dateEnd, reassigned.to)
-        assertEquals(TimeZone.UTC, reassigned.timeZone)
-        assertEquals("Barbershop", reassigned.businessName)
-        assertEquals(listOf("Haircut"), reassigned.serviceNames)
-        assertEquals(stored.employee.userId, reassigned.previousEmployeeUserId)
+        val expectedRecipients = listOf(
+            ReassignmentRole.CLIENT to clientUserId,
+            ReassignmentRole.EMPLOYEE to newEmployee.userId,
+            ReassignmentRole.PREVIOUS_EMPLOYEE to stored.employee.userId,
+        )
+        assertEquals(expectedRecipients, fixture.reassignmentRecipients())
+        fixture.sentEvents.filterIsInstance<AppointmentEvent.Reassigned>().forEach { reassigned ->
+            assertEquals(stored.id, reassigned.appointmentId)
+            assertEquals(stored.businessId, reassigned.businessId)
+            assertEquals(moved.date, reassigned.from)
+            assertEquals(moved.dateEnd, reassigned.to)
+            assertEquals(TimeZone.UTC, reassigned.timeZone)
+            assertEquals("Barbershop", reassigned.businessName)
+            assertEquals(listOf("Haircut"), reassigned.serviceNames)
+        }
         assertTrue(fixture.sentInTransaction.all { it })
     }
 
@@ -1202,9 +1210,11 @@ internal class UpdateAppointmentImplTest {
         fixture.sut(userId, keepingEverything(stored).copy(employeeId = newEmployee.id))
 
         then()
-        val reassigned = fixture.sentEvents.filterIsInstance<AppointmentEvent.Reassigned>().single()
-        assertNull(reassigned.previousEmployeeUserId)
-        assertEquals(newEmployee.userId, reassigned.employeeUserId)
+        val expectedRecipients = listOf(
+            ReassignmentRole.CLIENT to stored.client.userId,
+            ReassignmentRole.EMPLOYEE to newEmployee.userId,
+        )
+        assertEquals(expectedRecipients, fixture.reassignmentRecipients())
     }
 
     @Test
@@ -1223,9 +1233,11 @@ internal class UpdateAppointmentImplTest {
         fixture.sut(previousEmployeeUserId, keepingEverything(stored).copy(employeeId = newEmployee.id))
 
         then()
-        val reassigned = fixture.sentEvents.filterIsInstance<AppointmentEvent.Reassigned>().single()
-        assertNull(reassigned.previousEmployeeUserId)
-        assertEquals(newEmployee.userId, reassigned.employeeUserId)
+        val expectedRecipients = listOf(
+            ReassignmentRole.CLIENT to stored.client.userId,
+            ReassignmentRole.EMPLOYEE to newEmployee.userId,
+        )
+        assertEquals(expectedRecipients, fixture.reassignmentRecipients())
     }
 
     @Test
@@ -1243,9 +1255,11 @@ internal class UpdateAppointmentImplTest {
         fixture.sut(newEmployee.userId, keepingEverything(stored).copy(employeeId = newEmployee.id))
 
         then()
-        val reassigned = fixture.sentEvents.filterIsInstance<AppointmentEvent.Reassigned>().single()
-        assertNull(reassigned.employeeUserId)
-        assertEquals(stored.client.userId, reassigned.clientUserId)
+        val expectedRecipients = listOf(
+            ReassignmentRole.CLIENT to stored.client.userId,
+            ReassignmentRole.PREVIOUS_EMPLOYEE to stored.employee.userId,
+        )
+        assertEquals(expectedRecipients, fixture.reassignmentRecipients())
     }
 
     @Test
@@ -1264,9 +1278,11 @@ internal class UpdateAppointmentImplTest {
         fixture.sut(clientUserId, keepingEverything(stored).copy(employeeId = newEmployee.id))
 
         then()
-        val reassigned = fixture.sentEvents.filterIsInstance<AppointmentEvent.Reassigned>().single()
-        assertNull(reassigned.clientUserId)
-        assertEquals(newEmployee.userId, reassigned.employeeUserId)
+        val expectedRecipients = listOf(
+            ReassignmentRole.EMPLOYEE to newEmployee.userId,
+            ReassignmentRole.PREVIOUS_EMPLOYEE to stored.employee.userId,
+        )
+        assertEquals(expectedRecipients, fixture.reassignmentRecipients())
     }
 
     @Test

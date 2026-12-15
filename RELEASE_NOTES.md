@@ -26,13 +26,13 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 ### Services
 
 - New event `appointment.left_without_employee`, sent by appointments when an account is erased and consumed by notifications.
-- New event `appointment.reassigned`, sent by appointments when an appointment gets another employee and consumed by notifications.
+- New event `appointment.reassigned`, sent by appointments once per person to tell when an appointment gets another employee and consumed by notifications.
 - New event `appointment.request_updated`, sent by appointments when staff edit a pending request and consumed by notifications.
 - Appointments migration `V17` adds `appointment.employee_removed_at` and `appointment_request.employee_removed_at`.
 - New events `business.employee_leaving` and `business.employee_staying`, sent by business and consumed by notifications; business now also consumes `auth.account_deletion_scheduled` and `auth.account_deletion_cancelled`.
 - Business migration `V25` adds `employee.leaves_at`.
 - New internal route `GET /api/internal/bookings/business/{businessId}/employee/{employeeId}` on appointments, called by business before a suspension; it uses the existing `APPLICATION_APPOINTMENTS_SERVICE_HOSTNAME`, so no new setting.
-- New internal route `GET /api/internal/account-deletion/{userId}` on auth, called by business when a user joins a business; it uses the existing `APPLICATION_AUTH_SERVICE_HOSTNAME`, so no new setting.
+- New internal route `GET /api/internal/account-deletion/{userId}` on auth, called by business when a user joins a business and on each account deletion event; it uses the existing `APPLICATION_AUTH_SERVICE_HOSTNAME`, so no new setting.
 
 ### Upgrade
 
