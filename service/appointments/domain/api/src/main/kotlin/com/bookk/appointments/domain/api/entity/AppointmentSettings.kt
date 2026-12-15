@@ -6,6 +6,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 import library.permissions.ResourcePermission
 import library.schedule.Schedule
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -54,6 +56,10 @@ data class AppointmentSettings(
 
     fun isBookable(date: Instant, dateEnd: Instant, employeeSchedule: Schedule?): Boolean {
         return violationOf(date, dateEnd, employeeSchedule) == null
+    }
+
+    fun bookingGap(): Duration {
+        return inBetweenBreakInMinutes.minutes
     }
 
     private fun violationOf(date: Instant, dateEnd: Instant, employeeSchedule: Schedule?): ScheduleViolation? {

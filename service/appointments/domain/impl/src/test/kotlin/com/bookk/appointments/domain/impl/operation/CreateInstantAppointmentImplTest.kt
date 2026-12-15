@@ -68,7 +68,7 @@ internal class CreateInstantAppointmentImplTest {
         val appointmentDataSource = mockk<AppointmentDataSource>()
         val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
         val settingsDataSource = mockk<AppointmentSettingsDataSource>()
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val transactionManager = mockk<TransactionManager>()
         val tokenValidatorFactory = mockk<TokenValidatorFactory>()
         val businessClient = mockk<BusinessClient>()

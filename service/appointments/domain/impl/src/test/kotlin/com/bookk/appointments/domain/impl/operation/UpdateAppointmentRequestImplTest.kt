@@ -64,7 +64,7 @@ internal class UpdateAppointmentRequestImplTest {
         val businessClient = mockk<BusinessClient>()
         val transactionManager = mockk<TransactionManager>()
         val eventProducer = mockk<StandardEventProducer>()
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val sentEvents = mutableListOf<AppointmentEvent>()
         val sentInTransaction = mutableListOf<Boolean>()
 
@@ -132,7 +132,6 @@ internal class UpdateAppointmentRequestImplTest {
             return AppointmentRequestUpdate(
                 id = stored.id,
                 date = date,
-                note = "Updated note",
                 employeeId = stored.employee.id,
                 services = stored.services.map { RequestedService(serviceId = it.id, count = 1) },
             )
@@ -140,7 +139,7 @@ internal class UpdateAppointmentRequestImplTest {
     }
 
     @Test
-    fun `should edit the date and note keeping the stored client, business, employee and services`() = runUnitTest {
+    fun `should move the request keeping the stored client's note, client, business, employee and services`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
@@ -153,7 +152,7 @@ internal class UpdateAppointmentRequestImplTest {
         then()
         val edited = result.getOrThrow()
         assertEquals(laterDate, edited.date)
-        assertEquals("Updated note", edited.note)
+        assertEquals(stored.note, edited.note)
         assertEquals(stored.client, edited.client)
         assertEquals(stored.businessId, edited.businessId)
         assertEquals(stored.employee, edited.employee)
@@ -505,7 +504,7 @@ internal class UpdateAppointmentRequestImplTest {
     }
 
     @Test
-    fun `should only check the business schedule when just the note changes`() = runUnitTest {
+    fun `should only check the business schedule when the slot does not move`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()

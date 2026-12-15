@@ -2994,4 +2994,97 @@ internal class AppointmentDataSourceImplTest {
         suspendTransaction { fixture.sut.markCompleted(Clock.System.now()) }
         assertEquals(AppointmentStatus.COMPLETED, suspendTransaction { fixture.sut.get(created.id) }.status)
     }
+
+    @Test
+    fun `should lock the employee's upcoming scheduled appointments in the business, earliest first`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val now = Clock.System.now()
+        val employee = EmployeeSnapshot.stub()
+        val later =
+            suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 48.hours, employee = employee)) }
+        val sooner =
+            suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 24.hours, employee = employee)) }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now - 24.hours, employee = employee)) }
+        val cancelled =
+            suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 24.hours, employee = employee)) }
+        suspendTransaction { fixture.sut.cancel(cancelled.id, "Closed") }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 24.hours)) }
+
+        whenn()
+        val found = suspendTransaction {
+            fixture.sut.getUpcomingIdsOfEmployeeForUpdate(fixture.businessId, employee.id, now)
+        }
+
+        then()
+        assertEquals(listOf(sooner.id, later.id), found)
+    }
+
+    @Test
+    fun `should not lock the employee's appointments in another business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val now = Clock.System.now()
+        val employee = EmployeeSnapshot.stub()
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(date = now + 24.hours, employee = employee)) }
+        val otherBusinessId = fixture.attachBusiness(automaticCompletion = true)
+
+        whenn()
+        val found = suspendTransaction {
+            fixture.sut.getUpcomingIdsOfEmployeeForUpdate(otherBusinessId, employee.id, now)
+        }
+
+        then()
+        assertTrue(found.isEmpty())
+    }
+
+    @Test
+    fun `should move appointments to another employee and clear the removed employee mark`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val left = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        suspendTransaction { fixture.sut.markEmployeeRemoved(listOf(left.id)) }
+        val target = EmployeeSnapshot.stub()
+
+        whenn()
+        suspendTransaction { fixture.sut.moveToEmployee(fixture.businessId, listOf(left.id), target) }
+
+        then()
+        assertEquals(target, suspendTransaction { fixture.sut.get(left.id) }.employee)
+        suspendTransaction { fixture.sut.markCompleted(Clock.System.now()) }
+        assertEquals(AppointmentStatus.COMPLETED, suspendTransaction { fixture.sut.get(left.id) }.status)
+    }
+
+    @Test
+    fun `should not move an appointment of another business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val otherBusinessId = fixture.attachBusiness(automaticCompletion = true)
+
+        whenn()
+        suspendTransaction { fixture.sut.moveToEmployee(otherBusinessId, listOf(created.id), EmployeeSnapshot.stub()) }
+
+        then()
+        assertEquals(created.employee, suspendTransaction { fixture.sut.get(created.id) }.employee)
+    }
+
+    @Test
+    fun `should move nothing when given no ids`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+
+        whenn()
+        val result = runCatching {
+            suspendTransaction { fixture.sut.moveToEmployee(fixture.businessId, emptyList(), EmployeeSnapshot.stub()) }
+        }
+
+        then()
+        assertTrue(result.isSuccess)
+    }
 }

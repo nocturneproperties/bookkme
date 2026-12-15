@@ -73,7 +73,7 @@ internal class UpdateAppointmentImplTest {
         val businessClient = mockk<BusinessClient>()
         val subscriptionDataSource = mockk<AppointmentSubscriptionDataSource>()
         val transactionManager = mockk<TransactionManager>()
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val eventProducer = mockk<StandardEventProducer>()
         val sentEvents = mutableListOf<AppointmentEvent>()
         val sentInTransaction = mutableListOf<Boolean>()
@@ -1219,7 +1219,6 @@ internal class UpdateAppointmentImplTest {
         then()
         assertTrue(result.isSuccess)
         assertTrue(fixture.sentEvents.none { it is AppointmentEvent.Reassigned })
-        coVerify(exactly = 0) { fixture.subscriptionDataSource.getBusinessSnapshot(any()) }
     }
 
     @Test

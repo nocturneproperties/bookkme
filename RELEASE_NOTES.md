@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, and tells the client and both employees when an appointment is reassigned, and lets staff edit pending requests.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, lets staff edit pending requests, and moves all of an employee's upcoming bookings to another employee at once.
 
 ### Clients
 
@@ -12,8 +12,10 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - An appointment left without an employee is never completed automatically and its employee gets no reminders; staff complete, mark or cancel it by hand, or it becomes `UNRESOLVED` 7 days after its end. Its client still gets their reminders.
 - In a business the deleted user owns, their appointments are still cancelled and clients told, since the business is deleted with the account.
 - Giving an appointment to another employee with `PUT /api/appointments/{id}` now tells the client (push `appointment.reassigned`), the new employee (push `appointment.assigned`) and the previous employee (push `appointment.unassigned`), all keyed `appointment:<appointmentId>` with data `appointmentId`, `businessId`; whoever made the change is not told.
-- New route `PUT /api/appointments/request/{id}` (body `AppointmentRequestUpdate`) lets staff edit a pending request's date, note, employee and services, never its client; it answers the same errors as `PUT /api/appointments/{id}`, plus `REQUEST_ALREADY_APPROVED` (300008) and `REQUEST_ALREADY_DECLINED` (300007).
+- New route `PUT /api/appointments/request/{id}` (body `AppointmentRequestUpdate`) lets staff edit a pending request's date, employee and services, never its client or the client's note; it answers the same errors as `PUT /api/appointments/{id}`, plus `REQUEST_ALREADY_APPROVED` (300008) and `REQUEST_ALREADY_DECLINED` (300007).
 - After an edit the client gets the push `appointment.request_updated` (key `appointment_request:<requestId>`); when the employee changes, the new employee gets the usual new-request push and the previous one's is removed.
+- New route `POST /api/appointments/reassign/{businessId}` (body `EmployeeReassignment`, appointments update grant) moves an employee's upcoming appointments and pending requests to another employee; bookings that don't fit stay and are listed with their error code in `ReassignmentResult`, and each moved one sends the same pushes as a single edit.
+- Moving bookings to the same employee answers 422 `REASSIGN_SAME_EMPLOYEE` (300041).
 
 ### Services
 

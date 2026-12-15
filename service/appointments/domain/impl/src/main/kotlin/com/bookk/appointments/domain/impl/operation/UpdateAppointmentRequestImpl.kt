@@ -18,7 +18,6 @@ import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.transactionOrThrow
 import com.bookk.core.domain.entity.Error
 import com.bookk.core.domain.entity.runSuspendCatching
-import com.bookk.library.serializer.moneyFormatter
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
 import com.bookk.server.business.client.api.BusinessClient
 import library.permissions.PermissionAction
@@ -43,6 +42,7 @@ internal class UpdateAppointmentRequestImpl(
 ) : UpdateAppointmentRequest {
 
     private val employeeBookings = EmployeeBookings(appointmentDataSource)
+    private val employeeChangeEvents = EmployeeChangeEvents(eventProducer)
 
     override suspend fun invoke(userId: Uuid, update: AppointmentRequestUpdate): Result<AppointmentRequest> {
         if (!update.services.isValidSelection()) {
@@ -121,7 +121,6 @@ internal class UpdateAppointmentRequestImpl(
                 List(requested.count) { availableServices.getValue(requested.serviceId) }
             },
             date = update.date,
-            note = update.note,
         )
     }
 
@@ -170,53 +169,7 @@ internal class UpdateAppointmentRequestImpl(
         business: BusinessSnapshot,
     ) {
         eventProducer.send(AppointmentEvent.ClientVisitBooked(edited.businessId, edited.client.id, edited.dateEnd))
-        if (edited.employee.id != previous.employee.id) moveEmployeePushes(actorId, previous, edited, business)
-        if (edited.client.userId != actorId) eventProducer.send(requestUpdated(edited, business))
-    }
-
-    private suspend fun moveEmployeePushes(
-        actorId: Uuid,
-        previous: AppointmentRequest,
-        edited: AppointmentRequest,
-        business: BusinessSnapshot,
-    ) {
-        if (!previous.employee.erased) {
-            eventProducer.send(AppointmentEvent.RequestResolved(previous.id, previous.employee.userId))
-        }
-        if (edited.employee.userId != actorId) eventProducer.send(requestCreated(edited, business))
-    }
-
-    private fun requestCreated(
-        request: AppointmentRequest,
-        business: BusinessSnapshot,
-    ): AppointmentEvent.RequestCreated {
-        return AppointmentEvent.RequestCreated(
-            clientUserId = request.client.userId,
-            employeeUserId = request.employee.userId,
-            from = request.date,
-            to = request.dateEnd,
-            timeZone = business.timeZone,
-            price = moneyFormatter.print(request.totalAmount),
-            requestId = request.id,
-            businessId = request.businessId,
-            serviceNames = request.services.map { it.name },
-        )
-    }
-
-    private fun requestUpdated(
-        request: AppointmentRequest,
-        business: BusinessSnapshot,
-    ): AppointmentEvent.RequestUpdated {
-        return AppointmentEvent.RequestUpdated(
-            clientUserId = request.client.userId,
-            requestId = request.id,
-            businessId = request.businessId,
-            from = request.date,
-            to = request.dateEnd,
-            timeZone = business.timeZone,
-            businessName = business.name,
-            serviceNames = request.services.map { it.name },
-        )
+        employeeChangeEvents.requestEdited(actorId, previous, edited, business)
     }
 
     private fun conflict(requestId: Uuid): Error.TransactionConflict {

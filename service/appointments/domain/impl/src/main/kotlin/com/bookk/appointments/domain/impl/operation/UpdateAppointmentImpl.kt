@@ -40,6 +40,7 @@ internal class UpdateAppointmentImpl(
 ) : UpdateAppointment {
 
     private val employeeBookings = EmployeeBookings(appointmentDataSource)
+    private val employeeChangeEvents = EmployeeChangeEvents(eventProducer)
 
     override suspend fun invoke(userId: Uuid, update: AppointmentUpdate): Result<Appointment> = runSuspendCatching {
         if (!update.hasValidServiceSelection()) throw UpdateAppointment.Error.InvalidServiceSelection()
@@ -86,10 +87,8 @@ internal class UpdateAppointmentImpl(
     }
 
     private suspend fun announceReassignment(actorId: Uuid, previous: Appointment, appointment: Appointment) {
-        val told = ReassignmentRecipients.of(actorId, previous, appointment)
-        if (told.isEmpty()) return
         val business = getBusiness(appointment.businessId)
-        eventProducer.send(reassigned(told, appointment, business))
+        employeeChangeEvents.appointmentMoved(actorId, previous, appointment, business)
     }
 
     private suspend fun getBusiness(businessId: Uuid): BusinessSnapshot {
@@ -97,25 +96,6 @@ internal class UpdateAppointmentImpl(
             updateAppointmentLogger.error("No business with id $businessId exists")
             throw Error.NotFound()
         }
-    }
-
-    private fun reassigned(
-        told: ReassignmentRecipients,
-        appointment: Appointment,
-        business: BusinessSnapshot,
-    ): AppointmentEvent.Reassigned {
-        return AppointmentEvent.Reassigned(
-            clientUserId = told.clientUserId,
-            employeeUserId = told.employeeUserId,
-            previousEmployeeUserId = told.previousEmployeeUserId,
-            appointmentId = appointment.id,
-            businessId = appointment.businessId,
-            from = appointment.date,
-            to = appointment.dateEnd,
-            timeZone = business.timeZone,
-            businessName = business.name,
-            serviceNames = appointment.services.map { it.name },
-        )
     }
 
     private fun Appointment.occupiesOtherTimeThan(stored: Appointment): Boolean {
@@ -177,26 +157,5 @@ internal class UpdateAppointmentImpl(
         val requestedCounts = services.associate { it.serviceId to it.count }
         val storedCounts = appointment.services.groupingBy { it.id }.eachCount()
         return appointment.status == AppointmentStatus.SCHEDULED && requestedCounts != storedCounts
-    }
-
-    private class ReassignmentRecipients(
-        val clientUserId: Uuid?,
-        val employeeUserId: Uuid?,
-        val previousEmployeeUserId: Uuid?,
-    ) {
-        fun isEmpty(): Boolean {
-            return clientUserId == null && employeeUserId == null && previousEmployeeUserId == null
-        }
-
-        companion object {
-            fun of(actorId: Uuid, previous: Appointment, appointment: Appointment): ReassignmentRecipients {
-                val previousEmployee = previous.employee.takeUnless { it.erased }
-                return ReassignmentRecipients(
-                    clientUserId = appointment.client.userId?.takeIf { it != actorId },
-                    employeeUserId = appointment.employee.userId.takeIf { it != actorId },
-                    previousEmployeeUserId = previousEmployee?.userId?.takeIf { it != actorId },
-                )
-            }
-        }
     }
 }

@@ -53,6 +53,9 @@ object AppointmentsRouting {
                 val status: List<AppointmentRequestStatus> = emptyList(),
             )
 
+            @Resource("/reassign/{businessId}")
+            class Reassign(val parent: Appointment = Appointment(), val businessId: Uuid)
+
             @Resource("/businesses")
             class SavedBusinesses(val parent: Appointment = Appointment())
 

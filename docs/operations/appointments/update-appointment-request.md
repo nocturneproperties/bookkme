@@ -2,12 +2,13 @@
 
 `PUT /api/appointments/request/{id}` → `UpdateAppointmentRequest`
 
-Edits a `PENDING` request: date, note, employee and services. Staff use it to give a request to another
+Edits a `PENDING` request: date, employee and services. Staff use it to give a request to another
 employee, for example one left without an employee after its employee deleted their account, or to agree a
 different time with the client before approving it. The body (`AppointmentRequestUpdate`) carries only ids:
 `employeeId` and `services` as `RequestedService(serviceId, count)`.
 
-- The **client** and **business** always stay those of the stored request.
+- The **client**, the **note** (the client's own words, which only the client sets) and the **business** always
+  stay those of the stored request.
 - An **unchanged employee** keeps the stored `EmployeeSnapshot`; a new one is resolved from the business.
 - A **service already on the request** keeps its stored `ServiceSnapshot` and price; only **newly added**
   services are resolved from the catalog.
@@ -66,7 +67,7 @@ flowchart TD
     Resolve -- new employee missing --> R404e([404 BUSINESS_EMPLOYEE_NOT_EXISTS 200024])
     Resolve -- new employee suspended --> R422es([422 BUSINESS_EMPLOYEE_SUSPENDED 200033])
     Resolve -- service missing or foreign --> R422sv([422 BUSINESS_QUOTE_SERVICE_NOT_FOUND 200013])
-    Resolve -- resolved --> Rebuild[edited = checked copy with date, note, employee snapshot, services expanded per count - stored snapshots reused, client and business kept]
+    Resolve -- resolved --> Rebuild[edited = checked copy with date, employee snapshot, services expanded per count - stored snapshots reused, client, note and business kept]
     Rebuild --> Tx2[[Transaction 2 - book]]
     Tx2 --> Settings[AppointmentSettingsDataSource.getForUpdate businessId - first lock]
     Settings -- missing --> R404s([404 Error.NotFound])

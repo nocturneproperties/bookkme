@@ -18,6 +18,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingPeriod
 import com.bookk.appointments.domain.api.entity.ClientContact
+import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.HistoryOrder
 import com.bookk.appointments.domain.api.entity.OwnAppointmentFilter
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
@@ -397,6 +398,41 @@ internal class AppointmentDataSourceImpl(
                 it[employeeRemovedAt] = Clock.System.now()
             }
         }
+    }
+
+    override suspend fun getUpcomingIdsOfEmployeeForUpdate(
+        businessId: Uuid,
+        employeeId: Uuid,
+        startingAfter: Instant,
+    ): List<Uuid> = dbQuery {
+        AppointmentTable.select(AppointmentTable.id)
+            .where {
+                (AppointmentTable.employeeId eq employeeId)
+                    .and(AppointmentTable.businessId eq businessId)
+                    .and(AppointmentTable.status eq AppointmentStatus.SCHEDULED)
+                    .and(AppointmentTable.dateStart greater startingAfter)
+            }
+            .orderBy(AppointmentTable.dateStart to SortOrder.ASC, AppointmentTable.id to SortOrder.ASC)
+            .forUpdate()
+            .map { it[AppointmentTable.id].value }
+    }
+
+    override suspend fun moveToEmployee(businessId: Uuid, ids: Collection<Uuid>, employee: EmployeeSnapshot) {
+        if (ids.isEmpty()) return
+        dbQuery {
+            val employeeName = snapshotCipher.encryptEmployeeName(employee)
+            AppointmentTable.update(where = { inBusiness(businessId, ids) }) {
+                it[employeeId] = employee.id
+                it[employeeUserId] = employee.userId
+                it[employeeNameEncrypted] = employeeName
+                it[employeeRemovedAt] = null
+                it[updatedAt] = Clock.System.now()
+            }
+        }
+    }
+
+    private fun inBusiness(businessId: Uuid, ids: Collection<Uuid>): Op<Boolean> {
+        return (AppointmentTable.businessId eq businessId) and (AppointmentTable.id inList ids)
     }
 
     override suspend fun reassignClients(

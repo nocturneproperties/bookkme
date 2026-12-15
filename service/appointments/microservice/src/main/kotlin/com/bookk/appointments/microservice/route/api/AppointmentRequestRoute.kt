@@ -104,7 +104,7 @@ fun Routing.requests() {
          * Edit appointment request
          *
          * Summary: Edit appointment request
-         * Description: Edit a pending appointment request - date, note, employee and services - for example to give a request left without an employee to another one. The client and business never change. The body carries only ids, the employee and any newly added service are resolved from the business service, a service already on the request keeps its stored price. The edited request must fit both the business schedule and the employee's schedule, and the employee must be free. The client is told the request changed; when the employee changes, the new one gets the new request push and the previous one's is removed
+         * Description: Edit a pending appointment request - date, employee and services - for example to give a request left without an employee to another one. The client, their note and the business never change. The body carries only ids, the employee and any newly added service are resolved from the business service, a service already on the request keeps its stored price. The edited request must fit both the business schedule and the employee's schedule, and the employee must be free. The client is told the request changed; when the employee changes, the new one gets the new request push and the previous one's is removed
          * Tag: appointment
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentRequestUpdate]

@@ -9,9 +9,8 @@ import kotlin.uuid.Uuid
 data class AppointmentRequestUpdate(
     @ProtoNumber(1) val id: Uuid,
     @ProtoNumber(2) val date: Instant,
-    @ProtoNumber(3) val note: String,
-    @ProtoNumber(4) val employeeId: Uuid,
-    @ProtoNumber(5) val services: List<RequestedService>,
+    @ProtoNumber(3) val employeeId: Uuid,
+    @ProtoNumber(4) val services: List<RequestedService>,
 ) {
     companion object {
         fun stub(
@@ -23,7 +22,6 @@ data class AppointmentRequestUpdate(
             return AppointmentRequestUpdate(
                 id = id,
                 date = date,
-                note = "Note",
                 employeeId = employeeId,
                 services = services,
             )
