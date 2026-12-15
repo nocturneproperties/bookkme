@@ -52,7 +52,7 @@ told, so an employee who takes an appointment themselves gets no notice. When no
 to tell, no event is sent.
 
 An edit that keeps the employee but gives an upcoming appointment (`Appointment.isUpcoming`: still
-`SCHEDULED` and not started) a new start or other services (`Appointment.hasOtherServicesThan`, the
+`SCHEDULED` and not started) a new start or other services (`Appointment.servicesDifferFrom`, the
 same services in another order are no change) tells the client with one `AppointmentEvent.Changed`:
 the new start and end, the previous start, whether the services changed, and the service names. It is
 sent only when the client has an account and did not make the change themselves. A note-only edit,

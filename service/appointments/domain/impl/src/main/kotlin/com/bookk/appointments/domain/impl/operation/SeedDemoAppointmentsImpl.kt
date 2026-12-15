@@ -176,6 +176,7 @@ internal class SeedDemoAppointmentsImpl(
                 declineReason = "",
                 createdAt = now,
                 resolvedAt = null,
+                editedAt = null,
             )
         }
     }

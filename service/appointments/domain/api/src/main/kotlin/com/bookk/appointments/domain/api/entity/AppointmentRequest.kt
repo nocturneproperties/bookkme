@@ -22,6 +22,7 @@ data class AppointmentRequest(
     @ProtoNumber(11) val businessName: String = "",
     @ProtoNumber(12) val createdAt: Instant,
     @ProtoNumber(13) val resolvedAt: Instant?,
+    @ProtoNumber(14) val editedAt: Instant?,
 ) : AppointmentRepresentation {
 
     @Transient
@@ -44,7 +45,12 @@ data class AppointmentRequest(
         }
     }
 
-    fun hasOtherServicesThan(other: AppointmentRequest): Boolean {
+    fun bookingDiffersFrom(other: AppointmentRequest): Boolean {
+        val movesEmployee = employee.id != other.employee.id
+        return movesEmployee || date != other.date || servicesDifferFrom(other)
+    }
+
+    fun servicesDifferFrom(other: AppointmentRequest): Boolean {
         return serviceCounts() != other.serviceCounts()
     }
 
@@ -62,6 +68,7 @@ data class AppointmentRequest(
             businessName: String = "",
             createdAt: Instant = Instant.fromEpochMilliseconds(0),
             resolvedAt: Instant? = null,
+            editedAt: Instant? = null,
         ): AppointmentRequest {
             return AppointmentRequest(
                 id = id,
@@ -77,6 +84,7 @@ data class AppointmentRequest(
                 businessName = businessName,
                 createdAt = createdAt,
                 resolvedAt = resolvedAt,
+                editedAt = editedAt,
             )
         }
     }

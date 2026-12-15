@@ -97,9 +97,7 @@ internal class EmployeeChangeEvents(
     }
 
     private fun tellsClient(actorId: Uuid, previous: AppointmentRequest, edited: AppointmentRequest): Boolean {
-        val movesEmployee = edited.employee.id != previous.employee.id
-        val changesBooking = movesEmployee || edited.date != previous.date || edited.hasOtherServicesThan(previous)
-        return changesBooking && edited.client.userId != actorId
+        return edited.bookingDiffersFrom(previous) && edited.client.userId != actorId
     }
 
     private fun requestUpdated(
@@ -117,7 +115,7 @@ internal class EmployeeChangeEvents(
             businessName = business.name,
             serviceNames = edited.services.map { it.name },
             previousFrom = previous.date,
-            servicesChanged = edited.hasOtherServicesThan(previous),
+            servicesChanged = edited.servicesDifferFrom(previous),
             employeeChanged = edited.employee.id != previous.employee.id,
         )
     }

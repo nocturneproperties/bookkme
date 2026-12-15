@@ -318,11 +318,13 @@ internal class AppointmentRequestDataSourceImpl(
         dbQuery {
             val employeeName = snapshotCipher.encryptEmployeeName(employee)
             AppointmentRequestTable.update(where = { inBusiness(businessId, ids) }) {
+                val now = Clock.System.now()
                 it[employeeId] = employee.id
                 it[employeeUserId] = employee.userId
                 it[employeeNameEncrypted] = employeeName
                 it[employeeRemovedAt] = null
-                it[updatedAt] = Clock.System.now()
+                it[editedAt] = now
+                it[updatedAt] = now
             }
         }
     }

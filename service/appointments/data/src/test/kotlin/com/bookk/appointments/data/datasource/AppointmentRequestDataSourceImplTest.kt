@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -483,6 +484,35 @@ internal class AppointmentRequestDataSourceImplTest {
 
         then()
         assertEquals("New note", updated.note)
+    }
+
+    @Test
+    fun `should create a request that was never edited`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+
+        whenn()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+
+        then()
+        assertNull(created.editedAt)
+        assertNull(suspendTransaction { fixture.sut.get(created.id) }?.editedAt)
+    }
+
+    @Test
+    fun `should store the edit time of an updated request`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val editedAt = Instant.parse("2099-01-01T10:00:00Z")
+
+        whenn()
+        suspendTransaction { fixture.sut.update(created.copy(editedAt = editedAt)) }
+
+        then()
+        assertEquals(editedAt, suspendTransaction { fixture.sut.get(created.id) }?.editedAt)
     }
 
     @Test
@@ -1484,6 +1514,24 @@ internal class AppointmentRequestDataSourceImplTest {
                 .associate { it[AppointmentRequestTable.id].value to it[AppointmentRequestTable.employeeRemovedAt] }
         }
         assertNull(marks.getValue(left.id))
+    }
+
+    @Test
+    fun `should mark a request moved to another employee as edited`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val before = Clock.System.now() - 1.milliseconds
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.moveToEmployee(fixture.businessId, listOf(created.id), EmployeeSnapshot.stub())
+        }
+
+        then()
+        val editedAt = suspendTransaction { fixture.sut.get(created.id) }?.editedAt
+        assertTrue(editedAt != null && editedAt in before..Clock.System.now())
     }
 
     @Test

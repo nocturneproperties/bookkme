@@ -20,6 +20,7 @@ import com.bookk.appointments.domain.api.operation.GetAnalyticsDays
 import com.bookk.appointments.domain.api.operation.GetAnalyticsVisits
 import com.bookk.appointments.domain.api.operation.GetAppointment
 import com.bookk.appointments.domain.api.operation.GetAppointmentHistory
+import com.bookk.appointments.domain.api.operation.GetAppointmentRequest
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequestHistory
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequests
 import com.bookk.appointments.domain.api.operation.GetAppointmentsForDate
@@ -67,6 +68,7 @@ import com.bookk.appointments.domain.impl.operation.GetAnalyticsVisitsImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentHistoryImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentRequestHistoryImpl
+import com.bookk.appointments.domain.impl.operation.GetAppointmentRequestImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentRequestsImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentsForDateImpl
 import com.bookk.appointments.domain.impl.operation.GetAvailableSlotsImpl
@@ -137,6 +139,7 @@ fun appointmentsDomainModule() = module {
         scopedOf(::GetAppointmentRequestsImpl) bind GetAppointmentRequests::class
         scopedOf(::GetAppointmentRequestHistoryImpl) bind GetAppointmentRequestHistory::class
         scopedOf(::GetAppointmentImpl) bind GetAppointment::class
+        scopedOf(::GetAppointmentRequestImpl) bind GetAppointmentRequest::class
         scopedOf(::GetAppointmentsForDateImpl) bind GetAppointmentsForDate::class
         scopedOf(::GetAppointmentHistoryImpl) bind GetAppointmentHistory::class
         scopedOf(::GetClientAppointmentStatsImpl) bind GetClientAppointmentStats::class

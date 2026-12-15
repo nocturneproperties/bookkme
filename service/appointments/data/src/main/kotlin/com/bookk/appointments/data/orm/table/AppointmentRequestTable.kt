@@ -25,6 +25,7 @@ object AppointmentRequestTable : BaseUUIDTable("appointment_request") {
     val resolvedAt = timestamp("resolved_at").nullable()
     val expired = bool("expired").default(false)
     val employeeRemovedAt = timestamp("employee_removed_at").nullable()
+    val editedAt = timestamp("edited_at").nullable()
 
     init {
         index(false, initiatorUserId, businessId, dateStart)

@@ -186,6 +186,7 @@ erDiagram
         timestamp resolved_at "nullable; set when status leaves PENDING (approved, declined, withdrawn or outdated); rows before 0.23.0 backfilled from updatedAt"
         boolean expired "true only when appointments-deleteOutdatedRequests cancelled the request because its slot passed unanswered; withdrawn ones stay false; rows before 0.23.0 backfilled as cancelled with resolved_at after date_end"
         timestamp employee_removed_at "nullable; set when the employee's account is erased while the request is PENDING for another client in a business they don't own, cleared when an update gives it another employee"
+        timestamp edited_at "nullable; set when staff change the request's date, employee or services, by an edit or a bulk reassignment"
         timestamp createdAt "insert time, exposed as AppointmentRequest.createdAt"
         timestamp updatedAt
     }

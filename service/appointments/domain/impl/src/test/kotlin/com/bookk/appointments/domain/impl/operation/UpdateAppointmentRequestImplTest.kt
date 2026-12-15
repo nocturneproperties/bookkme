@@ -48,6 +48,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -628,6 +629,40 @@ internal class UpdateAppointmentRequestImplTest {
         then()
         assertTrue(result.isSuccess)
         assertTrue(fixture.sentEvents.none { it is AppointmentEvent.RequestUpdated })
+    }
+
+    @Test
+    fun `should mark the request as edited when the edit changes its booking`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = pending()
+        fixture.givenValidUpdate(userId, stored)
+        val before = Clock.System.now()
+
+        whenn()
+        val edited = fixture.sut(userId, keepingEverything(stored)).getOrThrow()
+
+        then()
+        val editedAt = edited.editedAt
+        assertTrue(editedAt != null && editedAt in before..Clock.System.now())
+        coVerify(exactly = 1) { fixture.requestDataSource.update(match { it.editedAt == editedAt }) }
+    }
+
+    @Test
+    fun `should keep the edit time when the edit changes nothing`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val previousEdit = Instant.parse("2098-12-31T10:00:00Z")
+        val stored = pending().copy(editedAt = previousEdit)
+        fixture.givenValidUpdate(userId, stored)
+
+        whenn()
+        val edited = fixture.sut(userId, keepingEverything(stored, date = stored.date)).getOrThrow()
+
+        then()
+        assertEquals(previousEdit, edited.editedAt)
     }
 
     @Test
