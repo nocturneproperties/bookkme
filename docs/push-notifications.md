@@ -34,6 +34,7 @@ the account deletion was scheduled.
 |---|---|---|---|---|
 | New appointment request | The assigned employee | `appointment_request:<requestId>` | `appointment.request_created` | `appointmentRequestId`, `businessId` |
 | Request approved | The client | `appointment:<appointmentId>` | `appointment.request_approved` | `appointmentId`, `businessId` |
+| Request edited by staff | The client | `appointment_request:<requestId>` | `appointment.request_updated` | `appointmentRequestId`, `businessId` |
 | Request declined | The client | `appointment_request:<requestId>` | `appointment.request_rejected` | `appointmentRequestId`, `businessId` |
 | Appointment cancelled | The client | `appointment:<appointmentId>` | `appointment.cancelled` | `appointmentId`, `businessId` |
 | Appointment cancelled because the client deleted their account | The assigned employee | `appointment:<appointmentId>` | `appointment.cancelled_for_deleted_client` | `appointmentId`, `businessId` |

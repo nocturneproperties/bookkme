@@ -5,8 +5,6 @@ import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.AppointmentUpdate
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
-import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
-import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.appointments.domain.api.operation.UpdateAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
@@ -14,8 +12,6 @@ import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentRescheduleContext
-import com.bookk.business.domain.api.employee.entity.Employee
-import com.bookk.business.domain.api.service.entity.Service
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -181,19 +177,6 @@ internal class UpdateAppointmentImpl(
         val requestedCounts = services.associate { it.serviceId to it.count }
         val storedCounts = appointment.services.groupingBy { it.id }.eachCount()
         return appointment.status == AppointmentStatus.SCHEDULED && requestedCounts != storedCounts
-    }
-
-    private fun Employee.toSnapshot() = EmployeeSnapshot(id = id, userId = userId, fullName = "$name $lastName".trim())
-
-    private fun Service.toSnapshot(): ServiceSnapshot {
-        return ServiceSnapshot(
-            id = id,
-            name = name,
-            groupId = group.id,
-            groupName = group.name,
-            price = price,
-            duration = duration,
-        )
     }
 
     private class ReassignmentRecipients(

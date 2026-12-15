@@ -121,6 +121,7 @@ internal class SwaggerTest {
                 "post /api/appointments/{id}/complete",
                 "put /api/appointments/settings/{businessId}",
                 "post /api/appointments/request",
+                "put /api/appointments/request/{id}",
                 "post /api/appointments/request/{id}/decline",
                 "post /api/appointments/slots",
             ),

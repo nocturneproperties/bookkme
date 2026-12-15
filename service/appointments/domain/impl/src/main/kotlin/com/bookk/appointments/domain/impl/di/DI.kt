@@ -40,6 +40,7 @@ import com.bookk.appointments.domain.api.operation.SaveBusiness
 import com.bookk.appointments.domain.api.operation.SeedDemoAppointments
 import com.bookk.appointments.domain.api.operation.SendReminders
 import com.bookk.appointments.domain.api.operation.UpdateAppointment
+import com.bookk.appointments.domain.api.operation.UpdateAppointmentRequest
 import com.bookk.appointments.domain.api.operation.WithdrawAppointmentRequest
 import com.bookk.appointments.domain.impl.event.AppointmentEventHandler
 import com.bookk.appointments.domain.impl.operation.CancelAppointmentImpl
@@ -86,6 +87,7 @@ import com.bookk.appointments.domain.impl.operation.SeedDemoAppointmentsImpl
 import com.bookk.appointments.domain.impl.operation.SendRemindersImpl
 import com.bookk.appointments.domain.impl.operation.SyncEmployeePermission
 import com.bookk.appointments.domain.impl.operation.UpdateAppointmentImpl
+import com.bookk.appointments.domain.impl.operation.UpdateAppointmentRequestImpl
 import com.bookk.appointments.domain.impl.operation.UpdateBusinessInformation
 import com.bookk.appointments.domain.impl.operation.UpdateClientContact
 import com.bookk.appointments.domain.impl.operation.WithdrawAppointmentRequestImpl
@@ -135,6 +137,7 @@ fun appointmentsDomainModule() = module {
         scopedOf(::GetAppointmentHistoryImpl) bind GetAppointmentHistory::class
         scopedOf(::GetClientAppointmentStatsImpl) bind GetClientAppointmentStats::class
         scopedOf(::UpdateAppointmentImpl) bind UpdateAppointment::class
+        scopedOf(::UpdateAppointmentRequestImpl) bind UpdateAppointmentRequest::class
         scopedOf(::CancelAppointmentImpl) bind CancelAppointment::class
         scopedOf(::MarkAppointmentNoShowImpl) bind MarkAppointmentNoShow::class
         scopedOf(::CompleteAppointmentImpl) bind CompleteAppointment::class

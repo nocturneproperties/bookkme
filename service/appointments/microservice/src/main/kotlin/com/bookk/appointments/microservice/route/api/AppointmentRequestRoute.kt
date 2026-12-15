@@ -3,12 +3,14 @@ package com.bookk.appointments.microservice.route.api
 import com.bookk.appointments.domain.api.entity.AppointmentCancellation
 import com.bookk.appointments.domain.api.entity.AppointmentRequestDraft
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
+import com.bookk.appointments.domain.api.entity.AppointmentRequestUpdate
 import com.bookk.appointments.domain.api.entity.HistoryDates
 import com.bookk.appointments.domain.api.entity.HistoryOrder
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest
 import com.bookk.appointments.domain.api.operation.DeclineAppointmentRequest
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequestHistory
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequests
+import com.bookk.appointments.domain.api.operation.UpdateAppointmentRequest
 import com.bookk.appointments.domain.api.operation.WithdrawAppointmentRequest
 import com.bookk.appointments.domain.impl.di.AppointmentsScope
 import com.bookk.appointments.microservice.route.AppointmentsRouting.Api
@@ -21,6 +23,7 @@ import io.ktor.server.auth.principal
 import io.ktor.server.request.receive
 import io.ktor.server.resources.get
 import io.ktor.server.resources.post
+import io.ktor.server.resources.put
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.application
@@ -95,6 +98,35 @@ fun Routing.requests() {
                     isDemo = principal.isDemo,
                 ),
             )
+        }
+
+        /**
+         * Edit appointment request
+         *
+         * Summary: Edit appointment request
+         * Description: Edit a pending appointment request - date, note, employee and services - for example to give a request left without an employee to another one. The client and business never change. The body carries only ids, the employee and any newly added service are resolved from the business service, a service already on the request keeps its stored price. The edited request must fit both the business schedule and the employee's schedule, and the employee must be free. The client is told the request changed; when the employee changes, the new one gets the new request push and the previous one's is removed
+         * Tag: appointment
+         * Security: jwt
+         * Body: application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentRequestUpdate]
+         * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentRequest] Edited appointment request
+         * Response: 400 text/plain Path id and body id differ
+         * Response: 401 application/x-protobuf Authentication required
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Request not found, caller lacks the appointments update grant and the request is not theirs, or the new employee is missing<br>BUSINESS_EMPLOYEE_NOT_EXISTS (200024) Employee with this id is missing
+         * Response: 409 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] The request changed while it was being edited<br>TRANSACTION_CONFLICT (900001) The request conflicted with concurrent changes, retry it
+         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Edit appointment request errors<br>SERVICE_SELECTION_INVALID (300024) Services must be a non-empty list of distinct services with positive counts<br>DATE_IN_PAST (300012) Appointment date is in the past<br>REQUEST_ALREADY_APPROVED (300008) Appointment request already approved<br>REQUEST_ALREADY_DECLINED (300007) Appointment request already declined<br>BUSINESS_DATE_NOT_ALLOWED (300003) The business does not work on this date<br>BUSINESS_TIME_NOT_ALLOWED (300002) This time is outside the business working hours<br>EMPLOYEE_DATE_NOT_ALLOWED (300027) The employee does not work on this date<br>EMPLOYEE_TIME_NOT_ALLOWED (300028) This time is outside the employee working hours<br>EMPLOYEE_BUSY (300032) The employee already has a booking at this time<br>BUSINESS_QUOTE_SERVICE_NOT_FOUND (200013) One or more services not found<br>BUSINESS_EMPLOYEE_SUSPENDED (200033) Employee is suspended and cannot be booked
+         * See: docs/operations/appointments/update-appointment-request.md
+         */
+        put<Api.Appointment.RequestId> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val body = call.receive<AppointmentRequestUpdate>()
+            if (it.id != body.id) {
+                call.respond(HttpStatusCode.BadRequest, "Invalid request")
+            } else {
+                val updateRequest by application.injectScoped<UpdateAppointmentRequest>(AppointmentsScope)
+
+                call.respondWith(updateRequest(userId = principal.userId, update = body))
+            }
         }
 
         /**

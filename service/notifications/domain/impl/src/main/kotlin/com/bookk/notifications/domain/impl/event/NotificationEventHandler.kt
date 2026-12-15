@@ -98,6 +98,9 @@ internal class NotificationEventHandler(
             .registerResultReceiver(AppointmentEvent.RequestRejected.TOPIC) { event: AppointmentEvent.RequestRejected ->
                 notifyClient(event.clientUserId, event.notification)
             }
+            .registerResultReceiver(AppointmentEvent.RequestUpdated.TOPIC) { event: AppointmentEvent.RequestUpdated ->
+                sendNotification(event.clientUserId, event.notification)
+            }
             .registerResultReceiver(AppointmentEvent.Cancelled.TOPIC) { event: AppointmentEvent.Cancelled ->
                 notifyClient(event.clientUserId, event.notification)
             }

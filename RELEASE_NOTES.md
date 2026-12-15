@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, and tells the client and both employees when an appointment is reassigned.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, and tells the client and both employees when an appointment is reassigned, and lets staff edit pending requests.
 
 ### Clients
 
@@ -12,11 +12,14 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - An appointment left without an employee is never completed automatically and its employee gets no reminders; staff complete, mark or cancel it by hand, or it becomes `UNRESOLVED` 7 days after its end. Its client still gets their reminders.
 - In a business the deleted user owns, their appointments are still cancelled and clients told, since the business is deleted with the account.
 - Giving an appointment to another employee with `PUT /api/appointments/{id}` now tells the client (push `appointment.reassigned`), the new employee (push `appointment.assigned`) and the previous employee (push `appointment.unassigned`), all keyed `appointment:<appointmentId>` with data `appointmentId`, `businessId`; whoever made the change is not told.
+- New route `PUT /api/appointments/request/{id}` (body `AppointmentRequestUpdate`) lets staff edit a pending request's date, note, employee and services, never its client; it answers the same errors as `PUT /api/appointments/{id}`, plus `REQUEST_ALREADY_APPROVED` (300008) and `REQUEST_ALREADY_DECLINED` (300007).
+- After an edit the client gets the push `appointment.request_updated` (key `appointment_request:<requestId>`); when the employee changes, the new employee gets the usual new-request push and the previous one's is removed.
 
 ### Services
 
 - New event `appointment.left_without_employee`, sent by appointments when an account is erased and consumed by notifications.
 - New event `appointment.reassigned`, sent by appointments when an appointment gets another employee and consumed by notifications.
+- New event `appointment.request_updated`, sent by appointments when staff edit a pending request and consumed by notifications.
 - Appointments migration `V17` adds `appointment.employee_removed_at` and `appointment_request.employee_removed_at`.
 
 ### Upgrade
