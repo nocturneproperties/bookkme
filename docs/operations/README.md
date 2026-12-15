@@ -159,6 +159,7 @@ Reactions to cross-service events (all handled by the same
 | `AppointmentEvent.CancelledForDeletedClient` | [React to an appointment cancelled by a client's account deletion](notifications/on-appointment-cancelled-for-deleted-client.md) |
 | `AppointmentEvent.LeftWithoutEmployee` | [React to appointments left without an employee](notifications/on-appointment-left-without-employee.md) |
 | `AppointmentEvent.Reassigned` | [React to an appointment given to another employee](notifications/on-appointment-reassigned.md) |
+| `AppointmentEvent.Changed` | [React to an appointment the business changed](notifications/on-appointment-changed.md) |
 | `AppointmentEvent.Reminder` | [React to a client appointment reminder](notifications/on-appointment-reminder.md) |
 | `AppointmentEvent.EmployeeReminder` | [React to an employee appointment reminder](notifications/on-appointment-employee-reminder.md) |
 | `AppointmentEvent.EmployeeDaySummary` | [React to an employee's day summary](notifications/on-appointment-employee-day-summary.md) |
@@ -234,6 +235,7 @@ the operation committed, and reaches its consumers at least once. See
 | `AppointmentEvent.CancelledForDeletedClient` | [React to user deletion (appointments)](appointments/on-user-deleted.md), [React to a client getting an account (appointments)](appointments/on-client-linked.md) | [notifications](notifications/on-appointment-cancelled-for-deleted-client.md) |
 | `AppointmentEvent.LeftWithoutEmployee` | [React to user deletion (appointments)](appointments/on-user-deleted.md) | [notifications](notifications/on-appointment-left-without-employee.md) |
 | `AppointmentEvent.Reassigned` | [Update appointment](appointments/update-appointment.md), [Move an employee's bookings](appointments/reassign-employee-bookings.md) | [notifications](notifications/on-appointment-reassigned.md) |
+| `AppointmentEvent.Changed` | [Update appointment](appointments/update-appointment.md) | [notifications](notifications/on-appointment-changed.md) |
 
 Device identity is `(authId, deviceUuid)` in authorization and notifications. `DeviceDeleted` and `DeviceLanguageUpdated` carry the account; legacy events without it stay parked for manual reconciliation.
 | `AppointmentEvent.Reminder` | [`appointments-sendReminders` job](scheduled-jobs.md#appointment-reminders) | [notifications](notifications/on-appointment-reminder.md) |

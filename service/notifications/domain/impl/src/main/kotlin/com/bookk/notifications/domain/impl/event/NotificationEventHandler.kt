@@ -114,6 +114,9 @@ internal class NotificationEventHandler(
             .registerResultReceiver(AppointmentEvent.Reassigned.TOPIC) { event: AppointmentEvent.Reassigned ->
                 sendNotification(event.recipientUserId, event.notification)
             }
+            .registerResultReceiver(AppointmentEvent.Changed.TOPIC) { event: AppointmentEvent.Changed ->
+                sendNotification(event.clientUserId, event.notification)
+            }
             .registerResultReceiver(AppointmentEvent.Reminder.TOPIC) { event: AppointmentEvent.Reminder ->
                 sendNotification(event.clientUserId, event.notification)
             }

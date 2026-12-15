@@ -33,7 +33,13 @@ internal val AppointmentEvent.RequestUpdated.notification: NotificationParameter
 
 private fun AppointmentEvent.RequestUpdated.body(language: Language, form: String): String {
     val whenText = from.formatLocalized(timeZone, language)
-    if (serviceNames.isEmpty()) return message(language, "$KEY_PREFIX.$form.body", businessName, whenText)
+    val change = when {
+        employeeChanged -> "specialist"
+        from == previousFrom && servicesChanged && serviceNames.isNotEmpty() -> "services"
+        else -> "moved"
+    }
+    if (serviceNames.isEmpty()) return message(language, "$KEY_PREFIX.$form.$change", businessName, whenText)
     val services = serviceNames.servicesText()
-    return message(language, "$KEY_PREFIX.$form.body_with_services", services, businessName, whenText)
+    if (change == "services") return message(language, "$KEY_PREFIX.$form.services", businessName, whenText, services)
+    return message(language, "$KEY_PREFIX.$form.${change}_with_services", services, businessName, whenText)
 }

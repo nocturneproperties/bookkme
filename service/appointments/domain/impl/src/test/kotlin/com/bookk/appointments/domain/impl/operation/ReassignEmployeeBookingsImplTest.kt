@@ -453,10 +453,9 @@ internal class ReassignEmployeeBookingsImplTest {
             toEmployee.userId,
             fixture.sentEvents.filterIsInstance<AppointmentEvent.RequestCreated>().single().employeeUserId,
         )
-        assertEquals(
-            request.id,
-            fixture.sentEvents.filterIsInstance<AppointmentEvent.RequestUpdated>().single().requestId,
-        )
+        val updated = fixture.sentEvents.filterIsInstance<AppointmentEvent.RequestUpdated>().single()
+        assertEquals(request.id, updated.requestId)
+        assertTrue(updated.employeeChanged)
         assertTrue(fixture.sentInTransaction.all { it })
     }
 

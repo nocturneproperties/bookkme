@@ -69,7 +69,7 @@ internal class UpdateAppointmentImpl(
             appointmentDataSource.update(rescheduled).also {
                 if (reschedules) statsDataSource.record(AppointmentStatusChange.between(locked, it))
                 eventProducer.send(AppointmentEvent.ClientVisitBooked(it.businessId, it.client.id, it.dateEnd))
-                if (it.employee.id != locked.employee.id) announceReassignment(userId, locked, it)
+                announceChange(userId, locked, it)
             }
         }
         stored ?: throw Error.TransactionConflict(
@@ -87,6 +87,12 @@ internal class UpdateAppointmentImpl(
         }
     }
 
+    private suspend fun announceChange(actorId: Uuid, previous: Appointment, edited: Appointment) {
+        if (edited.employee.id != previous.employee.id) return announceReassignment(actorId, previous, edited)
+        val clientUserId = clientToTell(actorId, previous, edited) ?: return
+        eventProducer.send(changed(clientUserId, previous, edited, getBusiness(edited.businessId)))
+    }
+
     private suspend fun announceReassignment(actorId: Uuid, previous: Appointment, appointment: Appointment) {
         val business = getBusiness(appointment.businessId)
         employeeChangeEvents.appointmentMoved(actorId, previous, appointment, business)
@@ -97,6 +103,32 @@ internal class UpdateAppointmentImpl(
             updateAppointmentLogger.error("No business with id $businessId exists")
             throw Error.NotFound()
         }
+    }
+
+    private fun clientToTell(actorId: Uuid, previous: Appointment, edited: Appointment): Uuid? {
+        val changesBooking = edited.date != previous.date || edited.hasOtherServicesThan(previous)
+        if (!changesBooking || !edited.isUpcoming()) return null
+        return edited.client.userId?.takeUnless { it == actorId }
+    }
+
+    private fun changed(
+        clientUserId: Uuid,
+        previous: Appointment,
+        edited: Appointment,
+        business: BusinessSnapshot,
+    ): AppointmentEvent.Changed {
+        return AppointmentEvent.Changed(
+            clientUserId = clientUserId,
+            appointmentId = edited.id,
+            businessId = edited.businessId,
+            from = edited.date,
+            to = edited.dateEnd,
+            previousFrom = previous.date,
+            servicesChanged = edited.hasOtherServicesThan(previous),
+            timeZone = business.timeZone,
+            businessName = business.name,
+            serviceNames = edited.services.map { it.name },
+        )
     }
 
     private fun Appointment.occupiesOtherTimeThan(stored: Appointment): Boolean {

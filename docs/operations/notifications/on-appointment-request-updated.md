@@ -2,10 +2,17 @@
 
 Kafka topic `AppointmentEvent.RequestUpdated` → `NotificationEventHandler` → `SendNotification`
 
-Produced by [Edit appointment request](../appointments/update-appointment-request.md) on every edit that the
-client did not make themselves. Tells the client their request changed and when it now is
-(`appointment.request_updated.*`, with the services when there are any). Personal appointments switch
-(`NotificationType.PERSONAL_APPOINTMENT`), every channel. The event carries no name.
+Produced by [Edit appointment request](../appointments/update-appointment-request.md) when an edit the client did
+not make changes the date, the employee or the services, and by [Move an employee's
+bookings](../appointments/reassign-employee-bookings.md). Tells the client their request changed. Personal
+appointments switch (`NotificationType.PERSONAL_APPOINTMENT`), every channel. The event carries no name. The text
+says the most important change, with the services when there are any:
+
+- Another employee (`employeeChanged`): `appointment.request_updated.*.specialist`, the request and its time are
+  now with another specialist.
+- A new start (`from` differs from `previousFrom`): `appointment.request_updated.*.moved`, when it now is.
+- The same start with other services (`servicesChanged`): `appointment.request_updated.*.services`, which services
+  it now includes.
 
 The push is identified by the request (`appointment_request:<requestId>`, `type`
 `appointment.request_updated`, data `appointmentRequestId` and `businessId`), so it replaces an earlier push
@@ -16,7 +23,13 @@ flowchart TD
     Start([Consume AppointmentEvent.RequestUpdated]) --> Claim{"IdempotentDelivery.claim event:notifications:topic:idempotencyKey"}
     Claim -- already processed --> Skip([Skip - SKIPPED_DUPLICATE])
     Claim -- held by another delivery --> Wait[Re-claim every second, up to the 1-minute claim TTL] --> Claim
-    Claim -- claimed --> Send[SendNotification to=clientUserId]
+    Claim -- claimed --> Render{employeeChanged? else from == previousFrom and servicesChanged?}
+    Render -- employee changed --> Specialist[appointment.request_updated.specialist]
+    Render -- services only --> Services[appointment.request_updated.services]
+    Render -- otherwise --> Moved[appointment.request_updated.moved]
+    Specialist --> Send[SendNotification to=clientUserId]
+    Services --> Send
+    Moved --> Send
     Send --> GetSettings[transaction - NotificationSettingsDataSource.getByUserId clientUserId]
     GetSettings -- found --> TypeAllowed{settings.personal.appointments?}
     TypeAllowed -- No --> Suppressed([markProcessed - notification suppressed])

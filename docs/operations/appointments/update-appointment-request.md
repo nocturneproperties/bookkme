@@ -35,8 +35,9 @@ Events, in the booking transaction:
 - When the employee changes: `RequestResolved` to the previous employee, so their devices remove the
   new-request push (skipped when their account was erased), and `RequestCreated` to the new one, unless they
   made the change themselves.
-- `RequestUpdated` to the client on every edit, unless the client made it: the request's services, business
-  and new time.
+- `RequestUpdated` to the client when the date, the employee or the services changed (the same services in
+  another order are no change), unless the client made the edit: the request's services, business, new and
+  previous time, and whether the services and the employee changed. An edit that changes nothing tells nobody.
 
 ```mermaid
 flowchart TD
@@ -99,8 +100,8 @@ flowchart TD
     SelfTaken -- No --> Created[eventProducer.send AppointmentEvent.RequestCreated to the new employee]
     SelfTaken -- Yes --> ClientActor
     Created --> ClientActor
-    Moved -- No --> ClientActor{client is the caller?}
-    ClientActor -- No --> Updated[eventProducer.send AppointmentEvent.RequestUpdated clientUserId requestId businessId from to timeZone businessName serviceNames]
+    Moved -- No --> ClientActor{"client is the caller, or date, employee and services - ids counted, order ignored - all unchanged?"}
+    ClientActor -- No --> Updated[eventProducer.send AppointmentEvent.RequestUpdated clientUserId requestId businessId from to timeZone businessName serviceNames previousFrom servicesChanged employeeChanged]
     ClientActor -- Yes --> R200
     Updated --> R200([200 Edited request])
 ```

@@ -25,7 +25,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - Passwordless sign-in with passkeys, or from a Telegram Mini App
 - Booking, rescheduling and cancelling, with a choice of staff member and free time slots
 - Upcoming bookings, history and saved businesses across every business they use
-- Push, email and Telegram notifications in the language of their device, with a switch for each
+- Push, email and Telegram notifications in the language of their device, with a switch for each, including when the business moves or changes a booking
 
 **For operators**
 
