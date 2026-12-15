@@ -44,6 +44,14 @@ data class AppointmentRequest(
         }
     }
 
+    fun hasOtherServicesThan(other: AppointmentRequest): Boolean {
+        return serviceCounts() != other.serviceCounts()
+    }
+
+    private fun serviceCounts(): Map<Uuid, Int> {
+        return services.groupingBy { it.id }.eachCount()
+    }
+
     companion object {
         fun stub(
             id: Uuid = Uuid.random(),

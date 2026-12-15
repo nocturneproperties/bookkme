@@ -202,6 +202,9 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(6) val timeZone: TimeZone,
         @ProtoNumber(7) val businessName: String,
         @ProtoNumber(8) val serviceNames: List<String>,
+        @ProtoNumber(11) val previousFrom: Instant,
+        @ProtoNumber(12) val servicesChanged: Boolean,
+        @ProtoNumber(13) val employeeChanged: Boolean,
         @ProtoNumber(9) override val idempotencyKey: String = Uuid.random().toString(),
     ) : AppointmentEvent {
         @ProtoNumber(10)

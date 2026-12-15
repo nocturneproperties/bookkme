@@ -549,6 +549,9 @@ internal class NotificationEventHandlerEventTest {
                 timeZone = TimeZone.UTC,
                 businessName = "Salon",
                 serviceNames = listOf("Haircut"),
+                previousFrom = from,
+                servicesChanged = true,
+                employeeChanged = false,
             ),
             typeOf<AppointmentEvent.RequestUpdated>(),
         )

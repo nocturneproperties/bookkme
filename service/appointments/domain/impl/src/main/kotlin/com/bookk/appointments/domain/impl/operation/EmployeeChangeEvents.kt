@@ -31,7 +31,7 @@ internal class EmployeeChangeEvents(
         business: BusinessSnapshot,
     ) {
         if (edited.employee.id != previous.employee.id) moveRequestPushes(actorId, previous, edited, business)
-        if (edited.client.userId != actorId) eventProducer.send(requestUpdated(edited, business))
+        if (tellsClient(actorId, previous, edited)) eventProducer.send(requestUpdated(previous, edited, business))
     }
 
     private fun reassignmentRecipients(
@@ -96,19 +96,29 @@ internal class EmployeeChangeEvents(
         )
     }
 
+    private fun tellsClient(actorId: Uuid, previous: AppointmentRequest, edited: AppointmentRequest): Boolean {
+        val movesEmployee = edited.employee.id != previous.employee.id
+        val changesBooking = movesEmployee || edited.date != previous.date || edited.hasOtherServicesThan(previous)
+        return changesBooking && edited.client.userId != actorId
+    }
+
     private fun requestUpdated(
-        request: AppointmentRequest,
+        previous: AppointmentRequest,
+        edited: AppointmentRequest,
         business: BusinessSnapshot,
     ): AppointmentEvent.RequestUpdated {
         return AppointmentEvent.RequestUpdated(
-            clientUserId = request.client.userId,
-            requestId = request.id,
-            businessId = request.businessId,
-            from = request.date,
-            to = request.dateEnd,
+            clientUserId = edited.client.userId,
+            requestId = edited.id,
+            businessId = edited.businessId,
+            from = edited.date,
+            to = edited.dateEnd,
             timeZone = business.timeZone,
             businessName = business.name,
-            serviceNames = request.services.map { it.name },
+            serviceNames = edited.services.map { it.name },
+            previousFrom = previous.date,
+            servicesChanged = edited.hasOtherServicesThan(previous),
+            employeeChanged = edited.employee.id != previous.employee.id,
         )
     }
 }

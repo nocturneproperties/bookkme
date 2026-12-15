@@ -616,6 +616,9 @@ internal class AppointmentEventTest {
             timeZone = TimeZone.of("Europe/Kyiv"),
             businessName = "Barbershop",
             serviceNames = listOf("Haircut"),
+            previousFrom = Instant.parse("2099-03-04T10:00:00Z"),
+            servicesChanged = true,
+            employeeChanged = true,
         )
 
         whenn()

@@ -45,6 +45,7 @@ import library.permissions.ResourcePermission
 import library.schedule.Schedule
 import org.joda.money.Money
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration.Companion.minutes
@@ -563,7 +564,7 @@ internal class UpdateAppointmentRequestImplTest {
     }
 
     @Test
-    fun `should tell the client their request changed on every edit`() = runUnitTest {
+    fun `should tell the client the new time of their request`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
@@ -583,9 +584,66 @@ internal class UpdateAppointmentRequestImplTest {
         assertEquals(TimeZone.UTC, updated.timeZone)
         assertEquals("Barbershop", updated.businessName)
         assertEquals(listOf("Haircut"), updated.serviceNames)
+        assertEquals(futureDate, updated.previousFrom)
+        assertFalse(updated.servicesChanged)
+        assertFalse(updated.employeeChanged)
         assertTrue(fixture.sentEvents.none { it is AppointmentEvent.RequestCreated })
         assertTrue(fixture.sentEvents.none { it is AppointmentEvent.RequestResolved })
         assertTrue(fixture.sentInTransaction.all { it })
+    }
+
+    @Test
+    fun `should tell the client which services their request now includes`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = pending()
+        fixture.givenValidUpdate(userId, stored)
+        val update = keepingEverything(stored, date = stored.date).copy(
+            services = stored.services.map { RequestedService(serviceId = it.id, count = 2) },
+        )
+
+        whenn()
+        fixture.sut(userId, update)
+
+        then()
+        val updated = fixture.sentEvents.filterIsInstance<AppointmentEvent.RequestUpdated>().single()
+        assertTrue(updated.servicesChanged)
+        assertFalse(updated.employeeChanged)
+        assertEquals(futureDate, updated.from)
+        assertEquals(futureDate, updated.previousFrom)
+    }
+
+    @Test
+    fun `should tell nobody when the edit changes nothing`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = pending()
+        fixture.givenValidUpdate(userId, stored)
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored, date = stored.date))
+
+        then()
+        assertTrue(result.isSuccess)
+        assertTrue(fixture.sentEvents.none { it is AppointmentEvent.RequestUpdated })
+    }
+
+    @Test
+    fun `should not tell a client who edited their own request`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val stored = pending()
+        val clientUserId = stored.client.userId
+        fixture.givenValidUpdate(clientUserId, stored)
+
+        whenn()
+        val result = fixture.sut(clientUserId, keepingEverything(stored))
+
+        then()
+        assertTrue(result.isSuccess)
+        assertTrue(fixture.sentEvents.none { it is AppointmentEvent.RequestUpdated })
     }
 
     @Test
@@ -628,7 +686,7 @@ internal class UpdateAppointmentRequestImplTest {
         assertEquals(newEmployee.userId, created.employeeUserId)
         assertEquals(stored.client.userId, created.clientUserId)
         assertEquals(stored.id, created.requestId)
-        assertEquals(1, fixture.sentEvents.filterIsInstance<AppointmentEvent.RequestUpdated>().size)
+        assertTrue(fixture.sentEvents.filterIsInstance<AppointmentEvent.RequestUpdated>().single().employeeChanged)
     }
 
     @Test
