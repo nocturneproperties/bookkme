@@ -73,6 +73,7 @@ internal class GetAvailableSlotsImplTest {
             settings: AppointmentSettings,
             employeeSchedule: Schedule = settings.schedule,
             appointments: List<BookedRange> = emptyList(),
+            leavesAt: Instant? = null,
         ) {
             transactionManager.mockTransaction()
             coEvery { subscriptionDataSource.isBusinessEnabled(businessId) } returns true
@@ -81,7 +82,12 @@ internal class GetAvailableSlotsImplTest {
                 businessClient.getAppointmentRescheduleContext(businessId, employeeId, listOf(service.id), false)
             } returns Result.success(
                 AppointmentRescheduleContext(
-                    employee = Employee.stub(id = employeeId, businessId = businessId, schedule = employeeSchedule),
+                    employee = Employee.stub(
+                        id = employeeId,
+                        businessId = businessId,
+                        schedule = employeeSchedule,
+                        leavesAt = leavesAt,
+                    ),
                     services = listOf(service),
                 ),
             )
@@ -145,6 +151,20 @@ internal class GetAvailableSlotsImplTest {
 
         then()
         val expected = listOf(monday.at(10), monday.at(10, 15), monday.at(10, 30), monday.at(10, 45), monday.at(11))
+        assertEquals(expected, result.getOrThrow().single().slots.map { it.start })
+    }
+
+    @Test
+    fun `should give only starts ending by the time the employee leaves`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.givenBusiness(settings(schedule(mapOf(DayOfWeek.MONDAY to hours(9, 12)))), leavesAt = monday.at(10, 30))
+
+        whenn()
+        val result = fixture.slots(monday)
+
+        then()
+        val expected = listOf(monday.at(9), monday.at(9, 15), monday.at(9, 30))
         assertEquals(expected, result.getOrThrow().single().slots.map { it.start })
     }
 

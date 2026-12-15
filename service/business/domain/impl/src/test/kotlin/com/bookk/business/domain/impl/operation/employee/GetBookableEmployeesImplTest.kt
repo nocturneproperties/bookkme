@@ -71,6 +71,22 @@ internal class GetBookableEmployeesImplTest {
     }
 
     @Test
+    fun `should not offer an employee whose account deletion is scheduled`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        val staying = Employee.stub(businessId = businessId)
+        val leaving = Employee.stub(businessId = businessId, leavesAt = Instant.parse("2099-01-01T00:00:00Z"))
+        coEvery { fixture.employeeDataSource.getActiveEmployees(businessId) } returns listOf(staying, leaving)
+
+        whenn()
+        val result = fixture.sut(businessId)
+
+        then()
+        assertEquals(listOf(staying.id), result.getOrNull()?.map { it.id })
+    }
+
+    @Test
     fun `should read only active employees so suspended staff are never offered for booking`() = runUnitTest {
         given()
         val fixture = SutFixture()

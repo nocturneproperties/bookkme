@@ -31,6 +31,14 @@ interface GetAppointmentBookingContext {
             ),
             Error
 
+        class EmployeeLeaving :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_EMPLOYEE_LEAVING,
+                message = "Employee is leaving the business and cannot be booked",
+            ),
+            Error
+
         class ServiceNotFound :
             BusinessError(
                 statusCode = HttpStatusCode.UnprocessableEntity.value,

@@ -17,9 +17,11 @@ import library.schedule.toWorkingDays
 import library.schedule.toWorkingDaysMask
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -38,6 +40,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var workingDays by EmployeeTable.workingDays
     var suspendedAt by EmployeeTable.suspendedAt
     var labelEncrypted by EmployeeTable.labelEncrypted
+    var leavesAt by EmployeeTable.leavesAt
 
     val services by ServiceEntity via EmployeeCanProvideServiceTable
     val workingHours by EmployeeWorkingHourEntity referrersOn EmployeeWorkingHoursTable.employeeId
@@ -89,6 +92,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             permissions = BusinessPermissions.from(grants.associate { it.resource to it.permission() }),
             suspendedAt = suspendedAt,
             label = contact.label,
+            leavesAt = leavesAt,
         )
     }
 
@@ -127,6 +131,13 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             replaceSchedule(model.schedule)
             replaceServices(model.services)
             writePermissions(model.permissions)
+        }
+
+        fun updateLeavesAt(ids: Collection<Uuid>, leavesAt: Instant?) {
+            EmployeeTable.update(where = { EmployeeTable.id inList ids }) {
+                it[EmployeeTable.leavesAt] = leavesAt
+                it[EmployeeTable.updatedAt] = Clock.System.now()
+            }
         }
 
         fun findByIdAndUpdateSuspension(id: Uuid, suspendedAt: Instant?): EmployeeEntity? = findByIdAndUpdate(id) {

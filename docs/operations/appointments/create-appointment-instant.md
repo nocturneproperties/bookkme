@@ -89,7 +89,9 @@ flowchart TD
     Settings -- not found --> R404a([404 Error.NotFound])
     Settings -- found --> PastCheck{appointment.date < now?}
     PastCheck -- Yes --> R422b([422 DATE_IN_PAST 300012])
-    PastCheck -- No --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
+    PastCheck -- No --> Leaving{"context.employee.isGoneBy dateEnd - leavesAt set and before the end?"}
+    Leaving -- Yes --> R422lv([422 EMPLOYEE_LEAVING 300042])
+    Leaving -- No --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
     BizDay -- No --> R422bd([422 BUSINESS_DATE_NOT_ALLOWED 300003])
     BizDay -- Yes --> BizTime{business ranges cover date to dateEnd, past midnight joined?}
     BizTime -- No --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002])

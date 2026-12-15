@@ -67,7 +67,7 @@ fun Route.employeeCrud() {
          * Get bookable employees
          *
          * Summary: Get bookable employees
-         * Description: Returns the employees a client can book with in the business, every employee who is not suspended, with only their name, label, provided services and schedule; any signed in user may list them
+         * Description: Returns the employees a client can book with in the business, every employee who is not suspended and is not leaving because their account deletion is scheduled, with only their name, label, provided services and schedule; any signed in user may list them
          * Tag: employee
          * Security: jwt
          * Response: 200 application/protobuf [com.bookk.business.domain.api.employee.entity.BookableEmployee]+ List of bookable employees

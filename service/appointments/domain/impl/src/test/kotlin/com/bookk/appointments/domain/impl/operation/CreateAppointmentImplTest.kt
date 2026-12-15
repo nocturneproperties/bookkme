@@ -932,6 +932,41 @@ internal class CreateAppointmentImplTest {
     }
 
     @Test
+    fun `should not approve a request ending after its employee leaves`() = runUnitTest {
+        given()
+        val userId = Uuid.random()
+        val request = AppointmentRequest.stub(date = futureDate)
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
+        val leaving = rescheduleContext(request).let { it.copy(employee = it.employee?.copy(leavesAt = request.date)) }
+        val fixture = SutFixture()
+
+        with(fixture) {
+            coEvery { requestDataSource.get(request.id) } returns request
+            coEvery { requestDataSource.getForUpdate(request.id) } returns request
+            coEvery {
+                businessClient.getAppointmentRescheduleContext(
+                    request.businessId,
+                    request.employee.id,
+                    emptyList(),
+                    false,
+                )
+            } returns Result.success(leaving)
+            coEvery { settingsDataSource.getForUpdate(request.businessId) } returns settings
+            every { settings.requireBookable(any(), any(), any()) } just Runs
+            coEvery { appointmentPermissionDataSource.getPermission(userId, request.businessId) } returns
+                ResourcePermission(view = false, update = true, delete = false)
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, request.id)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateAppointment.Error.EmployeeLeaving)
+        coVerify(exactly = 0) { fixture.appointmentDataSource.create(any<AppointmentRequest>()) }
+    }
+
+    @Test
     fun `should not approve a request whose employee is suspended`() = runUnitTest {
         given()
         val userId = Uuid.random()

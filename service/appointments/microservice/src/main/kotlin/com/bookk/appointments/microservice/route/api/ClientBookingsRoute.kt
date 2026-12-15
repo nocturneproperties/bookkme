@@ -31,7 +31,7 @@ fun Routing.clientBookings() {
          * Get available slots
          *
          * Summary: Get available slots
-         * Description: Free start times for booking the given services with one employee, for every date from from to to (inclusive, in the business time zone, at most 31 days). Starts are on a 15 minute grid, the whole booking fits both the business and the employee schedules, starts in the past are left out, and the employee's scheduled appointments block their time plus the business break before and after (pending requests don't). A date with nothing free has an empty list. Any signed in user may ask
+         * Description: Free start times for booking the given services with one employee, for every date from from to to (inclusive, in the business time zone, at most 31 days). Starts are on a 15 minute grid, the whole booking fits both the business and the employee schedules, starts in the past and bookings ending after the employee leaves the business are left out, and the employee's scheduled appointments block their time plus the business break before and after (pending requests don't). A date with nothing free has an empty list. Any signed in user may ask
          * Tag: appointment
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.appointments.microservice.route.api.model.AvailableSlotsRequest]

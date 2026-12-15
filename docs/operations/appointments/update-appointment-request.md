@@ -76,7 +76,9 @@ flowchart TD
     Lock --> Same{locked request == the one checked in transaction 1?}
     Same -- No --> R409([409 TRANSACTION_CONFLICT 900001 - nothing written])
     Same -- Yes, check again --> Check
-    Past -- No, in transaction 2 --> Bookable{settings.requireBookable date dateEnd employee schedule if resolved}
+    Past -- No, in transaction 2 --> Leaving{"resolved employee.isGoneBy dateEnd - leavesAt set and before the end?"}
+    Leaving -- Yes --> R422lv([422 EMPLOYEE_LEAVING 300042])
+    Leaving -- No --> Bookable{settings.requireBookable date dateEnd employee schedule if resolved}
     Bookable -- business date --> R422bd([422 BUSINESS_DATE_NOT_ALLOWED 300003])
     Bookable -- business time --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002])
     Bookable -- employee date --> R422ed([422 EMPLOYEE_DATE_NOT_ALLOWED 300027])

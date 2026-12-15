@@ -118,6 +118,8 @@ Reactions to cross-service events:
 | Event | Diagram |
 |---|---|
 | `AuthEvent.UserDeleted` | [React to user deletion](business/on-user-deleted.md) |
+| `AuthEvent.AccountDeletionScheduled` | [React to a scheduled account deletion](business/on-account-deletion-scheduled.md) |
+| `AuthEvent.AccountDeletionCancelled` | [React to a cancelled account deletion](business/on-account-deletion-cancelled.md) |
 | `AuthEvent.DemoAccountCreated` | [React to a new demo account](business/on-demo-account-created.md) |
 | `AuthEvent.DemoUpgraded` | [React to a demo upgrade](business/on-demo-upgraded.md) |
 | `UserEvent.Updated` | [React to user profile update](business/on-user-updated.md) |
@@ -161,6 +163,8 @@ Reactions to cross-service events (all handled by the same
 | `AppointmentEvent.EmployeeReminder` | [React to an employee appointment reminder](notifications/on-appointment-employee-reminder.md) |
 | `AppointmentEvent.EmployeeDaySummary` | [React to an employee's day summary](notifications/on-appointment-employee-day-summary.md) |
 | `BusinessEvent.EmployeeInvitationRedeemed` | [React to an employee joining the business](notifications/on-employee-invitation-redeemed.md) |
+| `BusinessEvent.EmployeeLeaving` | [React to an employee leaving](notifications/on-employee-leaving.md) |
+| `BusinessEvent.EmployeeStaying` | [React to an employee staying](notifications/on-employee-staying.md) |
 
 ## User service
 
@@ -205,12 +209,14 @@ the operation committed, and reaches its consumers at least once. See
 | `AuthEvent.DeviceLanguageUpdated` | [Verify sign-in](authorization/sign-in.md), [Sign in with Telegram](authorization/telegram-sign-in.md) | [notifications](notifications/on-device-language-updated.md) |
 | `AuthEvent.DeviceSignedOut` | [Sign out](authorization/sign-out.md), [Refresh access token](authorization/refresh-token.md) (reused refresh token) | [notifications](notifications/on-device-signed-out.md) |
 | `AuthEvent.AccountDormancyWarning` | [`auth-handleDormantAccounts` job](scheduled-jobs.md) | [notifications](notifications/on-account-dormancy-warning.md) |
-| `AuthEvent.AccountDeletionScheduled` | [Delete account](authorization/delete-account.md), [`auth-handleScheduledDeletions` job](scheduled-jobs.md) (reminders) | [notifications](notifications/on-account-deletion-scheduled.md) |
-| `AuthEvent.AccountDeletionCancelled` | [Cancel account deletion](authorization/cancel-account-deletion.md) | [notifications](notifications/on-account-deletion-cancelled.md) |
+| `AuthEvent.AccountDeletionScheduled` | [Delete account](authorization/delete-account.md), [`auth-handleScheduledDeletions` job](scheduled-jobs.md) (reminders) | [business](business/on-account-deletion-scheduled.md), [notifications](notifications/on-account-deletion-scheduled.md) |
+| `AuthEvent.AccountDeletionCancelled` | [Cancel account deletion](authorization/cancel-account-deletion.md) | [business](business/on-account-deletion-cancelled.md), [notifications](notifications/on-account-deletion-cancelled.md) |
 | `AuthEvent.TelegramActionConfirmed` | [Confirm an action through Telegram](authorization/telegram-confirm-action.md) | [notifications](notifications/on-telegram-action-confirmed.md) |
 | `BusinessEvent.Updated` | [Update business](business/update-business.md) | [appointments](appointments/on-business-updated.md) |
 | `BusinessEvent.Deleted` | [React to user deletion (business)](business/on-user-deleted.md) | [appointments](appointments/on-business-deleted.md) |
 | `BusinessEvent.EmployeeInvitationRedeemed` | [Join business](business/join-business.md) | [notifications](notifications/on-employee-invitation-redeemed.md) |
+| `BusinessEvent.EmployeeLeaving` | [React to a scheduled account deletion (business)](business/on-account-deletion-scheduled.md) | [notifications](notifications/on-employee-leaving.md) |
+| `BusinessEvent.EmployeeStaying` | [React to a cancelled account deletion (business)](business/on-account-deletion-cancelled.md) | [notifications](notifications/on-employee-staying.md) |
 | `BusinessEvent.EmployeePermissionsChanged` | [Join business](business/join-business.md), [Set employee permissions](business/set-employee-permissions.md), [Set employee suspension](business/set-employee-suspension.md) | [appointments](appointments/on-employee-permissions-changed.md) |
 | `BusinessEvent.ClientLinked` | [Get appointment booking context (internal)](business/get-appointment-booking-context.md), [React to user profile update (business)](business/on-user-updated.md) | [appointments](appointments/on-client-linked.md) |
 | `BusinessEvent.ClientUpdated` | [Update client](business/update-client.md), [React to user profile update (business)](business/on-user-updated.md) | [appointments](appointments/on-client-updated.md) |

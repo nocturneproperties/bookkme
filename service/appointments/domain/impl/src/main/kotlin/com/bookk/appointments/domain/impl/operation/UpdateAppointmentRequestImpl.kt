@@ -12,6 +12,7 @@ import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentRescheduleContext
+import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -22,7 +23,6 @@ import com.bookk.server.appointments.client.api.event.AppointmentEvent
 import com.bookk.server.business.client.api.BusinessClient
 import library.permissions.PermissionAction
 import library.permissions.assertOrSelf
-import library.schedule.Schedule
 import org.slf4j.LoggerFactory
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -134,7 +134,7 @@ internal class UpdateAppointmentRequestImpl(
         val locked = requestDataSource.getForUpdate(existing.id) ?: throw Error.NotFound()
         if (locked != existing) return null
         requireEditable(userId, locked, edited.date)
-        requireSchedulable(locked, edited, settings, context.employee?.schedule)
+        requireSchedulable(locked, edited, settings, context.employee)
         val business = getBusiness(existing.businessId)
 
         return requestDataSource.update(edited).also { announceChange(userId, locked, it, business) }
@@ -144,9 +144,10 @@ internal class UpdateAppointmentRequestImpl(
         locked: AppointmentRequest,
         edited: AppointmentRequest,
         settings: AppointmentSettings,
-        employeeSchedule: Schedule?,
+        employee: Employee?,
     ) {
-        settings.requireBookable(edited.date, edited.dateEnd, employeeSchedule)
+        if (employee?.isGoneBy(edited.dateEnd) == true) throw UpdateAppointmentRequest.Error.EmployeeLeaving()
+        settings.requireBookable(edited.date, edited.dateEnd, employee?.schedule)
         if (edited.occupiesOtherTimeThan(locked)) employeeBookings.requireFree(edited, settings)
     }
 

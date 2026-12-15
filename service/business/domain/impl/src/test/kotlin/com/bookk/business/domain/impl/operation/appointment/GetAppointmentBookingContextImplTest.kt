@@ -318,6 +318,26 @@ internal class GetAppointmentBookingContextImplTest {
     }
 
     @Test
+    fun `should refuse an employee whose account deletion is scheduled, whatever the date`() = runUnitTest {
+        given()
+        val businessId = Uuid.random()
+        val userId = Uuid.random()
+        val employee = Employee.stub(businessId = businessId, leavesAt = Instant.parse("2099-01-01T00:00:00Z"))
+        val fixture = SutFixture()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { employeeDataSource.getEmployee(businessId, employee.id) } returns employee
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(businessId, employee.id, userId, listOf(Uuid.random()))
+
+        then()
+        assertTrue(result.exceptionOrNull() is GetAppointmentBookingContext.Error.EmployeeLeaving)
+        coVerify(exactly = 0) { fixture.clientDataSource.getClientByUserId(any(), any()) }
+    }
+
+    @Test
     fun `should return failure when employee not found`() = runUnitTest {
         given()
         val businessId = Uuid.random()

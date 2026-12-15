@@ -135,6 +135,12 @@ internal class NotificationEventHandler(
             ) { event: BusinessEvent.EmployeeInvitationRedeemed ->
                 sendNotification(event.inviterUserId, event.notification)
             }
+            .registerResultReceiver(BusinessEvent.EmployeeLeaving.TOPIC) { event: BusinessEvent.EmployeeLeaving ->
+                sendNotification(event.recipientUserId, event.notification)
+            }
+            .registerResultReceiver(BusinessEvent.EmployeeStaying.TOPIC) { event: BusinessEvent.EmployeeStaying ->
+                sendNotification(event.recipientUserId, event.notification)
+            }
             .start(scope)
     }
 

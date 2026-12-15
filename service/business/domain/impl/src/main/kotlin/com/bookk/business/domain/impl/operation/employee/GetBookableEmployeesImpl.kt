@@ -12,7 +12,7 @@ internal class GetBookableEmployeesImpl(
     private val transactionManager: TransactionManager,
 ) : GetBookableEmployees {
     override suspend fun invoke(businessId: Uuid): Result<List<BookableEmployee>> = transactionManager.transaction {
-        employeeDataSource.getActiveEmployees(businessId).map { it.bookable() }
+        employeeDataSource.getActiveEmployees(businessId).filterNot { it.isLeaving }.map { it.bookable() }
     }
 
     private fun Employee.bookable(): BookableEmployee {

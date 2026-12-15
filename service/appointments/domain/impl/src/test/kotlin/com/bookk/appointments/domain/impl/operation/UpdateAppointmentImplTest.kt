@@ -896,6 +896,75 @@ internal class UpdateAppointmentImplTest {
     }
 
     @Test
+    fun `should refuse moving the appointment to a time after the kept employee leaves`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        fixture.givenValidUpdate(userId, stored)
+        val leaving = sameEmployee(stored).copy(leavesAt = Instant.parse("2099-01-01T12:00:00Z"))
+        coEvery {
+            fixture.businessClient.getAppointmentRescheduleContext(
+                stored.businessId,
+                stored.employee.id,
+                emptyList(),
+                true,
+            )
+        } returns Result.success(AppointmentRescheduleContext(employee = leaving, services = emptyList()))
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateAppointment.Error.EmployeeLeaving)
+        coVerify(exactly = 0) { fixture.appointmentDataSource.update(any()) }
+    }
+
+    @Test
+    fun `should refuse giving the appointment to an employee who leaves before it ends`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        val newEmployee = Employee.stub(businessId = stored.businessId, leavesAt = laterDate)
+        val update = keepingEverything(stored).copy(employeeId = newEmployee.id)
+        with(fixture) {
+            givenValidUpdate(userId, stored)
+            givenNewEmployee(stored, newEmployee, BusinessSnapshot.stub(id = stored.businessId))
+        }
+
+        whenn()
+        val result = fixture.sut(userId, update)
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateAppointment.Error.EmployeeLeaving)
+        coVerify(exactly = 0) { fixture.appointmentDataSource.update(any()) }
+    }
+
+    @Test
+    fun `should give the appointment to an employee who leaves after it ends`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        val newEmployee = Employee.stub(
+            businessId = stored.businessId,
+            leavesAt = Instant.parse("2099-02-01T00:00:00Z"),
+        )
+        val update = keepingEverything(stored).copy(employeeId = newEmployee.id)
+        with(fixture) {
+            givenValidUpdate(userId, stored)
+            givenNewEmployee(stored, newEmployee, BusinessSnapshot.stub(id = stored.businessId))
+        }
+
+        whenn()
+        val result = fixture.sut(userId, update)
+
+        then()
+        assertEquals(newEmployee.id, result.getOrNull()?.employee?.id)
+    }
+
+    @Test
     fun `should check only the business schedule when the kept employee was removed`() = runUnitTest {
         given()
         val fixture = SutFixture()

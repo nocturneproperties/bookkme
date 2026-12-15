@@ -91,6 +91,7 @@ internal class UserDataExportDataSourceImpl(
         email = email,
         suspendedAt = suspendedAt,
         label = label,
+        leavesAt = leavesAt,
         permissions = BusinessResource.entries.map { resource ->
             val granted = permissions[resource]
             PermissionExport(resource.name, view = granted.view, update = granted.update, delete = granted.delete)

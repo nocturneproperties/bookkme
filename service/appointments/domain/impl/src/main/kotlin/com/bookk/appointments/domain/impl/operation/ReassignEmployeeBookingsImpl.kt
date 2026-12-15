@@ -90,7 +90,7 @@ internal class ReassignEmployeeBookingsImpl(
         val upcoming = getUpcomingBookings(lockedIds)
         val toEmployeeBookings = getBookingsAround(businessId, toEmployee.id, upcoming, settings.bookingGap())
         val timetable = EmployeeTimetable(settings, toEmployee.schedule, toEmployeeBookings)
-        val plan = planMoves(timetable, upcoming)
+        val plan = planMoves(timetable, toEmployee, upcoming)
         val business = getBusiness(businessId)
         val toEmployeeSnapshot = toEmployee.toSnapshot()
 
@@ -124,14 +124,15 @@ internal class ReassignEmployeeBookingsImpl(
         return appointmentDataSource.getEmployeeBookings(businessId, employeeId, range)
     }
 
-    private fun planMoves(timetable: EmployeeTimetable, upcoming: UpcomingBookings): MovePlan {
-        val appointments = sortByFit(timetable, upcoming.appointments, takesTimeWhenMoved = true)
-        val requests = sortByFit(timetable, upcoming.requests, takesTimeWhenMoved = false)
+    private fun planMoves(timetable: EmployeeTimetable, toEmployee: Employee, upcoming: UpcomingBookings): MovePlan {
+        val appointments = sortByFit(timetable, toEmployee, upcoming.appointments, takesTimeWhenMoved = true)
+        val requests = sortByFit(timetable, toEmployee, upcoming.requests, takesTimeWhenMoved = false)
         return MovePlan(appointments, requests)
     }
 
     private fun <T : AppointmentRepresentation> sortByFit(
         timetable: EmployeeTimetable,
+        toEmployee: Employee,
         candidates: List<T>,
         takesTimeWhenMoved: Boolean,
     ): MoveOutcome<T> {
@@ -139,6 +140,7 @@ internal class ReassignEmployeeBookingsImpl(
         val notMoved = mutableListOf<NotMovedBooking>()
         candidates.forEach { booking ->
             try {
+                if (toEmployee.isGoneBy(booking.dateEnd)) throw ReassignEmployeeBookings.Error.EmployeeLeaving()
                 timetable.requireFits(booking)
                 moved += booking
                 if (takesTimeWhenMoved) timetable.add(booking)

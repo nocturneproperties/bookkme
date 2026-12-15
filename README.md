@@ -11,6 +11,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - Services and service groups with prices, durations and the staff who provide them
 - Staff accounts joined by invite code, with separate view, edit and delete permissions per area
 - Handing a staff member's upcoming bookings to someone else in one step, when they leave or are away
+- A notice when a staff member asks to delete their account, who then can't be booked by clients
 - Working hours and days off for the business and for each staff member; a booking must fit both
 - A client list with import, notes, search and automatic matching to client accounts
 - Booking requests you approve, decline or edit, or instant booking, and a booking link such as `bookkme.com/my-salon`

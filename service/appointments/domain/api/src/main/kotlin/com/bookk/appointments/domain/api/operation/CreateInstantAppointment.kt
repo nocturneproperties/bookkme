@@ -26,5 +26,13 @@ interface CreateInstantAppointment {
                 message = "Services must be a non-empty list of distinct services with positive counts",
             ),
             Error
+
+        class EmployeeLeaving :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = AppointmentErrorCodes.EMPLOYEE_LEAVING,
+                message = "The employee leaves the business before this time",
+            ),
+            Error
     }
 }

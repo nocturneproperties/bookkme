@@ -136,7 +136,9 @@ flowchart TD
     Same -- Yes, check again --> Check
     Past -- No, in transaction 2 --> Booking{update.reschedules locked or locked status SCHEDULED?}
     Booking -- No --> Reopen
-    Booking -- Yes --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
+    Booking -- Yes --> Leaving{"resolved employee.isGoneBy dateEnd - leavesAt set and before the end?"}
+    Leaving -- Yes --> R422lv([422 EMPLOYEE_LEAVING 300042])
+    Leaving -- No --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
     BizDay -- No --> R422bd([422 BUSINESS_DATE_NOT_ALLOWED 300003])
     BizDay -- Yes --> BizTime{business ranges cover date to dateEnd, past midnight joined?}
     BizTime -- No --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002])

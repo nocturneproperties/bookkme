@@ -311,6 +311,37 @@ internal class ReassignEmployeeBookingsImplTest {
     }
 
     @Test
+    fun `should keep the appointments and requests ending after the new employee leaves and say why`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val before = appointmentAt(nine)
+        val after = appointmentAt(nine + 120.minutes)
+        val requestAfter = requestAt(nine + 240.minutes)
+        val leaving = toEmployee.copy(leavesAt = nine + 60.minutes)
+        with(fixture) {
+            givenUpcoming(userId, appointments = listOf(before, after), requests = listOf(requestAfter))
+            coEvery {
+                businessClient.getAppointmentRescheduleContext(businessId, toEmployee.id, emptyList(), false)
+            } returns Result.success(AppointmentRescheduleContext(employee = leaving, services = emptyList()))
+        }
+
+        whenn()
+        val result = fixture.sut(userId, businessId, reassignment).getOrThrow()
+
+        then()
+        assertEquals(1, result.movedAppointments)
+        assertEquals(
+            listOf(NotMovedBooking(after.id, AppointmentErrorCodes.EMPLOYEE_LEAVING)),
+            result.notMovedAppointments,
+        )
+        assertEquals(
+            listOf(NotMovedBooking(requestAfter.id, AppointmentErrorCodes.EMPLOYEE_LEAVING)),
+            result.notMovedRequests,
+        )
+    }
+
+    @Test
     fun `should keep an appointment that overlaps the new employee's booking`() = runUnitTest {
         given()
         val fixture = SutFixture()

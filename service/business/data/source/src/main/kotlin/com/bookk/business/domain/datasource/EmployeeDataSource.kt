@@ -31,6 +31,8 @@ interface EmployeeDataSource {
     suspend fun assignService(businessId: Uuid, serviceId: Uuid, employeeIds: Set<Uuid>)
     suspend fun unassignService(businessId: Uuid, serviceId: Uuid, employeeIds: Set<Uuid>)
     suspend fun getBusinessIdsOfUserForUpdate(userId: Uuid): List<Uuid>
+    suspend fun getEmployeesOfUserForUpdate(userId: Uuid): List<Employee>
+    suspend fun setLeavesAt(ids: Collection<Uuid>, leavesAt: Instant?)
     suspend fun deleteEmployeesByUserId(userId: Uuid)
     suspend fun getOwnedBusinessMemberUserIds(ownerUserId: Uuid): List<Uuid>
 }

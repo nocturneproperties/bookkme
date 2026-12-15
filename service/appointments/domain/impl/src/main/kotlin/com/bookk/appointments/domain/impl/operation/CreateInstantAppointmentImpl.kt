@@ -15,6 +15,7 @@ import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
+import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -26,7 +27,6 @@ import com.bookk.server.appointments.client.api.event.AppointmentEvent
 import com.bookk.server.business.client.api.BusinessClient
 import library.permissions.PermissionAction
 import library.permissions.assertOrSelf
-import library.schedule.Schedule
 import library.signing.TokenValidatorFactory
 import org.slf4j.LoggerFactory
 import kotlin.time.Clock
@@ -100,7 +100,7 @@ internal class CreateInstantAppointmentImpl(
             if (deletedClientDataSource.isDeletedForShare(appointment.businessId, appointment.client.id)) {
                 throw Error.OperationNotAllowed()
             }
-            requireBookable(appointment, context.employee.schedule)
+            requireBookable(appointment, context.employee)
             appointmentDataSource.create(appointment).also {
                 statsDataSource.record(AppointmentStatusChange.created(it))
                 eventProducer.send(AppointmentEvent.ClientVisitBooked(it.businessId, it.client.id, it.dateEnd))
@@ -108,10 +108,11 @@ internal class CreateInstantAppointmentImpl(
         }
     }
 
-    private suspend fun requireBookable(appointment: Appointment, employeeSchedule: Schedule) {
+    private suspend fun requireBookable(appointment: Appointment, employee: Employee) {
         val settings = settingsDataSource.getForUpdate(appointment.businessId) ?: throw Error.NotFound()
         if (appointment.date < Clock.System.now()) throw CreateInstantAppointment.Error.DateInThePastNotAllowed()
-        settings.requireBookable(appointment.date, appointment.dateEnd, employeeSchedule)
+        if (employee.isGoneBy(appointment.dateEnd)) throw CreateInstantAppointment.Error.EmployeeLeaving()
+        settings.requireBookable(appointment.date, appointment.dateEnd, employee.schedule)
         employeeBookings.requireFree(appointment, settings)
     }
 

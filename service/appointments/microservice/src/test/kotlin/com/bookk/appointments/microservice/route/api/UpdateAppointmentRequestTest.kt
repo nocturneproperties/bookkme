@@ -191,6 +191,18 @@ internal class UpdateAppointmentRequestTest {
     }
 
     @Test
+    fun `should answer EMPLOYEE_LEAVING`() = routeTest {
+        given()
+
+        whenn()
+        val response = answerFor(UpdateAppointmentRequest.Error.EmployeeLeaving())
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(AppointmentErrorCodes.EMPLOYEE_LEAVING, response.body<SimpleServerError>().errorCode)
+    }
+
+    @Test
     fun `should answer REQUEST_ALREADY_APPROVED`() = routeTest {
         given()
 

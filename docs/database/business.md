@@ -148,6 +148,7 @@ erDiagram
         timestamp source_updated_at
         byte working_days
         timestamp suspended_at "nullable; set = suspended, grants read as NONE"
+        timestamp leaves_at "nullable; the account deletion date while the user's deletion is scheduled, not set in a business they own"
         bytes label_encrypted "nullable; role shown to staff and clients, up to 100 characters"
         timestamp created_at
         timestamp updated_at

@@ -149,6 +149,12 @@ internal class CreateInstantAppointmentImplTest {
                 Result.success(context.copy(employee = anotherEmployee))
         }
 
+        fun employeeLeavingAt(leavesAt: Instant) {
+            val leaving = context.employee.copy(leavesAt = leavesAt)
+            coEvery { businessClient.getStaffBookingContext(any(), any(), any(), any()) } returns
+                Result.success(context.copy(employee = leaving))
+        }
+
         fun acceptQuote(total: String, duration: String, businessIdClaim: String = businessId.toString()) {
             val validator = mockk<TokenValidator>()
             val verifier = mockk<JWTVerifier>()
@@ -546,6 +552,35 @@ internal class CreateInstantAppointmentImplTest {
         then()
         assertTrue(result.exceptionOrNull() is CreateInstantAppointment.Error.DateInThePastNotAllowed)
         assertTrue(fixture.stored.isEmpty())
+    }
+
+    @Test
+    fun `should refuse a slot ending after the employee leaves`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.employeeLeavingAt(Instant.parse("2099-01-01T11:00:00Z"))
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, fixture.draft)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateInstantAppointment.Error.EmployeeLeaving)
+        assertTrue(fixture.stored.isEmpty())
+        coVerify(exactly = 1) { fixture.requestDataSource.releaseOfferToken(fixture.draft.offerToken) }
+    }
+
+    @Test
+    fun `should book a slot ending when the employee leaves`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.employeeLeavingAt(Instant.parse("2099-01-01T11:30:00Z"))
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, fixture.draft)
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(1, fixture.stored.size)
     }
 
     @Test

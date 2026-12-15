@@ -386,6 +386,40 @@ internal class CreateAppointmentTest {
     }
 
     @Test
+    fun `should return unprocessable entity when the employee leaves before the appointment ends`() = routeTest {
+        given()
+        val useCase: CreateAppointment = mockk()
+        val requestId = Uuid.random()
+        val userId = Uuid.random()
+        coEvery { useCase.invoke(userId, requestId) } returns
+            Result.failure(CreateAppointment.Error.EmployeeLeaving())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { appointment() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.post(AppointmentsRouting.Api.Appointment()) {
+            setBody(AppointmentRequestId(requestId))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(AppointmentErrorCodes.EMPLOYEE_LEAVING, response.body<SimpleServerError>().errorCode)
+    }
+
+    @Test
     fun `should return not found when the requested employee no longer exists`() = routeTest {
         given()
         val useCase: CreateAppointment = mockk()

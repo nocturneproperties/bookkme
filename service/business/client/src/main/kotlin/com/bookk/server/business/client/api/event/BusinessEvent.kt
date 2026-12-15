@@ -5,6 +5,7 @@ import com.bookk.core.data.eventstreaming.DataSubject
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.PersonalEvent
 import com.bookk.server.business.client.api.BusinessDTO
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 import kotlin.time.Instant
@@ -76,6 +77,50 @@ interface BusinessEvent : EventStreaming.Event<String> {
 
         companion object {
             const val TOPIC = "business.employee_invitation_redeemed"
+        }
+    }
+
+    @Serializable
+    data class EmployeeLeaving(
+        @ProtoNumber(1) val recipientUserId: Uuid,
+        @ProtoNumber(2) val employeeUserId: Uuid,
+        @ProtoNumber(3) val employeeId: Uuid,
+        @ProtoNumber(4) val employeeName: String,
+        @ProtoNumber(5) val businessId: Uuid,
+        @ProtoNumber(6) val businessName: String,
+        @ProtoNumber(7) val leavesAt: Instant,
+        @ProtoNumber(8) val timeZone: TimeZone,
+        @ProtoNumber(9) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : BusinessEvent, PersonalEvent {
+        @ProtoNumber(10)
+        override val topic: String = TOPIC
+        override val partitionKey: String get() = businessId.toString()
+
+        override val dataSubject: DataSubject get() = DataSubject.User(employeeUserId)
+
+        companion object {
+            const val TOPIC = "business.employee_leaving"
+        }
+    }
+
+    @Serializable
+    data class EmployeeStaying(
+        @ProtoNumber(1) val recipientUserId: Uuid,
+        @ProtoNumber(2) val employeeUserId: Uuid,
+        @ProtoNumber(3) val employeeId: Uuid,
+        @ProtoNumber(4) val employeeName: String,
+        @ProtoNumber(5) val businessId: Uuid,
+        @ProtoNumber(6) val businessName: String,
+        @ProtoNumber(7) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : BusinessEvent, PersonalEvent {
+        @ProtoNumber(8)
+        override val topic: String = TOPIC
+        override val partitionKey: String get() = businessId.toString()
+
+        override val dataSubject: DataSubject get() = DataSubject.User(employeeUserId)
+
+        companion object {
+            const val TOPIC = "business.employee_staying"
         }
     }
 

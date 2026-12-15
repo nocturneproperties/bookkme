@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, lets staff edit pending requests, and moves all of an employee's upcoming bookings to another employee at once.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, lets staff edit pending requests, moves all of an employee's upcoming bookings to another employee at once, and tells the business when an employee asks to delete their account, hiding them from clients until then.
 
 ### Clients
 
@@ -16,6 +16,10 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - After an edit the client gets the push `appointment.request_updated` (key `appointment_request:<requestId>`); when the employee changes, the new employee gets the usual new-request push and the previous one's is removed.
 - New route `POST /api/appointments/reassign/{businessId}` (body `EmployeeReassignment`, appointments update grant) moves an employee's upcoming appointments and pending requests to another employee; bookings that don't fit stay and are listed with their error code in `ReassignmentResult`, and each moved one sends the same pushes as a single edit.
 - Moving bookings to the same employee answers 422 `REASSIGN_SAME_EMPLOYEE` (300041).
+- When an employee asks to delete their account, the owner and everyone allowed to update appointments in each business the employee doesn't own get the new shown push `employee.leaving` (key `employee:<employeeId>`, data `businessId`, `employeeId`), with email and Telegram forms, under the business appointments switch; if the employee cancels the deletion they get `employee.staying`.
+- `Employee` has `leavesAt` (field 14), the deletion date while the employee's account deletion is scheduled; such an employee is left out of `GET /api/business/{businessId}/employee/bookable`, and a client's booking request for them answers 422 `BUSINESS_EMPLOYEE_LEAVING` (200062).
+- Instant booking, `PUT /api/appointments/{id}`, `PUT /api/appointments/request/{id}` and approving a request refuse a slot ending after the employee's `leavesAt` with 422 `EMPLOYEE_LEAVING` (300042); the bulk reassignment keeps such bookings with that code, and `POST /api/appointments/slots` offers no such time.
+- The personal data export lists `leavesAt` (field 12) on each employment, and the business data export on each employee.
 
 ### Services
 
@@ -23,11 +27,14 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - New event `appointment.reassigned`, sent by appointments when an appointment gets another employee and consumed by notifications.
 - New event `appointment.request_updated`, sent by appointments when staff edit a pending request and consumed by notifications.
 - Appointments migration `V17` adds `appointment.employee_removed_at` and `appointment_request.employee_removed_at`.
+- New events `business.employee_leaving` and `business.employee_staying`, sent by business and consumed by notifications; business now also consumes `auth.account_deletion_scheduled` and `auth.account_deletion_cancelled`.
+- Business migration `V25` adds `employee.leaves_at`.
 
 ### Upgrade
 
 - Release an app version that shows appointments and requests without an employee and opens the new push; older apps show them with an empty employee name.
-- The BookkMe privacy policy, DPA and record of processing should say that a deleted employee's upcoming appointments stay with the business for reassignment; update them with this release.
+- Release an app version that shows a leaving employee (`leavesAt`) and opens `employee.leaving` and `employee.staying`; an account deletion asked for before this release is announced with its next reminder, 2 days or 1 day before the deletion.
+- The BookkMe privacy policy, DPA and record of processing should say that a deleted employee's upcoming appointments stay with the business for reassignment, and that the businesses an employee works for are told when the employee asks to delete their account; update them with this release.
 
 ## 0.23.0
 

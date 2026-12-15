@@ -79,6 +79,7 @@ internal class JoinBusinessImpl(
                 permissions = BusinessPermissions.VIEW_ONLY,
                 suspendedAt = null,
                 label = null,
+                leavesAt = null,
             ),
         )
         eventProducer.send(

@@ -50,7 +50,6 @@ internal class UpdateAppointmentImpl(
 
         val context = resolveChanges(existing, update)
         val rescheduled = reschedule(existing, update, context)
-        val employeeSchedule = context.employee?.schedule
 
         val stored = transactionManager.transactionOrThrow {
             val settings = settingsDataSource.getForUpdate(existing.businessId) ?: throw Error.NotFound()
@@ -60,7 +59,10 @@ internal class UpdateAppointmentImpl(
             val reschedules = update.reschedules(locked)
             val reservesSlot = reschedules || locked.status == AppointmentStatus.SCHEDULED
             if (reservesSlot) {
-                settings.requireBookable(rescheduled.date, rescheduled.dateEnd, employeeSchedule)
+                if (context.employee?.isGoneBy(rescheduled.dateEnd) == true) {
+                    throw UpdateAppointment.Error.EmployeeLeaving()
+                }
+                settings.requireBookable(rescheduled.date, rescheduled.dateEnd, context.employee?.schedule)
                 if (rescheduled.occupiesOtherTimeThan(locked)) employeeBookings.requireFree(rescheduled, settings)
             }
             if (reschedules) appointmentDataSource.reopen(update.id)
@@ -70,11 +72,10 @@ internal class UpdateAppointmentImpl(
                 if (it.employee.id != locked.employee.id) announceReassignment(userId, locked, it)
             }
         }
-        stored
-            ?: throw Error.TransactionConflict(
-                "Appointment ${update.id} changed while it was being rescheduled",
-                ConcurrentModificationException(),
-            )
+        stored ?: throw Error.TransactionConflict(
+            "Appointment ${update.id} changed while it was being rescheduled",
+            ConcurrentModificationException(),
+        )
     }
 
     private suspend fun requireReschedulable(userId: Uuid, appointment: Appointment, update: AppointmentUpdate) {

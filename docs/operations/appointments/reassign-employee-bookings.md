@@ -8,12 +8,13 @@ another, for example when the first one leaves, was suspended, or deleted their 
 name: active, suspended, removed from the business or with an erased account. Only the second one is resolved
 from the business.
 
-Each booking moves only if it fits: the business schedule and the new employee's schedule
+Each booking moves only if it fits: it ends before the new employee leaves the business (`Employee.leavesAt`, set
+while their account deletion is scheduled), the business schedule and the new employee's schedule
 (`AppointmentSettings.requireBookable`), and the new employee free at that time, break included. A booking that
 does not fit stays with the first employee and nothing is cancelled. The answer (`ReassignmentResult`) counts
 the moved appointments and requests and lists the others as `ReassignmentResult.NotMovedBooking(id, errorCode)`,
 with the code the same check answers on a single booking: `BUSINESS_DATE_NOT_ALLOWED` (300003), `BUSINESS_TIME_NOT_ALLOWED`
-(300002), `EMPLOYEE_DATE_NOT_ALLOWED` (300027), `EMPLOYEE_TIME_NOT_ALLOWED` (300028) or `EMPLOYEE_BUSY` (300032).
+(300002), `EMPLOYEE_DATE_NOT_ALLOWED` (300027), `EMPLOYEE_TIME_NOT_ALLOWED` (300028), `EMPLOYEE_BUSY` (300032) or `EMPLOYEE_LEAVING` (300042).
 
 - Bookings are checked in date order, appointments first. An appointment just moved counts against the later
   ones, so two overlapping appointments of the first employee never both land on the second.
@@ -55,7 +56,10 @@ flowchart TD
     Booked --> Biz[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId]
     Biz -- missing --> R404b([404 Error.NotFound - nothing written])
     Biz -- found --> Loop[[for each appointment, then each request, in date order]]
-    Loop --> Bookable{settings.requireBookable date dateEnd new employee schedule}
+    Loop --> Leaving{"new employee.isGoneBy dateEnd?"}
+    Leaving -- Yes --> KeepLeaving[kept with EMPLOYEE_LEAVING 300042]
+    KeepLeaving --> Loop
+    Leaving -- No --> Bookable{settings.requireBookable date dateEnd new employee schedule}
     Bookable -- refused --> Keep[kept with its error code]
     Bookable -- fits --> Busy{"any booked range of the new employee blocks it, break included?"}
     Busy -- Yes --> KeepBusy[kept with EMPLOYEE_BUSY 300032]

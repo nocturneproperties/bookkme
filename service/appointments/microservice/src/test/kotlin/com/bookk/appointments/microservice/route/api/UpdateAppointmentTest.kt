@@ -665,4 +665,32 @@ internal class UpdateAppointmentTest {
         assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
         assertEquals(AppointmentErrorCodes.EMPLOYEE_BUSY, response.body<SimpleServerError>().errorCode)
     }
+
+    @Test
+    fun `should return unprocessable entity when the employee leaves before the appointment ends`() = routeTest {
+        given()
+        val useCase: UpdateAppointment = mockk()
+        val userId = Uuid.random()
+        coEvery { useCase.invoke(userId, any()) } returns Result.failure(UpdateAppointment.Error.EmployeeLeaving())
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { appointment() },
+        )
+
+        whenn()
+        val response = createTestClient().put(Api.Appointment.Id(id = testAppointment.id)) { setBody(testUpdate) }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(AppointmentErrorCodes.EMPLOYEE_LEAVING, response.body<SimpleServerError>().errorCode)
+    }
 }

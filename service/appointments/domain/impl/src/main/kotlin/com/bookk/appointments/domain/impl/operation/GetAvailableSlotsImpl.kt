@@ -14,6 +14,7 @@ import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
 import com.bookk.business.domain.api.appointment.operation.GetAppointmentRescheduleContext
+import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.service.entity.Service
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.transactionOrThrow
@@ -24,7 +25,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
-import library.schedule.Schedule
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -59,14 +59,14 @@ internal class GetAvailableSlotsImpl(
             val context = businessClient
                 .getAppointmentRescheduleContext(businessId, employeeId, services.map { it.serviceId }, false)
                 .getOrThrow()
-            val employeeSchedule = requireNotNull(context.employee).schedule
+            val employee = requireNotNull(context.employee)
             val duration = totalDuration(services, context.services)
             val days = datesFrom(from, to)
             val window = windowOf(days, settings, duration)
             val bookings = transactionManager.transactionOrThrow {
                 employeeBookings.overlapping(businessId, employeeId, window)
             }
-            val finder = SlotFinder(settings, employeeSchedule, duration, bookings, clock.now())
+            val finder = SlotFinder(settings, employee, duration, bookings, clock.now())
             days.map { DaySlots(date = it, slots = finder.slotsOn(it)) }
         }
     }
@@ -110,7 +110,7 @@ internal class GetAvailableSlotsImpl(
 
 private class SlotFinder(
     private val settings: AppointmentSettings,
-    private val employeeSchedule: Schedule,
+    private val employee: Employee,
     private val duration: Duration,
     private val bookings: List<BookedRange>,
     private val now: Instant,
@@ -129,8 +129,8 @@ private class SlotFinder(
 
     private fun isFree(start: Instant): Boolean {
         val end = start + duration
-        if (start < now) return false
-        if (!settings.isBookable(start, end, employeeSchedule)) return false
+        if (start < now || employee.isGoneBy(end)) return false
+        if (!settings.isBookable(start, end, employee.schedule)) return false
         return bookings.none { it.blocks(start, end, gap) }
     }
 }

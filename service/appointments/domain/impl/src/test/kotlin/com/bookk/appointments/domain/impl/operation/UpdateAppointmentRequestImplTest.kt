@@ -223,6 +223,47 @@ internal class UpdateAppointmentRequestImplTest {
     }
 
     @Test
+    fun `should refuse giving the request to an employee who leaves before it ends`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = pending()
+        val newEmployee = Employee.stub(businessId = stored.businessId, leavesAt = laterDate)
+        with(fixture) {
+            givenValidUpdate(userId, stored)
+            givenNewEmployee(stored, newEmployee)
+        }
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored).copy(employeeId = newEmployee.id))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateAppointmentRequest.Error.EmployeeLeaving)
+        coVerify(exactly = 0) { fixture.requestDataSource.update(any()) }
+    }
+
+    @Test
+    fun `should refuse moving the request to a time after the kept employee leaves`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = pending()
+        fixture.givenValidUpdate(userId, stored)
+        coEvery {
+            fixture.businessClient.getAppointmentRescheduleContext(stored.businessId, stored.employee.id, any(), true)
+        } returns Result.success(
+            AppointmentRescheduleContext(employee = sameEmployee(stored).copy(leavesAt = futureDate), emptyList()),
+        )
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateAppointmentRequest.Error.EmployeeLeaving)
+        coVerify(exactly = 0) { fixture.requestDataSource.update(any()) }
+    }
+
+    @Test
     fun `should not write when the business cannot resolve the change`() = runUnitTest {
         given()
         val fixture = SutFixture()
