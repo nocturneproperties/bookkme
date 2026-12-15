@@ -12,6 +12,7 @@ import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
+import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -52,12 +53,13 @@ internal class CreateAppointmentImpl(
             val request = requestDataSource.get(appointmentRequestId) ?: throw Error.NotFound()
             request.also { requireApprovable(userId, it) }
         }
-        val employeeSchedule = currentScheduleOf(pending)
+        val employee = currentEmployeeOf(pending)
         transactionManager.transactionOrThrow {
             val request = requestDataSource.getForUpdate(appointmentRequestId) ?: throw Error.NotFound()
             val settings = lockSettings(request.businessId)
             requireApprovable(userId, request)
-            createAppointment(request, settings, employeeSchedule).also {
+            if (employee.isGoneBy(request.dateEnd)) throw CreateAppointment.Error.EmployeeLeaving()
+            createAppointment(request, settings, employee.schedule).also {
                 eventProducer.send(AppointmentEvent.RequestResolved(request.id, request.employee.userId))
             }
         }
@@ -76,7 +78,7 @@ internal class CreateAppointmentImpl(
         request.requirePending()
     }
 
-    private suspend fun currentScheduleOf(request: AppointmentRequest): Schedule {
+    private suspend fun currentEmployeeOf(request: AppointmentRequest): Employee {
         val context = businessClient
             .getAppointmentRescheduleContext(
                 request.businessId,
@@ -85,7 +87,7 @@ internal class CreateAppointmentImpl(
                 currentAssignee = false,
             )
             .getOrThrow()
-        return requireNotNull(context.employee).schedule
+        return requireNotNull(context.employee)
     }
 
     private suspend fun lockSettings(businessId: Uuid): AppointmentSettings {

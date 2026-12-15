@@ -34,6 +34,7 @@ object AppointmentTable : BaseUUIDTable("appointment") {
     val priceScale = integer("price_scale")
     val basePriceUnscaled = long("base_price_unscaled")
     val finalPriceUnscaled = long("final_price_unscaled")
+    val employeeRemovedAt = timestamp("employee_removed_at").nullable()
 
     init {
         index(false, initiatorUserId, businessId, dateStart)

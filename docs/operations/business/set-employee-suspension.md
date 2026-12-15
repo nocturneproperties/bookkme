@@ -38,14 +38,43 @@ resolving to the business while suspended (404, as with no dashboard set).
 Suspended employees don't count toward the business's employee limit
 (`max_employees`, 100 unless an operator stored another value), so suspending
 someone frees a place. Reinstating counts the active employees under an
-exclusive business lock and is refused while the business is full;
-suspending is always allowed.
+exclusive business lock and is refused while the business is full.
+
+Suspending is refused with `422 BUSINESS_EMPLOYEE_HAS_UPCOMING_BOOKINGS
+(200063)` while the employee still has `SCHEDULED` appointments or `PENDING`
+requests in the business that start later, so nothing is left with someone
+clients can no longer reach. The owner moves them with
+[`POST /api/appointments/reassign/{businessId}`](../appointments/reassign-employee-bookings.md)
+first; that route moves exactly the bookings counted here. Business asks
+appointments with the internal
+`GET /api/internal/bookings/business/{businessId}/employee/{employeeId}`
+(`GetEmployeeUpcomingBookings`), outside any transaction: a first, read-only
+transaction checks the owner and the employee, then appointments is asked,
+then the locking transaction repeats the checks and writes. Reinstating, or
+suspending an employee who is already suspended, asks nothing. A booking made
+between the question and the commit is not caught: it shows as an appointment
+of a suspended employee, and the reassign route moves it like any other.
 
 ```mermaid
 flowchart TD
     Start([PUT /api/business/businessId/employee/id/suspension]) --> Auth{JWT valid?}
     Auth -- No --> R401([401 Unauthorized])
-    Auth -- Yes --> Tx[[Begin transaction]]
+    Auth -- Yes --> Suspending{suspended = true?}
+    Suspending -- No --> Tx
+    Suspending -- Yes --> CheckTx[[Check transaction - no locks]]
+    CheckTx --> CheckOwner{BusinessDataSource.isOwner caller, businessId?}
+    CheckOwner -- No --> R404c([404 Error.OperationNotAllowed])
+    CheckOwner -- Yes --> CheckLookup[EmployeeDataSource.getEmployee businessId, id]
+    CheckLookup -- not found --> R404d([404 Error.NotFound])
+    CheckLookup -- found --> CheckOwnerEmp{employee is the owner?}
+    CheckOwnerEmp -- Yes --> R422oc([422 BUSINESS_OWNER_SUSPENSION_NOT_ALLOWED 200032])
+    CheckOwnerEmp -- No --> Already{employee.isSuspended?}
+    Already -- Yes --> Tx
+    Already -- No --> Ask["Outside a transaction - GetEmployeeUpcomingBookings, GET /api/internal/bookings/business/businessId/employee/id"]
+    Ask -- call failed --> R500([500])
+    Ask --> HasBookings{appointments > 0 or requests > 0?}
+    HasBookings -- Yes --> R422b([422 BUSINESS_EMPLOYEE_HAS_UPCOMING_BOOKINGS 200063])
+    HasBookings -- No --> Tx[[Begin locking transaction]]
     Tx --> Lock[BusinessDataSource.lockBusiness businessId EXCLUSIVE - first statement, gives LockedBusiness.limits]
     Lock -- not found --> R404nf([404 Error.NotFound])
     Lock -- locked --> PermCheck{BusinessDataSource.isOwner caller, businessId?}

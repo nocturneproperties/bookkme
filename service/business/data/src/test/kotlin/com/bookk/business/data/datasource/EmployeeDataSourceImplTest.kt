@@ -1083,6 +1083,67 @@ internal class EmployeeDataSourceImplTest {
     }
 
     @Test
+    fun `should give every employee row of the user with its leaving date`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val userId = Uuid.random()
+        val leavesAt = Instant.parse("2030-01-08T10:00:00Z")
+        val otherBusinessId = suspendTransaction {
+            fixture.businessSut.createBusiness(Uuid.random(), "Other", "USD", TimeZone.UTC)
+        }.id
+        val first = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId, userId = userId))
+        }
+        val second = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = otherBusinessId, userId = userId))
+        }
+        suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        suspendTransaction { fixture.sut.setLeavesAt(listOf(second.id), leavesAt) }
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.getEmployeesOfUserForUpdate(userId) }
+
+        then()
+        assertEquals(mapOf(first.id to null, second.id to leavesAt), found.associate { it.id to it.leavesAt })
+        assertEquals(setOf(first.name), found.map { it.name }.toSet())
+    }
+
+    @Test
+    fun `should set the leaving date of the given employees only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val leavesAt = Instant.parse("2030-01-08T10:00:00Z")
+        val leaving = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        val staying = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+
+        whenn()
+        suspendTransaction { fixture.sut.setLeavesAt(listOf(leaving.id), leavesAt) }
+
+        then()
+        assertEquals(leavesAt, suspendTransaction { fixture.sut.getEmployee(fixture.businessId, leaving.id) }?.leavesAt)
+        assertNull(suspendTransaction { fixture.sut.getEmployee(fixture.businessId, staying.id) }?.leavesAt)
+    }
+
+    @Test
+    fun `should clear the leaving date`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId))
+        }
+        suspendTransaction { fixture.sut.setLeavesAt(listOf(employee.id), Instant.parse("2030-01-08T10:00:00Z")) }
+
+        whenn()
+        suspendTransaction { fixture.sut.setLeavesAt(listOf(employee.id), null) }
+
+        then()
+        assertNull(suspendTransaction { fixture.sut.getEmployee(fixture.businessId, employee.id) }?.leavesAt)
+    }
+
+    @Test
     fun `should persist employee permissions on creation`() = runUnitTest {
         given()
         val fixture = SutFixture()

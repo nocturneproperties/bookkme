@@ -5,8 +5,6 @@ import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -23,8 +21,4 @@ internal class EmployeeBookings(
         val others = overlapping(booking.businessId, booking.employee.id, searched).filter { it.id != booking.id }
         if (others.isNotEmpty()) throw BookingConflictError.EmployeeBusy()
     }
-}
-
-internal fun AppointmentSettings.bookingGap(): Duration {
-    return inBetweenBreakInMinutes.minutes
 }

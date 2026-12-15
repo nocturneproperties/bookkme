@@ -530,6 +530,106 @@ internal class AppointmentEventTest {
     }
 
     @Test
+    fun `should round trip the left without employee event through protobuf`() = runUnitTest {
+        given()
+        val event = AppointmentEvent.LeftWithoutEmployee(
+            recipientUserId = Uuid.random(),
+            businessId = Uuid.random(),
+            businessName = "Barbershop",
+            employeeId = Uuid.random(),
+            appointmentCount = 3,
+            requestCount = 1,
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            AppointmentEvent.LeftWithoutEmployee.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.LeftWithoutEmployee.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+        assertEquals("appointment.left_without_employee", decoded.topic)
+    }
+
+    @Test
+    fun `should round trip the reassigned event through protobuf`() = runUnitTest {
+        given()
+        val event = AppointmentEvent.Reassigned(
+            recipientUserId = Uuid.random(),
+            role = ReassignmentRole.CLIENT,
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = Instant.parse("2099-03-05T14:30:00Z"),
+            to = Instant.parse("2099-03-05T15:00:00Z"),
+            timeZone = TimeZone.of("Europe/Kyiv"),
+            businessName = "Barbershop",
+            serviceNames = listOf("Haircut", "Beard"),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            AppointmentEvent.Reassigned.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.Reassigned.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+        assertEquals("appointment.reassigned", decoded.topic)
+    }
+
+    @Test
+    fun `should round trip a reassigned event for the previous employee`() = runUnitTest {
+        given()
+        val event = AppointmentEvent.Reassigned(
+            recipientUserId = Uuid.random(),
+            role = ReassignmentRole.PREVIOUS_EMPLOYEE,
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = Instant.parse("2099-03-05T14:30:00Z"),
+            to = Instant.parse("2099-03-05T15:00:00Z"),
+            timeZone = TimeZone.UTC,
+            businessName = "Barbershop",
+            serviceNames = emptyList(),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            AppointmentEvent.Reassigned.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.Reassigned.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+        assertEquals(ReassignmentRole.PREVIOUS_EMPLOYEE, decoded.role)
+    }
+
+    @Test
+    fun `should round trip the request updated event through protobuf`() = runUnitTest {
+        given()
+        val event = AppointmentEvent.RequestUpdated(
+            clientUserId = Uuid.random(),
+            requestId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = Instant.parse("2099-03-05T14:30:00Z"),
+            to = Instant.parse("2099-03-05T15:00:00Z"),
+            timeZone = TimeZone.of("Europe/Kyiv"),
+            businessName = "Barbershop",
+            serviceNames = listOf("Haircut"),
+        )
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(
+            AppointmentEvent.RequestUpdated.serializer(),
+            protoBuf.encodeToByteArray(AppointmentEvent.RequestUpdated.serializer(), event),
+        )
+
+        then()
+        assertEquals(event, decoded)
+        assertEquals("appointment.request_updated", decoded.topic)
+    }
+
+    @Test
     fun `should not treat reminders as personal data`() = runUnitTest {
         given()
         val events: List<AppointmentEvent> = listOf(

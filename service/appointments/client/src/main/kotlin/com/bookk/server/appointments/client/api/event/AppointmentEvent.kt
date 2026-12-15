@@ -132,6 +132,65 @@ interface AppointmentEvent : EventStreaming.Event<String> {
     }
 
     @Serializable
+    data class LeftWithoutEmployee(
+        @ProtoNumber(1) val recipientUserId: Uuid,
+        @ProtoNumber(2) val businessId: Uuid,
+        @ProtoNumber(3) val businessName: String,
+        @ProtoNumber(4) val employeeId: Uuid,
+        @ProtoNumber(5) val appointmentCount: Int,
+        @ProtoNumber(6) val requestCount: Int,
+        @ProtoNumber(7) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AppointmentEvent {
+        @ProtoNumber(8)
+        override val topic: String = TOPIC
+
+        companion object {
+            const val TOPIC = "appointment.left_without_employee"
+        }
+    }
+
+    @Serializable
+    data class Reassigned(
+        @ProtoNumber(1) val recipientUserId: Uuid,
+        @ProtoNumber(2) val role: ReassignmentRole,
+        @ProtoNumber(3) val appointmentId: Uuid,
+        @ProtoNumber(4) val businessId: Uuid,
+        @ProtoNumber(5) val from: Instant,
+        @ProtoNumber(6) val to: Instant,
+        @ProtoNumber(7) val timeZone: TimeZone,
+        @ProtoNumber(8) val businessName: String,
+        @ProtoNumber(9) val serviceNames: List<String>,
+        @ProtoNumber(10) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AppointmentEvent {
+        @ProtoNumber(11)
+        override val topic: String = TOPIC
+
+        companion object {
+            const val TOPIC = "appointment.reassigned"
+        }
+    }
+
+    @Serializable
+    data class RequestUpdated(
+        @ProtoNumber(1) val clientUserId: Uuid,
+        @ProtoNumber(2) val requestId: Uuid,
+        @ProtoNumber(3) val businessId: Uuid,
+        @ProtoNumber(4) val from: Instant,
+        @ProtoNumber(5) val to: Instant,
+        @ProtoNumber(6) val timeZone: TimeZone,
+        @ProtoNumber(7) val businessName: String,
+        @ProtoNumber(8) val serviceNames: List<String>,
+        @ProtoNumber(9) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AppointmentEvent {
+        @ProtoNumber(10)
+        override val topic: String = TOPIC
+
+        companion object {
+            const val TOPIC = "appointment.request_updated"
+        }
+    }
+
+    @Serializable
     data class Reminder(
         @ProtoNumber(1) val clientUserId: Uuid,
         @ProtoNumber(2) val appointmentId: Uuid,
@@ -218,4 +277,16 @@ enum class CancellationReasonKind {
 
     @ProtoNumber(3)
     EMPLOYEE_DELETED,
+}
+
+@Serializable
+enum class ReassignmentRole {
+    @ProtoNumber(1)
+    CLIENT,
+
+    @ProtoNumber(2)
+    EMPLOYEE,
+
+    @ProtoNumber(3)
+    PREVIOUS_EMPLOYEE,
 }

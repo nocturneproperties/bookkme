@@ -30,5 +30,13 @@ interface SetEmployeeSuspension {
                 message = "Business already has the maximum number of employees",
             ),
             Error
+
+        class EmployeeHasUpcomingBookings :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_EMPLOYEE_HAS_UPCOMING_BOOKINGS,
+                message = "Employee has upcoming appointments or pending requests, move them first",
+            ),
+            Error
     }
 }

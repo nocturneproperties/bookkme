@@ -138,7 +138,9 @@ flowchart TD
     EmployeeLookup -- missing --> R404b([404 BUSINESS_EMPLOYEE_NOT_EXISTS 200024])
     EmployeeLookup -- found --> SuspendedCheck{employee.isSuspended?}
     SuspendedCheck -- Yes --> R422s([422 BUSINESS_EMPLOYEE_SUSPENDED 200033 - see business/set-employee-suspension.md])
-    SuspendedCheck -- No --> ClientLookup{ClientDataSource.getClientByUserId businessId userId}
+    SuspendedCheck -- No --> LeavingCheck{employee.isLeaving - account deletion scheduled?}
+    LeavingCheck -- Yes --> R422lv([422 BUSINESS_EMPLOYEE_LEAVING 200062 - any date, see business/on-account-deletion-scheduled.md])
+    LeavingCheck -- No --> ClientLookup{ClientDataSource.getClientByUserId businessId userId}
     ClientLookup -- none yet --> ClientCreate[UserClient.getUserById userId then ClientDataSource.getOrCreateIntegratedClient]
     ClientLookup -- found --> ServicesResolve
     ClientCreate --> ServicesResolve[ServiceDataSource.getServicesByIds distinct serviceIds]

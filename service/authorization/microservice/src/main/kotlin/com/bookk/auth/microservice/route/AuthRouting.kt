@@ -13,6 +13,9 @@ object AuthRouting {
                 @Resource("/auth/{userId}")
                 class Account(val parent: Export = Export(), val userId: Uuid)
             }
+
+            @Resource("/account-deletion/{userId}")
+            class AccountDeletion(val parent: Internal = Internal(), val userId: Uuid)
         }
 
         @Resource("/auth")

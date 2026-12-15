@@ -4,6 +4,7 @@ import com.bookk.business.domain.api.business.operation.DeleteBusiness
 import com.bookk.business.domain.api.business.operation.EndBusinessDemo
 import com.bookk.business.domain.api.business.operation.SeedDemoBusiness
 import com.bookk.business.domain.api.client.operation.RecordClientVisit
+import com.bookk.business.domain.api.employee.operation.UpdateEmployeeDeparture
 import com.bookk.business.domain.api.user.operation.DeleteUserBusinessData
 import com.bookk.business.domain.api.user.operation.SyncUserProfile
 import com.bookk.core.data.eventstreaming.impl.InMemoryExhaustedEventDataSource
@@ -51,6 +52,8 @@ internal class BusinessEventHandlerImplEventTest {
             KafkaTestBroker.createTopic(AuthEvent.DemoUpgraded.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AuthEvent.DemoAccountCreated.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.ClientVisitBooked.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AuthEvent.AccountDeletionScheduled.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AuthEvent.AccountDeletionCancelled.TOPIC, partitions = 3)
         }
     }
 
@@ -61,6 +64,7 @@ internal class BusinessEventHandlerImplEventTest {
         val recordClientVisit = mockk<RecordClientVisit>()
         val endBusinessDemo = mockk<EndBusinessDemo>()
         val seedDemoBusiness = mockk<SeedDemoBusiness>()
+        val updateEmployeeDeparture = mockk<UpdateEmployeeDeparture>()
         val transactionManager = mockedTransactionManager()
         val consumer = KafkaEventConsumer(
             servers = KafkaTestBroker.servers,
@@ -80,6 +84,7 @@ internal class BusinessEventHandlerImplEventTest {
                 recordClientVisit,
                 endBusinessDemo,
                 seedDemoBusiness,
+                updateEmployeeDeparture,
             )
 
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -90,6 +95,55 @@ internal class BusinessEventHandlerImplEventTest {
     }
 
     private fun producer() = KafkaEventProducer(KafkaTestBroker.servers, "handler-test", KafkaTestBroker.protoBuf)
+
+    @Test
+    fun `should sync the user's departure on each deletion notice, reminders included`() =
+        runIntegrationTest {
+            given()
+            val fixture = SutFixture()
+            val userId = Uuid.random()
+            val deletesAt = Instant.fromEpochMilliseconds(1_700_000_000_000)
+            val arrived = CountDownLatch(2)
+            coEvery { fixture.updateEmployeeDeparture(userId) } answers {
+                arrived.countDown()
+                Result.success(Unit)
+            }
+
+            whenn()
+            withContext(Dispatchers.IO) {
+                fixture.start()
+                producer().send(AuthEvent.AccountDeletionScheduled(userId, deletesAt, reminder = false))
+                producer().send(AuthEvent.AccountDeletionScheduled(userId, deletesAt, reminder = true))
+                arrived.await(20, TimeUnit.SECONDS)
+            }
+            fixture.stop()
+
+            then()
+            coVerify(exactly = 2) { fixture.updateEmployeeDeparture(userId) }
+        }
+
+    @Test
+    fun `should sync the user's departure when the account deletion is cancelled`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val arrived = CountDownLatch(1)
+        coEvery { fixture.updateEmployeeDeparture(userId) } answers {
+            arrived.countDown()
+            Result.success(Unit)
+        }
+
+        whenn()
+        withContext(Dispatchers.IO) {
+            fixture.start()
+            producer().send(AuthEvent.AccountDeletionCancelled(userId))
+            arrived.await(20, TimeUnit.SECONDS)
+        }
+        fixture.stop()
+
+        then()
+        coVerify(exactly = 1) { fixture.updateEmployeeDeparture(userId) }
+    }
 
     @Test
     fun `should seed the sample business of a new demo account`() = runIntegrationTest {

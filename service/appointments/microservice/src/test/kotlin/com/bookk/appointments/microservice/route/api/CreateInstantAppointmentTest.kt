@@ -152,6 +152,18 @@ internal class CreateInstantAppointmentTest {
     }
 
     @Test
+    fun `should return unprocessable entity when the employee leaves before the appointment ends`() = routeTest {
+        given()
+        val error = CreateInstantAppointment.Error.EmployeeLeaving()
+
+        whenn()
+        val response = respondsWithError(error)
+
+        then()
+        response.assertError(HttpStatusCode.UnprocessableEntity, AppointmentErrorCodes.EMPLOYEE_LEAVING)
+    }
+
+    @Test
     fun `should return unprocessable entity when the quote token was already used`() = routeTest {
         given()
         val error = BookingQuoteError.TokenAlreadyUsed()

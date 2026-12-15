@@ -36,6 +36,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.min
 import org.jetbrains.exposed.v1.core.notExists
@@ -82,6 +83,7 @@ internal class AppointmentReminderDataSourceImpl : DataSource(), AppointmentRemi
                 .where {
                     scheduledStartingIn(startingIn) and
                         employeeNotSuspended() and
+                        AppointmentTable.employeeRemovedAt.isNull() and
                         notClaimed(ReminderKind.EMPLOYEE_BEFORE_APPOINTMENT)
                 }
             candidates(query) { it[employeeUserId] }
@@ -130,6 +132,7 @@ internal class AppointmentReminderDataSourceImpl : DataSource(), AppointmentRemi
                     (AppointmentTable.dateStart greaterEq startingIn.start) and
                     (AppointmentTable.dateStart less startingIn.endExclusive) and
                     employeeNotSuspended() and
+                    AppointmentTable.employeeRemovedAt.isNull() and
                     notSummarized(day)
             }
             .groupBy(AppointmentTable.employeeUserId, AppointmentTable.businessId, AppointmentBusinessTable.name)

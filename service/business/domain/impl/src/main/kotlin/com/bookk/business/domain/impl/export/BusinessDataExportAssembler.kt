@@ -130,6 +130,7 @@ internal class BusinessDataExportAssembler(
         email = email,
         joinedAt = createdAt,
         suspendedAt = suspendedAt,
+        leavesAt = leavesAt,
         serviceIds = services.map { it.id },
         workingHours = schedule.workingHoursExport(),
         daysOff = schedule.daysOffExport(),

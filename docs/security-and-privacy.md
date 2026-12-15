@@ -17,7 +17,7 @@
 
 **Access control**
 
-- **Fine-grained permissions.** The owner gives each staff member separate view, edit and delete rights per area, and can suspend a staff member's access at once. Every request is checked on the server.
+- **Fine-grained permissions.** The owner gives each staff member separate view, edit and delete rights per area, and can take a staff member's rights away at once. Suspending a staff member, which also hides them from clients, waits until their upcoming bookings are moved to someone else. Every request is checked on the server.
 - **No probing.** A resource the caller may not see answers 404, the same as one that does not exist, so its existence is not revealed.
 - **Business boundaries.** Every write is limited to the business the caller's permission was checked against, so an id from another business does nothing.
 - **Server-side data.** Prices, durations, names and contact details are looked up on the server from their ids, never taken from what the app sends.

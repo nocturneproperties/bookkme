@@ -62,7 +62,9 @@ flowchart TD
     Pending -- DECLINED or CANCELLED --> R422f([422 REQUEST_ALREADY_DECLINED 300007])
     Pending -- PENDING --> PastCheck{request.date < now?}
     PastCheck -- Yes --> R422a([422 DATE_IN_PAST 300012])
-    PastCheck -- No --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
+    PastCheck -- No --> Leaving{"employee.isGoneBy request.dateEnd - leavesAt from the reschedule context set and before the end?"}
+    Leaving -- Yes --> R422lv([422 EMPLOYEE_LEAVING 300042])
+    Leaving -- No --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
     BizDay -- No --> R422bd([422 BUSINESS_DATE_NOT_ALLOWED 300003])
     BizDay -- Yes --> BizTime{business ranges cover date to dateEnd, past midnight joined?}
     BizTime -- No --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002])

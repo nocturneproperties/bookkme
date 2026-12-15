@@ -46,6 +46,7 @@ import com.bookk.business.domain.api.employee.operation.RevokeEmployeeInvitation
 import com.bookk.business.domain.api.employee.operation.SetEmployeePermissions
 import com.bookk.business.domain.api.employee.operation.SetEmployeeSuspension
 import com.bookk.business.domain.api.employee.operation.UpdateEmployee
+import com.bookk.business.domain.api.employee.operation.UpdateEmployeeDeparture
 import com.bookk.business.domain.api.erasure.operation.DeleteExpiredErasureRecords
 import com.bookk.business.domain.api.erasure.operation.ReapplyClientErasures
 import com.bookk.business.domain.api.export.DownloadBusinessDataExport
@@ -110,6 +111,7 @@ import com.bookk.business.domain.impl.operation.employee.JoinBusinessImpl
 import com.bookk.business.domain.impl.operation.employee.RevokeEmployeeInvitationImpl
 import com.bookk.business.domain.impl.operation.employee.SetEmployeePermissionsImpl
 import com.bookk.business.domain.impl.operation.employee.SetEmployeeSuspensionImpl
+import com.bookk.business.domain.impl.operation.employee.UpdateEmployeeDepartureImpl
 import com.bookk.business.domain.impl.operation.employee.UpdateEmployeeImpl
 import com.bookk.business.domain.impl.operation.erasure.DeleteExpiredErasureRecordsImpl
 import com.bookk.business.domain.impl.operation.erasure.ReapplyClientErasuresImpl
@@ -131,6 +133,7 @@ import com.bookk.business.domain.impl.operation.user.DeleteUserBusinessDataImpl
 import com.bookk.business.domain.impl.operation.user.SyncUserProfileImpl
 import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.server.appointments.client.di.appointmentsClientModule
+import com.bookk.server.auth.client.di.authClientModule
 import com.bookk.server.business.client.api.onboarding.OnboardingStageGauges
 import com.bookk.server.user.client.di.userClientModule
 import library.export.DataExportAssembler
@@ -147,6 +150,7 @@ fun businessDomainModule() = module {
     includes(
         userClientModule(BusinessScope, BUSINESS_SERVICE_NAME),
         appointmentsClientModule(BusinessScope, BUSINESS_SERVICE_NAME),
+        authClientModule(BusinessScope, BUSINESS_SERVICE_NAME),
     )
     scope(BusinessScope) {
         scopedOf(::GetBusinessByIdImpl) bind GetBusinessById::class
@@ -211,6 +215,7 @@ fun businessDomainModule() = module {
         scopedOf(::UpdateEmployeeImpl) bind UpdateEmployee::class
         scopedOf(::SetEmployeePermissionsImpl) bind SetEmployeePermissions::class
         scopedOf(::SetEmployeeSuspensionImpl) bind SetEmployeeSuspension::class
+        scopedOf(::UpdateEmployeeDepartureImpl) bind UpdateEmployeeDeparture::class
         scopedOf(::RevokeEmployeeInvitationImpl) bind RevokeEmployeeInvitation::class
         scopedOf(::ExpireEmployeeInvitationsImpl) bind ExpireEmployeeInvitations::class
         scopedOf(::DeleteProcessedEmployeeInvitationsImpl) bind DeleteProcessedEmployeeInvitations::class

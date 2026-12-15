@@ -69,6 +69,7 @@ internal data class BusinessDataExport(
         val email: String?,
         val joinedAt: Instant,
         val suspendedAt: Instant?,
+        val leavesAt: Instant?,
         val serviceIds: List<Uuid>,
         val workingHours: List<WorkingHoursExport>,
         val daysOff: List<DayOffExport>,

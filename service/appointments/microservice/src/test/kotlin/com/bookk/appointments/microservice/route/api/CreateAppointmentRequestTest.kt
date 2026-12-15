@@ -677,6 +677,40 @@ internal class CreateAppointmentRequestTest {
     }
 
     @Test
+    fun `should return unprocessable entity when the employee is leaving`() = routeTest {
+        given()
+        val useCase: CreateAppointmentRequest = mockk()
+        val userId = Uuid.random()
+        val draft = AppointmentRequestDraft.stub()
+        coEvery { useCase.invoke(userId, any(), false) } returns
+            Result.failure(GetAppointmentBookingContext.Error.EmployeeLeaving())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { requests() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.post(Api.Appointment.Request()) {
+            setBody(draft)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(BusinessErrorCodes.BUSINESS_EMPLOYEE_LEAVING, response.body<SimpleServerError>().errorCode)
+    }
+
+    @Test
     fun `should return unauthorized when creating appointment request without authentication`() = routeTest {
         given()
         val useCase: CreateAppointmentRequest = mockk()

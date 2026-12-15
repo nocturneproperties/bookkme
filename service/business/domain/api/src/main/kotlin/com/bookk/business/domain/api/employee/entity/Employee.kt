@@ -23,8 +23,15 @@ data class Employee(
     @ProtoNumber(11) val permissions: BusinessPermissions,
     @ProtoNumber(12) val suspendedAt: Instant?,
     @ProtoNumber(13) val label: String?,
+    @ProtoNumber(14) val leavesAt: Instant?,
 ) {
     val isSuspended: Boolean get() = suspendedAt != null
+    val isLeaving: Boolean get() = leavesAt != null
+
+    fun isGoneBy(time: Instant): Boolean {
+        val leavesAt = leavesAt ?: return false
+        return time > leavesAt
+    }
 
     companion object {
         fun stub(
@@ -41,6 +48,7 @@ data class Employee(
             permissions: BusinessPermissions = BusinessPermissions.NONE,
             suspendedAt: Instant? = null,
             label: String? = null,
+            leavesAt: Instant? = null,
         ): Employee {
             return Employee(
                 id = id,
@@ -56,6 +64,7 @@ data class Employee(
                 permissions = permissions,
                 suspendedAt = suspendedAt,
                 label = label,
+                leavesAt = leavesAt,
             )
         }
 

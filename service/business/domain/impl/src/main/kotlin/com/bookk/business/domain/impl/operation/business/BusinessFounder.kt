@@ -44,6 +44,7 @@ internal class BusinessFounder(
             permissions = BusinessPermissions.FULL,
             suspendedAt = null,
             label = null,
+            leavesAt = null,
         )
     }
 

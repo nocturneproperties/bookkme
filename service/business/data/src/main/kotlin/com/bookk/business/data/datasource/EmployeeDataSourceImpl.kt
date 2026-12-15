@@ -144,6 +144,15 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
             .distinct()
     }
 
+    override suspend fun getEmployeesOfUserForUpdate(userId: Uuid): List<Employee> = dbQuery {
+        EmployeeEntity.find { EmployeeTable.userId eq userId }.forUpdate().withRelations()
+    }
+
+    override suspend fun setLeavesAt(ids: Collection<Uuid>, leavesAt: Instant?) {
+        if (ids.isEmpty()) return
+        dbQuery { EmployeeEntity.updateLeavesAt(ids, leavesAt) }
+    }
+
     override suspend fun deleteEmployeesByUserId(userId: Uuid) = dbQuery<Unit> {
         EmployeeTable.deleteWhere { EmployeeTable.userId eq userId }
     }

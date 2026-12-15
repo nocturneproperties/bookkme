@@ -604,6 +604,27 @@ internal class EmployeeCrudTest {
     }
 
     @Test
+    fun `should return unprocessable entity when suspending an employee who still has bookings`() = routeTest {
+        given()
+        val useCase: SetEmployeeSuspension = mockk()
+        val id = Uuid.random()
+        coEvery { useCase.invoke(userId, businessId, id, true) } returns
+            Result.failure(SetEmployeeSuspension.Error.EmployeeHasUpcomingBookings())
+        authenticatedApplication(useCase)
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(suspensionResource(id)) { setBody(EmployeeSuspensionRequest(suspended = true)) }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_EMPLOYEE_HAS_UPCOMING_BOOKINGS,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
     fun `should return not found when suspending an unknown employee`() = routeTest {
         given()
         val useCase: SetEmployeeSuspension = mockk()

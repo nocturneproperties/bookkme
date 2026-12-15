@@ -15,6 +15,7 @@ object EmployeeTable : BaseUUIDTable("employee") {
     val workingDays = byte("working_days").default(0)
     val suspendedAt = timestamp("suspended_at").nullable()
     val labelEncrypted = binary("label_encrypted", 429).nullable()
+    val leavesAt = timestamp("leaves_at").nullable()
 
     init {
         uniqueIndex(businessId, userId)

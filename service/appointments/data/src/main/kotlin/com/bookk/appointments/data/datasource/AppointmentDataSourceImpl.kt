@@ -18,6 +18,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingPeriod
 import com.bookk.appointments.domain.api.entity.ClientContact
+import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.HistoryOrder
 import com.bookk.appointments.domain.api.entity.OwnAppointmentFilter
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
@@ -52,6 +53,7 @@ import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.statements.UpdateStatement
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -292,6 +294,7 @@ internal class AppointmentDataSourceImpl(
                         AppointmentTable.status.eq(AppointmentStatus.SCHEDULED)
                             .and(AppointmentTable.dateEnd.less(now.startOfLocalDay(TimeZone.of(timeZoneId))))
                             .and(AppointmentTable.businessId.inList(businessIds))
+                            .and(AppointmentTable.employeeRemovedAt.isNull())
                     },
                 ) {
                     it[AppointmentTable.status] = AppointmentStatus.COMPLETED
@@ -387,6 +390,60 @@ internal class AppointmentDataSourceImpl(
             }
             .forUpdate()
             .map { it[AppointmentTable.id].value }
+    }
+
+    override suspend fun markEmployeeRemoved(ids: Collection<Uuid>) {
+        if (ids.isEmpty()) return
+        dbQuery {
+            AppointmentTable.update(where = { AppointmentTable.id inList ids }) {
+                it[employeeRemovedAt] = Clock.System.now()
+            }
+        }
+    }
+
+    override suspend fun getUpcomingIdsOfEmployeeForUpdate(
+        businessId: Uuid,
+        employeeId: Uuid,
+        startingAfter: Instant,
+    ): List<Uuid> = dbQuery {
+        AppointmentTable.select(AppointmentTable.id)
+            .where { upcomingOfEmployee(businessId, employeeId, startingAfter) }
+            .orderBy(AppointmentTable.dateStart to SortOrder.ASC, AppointmentTable.id to SortOrder.ASC)
+            .forUpdate()
+            .map { it[AppointmentTable.id].value }
+    }
+
+    private fun upcomingOfEmployee(businessId: Uuid, employeeId: Uuid, startingAfter: Instant): Op<Boolean> {
+        return (AppointmentTable.employeeId eq employeeId)
+            .and(AppointmentTable.businessId eq businessId)
+            .and(AppointmentTable.status eq AppointmentStatus.SCHEDULED)
+            .and(AppointmentTable.dateStart greater startingAfter)
+    }
+
+    override suspend fun countUpcomingOfEmployee(
+        businessId: Uuid,
+        employeeId: Uuid,
+        startingAfter: Instant,
+    ): Long = dbQuery {
+        AppointmentTable.selectAll().where { upcomingOfEmployee(businessId, employeeId, startingAfter) }.count()
+    }
+
+    override suspend fun moveToEmployee(businessId: Uuid, ids: Collection<Uuid>, employee: EmployeeSnapshot) {
+        if (ids.isEmpty()) return
+        dbQuery {
+            val employeeName = snapshotCipher.encryptEmployeeName(employee)
+            AppointmentTable.update(where = { inBusiness(businessId, ids) }) {
+                it[employeeId] = employee.id
+                it[employeeUserId] = employee.userId
+                it[employeeNameEncrypted] = employeeName
+                it[employeeRemovedAt] = null
+                it[updatedAt] = Clock.System.now()
+            }
+        }
+    }
+
+    private fun inBusiness(businessId: Uuid, ids: Collection<Uuid>): Op<Boolean> {
+        return (AppointmentTable.businessId eq businessId) and (AppointmentTable.id inList ids)
     }
 
     override suspend fun reassignClients(

@@ -10,6 +10,7 @@ import com.bookk.business.domain.datasource.BusinessPermissionDataSource
 import com.bookk.core.data.DataSource
 import library.permissions.EmployeeAccessSuspended
 import library.permissions.ResourcePermission
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -83,5 +84,29 @@ internal class BusinessPermissionDataSourceImpl : DataSource(), BusinessPermissi
         grants: Map<BusinessResource, ResourcePermission>,
     ) = dbQuery {
         BusinessPermissionGrantsTable.upsertGrants(employee.id, employee.userId, employee.businessId, grants)
+    }
+
+    override suspend fun getUserIdsAllowedToUpdate(
+        businessIds: Collection<Uuid>,
+        resource: BusinessResource,
+    ): Map<Uuid, Set<Uuid>> {
+        if (businessIds.isEmpty()) return emptyMap()
+        return dbQuery {
+            BusinessPermissionGrantsTable
+                .innerJoin(EmployeeTable)
+                .select(BusinessPermissionGrantsTable.businessId, BusinessPermissionGrantsTable.userId)
+                .where { allowedToUpdate(businessIds, resource) and EmployeeTable.suspendedAt.isNull() }
+                .groupBy(
+                    { it[BusinessPermissionGrantsTable.businessId].value },
+                    { it[BusinessPermissionGrantsTable.userId] },
+                )
+                .mapValues { (_, userIds) -> userIds.toSet() }
+        }
+    }
+
+    private fun allowedToUpdate(businessIds: Collection<Uuid>, resource: BusinessResource): Op<Boolean> {
+        val inBusinesses = BusinessPermissionGrantsTable.businessId inList businessIds
+        val ofResource = BusinessPermissionGrantsTable.resource eq resource
+        return inBusinesses and ofResource and (BusinessPermissionGrantsTable.canUpdate eq true)
     }
 }

@@ -43,6 +43,14 @@ date is in the past. A changed time or employee must use a future date. Other st
 no-show](mark-appointment-no-show.md), or the `MarkAppointmentsCompleted`
 job. The response is the stored appointment, not an echo of the body.
 
+Giving the appointment to another employee clears its `employee_removed_at` mark (set when the previous
+employee's account was erased), so it is completed automatically and reminded about again, and tells the
+people it concerns with one `AppointmentEvent.Reassigned` each (`recipientUserId`, `role`): the client, when they have an account, that
+another specialist now has it, the new employee that they have a new appointment, and the previous
+employee, unless their account was erased, that it went to someone else. Whoever made the change is not
+told, so an employee who takes an appointment themselves gets no notice. When nobody is left
+to tell, no event is sent. The business name and time zone come from `AppointmentSubscriptionDataSource.getBusinessSnapshot`, a plain read after both locks; a business that is no longer known answers 404 and nothing is written.
+
 It runs in two transactions, so that no lock is held during the call to
 business and the booking transaction still takes its locks before its first
 plain read:
@@ -128,7 +136,9 @@ flowchart TD
     Same -- Yes, check again --> Check
     Past -- No, in transaction 2 --> Booking{update.reschedules locked or locked status SCHEDULED?}
     Booking -- No --> Reopen
-    Booking -- Yes --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
+    Booking -- Yes --> Leaving{"resolved employee.isGoneBy dateEnd - leavesAt set and before the end?"}
+    Leaving -- Yes --> R422lv([422 EMPLOYEE_LEAVING 300042])
+    Leaving -- No --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
     BizDay -- No --> R422bd([422 BUSINESS_DATE_NOT_ALLOWED 300003])
     BizDay -- Yes --> BizTime{business ranges cover date to dateEnd, past midnight joined?}
     BizTime -- No --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002])
@@ -144,13 +154,19 @@ flowchart TD
     EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
     EmployeeBusy -- No --> Reopen{update.reschedules locked?}
     Reopen -- Yes --> Reopened[AppointmentDataSource.reopen id - SCHEDULED, completedBy and resolvedAt null, checkout adjustment deleted, final_price_unscaled back to base_price_unscaled]
-    Reopened --> Rewrite[AppointmentDataSource.update rescheduled - replaces services and base_price_unscaled, final price stays the adjusted one if any, never status, checkout, createdAt or requestedAt]
+    Reopened --> Rewrite[AppointmentDataSource.update rescheduled - replaces services and base_price_unscaled, final price stays the adjusted one if any, employee_removed_at cleared when the employee changes, never status, checkout, createdAt or requestedAt]
     Rewrite --> Count["ClientAppointmentStatsDataSource.record locked status to SCHEDULED - a no-show taken off the client's client_appointment_stats"]
     Count --> Visit
-    Reopen -- No --> Write[AppointmentDataSource.update rescheduled - replaces services and base_price_unscaled, final price stays the adjusted one if any, never status, checkout, createdAt or requestedAt]
+    Reopen -- No --> Write[AppointmentDataSource.update rescheduled - replaces services and base_price_unscaled, final price stays the adjusted one if any, employee_removed_at cleared when the employee changes, never status, checkout, createdAt or requestedAt]
     Write --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id rescheduled dateEnd]
-    Visit --> R200([200 Stored Appointment])
+    Visit --> Moved{stored employee.id differs from the locked one?}
+    Moved -- No --> R200([200 Stored Appointment])
+    Moved -- Yes --> Biz[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId - plain read after the locks]
+    Biz -- missing --> R404b2([404 Error.NotFound - rolled back])
+    Biz -- found --> Reassigned["Per recipient - CLIENT client.userId, EMPLOYEE new employee.userId, PREVIOUS_EMPLOYEE the previous one unless erased - when set and not the caller: eventProducer.send AppointmentEvent.Reassigned recipientUserId role appointmentId businessId from to timeZone businessName serviceNames"]
+    Reassigned --> R200
 ```
 
 **Consumed by:** `AppointmentEvent.ClientVisitBooked` → [business: record the client's
-visit](../business/on-client-visit-booked.md).
+visit](../business/on-client-visit-booked.md). `AppointmentEvent.Reassigned` →
+[notifications: tell the client and both employees](../notifications/on-appointment-reassigned.md).

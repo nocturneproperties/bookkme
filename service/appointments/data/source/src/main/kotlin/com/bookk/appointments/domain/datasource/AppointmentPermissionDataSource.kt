@@ -7,5 +7,6 @@ interface AppointmentPermissionDataSource {
     suspend fun setPermission(userId: Uuid, businessId: Uuid, permission: ResourcePermission, suspended: Boolean)
     suspend fun getPermission(userId: Uuid, businessId: Uuid): ResourcePermission
     suspend fun isMember(userId: Uuid, businessId: Uuid): Boolean
+    suspend fun getUserIdsAllowedToUpdate(businessIds: Collection<Uuid>): Map<Uuid, Set<Uuid>>
     suspend fun deleteForUser(userId: Uuid)
 }

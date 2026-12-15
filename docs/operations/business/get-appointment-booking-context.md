@@ -39,6 +39,7 @@ flowchart TD
     Tx --> Emp[EmployeeDataSource.getEmployee businessId employeeId]
     Emp -- not found --> R404([404 BUSINESS_EMPLOYEE_NOT_EXISTS 200024])
     Emp -- suspended --> R422s([422 BUSINESS_EMPLOYEE_SUSPENDED 200033])
+    Emp -- leavesAt set, account deletion scheduled --> R422l([422 BUSINESS_EMPLOYEE_LEAVING 200062 - any date])
     Emp -- ok --> Own[ClientDataSource.getClientByUserId businessId userId]
     Own -- found --> Services
     Own -- none --> Profile[UserClient.getUserById userId - name, email, phone, telegramUsername]

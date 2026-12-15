@@ -20,5 +20,13 @@ interface CreateAppointment {
                 message = "Appointment date is in the past",
             ),
             Error
+
+        class EmployeeLeaving :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = AppointmentErrorCodes.EMPLOYEE_LEAVING,
+                message = "The employee leaves the business before this time",
+            ),
+            Error
     }
 }

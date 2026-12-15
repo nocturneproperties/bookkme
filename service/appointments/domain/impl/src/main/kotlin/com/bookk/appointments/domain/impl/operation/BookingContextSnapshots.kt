@@ -6,6 +6,8 @@ import com.bookk.appointments.domain.api.entity.RequestClientSnapshot
 import com.bookk.appointments.domain.api.entity.RequestedService
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
+import com.bookk.business.domain.api.employee.entity.Employee
+import com.bookk.business.domain.api.service.entity.Service
 import kotlin.uuid.Uuid
 
 internal fun AppointmentBookingContext.employeeSnapshot() = EmployeeSnapshot(
@@ -50,4 +52,19 @@ internal fun AppointmentBookingContext.serviceSnapshots(requested: List<Requeste
                 duration = it.duration,
             )
         }
+}
+
+internal fun Employee.toSnapshot(): EmployeeSnapshot {
+    return EmployeeSnapshot(id = id, userId = userId, fullName = "$name $lastName".trim())
+}
+
+internal fun Service.toSnapshot(): ServiceSnapshot {
+    return ServiceSnapshot(
+        id = id,
+        name = name,
+        groupId = group.id,
+        groupName = group.name,
+        price = price,
+        duration = duration,
+    )
 }

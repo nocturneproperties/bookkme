@@ -63,6 +63,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -198,7 +199,7 @@ internal class CreateAppointmentRequestImplTest {
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
             .copy(clientDetailsUpdatedAt = Instant.fromEpochSeconds(7))
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val businessSnapshot = BusinessSnapshot.stub()
         val createdSlot = slot<AppointmentRequest>()
 
@@ -266,7 +267,7 @@ internal class CreateAppointmentRequestImplTest {
         val serviceX = Service.stub(businessId = businessId)
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), listOf(serviceX))
         val draft = draftFor(context, businessId, futureDate, counts = mapOf(serviceX.id to 5))
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val businessSnapshot = BusinessSnapshot.stub()
         val createdSlot = slot<AppointmentRequest>()
 
@@ -380,7 +381,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val approved = slot<AppointmentRequest>()
 
         with(fixture) {
@@ -412,7 +413,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
         with(fixture) {
             coEvery {
@@ -442,7 +443,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
         with(fixture) {
             coEvery {
@@ -474,7 +475,7 @@ internal class CreateAppointmentRequestImplTest {
         val pastDate = Instant.parse("2000-01-01T00:00:00Z")
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, pastDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
         with(fixture) {
             coEvery {
@@ -503,7 +504,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
         with(fixture) {
             coEvery {
@@ -532,7 +533,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
         with(fixture) {
             coEvery {
@@ -562,7 +563,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val businessSnapshot = BusinessSnapshot.stub()
 
         with(fixture) {
@@ -597,7 +598,7 @@ internal class CreateAppointmentRequestImplTest {
             val businessId = Uuid.random()
             val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
             val draft = draftFor(context, businessId, futureDate)
-            val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+            val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
             with(fixture) {
                 coEvery {
@@ -633,7 +634,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, Instant.parse("2000-01-01T00:00:00Z"))
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
         with(fixture) {
             coEvery {
@@ -663,7 +664,7 @@ internal class CreateAppointmentRequestImplTest {
             val businessId = Uuid.random()
             val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
             val draft = draftFor(context, businessId, futureDate)
-            val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+            val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
             with(fixture) {
                 coEvery {
@@ -738,7 +739,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val businessSnapshot = BusinessSnapshot.stub()
 
         with(fixture) {
@@ -927,7 +928,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val businessSnapshot = BusinessSnapshot.stub()
 
         with(fixture) {
@@ -962,7 +963,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val businessSnapshot = BusinessSnapshot.stub().copy(timeZone = TimeZone.of("Europe/Kyiv"))
         val eventSlot = slot<AppointmentEvent.RequestCreated>()
 
@@ -998,7 +999,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val stored = mutableListOf<AppointmentRequest>()
         val eventSlot = slot<AppointmentEvent.RequestCreated>()
 
@@ -1039,7 +1040,7 @@ internal class CreateAppointmentRequestImplTest {
         val beardTrim = Service.stub(businessId = businessId, name = "Beard trim")
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), listOf(haircut, beardTrim))
         val draft = draftFor(context, businessId, futureDate, counts = mapOf(haircut.id to 1, beardTrim.id to 2))
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val eventSlot = slot<AppointmentEvent.RequestCreated>()
 
         with(fixture) {
@@ -1076,7 +1077,7 @@ internal class CreateAppointmentRequestImplTest {
             .let { it.copy(client = ClientRemote.stub(id = it.client.id, userId = userId)) }
         val created = slot<AppointmentRequest>()
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val eventSlot = slot<AppointmentEvent.RequestCreated>()
 
         with(fixture) {
@@ -1112,7 +1113,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val created = slot<AppointmentRequest>()
         val eventSlot = slot<AppointmentEvent.RequestCreated>()
 
@@ -1152,7 +1153,7 @@ internal class CreateAppointmentRequestImplTest {
             .let { it.copy(client = ClientRemote.stub(id = it.client.id, userId = clientUserId)) }
         val created = slot<AppointmentRequest>()
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val eventSlot = slot<AppointmentEvent.RequestCreated>()
 
         with(fixture) {
@@ -1192,7 +1193,7 @@ internal class CreateAppointmentRequestImplTest {
             .let { it.copy(client = ClientRemote.stub(id = it.client.id, userId = clientUserId)) }
         val created = slot<AppointmentRequest>()
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val eventSlot = slot<AppointmentEvent.RequestCreated>()
 
         with(fixture) {
@@ -1375,7 +1376,7 @@ internal class CreateAppointmentRequestImplTest {
             .let { it.copy(client = ClientRemote.stub(id = it.client.id, userId = clientUserId)) }
         val created = slot<AppointmentRequest>()
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val eventSlot = slot<AppointmentEvent.RequestCreated>()
 
         with(fixture) {
@@ -1415,7 +1416,7 @@ internal class CreateAppointmentRequestImplTest {
             .let { it.copy(client = ClientRemote.stub(id = it.client.id, userId = clientUserId)) }
         val created = slot<AppointmentRequest>()
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val eventSlot = slot<AppointmentEvent.RequestCreated>()
 
         with(fixture) {
@@ -1454,7 +1455,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val businessSnapshot = BusinessSnapshot.stub()
         val created = slot<AppointmentRequest>()
 
@@ -1503,7 +1504,7 @@ internal class CreateAppointmentRequestImplTest {
         val baseContext = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val context = baseContext.copy(employee = baseContext.employee.copy(schedule = employeeSchedule))
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
         with(fixture) {
             coEvery {
@@ -1535,7 +1536,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
         with(fixture) {
             coEvery {
@@ -1572,7 +1573,7 @@ internal class CreateAppointmentRequestImplTest {
         val baseContext = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val context = baseContext.copy(employee = baseContext.employee.copy(schedule = employeeSchedule))
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
         with(fixture) {
             coEvery {
@@ -1602,7 +1603,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         with(fixture) {
             coEvery {
                 businessClient.getAppointmentBookingContext(businessId, draft.employeeId, userId, distinctIds(draft))
@@ -1634,7 +1635,7 @@ internal class CreateAppointmentRequestImplTest {
         val businessId = Uuid.random()
         val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
         val draft = draftFor(context, businessId, futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
 
         with(fixture) {
             coEvery {

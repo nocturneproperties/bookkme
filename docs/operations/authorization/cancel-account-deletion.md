@@ -36,4 +36,5 @@ flowchart TD
 ```
 
 **Consumed by:** `AuthEvent.AccountDeletionCancelled` →
-[notifications: tell the user the deletion was cancelled](../notifications/on-account-deletion-cancelled.md).
+[notifications: tell the user the deletion was cancelled](../notifications/on-account-deletion-cancelled.md) and
+[business: clear the leaving date and tell the businesses the employee stays](../business/on-account-deletion-cancelled.md).
