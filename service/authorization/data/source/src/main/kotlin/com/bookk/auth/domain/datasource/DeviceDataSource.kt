@@ -17,5 +17,6 @@ interface DeviceDataSource {
     suspend fun attachRefreshTokenToDevice(deviceId: Uuid, tokenId: Uuid, tokenHash: String, expiresAt: Instant)
     suspend fun rotateRefreshToken(deviceId: Uuid, tokenId: Uuid, tokenHash: String, expiresAt: Instant)
     suspend fun deleteTokenFromDevice(deviceId: Uuid)
+    suspend fun deleteDevice(deviceId: Uuid)
     suspend fun deleteInactiveDevices(olderThan: Instant): List<DeviceIdentity>
 }

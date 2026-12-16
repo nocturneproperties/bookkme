@@ -86,6 +86,12 @@ Reactions to cross-service events:
 | `POST /api/auth/passkey/add/finish` | [Add passkey to account](authorization/add-passkey.md) |
 | `DELETE /api/auth/passkey/{id}` | [Delete passkey](authorization/delete-passkey.md) |
 
+Reactions to cross-service events:
+
+| Event | Diagram |
+|---|---|
+| `NotificationsEvent.DeviceReplaced` | [React to a replaced device](authorization/on-device-replaced.md) |
+
 ## Business service
 
 | Route | Diagram |
@@ -203,7 +209,8 @@ the operation committed, and reaches its consumers at least once. See
 | Event | Producer | Consumer(s) |
 |---|---|---|
 | `AuthEvent.UserDeleted` | [`auth-handleScheduledDeletions` job](scheduled-jobs.md) (requested by [Delete account](authorization/delete-account.md)), [sign-up compensation](authorization/sign-up.md), [Telegram sign-up compensation](authorization/telegram-sign-in.md), [`auth-handleDormantAccounts` job](scheduled-jobs.md), [`auth-reapplyErasures` job](scheduled-jobs.md) | [appointments](appointments/on-user-deleted.md), [business](business/on-user-deleted.md), [notifications](notifications/on-user-deleted.md), [user](user/on-user-deleted.md) |
-| `AuthEvent.DeviceDeleted` | [`auth-deleteInactiveDevices`, `auth-handleScheduledDeletions`, `auth-handleDormantAccounts` and `auth-reapplyErasures` jobs](scheduled-jobs.md) | [notifications](notifications/on-device-deleted.md) |
+| `AuthEvent.DeviceDeleted` | [`auth-deleteInactiveDevices`, `auth-handleScheduledDeletions`, `auth-handleDormantAccounts` and `auth-reapplyErasures` jobs](scheduled-jobs.md), [React to a replaced device](authorization/on-device-replaced.md) | [notifications](notifications/on-device-deleted.md) |
+| `NotificationsEvent.DeviceReplaced` | [Update push notification token](notifications/update-push-token.md) | [authorization](authorization/on-device-replaced.md) |
 | `AuthEvent.DemoAccountCreated` | [Start a demo account](authorization/demo-start.md) | [business](business/on-demo-account-created.md) |
 | `BusinessEvent.DemoBusinessSeeded` | [React to a new demo account](business/on-demo-account-created.md) | [appointments](appointments/on-demo-business-seeded.md) |
 | `AuthEvent.DemoUpgraded` | [Upgrade a demo account](authorization/demo-upgrade.md) | [business](business/on-demo-upgraded.md), [appointments](appointments/on-demo-upgraded.md) |

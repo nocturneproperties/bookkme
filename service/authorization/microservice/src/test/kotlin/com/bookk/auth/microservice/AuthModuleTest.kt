@@ -2,6 +2,7 @@ package com.bookk.auth.microservice
 
 import com.bookk.auth.domain.api.cachekey.operation.GetCacheKey
 import com.bookk.auth.domain.api.delete_account.operation.DeleteAccount
+import com.bookk.auth.domain.api.device.operation.DeleteReplacedDevice
 import com.bookk.auth.domain.api.email.operation.ConfirmEmailChange
 import com.bookk.auth.domain.api.email.operation.StartEmailChange
 import com.bookk.auth.domain.api.registration.operation.FinishRegistration
@@ -92,6 +93,34 @@ internal class AuthModuleTest {
 
         then()
         assertTrue(handlers.any { it is OutboxRelay })
+    }
+
+    @Test
+    fun `should delete devices that notifications reports replaced in the standalone microservice`() = runUnitTest {
+        given()
+        val fixture = SutFixture(authModule(KEY_ENVIRONMENT::get))
+
+        whenn()
+        val handlers = fixture.scope.getAll<EventHandler>()
+        val resolve = { fixture.scope.get<DeleteReplacedDevice>() }
+
+        then()
+        assertTrue(handlers.any { it !is OutboxRelay })
+        assertDoesNotThrow(resolve)
+    }
+
+    @Test
+    fun `should delete devices that notifications reports replaced in the monolith`() = runUnitTest {
+        given()
+        val fixture = SutFixture(authEmbeddedModule(KEY_ENVIRONMENT::get))
+
+        whenn()
+        val handlers = fixture.scope.getAll<EventHandler>()
+        val resolve = { fixture.scope.get<DeleteReplacedDevice>() }
+
+        then()
+        assertTrue(handlers.any { it !is OutboxRelay })
+        assertDoesNotThrow(resolve)
     }
 
     @Test

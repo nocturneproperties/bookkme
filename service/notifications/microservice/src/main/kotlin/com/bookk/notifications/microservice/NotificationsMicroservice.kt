@@ -18,6 +18,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import io.ktor.server.routing.application
 import library.email.impl.di.emailModule
+import library.outbox.di.outboxModule
 import org.koin.dsl.module
 
 fun notificationsModule(environment: (String) -> String? = System::getenv) = module {
@@ -26,6 +27,7 @@ fun notificationsModule(environment: (String) -> String? = System::getenv) = mod
         notificationsDataModule(environment),
         emailModule(NotificationsScope, environment),
         eventStreamingTransportModule(NotificationsScope, NOTIFICATIONS_SERVICE_NAME),
+        outboxModule(NotificationsScope),
         cacheModule(),
     )
 }
@@ -36,6 +38,7 @@ fun notificationsEmbeddedModule(environment: (String) -> String? = System::geten
         notificationsDataModule(environment),
         emailModule(NotificationsScope, environment),
         embeddedEventStreamingTransportModule(NotificationsScope, NOTIFICATIONS_SERVICE_NAME),
+        outboxModule(NotificationsScope),
         cacheModule(),
     )
 }

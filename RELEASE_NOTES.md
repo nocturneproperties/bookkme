@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, and lets the web app keep a browser session in a cookie with a per-device cache key.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, and stops sending every push twice to a phone that got a new device id.
 
 ### Clients
 
@@ -31,6 +31,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - `DELETE /api/auth/session` now also expires the refresh token cookie; Telegram sign-in, demo routes and the mobile apps are unchanged.
 - New route `GET /api/auth/cache_key` returns the caller's device its 256-bit web app cache key (`CacheKey`), created on first request and deleted on that device's sign-out, device deletion and account erasure; a signed-out device answers 404.
 - The personal data export says per device whether a cache key exists (`DeviceExport.cacheKeyStored`, field 4), never the key.
+- `PUT /api/notifications/{deviceUuid}/token` now gets the account's older devices holding the same token (left over from a reinstall or cleared app data) deleted and signed out, so the phone no longer gets every push twice.
 
 ### Services
 
@@ -43,6 +44,8 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Business migration `V25` adds `employee.leaves_at`.
 - Authorization migration `V7` adds the table `device_cache_key`, which stores each key wrapped by the master key and is kept off NocoDB.
 - The authorization service now needs `APPLICATION_SUBJECT_MASTER_KEY`; the monolith already has it, a standalone authorization service must be given it.
+- New event `notifications.device_replaced`, sent by notifications and consumed by authorization, which deletes the device and sends `auth.device_deleted`.
+- Notifications migration `V9` adds the table `outbox_event`, kept off NocoDB.
 - New internal route `GET /api/internal/bookings/business/{businessId}/employee/{employeeId}` on appointments, called by business before a suspension; it uses the existing `APPLICATION_APPOINTMENTS_SERVICE_HOSTNAME`, so no new setting.
 - New internal route `GET /api/internal/account-deletion/{userId}` on auth, called by business when a user joins a business and on each account deletion event; it uses the existing `APPLICATION_AUTH_SERVICE_HOSTNAME`, so no new setting.
 

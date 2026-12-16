@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.dao.UuidEntity
@@ -47,6 +48,16 @@ internal class DeviceEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             find { (DeviceTable.authId eq authId) and (DeviceTable.deviceUuid eq deviceUuid) and registeredBefore }
                 .forUpdate()
                 .forEach { it.writeToken(null) }
+        }
+
+        fun findByAuthIdAndUuid(authId: Uuid, deviceUuid: Uuid): DeviceEntity? {
+            return find { (DeviceTable.authId eq authId) and (DeviceTable.deviceUuid eq deviceUuid) }.firstOrNull()
+        }
+
+        fun findOlderWithSameToken(registering: DeviceEntity): List<DeviceEntity> {
+            val token = registering.notificationToken ?: return emptyList()
+            val sameToken = (DeviceTable.authId eq registering.authId) and (DeviceTable.notificationToken eq token)
+            return find { sameToken and (DeviceTable.createdAt less registering.createdAt) }.toList()
         }
 
         private fun DeviceEntity.writeToken(token: String?) {

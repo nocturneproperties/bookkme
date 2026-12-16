@@ -26,6 +26,10 @@ class DeviceInfo(
     val isSignedIn: Boolean,
     val lastLogInAt: Instant? = null,
 ) {
+    fun signedInAfter(moment: Instant): Boolean {
+        return lastLogInAt?.let { it > moment } ?: false
+    }
+
     companion object {
         fun stub(
             id: Uuid = Uuid.random(),
