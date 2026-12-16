@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -96,6 +97,10 @@ internal class AppointmentDataSourceImplTest {
         ): Appointment {
             val request = buildRequest(date = date).copy(businessId = businessId)
             return suspendTransaction { sut.create(request.copy(client = request.client.copy(userId = clientUserId))) }
+        }
+
+        suspend fun schedule(date: Instant, employee: EmployeeSnapshot): Appointment {
+            return suspendTransaction { sut.create(buildRequest(date = date, employee = employee)) }
         }
     }
 
@@ -2402,6 +2407,96 @@ internal class AppointmentDataSourceImplTest {
             then()
             assertTrue(bookings.isEmpty())
         }
+
+    @Test
+    fun `should give the scheduled appointments of each request's employee overlapping it, soonest first`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.setup()
+            val first = EmployeeSnapshot.stub()
+            val second = EmployeeSnapshot.stub()
+            val start = Instant.parse("2030-06-03T10:00:00Z")
+            val requests = listOf(
+                fixture.buildRequest(date = start, employee = first),
+                fixture.buildRequest(date = start + 3.hours, employee = second),
+            )
+            val ofSecond = fixture.schedule(start + 3.hours + 20.minutes, second)
+            val ofFirst = fixture.schedule(start + 15.minutes, first)
+            fixture.schedule(start + 3.hours, first)
+            fixture.schedule(start + 30.minutes, first)
+            val cancelled = fixture.schedule(start, first)
+            suspendTransaction { fixture.sut.cancel(cancelled.id, "Client called") }
+            val otherBusinessId = fixture.attachBusiness(automaticCompletion = true)
+            suspendTransaction {
+                fixture.sut.create(
+                    fixture.buildRequest(date = start, employee = first).copy(businessId = otherBusinessId),
+                )
+            }
+
+            whenn()
+            val blocking = suspendTransaction { fixture.sut.getBlocking(fixture.businessId, requests, Duration.ZERO) }
+
+            then()
+            assertEquals(listOf(ofFirst.id, ofSecond.id), blocking.map { it.id })
+        }
+
+    @Test
+    fun `should give the scheduled appointments within the break around a request`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        val start = Instant.parse("2030-06-03T10:00:00Z")
+        val request = fixture.buildRequest(date = start, employee = employee)
+        val before = fixture.schedule(start - 40.minutes, employee)
+        fixture.schedule(start - 45.minutes, employee)
+        val after = fixture.schedule(start + 40.minutes, employee)
+        fixture.schedule(start + 45.minutes, employee)
+
+        whenn()
+        val blocking = suspendTransaction { fixture.sut.getBlocking(fixture.businessId, listOf(request), 15.minutes) }
+
+        then()
+        assertEquals(listOf(before.id, after.id), blocking.map { it.id })
+    }
+
+    @Test
+    fun `should load the blocking appointments with their services`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        val start = Instant.parse("2030-06-03T10:00:00Z")
+        val scheduled = fixture.schedule(start, employee)
+
+        whenn()
+        val blocking = suspendTransaction {
+            fixture.sut.getBlocking(
+                fixture.businessId,
+                listOf(fixture.buildRequest(date = start, employee = employee)),
+                Duration.ZERO,
+            )
+        }
+
+        then()
+        assertEquals(scheduled.services, blocking.single().services)
+    }
+
+    @Test
+    fun `should give no blocking appointments for no requests`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val start = Instant.parse("2030-06-03T10:00:00Z")
+        fixture.schedule(start, EmployeeSnapshot.stub())
+
+        whenn()
+        val blocking = suspendTransaction { fixture.sut.getBlocking(fixture.businessId, emptyList(), Duration.ZERO) }
+
+        then()
+        assertTrue(blocking.isEmpty())
+    }
 
     private suspend fun SutFixture.history(
         filter: AppointmentHistoryFilter,

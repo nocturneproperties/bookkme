@@ -12,6 +12,7 @@ import com.bookk.appointments.domain.api.entity.PriceAdjustment
 import com.bookk.appointments.domain.api.entity.StartBounds
 import com.bookk.core.domain.entity.Page
 import com.bookk.core.domain.entity.PageRequest
+import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -43,6 +44,11 @@ interface AppointmentDataSource {
         employeeId: Uuid,
         overlapping: OpenEndRange<Instant>,
     ): List<BookedRange>
+    suspend fun getBlocking(
+        businessId: Uuid,
+        requests: Collection<AppointmentRequest>,
+        gap: Duration,
+    ): List<Appointment>
     suspend fun cancel(id: Uuid, reason: String): Appointment
     suspend fun cancelAll(ids: Collection<Uuid>, reason: String): List<AppointmentStatusChange>
     suspend fun markCompleted(now: Instant)

@@ -25,6 +25,7 @@ import com.bookk.appointments.domain.api.operation.GetAppointmentRequestHistory
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequests
 import com.bookk.appointments.domain.api.operation.GetAppointmentsForDate
 import com.bookk.appointments.domain.api.operation.GetAvailableSlots
+import com.bookk.appointments.domain.api.operation.GetBookingConflicts
 import com.bookk.appointments.domain.api.operation.GetBookingInfo
 import com.bookk.appointments.domain.api.operation.GetClientAppointmentStats
 import com.bookk.appointments.domain.api.operation.GetOwnAppointmentHistory
@@ -72,6 +73,7 @@ import com.bookk.appointments.domain.impl.operation.GetAppointmentRequestImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentRequestsImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentsForDateImpl
 import com.bookk.appointments.domain.impl.operation.GetAvailableSlotsImpl
+import com.bookk.appointments.domain.impl.operation.GetBookingConflictsImpl
 import com.bookk.appointments.domain.impl.operation.GetBookingInfoImpl
 import com.bookk.appointments.domain.impl.operation.GetClientAppointmentStatsImpl
 import com.bookk.appointments.domain.impl.operation.GetEmployeeUpcomingBookingsImpl
@@ -159,6 +161,7 @@ fun appointmentsDomainModule() = module {
         scopedOf(::IsAppointmentsEnabledImpl) bind IsAppointmentsEnabled::class
         scopedOf(::GetUpcomingBookingsImpl) bind GetUpcomingBookings::class
         scoped<GetAvailableSlots> { GetAvailableSlotsImpl(get(), get(), get(), get(), get(), Clock.System) }
+        scoped<GetBookingConflicts> { GetBookingConflictsImpl(get(), get(), get(), get(), get(), Clock.System) }
         scoped<GetAnalyticsDays> { GetAnalyticsDaysImpl(get(), get(), get(), get(), Clock.System) }
         scoped<GetAnalyticsVisits> { GetAnalyticsVisitsImpl(get(), get(), get(), get(), Clock.System) }
         scoped<GetOwnAppointmentHistory> { GetOwnAppointmentHistoryImpl(get(), get(), Clock.System) }

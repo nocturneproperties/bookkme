@@ -130,6 +130,15 @@ object AppointmentsRouting {
                 val order: HistoryOrder? = null,
             )
 
+            @Resource("/request/conflicts/{businessId}")
+            class RequestConflicts(
+                val parent: Appointment = Appointment(),
+                val businessId: Uuid,
+                val employeeId: Uuid? = null,
+                val limit: Int? = null,
+                val cursor: String? = null,
+            )
+
             @Resource("/request/{businessId}/mine")
             class OwnRequests(val parent: Appointment = Appointment(), val businessId: Uuid)
 

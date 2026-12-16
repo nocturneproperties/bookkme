@@ -10,6 +10,7 @@ import com.bookk.appointments.domain.api.entity.PendingRequestRef
 import com.bookk.appointments.domain.api.entity.StartBounds
 import com.bookk.core.domain.entity.Page
 import com.bookk.core.domain.entity.PageRequest
+import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -23,6 +24,13 @@ interface AppointmentRequestDataSource {
         businessId: Uuid,
         filter: AppointmentRequestHistoryFilter,
         starts: StartBounds,
+        page: PageRequest,
+    ): Page<AppointmentRequest>
+    suspend fun getBlockedPage(
+        businessId: Uuid,
+        employeeId: Uuid?,
+        endingAfter: Instant,
+        gap: Duration,
         page: PageRequest,
     ): Page<AppointmentRequest>
     suspend fun getPageOfInitiator(

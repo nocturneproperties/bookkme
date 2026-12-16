@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests and read one request, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, and refuses to join a business while one's own account deletion is scheduled.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, and refuses to join a business while one's own account deletion is scheduled.
 
 ### Clients
 
@@ -17,6 +17,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - `AppointmentRequest` has `editedAt` (field 14), set when staff change a request's date, employee or services, by an edit or a bulk reassignment, and null until then; the app can show that the request was changed, and the personal and business data exports carry it too (`AppointmentRequestExport` field 14, `RequestExport` field 9).
 - New route `GET /api/appointments/request/{id}` returns one request of the business in any status to staff with the appointments view grant, for refreshing its details or opening it from a push; others get 404.
 - After an edit that changes the date, employee or services, the client gets the push `appointment.request_updated` (key `appointment_request:<requestId>`) saying what changed: the specialist, the time or the services; when the employee changes, the new employee gets the usual new-request push and the previous one's is removed.
+- New route `GET /api/appointments/request/conflicts/{businessId}` (appointments view grant, query `employeeId`, `limit`, `cursor`) pages `BookingConflict`s: each is an upcoming pending request that a scheduled appointment of the same employee blocks, break between appointments included, with those appointments; such a request can't be approved until staff move or decline it.
 - New route `POST /api/appointments/reassign/{businessId}` (body `EmployeeReassignment`, appointments update grant) moves an employee's upcoming appointments and pending requests to another employee; bookings that don't fit stay and are listed with their error code in `ReassignmentResult`, and each moved one sends the same pushes as a single edit.
 - Moving bookings to the same employee answers 422 `REASSIGN_SAME_EMPLOYEE` (300041).
 - When an employee asks to delete their account, the owner and everyone allowed to update appointments in each business the employee doesn't own get the new shown push `employee.leaving` (key `employee:<employeeId>`, data `businessId`, `employeeId`), with email and Telegram forms, under the business appointments switch; if the employee cancels the deletion they get `employee.staying`.
@@ -32,7 +33,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - New event `appointment.reassigned`, sent by appointments once per person to tell when an appointment gets another employee and consumed by notifications.
 - New event `appointment.request_updated`, sent by appointments when staff edit a pending request and consumed by notifications.
 - New event `appointment.changed`, sent by appointments when an upcoming appointment gets a new time or other services and consumed by notifications.
-- Appointments migration `V17` adds `appointment.employee_removed_at`, `appointment_request.employee_removed_at` and `appointment_request.edited_at`.
+- Appointments migration `V17` adds `appointment.employee_removed_at`, `appointment_request.employee_removed_at`, `appointment_request.edited_at` and the index `appointment_request_pending`.
 - New events `business.employee_leaving` and `business.employee_staying`, sent by business and consumed by notifications; business now also consumes `auth.account_deletion_scheduled` and `auth.account_deletion_cancelled`.
 - Business migration `V25` adds `employee.leaves_at`.
 - New internal route `GET /api/internal/bookings/business/{businessId}/employee/{employeeId}` on appointments, called by business before a suspension; it uses the existing `APPLICATION_APPOINTMENTS_SERVICE_HOSTNAME`, so no new setting.
