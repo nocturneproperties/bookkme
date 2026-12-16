@@ -79,11 +79,18 @@ Reactions to cross-service events:
 | `POST /api/auth/demo/upgrade` | [Upgrade a demo account (finish)](authorization/demo-upgrade.md) |
 | `POST /api/auth/refresh` | [Refresh access token](authorization/refresh-token.md) |
 | `DELETE /api/auth/session` | [Sign out](authorization/sign-out.md) |
+| `GET /api/auth/cache_key` | [Get the cache key](authorization/cache-key.md) |
 | `DELETE /api/auth/account` | [Delete account](authorization/delete-account.md) |
 | `DELETE /api/auth/account/deletion` | [Cancel account deletion](authorization/cancel-account-deletion.md) |
 | `POST /api/auth/passkey/confirm_action` | [Confirm a sensitive action with a passkey](authorization/action-confirmation.md) |
 | `POST /api/auth/passkey/add/finish` | [Add passkey to account](authorization/add-passkey.md) |
 | `DELETE /api/auth/passkey/{id}` | [Delete passkey](authorization/delete-passkey.md) |
+
+Reactions to cross-service events:
+
+| Event | Diagram |
+|---|---|
+| `NotificationsEvent.DeviceReplaced` | [React to a replaced device](authorization/on-device-replaced.md) |
 
 ## Business service
 
@@ -202,7 +209,8 @@ the operation committed, and reaches its consumers at least once. See
 | Event | Producer | Consumer(s) |
 |---|---|---|
 | `AuthEvent.UserDeleted` | [`auth-handleScheduledDeletions` job](scheduled-jobs.md) (requested by [Delete account](authorization/delete-account.md)), [sign-up compensation](authorization/sign-up.md), [Telegram sign-up compensation](authorization/telegram-sign-in.md), [`auth-handleDormantAccounts` job](scheduled-jobs.md), [`auth-reapplyErasures` job](scheduled-jobs.md) | [appointments](appointments/on-user-deleted.md), [business](business/on-user-deleted.md), [notifications](notifications/on-user-deleted.md), [user](user/on-user-deleted.md) |
-| `AuthEvent.DeviceDeleted` | [`auth-deleteInactiveDevices`, `auth-handleScheduledDeletions`, `auth-handleDormantAccounts` and `auth-reapplyErasures` jobs](scheduled-jobs.md) | [notifications](notifications/on-device-deleted.md) |
+| `AuthEvent.DeviceDeleted` | [`auth-deleteInactiveDevices`, `auth-handleScheduledDeletions`, `auth-handleDormantAccounts` and `auth-reapplyErasures` jobs](scheduled-jobs.md), [React to a replaced device](authorization/on-device-replaced.md) | [notifications](notifications/on-device-deleted.md) |
+| `NotificationsEvent.DeviceReplaced` | [Update push notification token](notifications/update-push-token.md) | [authorization](authorization/on-device-replaced.md) |
 | `AuthEvent.DemoAccountCreated` | [Start a demo account](authorization/demo-start.md) | [business](business/on-demo-account-created.md) |
 | `BusinessEvent.DemoBusinessSeeded` | [React to a new demo account](business/on-demo-account-created.md) | [appointments](appointments/on-demo-business-seeded.md) |
 | `AuthEvent.DemoUpgraded` | [Upgrade a demo account](authorization/demo-upgrade.md) | [business](business/on-demo-upgraded.md), [appointments](appointments/on-demo-upgraded.md) |

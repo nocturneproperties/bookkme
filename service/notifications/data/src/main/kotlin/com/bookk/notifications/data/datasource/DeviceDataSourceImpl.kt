@@ -71,6 +71,12 @@ internal class DeviceDataSourceImpl : DataSource(), DeviceDataSource {
             ?: throw Error.NotFound()
     }
 
+    override suspend fun getOlderDevicesWithSameToken(authId: Uuid, deviceUuid: Uuid): List<Uuid> = dbQuery {
+        val registering = DeviceEntity.findByAuthIdAndUuid(authId, deviceUuid) ?: return@dbQuery emptyList()
+
+        DeviceEntity.findOlderWithSameToken(registering).map { it.deviceUUID }
+    }
+
     override suspend fun delete(authId: Uuid, deviceUuid: Uuid) = dbQuery<Unit> {
         DeviceTable.deleteWhere { (DeviceTable.authId eq authId) and (DeviceTable.deviceUuid eq deviceUuid) }
     }

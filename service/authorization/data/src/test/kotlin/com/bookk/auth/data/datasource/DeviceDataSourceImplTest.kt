@@ -280,4 +280,20 @@ internal class DeviceDataSourceImplTest {
 
     // deleteInactiveDevices uses deleteReturning which is not supported by H2.
     // Covered in production by PostgreSQL; cannot be tested with the H2 test database.
+
+    @Test
+    fun `should delete only the given device`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val auth = fixture.insertAuth()
+        val replaced = suspendTransaction { fixture.sut.insertDevice(auth.id, Uuid.random(), "Old", Language.EN) }
+        val kept = suspendTransaction { fixture.sut.insertDevice(auth.id, Uuid.random(), "New", Language.EN) }
+
+        whenn()
+        suspendTransaction { fixture.sut.deleteDevice(requireNotNull(replaced)) }
+
+        then()
+        val remaining = suspendTransaction { fixture.sut.getDevices(auth.id) }.map { it.deviceInfo.id }
+        assertEquals(listOf(kept), remaining)
+    }
 }

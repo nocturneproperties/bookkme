@@ -1,6 +1,8 @@
 package com.bookk.auth.microservice
 
+import com.bookk.auth.domain.api.cachekey.operation.GetCacheKey
 import com.bookk.auth.domain.api.delete_account.operation.DeleteAccount
+import com.bookk.auth.domain.api.device.operation.DeleteReplacedDevice
 import com.bookk.auth.domain.api.email.operation.ConfirmEmailChange
 import com.bookk.auth.domain.api.email.operation.StartEmailChange
 import com.bookk.auth.domain.api.registration.operation.FinishRegistration
@@ -91,6 +93,34 @@ internal class AuthModuleTest {
 
         then()
         assertTrue(handlers.any { it is OutboxRelay })
+    }
+
+    @Test
+    fun `should delete devices that notifications reports replaced in the standalone microservice`() = runUnitTest {
+        given()
+        val fixture = SutFixture(authModule(KEY_ENVIRONMENT::get))
+
+        whenn()
+        val handlers = fixture.scope.getAll<EventHandler>()
+        val resolve = { fixture.scope.get<DeleteReplacedDevice>() }
+
+        then()
+        assertTrue(handlers.any { it !is OutboxRelay })
+        assertDoesNotThrow(resolve)
+    }
+
+    @Test
+    fun `should delete devices that notifications reports replaced in the monolith`() = runUnitTest {
+        given()
+        val fixture = SutFixture(authEmbeddedModule(KEY_ENVIRONMENT::get))
+
+        whenn()
+        val handlers = fixture.scope.getAll<EventHandler>()
+        val resolve = { fixture.scope.get<DeleteReplacedDevice>() }
+
+        then()
+        assertTrue(handlers.any { it !is OutboxRelay })
+        assertDoesNotThrow(resolve)
     }
 
     @Test
@@ -257,6 +287,43 @@ internal class AuthModuleTest {
     }
 
     @Test
+    fun `should wire the device cache key in the standalone microservice`() = runUnitTest {
+        given()
+        val fixture = SutFixture(authModule(KEY_ENVIRONMENT::get))
+
+        whenn()
+        val resolve = { fixture.scope.get<GetCacheKey>() }
+
+        then()
+        assertDoesNotThrow(resolve)
+    }
+
+    @Test
+    fun `should wire the device cache key in the monolith`() = runUnitTest {
+        given()
+        val fixture = SutFixture(authEmbeddedModule(KEY_ENVIRONMENT::get))
+
+        whenn()
+        val resolve = { fixture.scope.get<GetCacheKey>() }
+
+        then()
+        assertDoesNotThrow(resolve)
+    }
+
+    @Test
+    fun `should name the missing master key that wraps device cache keys`() = runUnitTest {
+        given()
+        val fixture = SutFixture(authEmbeddedModule((KEY_ENVIRONMENT - MASTER_KEY)::get))
+
+        whenn()
+        val resolved = runCatching { fixture.scope.get<GetCacheKey>() }
+
+        then()
+        val messages = generateSequence(resolved.exceptionOrNull()) { it.cause }.mapNotNull { it.message }
+        assertTrue(messages.any { MASTER_KEY in it }) { resolved.toString() }
+    }
+
+    @Test
     fun `should refuse personal event data since the service keeps no subject keys`() = runUnitTest {
         given()
         val fixture = SutFixture(authEmbeddedModule())
@@ -270,15 +337,17 @@ internal class AuthModuleTest {
 
     private companion object {
         const val TELEGRAM_BOT_ID = "APPLICATION_TELEGRAM_BOT_ID"
-        val TELEGRAM_ENVIRONMENT = mapOf(
-            TELEGRAM_BOT_ID to "7000000001",
+        const val MASTER_KEY = "APPLICATION_SUBJECT_MASTER_KEY"
+        val KEY_ENVIRONMENT = mapOf(
+            MASTER_KEY to "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
             "APPLICATION_BLIND_INDEX_KEY" to "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
         )
+        val TELEGRAM_ENVIRONMENT = KEY_ENVIRONMENT + (TELEGRAM_BOT_ID to "7000000001")
         val EMAIL_ENVIRONMENT = mapOf(
             "APPLICATION_HOSTINGER_MAIL_TOKEN" to "hostinger-mail-token",
             "APPLICATION_HOSTINGER_MAILBOX_ID" to "AC1a2b3c4d5e6f7g",
             "APPLICATION_EMAIL_SENDER_NAME" to "BookkMe",
             "APPLICATION_EMAIL_CODE_SECRET" to "a-secret-that-is-at-least-32-bytes-long",
-        )
+        ) + KEY_ENVIRONMENT
     }
 }

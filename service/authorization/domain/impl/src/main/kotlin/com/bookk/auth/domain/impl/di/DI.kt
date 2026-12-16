@@ -7,6 +7,7 @@ import com.bookk.auth.domain.api.authentication.operation.FinishAssertion
 import com.bookk.auth.domain.api.authentication.operation.HandleDormantAccounts
 import com.bookk.auth.domain.api.authentication.operation.SignIn
 import com.bookk.auth.domain.api.authentication.operation.StartAssertion
+import com.bookk.auth.domain.api.cachekey.operation.GetCacheKey
 import com.bookk.auth.domain.api.delete_account.operation.CancelAccountDeletion
 import com.bookk.auth.domain.api.delete_account.operation.DeleteAccount
 import com.bookk.auth.domain.api.delete_account.operation.HandleScheduledAccountDeletions
@@ -15,6 +16,7 @@ import com.bookk.auth.domain.api.demo.operation.FinishDemoUpgrade
 import com.bookk.auth.domain.api.demo.operation.StartDemo
 import com.bookk.auth.domain.api.demo.operation.StartDemoUpgrade
 import com.bookk.auth.domain.api.device.operation.DeleteInactiveDevices
+import com.bookk.auth.domain.api.device.operation.DeleteReplacedDevice
 import com.bookk.auth.domain.api.email.operation.ConfirmEmailChange
 import com.bookk.auth.domain.api.email.operation.StartEmailChange
 import com.bookk.auth.domain.api.erasure.operation.DeleteExpiredErasureRecords
@@ -33,6 +35,7 @@ import com.bookk.auth.domain.api.telegram.operation.SignInWithTelegram
 import com.bookk.auth.domain.api.telegram.operation.StartTelegramActionConfirmation
 import com.bookk.auth.domain.api.token.operation.GenerateAuthToken
 import com.bookk.auth.domain.api.token.operation.RefreshToken
+import com.bookk.auth.domain.impl.event.AuthEventHandler
 import com.bookk.auth.domain.impl.operation.AccountEraser
 import com.bookk.auth.domain.impl.operation.CancelAccountDeletionImpl
 import com.bookk.auth.domain.impl.operation.DeleteAccountImpl
@@ -45,12 +48,14 @@ import com.bookk.auth.domain.impl.operation.authentication.FinishAssertionImpl
 import com.bookk.auth.domain.impl.operation.authentication.HandleDormantAccountsImpl
 import com.bookk.auth.domain.impl.operation.authentication.SignInImpl
 import com.bookk.auth.domain.impl.operation.authentication.StartAssertionImpl
+import com.bookk.auth.domain.impl.operation.cachekey.GetCacheKeyImpl
 import com.bookk.auth.domain.impl.operation.demo.DeleteExpiredDemoAccountsImpl
 import com.bookk.auth.domain.impl.operation.demo.DemoCallerResolver
 import com.bookk.auth.domain.impl.operation.demo.FinishDemoUpgradeImpl
 import com.bookk.auth.domain.impl.operation.demo.StartDemoImpl
 import com.bookk.auth.domain.impl.operation.demo.StartDemoUpgradeImpl
 import com.bookk.auth.domain.impl.operation.device.DeleteInactiveDevicesImpl
+import com.bookk.auth.domain.impl.operation.device.DeleteReplacedDeviceImpl
 import com.bookk.auth.domain.impl.operation.email.ConfirmEmailChangeImpl
 import com.bookk.auth.domain.impl.operation.email.StartEmailChangeImpl
 import com.bookk.auth.domain.impl.operation.erasure.DeleteExpiredErasureRecordsImpl
@@ -71,6 +76,7 @@ import com.bookk.auth.domain.impl.operation.token.GenerateAuthTokenImpl
 import com.bookk.auth.domain.impl.operation.token.RefreshTokenImpl
 import com.bookk.auth.domain.impl.telegram.Ed25519TelegramInitDataVerifier
 import com.bookk.auth.domain.impl.telegram.TelegramInitDataVerifier
+import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.notifications.client.di.notificationsClientModule
 import com.bookk.server.auth.client.deletion.GetAccountDeletion
 import com.bookk.server.auth.client.export.ExportAccountData
@@ -117,6 +123,9 @@ fun authDomainModule(environment: (String) -> String? = System::getenv) = module
         scopedOf(::FinishPasskeyRegistrationImpl) bind FinishPasskeyRegistration::class
         scopedOf(::AttachNewPasskeyToAccountImpl) bind AttachNewPasskeyToAccount::class
         scopedOf(::DeleteInactiveDevicesImpl) bind DeleteInactiveDevices::class
+        scopedOf(::GetCacheKeyImpl) bind GetCacheKey::class
+        scopedOf(::DeleteReplacedDeviceImpl) bind DeleteReplacedDevice::class
+        scopedOf(::AuthEventHandler) bind EventHandler::class
         scoped<TelegramInitDataVerifier> {
             Ed25519TelegramInitDataVerifier(botId = environment.telegramBotId(), clock = Clock.System)
         }

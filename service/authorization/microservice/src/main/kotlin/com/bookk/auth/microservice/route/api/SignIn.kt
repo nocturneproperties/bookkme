@@ -33,7 +33,7 @@ internal fun Route.signIn() {
      * Verify sign in
      *
      * Summary: Verify sign in
-     * Description: Verify user-signed challenge and return authentication tokens
+     * Description: Verify user-signed challenge and return authentication tokens. With cookieSession set (the web app outside Telegram, calling the API on its own origin), the refresh token comes back only in the __Secure-refresh_token cookie (HttpOnly, Secure, SameSite=Strict, Path=/api/auth/refresh) and refreshToken is left out of the body; a failed sign-in sets no cookie
      * Tag: auth
      * Body: application/x-protobuf [com.bookk.auth.domain.api.authentication.entity.VerifySignInRequest]
      * Response: 200 application/x-protobuf [com.bookk.auth.domain.api.token.entity.AuthTokens] Authentication tokens
@@ -44,6 +44,6 @@ internal fun Route.signIn() {
         val request = call.receive<VerifySignInRequest>()
         val language = Language.fromAcceptLanguage(call.request.headers[HttpHeaders.AcceptLanguage])
         val startSigningIn: SignIn by application.injectScoped<SignIn>(AuthScope)
-        call.respondWith(startSigningIn(request, language))
+        call.respondWithSession(startSigningIn(request, language), request.cookieSession)
     }
 }

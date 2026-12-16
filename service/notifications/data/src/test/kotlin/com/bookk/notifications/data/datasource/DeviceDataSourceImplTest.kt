@@ -10,6 +10,7 @@ import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import com.bookk.notifications.data.orm.table.DeviceTable
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.jdbc.update
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -26,6 +27,25 @@ internal class DeviceDataSourceImplTest {
     private class SutFixture {
         val db = createTestDatabase(DeviceTable)
         val sut = DeviceDataSourceImpl()
+
+        suspend fun device(authId: Uuid, token: String?, createdAtSecond: Long, userId: Uuid = Uuid.random()): Uuid {
+            return suspendTransaction {
+                val device = sut.getOrCreate(authId, Uuid.random(), userId, Language.EN)
+                sut.updateToken(authId, device.deviceUuid, token)
+                DeviceTable.update({ DeviceTable.id eq device.id }) {
+                    it[createdAt] = Instant.fromEpochSeconds(createdAtSecond)
+                }
+                device.deviceUuid
+            }
+        }
+
+        suspend fun deviceUuids(authId: Uuid): Set<Uuid> {
+            return suspendTransaction {
+                DeviceTable.selectAll().where {
+                    DeviceTable.authId eq authId
+                }.map { it[DeviceTable.deviceUuid] }.toSet()
+            }
+        }
     }
 
     @Test
@@ -393,5 +413,103 @@ internal class DeviceDataSourceImplTest {
 
         then()
         assertTrue(result.isSuccess)
+    }
+
+    @Test
+    fun `should find the account's older devices that hold the same push token and keep them`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val authId = Uuid.random()
+        val oldest = fixture.device(authId, token = "shared", createdAtSecond = 1_000)
+        val olderDevice = fixture.device(authId, token = "shared", createdAtSecond = 2_000)
+        val registering = fixture.device(authId, token = "shared", createdAtSecond = 3_000)
+
+        whenn()
+        val older = suspendTransaction { fixture.sut.getOlderDevicesWithSameToken(authId, registering) }
+
+        then()
+        assertEquals(setOf(oldest, olderDevice), older.toSet())
+        assertEquals(setOf(oldest, olderDevice, registering), fixture.deviceUuids(authId))
+    }
+
+    @Test
+    fun `should not find a newer device that holds the same push token`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val authId = Uuid.random()
+        val registering = fixture.device(authId, token = "shared", createdAtSecond = 1_000)
+        val newer = fixture.device(authId, token = "shared", createdAtSecond = 2_000)
+
+        whenn()
+        val older = suspendTransaction { fixture.sut.getOlderDevicesWithSameToken(authId, registering) }
+
+        then()
+        assertTrue(older.isEmpty())
+        assertEquals(setOf(registering, newer), fixture.deviceUuids(authId))
+    }
+
+    @Test
+    fun `should not find the account's older devices with another push token or none`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val authId = Uuid.random()
+        val otherToken = fixture.device(authId, token = "other", createdAtSecond = 1_000)
+        val noToken = fixture.device(authId, token = null, createdAtSecond = 1_000)
+        val registering = fixture.device(authId, token = "shared", createdAtSecond = 2_000)
+
+        whenn()
+        val older = suspendTransaction { fixture.sut.getOlderDevicesWithSameToken(authId, registering) }
+
+        then()
+        assertTrue(older.isEmpty())
+        assertEquals(setOf(otherToken, noToken, registering), fixture.deviceUuids(authId))
+    }
+
+    @Test
+    fun `should not find another account's older device that holds the same push token`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val otherAuthId = Uuid.random()
+        val otherAccounts = fixture.device(otherAuthId, token = "shared", createdAtSecond = 1_000)
+        val authId = Uuid.random()
+        val registering = fixture.device(authId, token = "shared", createdAtSecond = 2_000)
+
+        whenn()
+        val older = suspendTransaction { fixture.sut.getOlderDevicesWithSameToken(authId, registering) }
+
+        then()
+        assertTrue(older.isEmpty())
+        assertEquals(setOf(otherAccounts), fixture.deviceUuids(otherAuthId))
+    }
+
+    @Test
+    fun `should find nothing for a device without a push token`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val authId = Uuid.random()
+        val tokenless = fixture.device(authId, token = null, createdAtSecond = 1_000)
+        val registering = fixture.device(authId, token = null, createdAtSecond = 2_000)
+
+        whenn()
+        val older = suspendTransaction { fixture.sut.getOlderDevicesWithSameToken(authId, registering) }
+
+        then()
+        assertTrue(older.isEmpty())
+        assertEquals(setOf(tokenless, registering), fixture.deviceUuids(authId))
+    }
+
+    @Test
+    fun `should find nothing for a device it does not know`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val authId = Uuid.random()
+        val existing = fixture.device(authId, token = "shared", createdAtSecond = 1_000)
+
+        whenn()
+        val older = suspendTransaction { fixture.sut.getOlderDevicesWithSameToken(authId, Uuid.random()) }
+
+        then()
+        assertTrue(older.isEmpty())
+        assertEquals(setOf(existing), fixture.deviceUuids(authId))
     }
 }

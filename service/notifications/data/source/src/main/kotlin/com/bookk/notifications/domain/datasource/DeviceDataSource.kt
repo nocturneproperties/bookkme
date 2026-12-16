@@ -12,5 +12,6 @@ interface DeviceDataSource {
     suspend fun updateToken(authId: Uuid, deviceUuid: Uuid, token: String?): Device
     suspend fun clearTokenRegisteredBefore(authId: Uuid, deviceUuid: Uuid, before: Instant)
     suspend fun updateLanguage(authId: Uuid, deviceUuid: Uuid, language: Language): Device
+    suspend fun getOlderDevicesWithSameToken(authId: Uuid, deviceUuid: Uuid): List<Uuid>
     suspend fun delete(authId: Uuid, deviceUuid: Uuid)
 }

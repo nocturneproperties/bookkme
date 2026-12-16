@@ -14,6 +14,7 @@ import com.bookk.auth.domain.api.token.operation.GenerateAuthToken.Error.DemoExp
 import com.bookk.auth.domain.api.token.operation.GenerateAuthToken.Error.InvalidCredentials
 import com.bookk.auth.domain.api.token.operation.GenerateAuthToken.Source
 import com.bookk.auth.domain.datasource.AccountDataSource
+import com.bookk.auth.domain.datasource.CacheKeyDataSource
 import com.bookk.auth.domain.datasource.DeviceDataSource
 import com.bookk.auth.domain.impl.operation.DeviceSignOut
 import com.bookk.core.data.eventstreaming.StandardEventProducer
@@ -52,10 +53,11 @@ internal class GenerateAuthTokenImplTest {
         val accountDataSource = mockk<AccountDataSource>(relaxUnitFun = true)
         val meterRegistry = SimpleMeterRegistry()
         val eventProducer = mockk<StandardEventProducer>(relaxed = true)
+        val cacheKeyDataSource = mockk<CacheKeyDataSource>(relaxed = true)
 
         val sut = GenerateAuthTokenImpl(
             deviceDataSource,
-            DeviceSignOut(deviceDataSource, eventProducer),
+            DeviceSignOut(deviceDataSource, cacheKeyDataSource, eventProducer),
             transactionManager,
             tokenIssuer,
             accountDataSource,
@@ -162,6 +164,61 @@ internal class GenerateAuthTokenImplTest {
         assertTrue(result.exceptionOrNull() is InvalidCredentials)
         assertTrue(deviceRevoked)
         coVerify(exactly = 0) { fixture.deviceDataSource.rotateRefreshToken(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `should delete the cache key of the device when a rotated-out refresh token is replayed`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val rotatedOutToken = OpaqueRefreshToken.generate()
+        val deviceRecord = device(
+            refreshToken = OpaqueRefreshToken.generate().toSafe(),
+            previousRefreshToken = rotatedOutToken.toSafe(),
+        )
+        with(fixture) {
+            coEvery { deviceDataSource.getDeviceByRefreshTokenIdForUpdate(rotatedOutToken.id) } returns deviceRecord
+            coEvery { deviceDataSource.deleteTokenFromDevice(deviceRecord.deviceInfo.id) } returns Unit
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        fixture.sut.invoke(Source.RefreshToken(rotatedOutToken.token))
+
+        then()
+        coVerify(exactly = 1) { fixture.cacheKeyDataSource.delete(deviceRecord.deviceInfo.id) }
+    }
+
+    @Test
+    fun `should keep the cache key of the device on a successful refresh`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val refreshToken = OpaqueRefreshToken.generate()
+        val deviceRecord = device(refreshToken.toSafe())
+        fixture.stubRefreshOf(deviceRecord, refreshToken)
+        coEvery { fixture.tokenIssuer.issue(any(), any()) } returns "access-token"
+
+        whenn()
+        fixture.sut.invoke(Source.RefreshToken(refreshToken.token))
+
+        then()
+        coVerify(exactly = 0) { fixture.cacheKeyDataSource.delete(any()) }
+    }
+
+    @Test
+    fun `should return when the new refresh token expires`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val refreshToken = OpaqueRefreshToken.generate()
+        val demoExpiresAt = Clock.System.now() + 10.days
+        val deviceRecord = device(refreshToken.toSafe(), demoExpiresAt = demoExpiresAt)
+        fixture.stubRefreshOf(deviceRecord, refreshToken)
+        coEvery { fixture.tokenIssuer.issue(any(), any()) } returns "access-token"
+
+        whenn()
+        val tokens = fixture.sut.invoke(Source.RefreshToken(refreshToken.token)).getOrThrow()
+
+        then()
+        assertEquals(demoExpiresAt + DemoAccountPolicy.UPGRADE_GRACE_PERIOD, tokens.refreshTokenExpiresAt)
     }
 
     @Test

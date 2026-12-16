@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, and refuses to join a business while one's own account deletion is scheduled.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, and stops sending every push twice to a phone that got a new device id.
 
 ### Clients
 
@@ -26,6 +26,12 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - The personal data export lists `leavesAt` (field 12) on each employment, and the business data export on each employee.
 - `PUT /api/business/{businessId}/employee/{id}/suspension` refuses to suspend an employee who has scheduled appointments or pending requests starting later with 422 `BUSINESS_EMPLOYEE_HAS_UPCOMING_BOOKINGS` (200063); move them with `POST /api/appointments/reassign/{businessId}` first. Reinstating is unchanged.
 - `POST /api/business/employee_invitation/redeem` refuses a user whose account deletion is scheduled with 422 `BUSINESS_JOIN_ACCOUNT_DELETION_SCHEDULED` (200064), and the invitation stays usable; the app can tell the user to cancel the deletion first.
+- Passkey sign-in and sign-up take `cookieSession` (`VerifySignInRequest` field 4, `VerifyAccountCreationRequest` field 8); when true, the refresh token comes back only as an `HttpOnly; Secure; SameSite=Strict` cookie `__Secure-refresh_token` on `Path=/api/auth/refresh`, and `AuthTokens.refreshToken` is left out of the body.
+- `POST /api/auth/refresh` reads that cookie when no `Authorization` header is sent, rotates it, and expires it on 401; the web app must refresh under a cross-tab lock, since two tabs sending the same cookie look like a reused token and sign the device out.
+- `DELETE /api/auth/session` now also expires the refresh token cookie; Telegram sign-in, demo routes and the mobile apps are unchanged.
+- New route `GET /api/auth/cache_key` returns the caller's device its 256-bit web app cache key (`CacheKey`), created on first request and deleted on that device's sign-out, device deletion and account erasure; a signed-out device answers 404.
+- The personal data export says per device whether a cache key exists (`DeviceExport.cacheKeyStored`, field 4), never the key.
+- `PUT /api/notifications/{deviceUuid}/token` now gets the account's older devices holding the same token (left over from a reinstall or cleared app data) deleted and signed out, so the phone no longer gets every push twice.
 
 ### Services
 
@@ -36,6 +42,10 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Appointments migration `V17` adds `appointment.employee_removed_at`, `appointment_request.employee_removed_at`, `appointment_request.edited_at` and the index `appointment_request_pending`.
 - New events `business.employee_leaving` and `business.employee_staying`, sent by business and consumed by notifications; business now also consumes `auth.account_deletion_scheduled` and `auth.account_deletion_cancelled`.
 - Business migration `V25` adds `employee.leaves_at`.
+- Authorization migration `V7` adds the table `device_cache_key`, which stores each key wrapped by the master key and is kept off NocoDB.
+- The authorization service now needs `APPLICATION_SUBJECT_MASTER_KEY`; the monolith already has it, a standalone authorization service must be given it.
+- New event `notifications.device_replaced`, sent by notifications and consumed by authorization, which deletes the device and sends `auth.device_deleted`.
+- Notifications migration `V9` adds the table `outbox_event`, kept off NocoDB.
 - New internal route `GET /api/internal/bookings/business/{businessId}/employee/{employeeId}` on appointments, called by business before a suspension; it uses the existing `APPLICATION_APPOINTMENTS_SERVICE_HOSTNAME`, so no new setting.
 - New internal route `GET /api/internal/account-deletion/{userId}` on auth, called by business when a user joins a business and on each account deletion event; it uses the existing `APPLICATION_AUTH_SERVICE_HOSTNAME`, so no new setting.
 
@@ -45,6 +55,8 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Release an app version that opens `appointment.changed` on the appointment; older apps show the push but don't open it.
 - Release an app version that shows a leaving employee (`leavesAt`) and opens `employee.leaving` and `employee.staying`; an account deletion asked for before this release is announced with its next reminder, 2 days or 1 day before the deletion.
 - The BookkMe privacy policy, DPA and record of processing should say that a deleted employee's upcoming appointments stay with the business for reassignment, and that the businesses an employee works for are told when the employee asks to delete their account; update them with this release.
+- Deploy nginx (`make infra tags=nginx`) before the web app uses cookie sessions: `app.` of the website's domain now serves the API routes itself, and the web app must call `/api/` there, never the API domain.
+- The privacy policies don't mention the browser's sign-in cookie or the cache key yet; add them before the web app runs outside Telegram.
 
 ## 0.23.0
 

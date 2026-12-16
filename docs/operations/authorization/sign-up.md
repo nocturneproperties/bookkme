@@ -64,7 +64,7 @@ flowchart TD
     DeviceEvent --> GenToken[GenerateAuthToken InitialAuthentication ownerId deviceUuid]
     GenToken --> TxEnd[[Commit transaction]]
     GenToken -- failure --> Rollback
-    TxEnd --> R200([200 AuthTokens, code spent])
+    TxEnd --> R200([200 AuthTokens, code spent; with cookieSession the refresh token goes into a cookie instead of the body, as in sign-in])
     Fail1 --> Rollback[[Rollback transaction - DeviceCreated outbox row discarded]]
     Rollback --> CompTx[[Begin compensation transaction]]
     CompTx --> Compensate[eventProducer.send AuthEvent.UserDeleted userId]

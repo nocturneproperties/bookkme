@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS device_cache_key (device_id BINARY(16) PRIMARY KEY, wrapped_key VARBINARY(60) NOT NULL, master_key_version INT NOT NULL, created_at TIMESTAMP(6) NOT NULL, CONSTRAINT fk_device_cache_key_device_id__id FOREIGN KEY (device_id) REFERENCES auth_device(id) ON DELETE CASCADE ON UPDATE RESTRICT);
