@@ -79,6 +79,7 @@ Reactions to cross-service events:
 | `POST /api/auth/demo/upgrade` | [Upgrade a demo account (finish)](authorization/demo-upgrade.md) |
 | `POST /api/auth/refresh` | [Refresh access token](authorization/refresh-token.md) |
 | `DELETE /api/auth/session` | [Sign out](authorization/sign-out.md) |
+| `GET /api/auth/cache_key` | [Get the cache key](authorization/cache-key.md) |
 | `DELETE /api/auth/account` | [Delete account](authorization/delete-account.md) |
 | `DELETE /api/auth/account/deletion` | [Cancel account deletion](authorization/cancel-account-deletion.md) |
 | `POST /api/auth/passkey/confirm_action` | [Confirm a sensitive action with a passkey](authorization/action-confirmation.md) |

@@ -33,13 +33,15 @@ data class AccountDataExport(
         @ProtoNumber(1) val name: String,
         @ProtoNumber(2) val signedIn: Boolean,
         @ProtoNumber(3) val lastSignInAt: Instant?,
+        @ProtoNumber(4) val cacheKeyStored: Boolean = false,
     ) {
         companion object {
             fun stub(
                 name: String = "Pixel 9",
                 signedIn: Boolean = true,
                 lastSignInAt: Instant? = null,
-            ) = DeviceExport(name, signedIn, lastSignInAt)
+                cacheKeyStored: Boolean = false,
+            ) = DeviceExport(name, signedIn, lastSignInAt, cacheKeyStored)
         }
     }
 

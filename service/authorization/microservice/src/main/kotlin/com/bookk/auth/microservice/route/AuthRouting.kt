@@ -87,6 +87,9 @@ object AuthRouting {
             @Resource("/session")
             class SignOut(val parent: Auth = Auth())
 
+            @Resource("/cache_key")
+            class CacheKey(val parent: Auth = Auth())
+
             @Resource("/account")
             class Account(val parent: Auth = Auth()) {
                 @Resource("/deletion")

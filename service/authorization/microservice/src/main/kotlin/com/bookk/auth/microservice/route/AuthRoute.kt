@@ -1,6 +1,7 @@
 package com.bookk.auth.microservice.route
 
 import com.bookk.auth.microservice.route.api.accountDeletion
+import com.bookk.auth.microservice.route.api.cacheKey
 import com.bookk.auth.microservice.route.api.confirmAction
 import com.bookk.auth.microservice.route.api.deleteAccount
 import com.bookk.auth.microservice.route.api.demo
@@ -29,6 +30,7 @@ fun Routing.authRoute() {
     emailChange()
     postRefreshToken()
     logOut()
+    cacheKey()
     deleteAccount()
     accountDeletion()
     confirmAction()

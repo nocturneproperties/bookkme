@@ -29,7 +29,8 @@ flowchart TD
     Gen -- token invalid/expired/mismatched hash --> R401([401 INVALID_CREDENTIALS 8])
     Gen -- demo account, now at or after authentication.demo_expires_at --> R401demo([401 DEMO_EXPIRED 27 - nothing written])
     Gen -- token matches the device's previous refresh token --> Revoke[DeviceDataSource.deleteTokenFromDevice - device signed out]
-    Revoke --> SignedOut["outbox: AuthEvent.DeviceSignedOut - committed with the revocation"]
+    Revoke --> RevokeKey[CacheKeyDataSource.delete - the device's web app cache key goes too]
+    RevokeKey --> SignedOut["outbox: AuthEvent.DeviceSignedOut - committed with the revocation"]
     SignedOut --> Count[auth_refresh_token_reused_total + 1, after the commit]
     Count --> R401
     Gen -- valid --> Activity[AccountDataSource.recordActivity authId - last_active_at = now and dormancy_stage = ACTIVE, written at most once a day unless a dormancy warning is pending]

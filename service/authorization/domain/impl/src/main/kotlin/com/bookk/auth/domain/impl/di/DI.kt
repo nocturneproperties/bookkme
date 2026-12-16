@@ -7,6 +7,7 @@ import com.bookk.auth.domain.api.authentication.operation.FinishAssertion
 import com.bookk.auth.domain.api.authentication.operation.HandleDormantAccounts
 import com.bookk.auth.domain.api.authentication.operation.SignIn
 import com.bookk.auth.domain.api.authentication.operation.StartAssertion
+import com.bookk.auth.domain.api.cachekey.operation.GetCacheKey
 import com.bookk.auth.domain.api.delete_account.operation.CancelAccountDeletion
 import com.bookk.auth.domain.api.delete_account.operation.DeleteAccount
 import com.bookk.auth.domain.api.delete_account.operation.HandleScheduledAccountDeletions
@@ -45,6 +46,7 @@ import com.bookk.auth.domain.impl.operation.authentication.FinishAssertionImpl
 import com.bookk.auth.domain.impl.operation.authentication.HandleDormantAccountsImpl
 import com.bookk.auth.domain.impl.operation.authentication.SignInImpl
 import com.bookk.auth.domain.impl.operation.authentication.StartAssertionImpl
+import com.bookk.auth.domain.impl.operation.cachekey.GetCacheKeyImpl
 import com.bookk.auth.domain.impl.operation.demo.DeleteExpiredDemoAccountsImpl
 import com.bookk.auth.domain.impl.operation.demo.DemoCallerResolver
 import com.bookk.auth.domain.impl.operation.demo.FinishDemoUpgradeImpl
@@ -117,6 +119,7 @@ fun authDomainModule(environment: (String) -> String? = System::getenv) = module
         scopedOf(::FinishPasskeyRegistrationImpl) bind FinishPasskeyRegistration::class
         scopedOf(::AttachNewPasskeyToAccountImpl) bind AttachNewPasskeyToAccount::class
         scopedOf(::DeleteInactiveDevicesImpl) bind DeleteInactiveDevices::class
+        scopedOf(::GetCacheKeyImpl) bind GetCacheKey::class
         scoped<TelegramInitDataVerifier> {
             Ed25519TelegramInitDataVerifier(botId = environment.telegramBotId(), clock = Clock.System)
         }

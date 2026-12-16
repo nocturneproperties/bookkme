@@ -10,8 +10,9 @@ device that no longer exists (deleted after 30 days of inactivity) answers
 success and announces nothing, and so does a device that is already signed
 out, so a retried sign-out can't clear a push token registered in between.
 Only the device row is locked, not the account, so signing out doesn't wait
-on sign-ins or refreshes on the account's other devices. Every successful
-answer expires the browser's refresh token cookie
+on sign-ins or refreshes on the account's other devices. The device's web
+app cache key goes with its refresh token ([Get the cache key](cache-key.md)),
+and every successful answer expires the browser's refresh token cookie
 (`Max-Age=0` on `Path=/api/auth/refresh`), which needs no cookie in the
 request: a mobile app just ignores the header.
 
@@ -25,7 +26,8 @@ flowchart TD
     Lock -- found --> SignedIn{device.isSignedIn?}
     SignedIn -- No --> R200
     SignedIn -- Yes --> Delete[DeviceDataSource.deleteTokenFromDevice deviceId]
-    Delete --> Event["outbox: AuthEvent.DeviceSignedOut authId deviceUuid signedOutAt"]
+    Delete --> DeleteKey[CacheKeyDataSource.delete deviceId]
+    DeleteKey --> Event["outbox: AuthEvent.DeviceSignedOut authId deviceUuid signedOutAt"]
     Event --> Commit[[Commit]]
     Commit --> R200
 ```

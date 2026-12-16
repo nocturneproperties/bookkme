@@ -18,7 +18,7 @@ internal fun Route.logOut() {
          * Sign Out
          *
          * Summary: Sign Out
-         * Description: Sign the calling device out and expire the refresh token cookie of a browser session (the request needs no cookie for that)
+         * Description: Sign the calling device out, delete its web app cache key, and expire the refresh token cookie of a browser session (the request needs no cookie for that)
          * Tag: auth
          * Security: jwt
          * Response: 204 application/x-protobuf Signed out
