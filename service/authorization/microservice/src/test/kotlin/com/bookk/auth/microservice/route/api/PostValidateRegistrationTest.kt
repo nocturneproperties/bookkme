@@ -39,8 +39,12 @@ import kotlinx.serialization.protobuf.ProtoNumber
 import library.email.EmailCodeError
 import library.email.EmailErrorCodes
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.dsl.module
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 import kotlin.uuid.Uuid
 
 class PostValidateRegistrationTest {
@@ -52,6 +56,7 @@ class PostValidateRegistrationTest {
                 termsOfService = "2025-06-01",
                 dataProcessingAgreement = null,
             ),
+        cookieSession: Boolean = false,
     ): VerifyAccountCreationRequest = VerifyAccountCreationRequest(
         requestId = "user_id",
         deviceInfo = VerifyAccountCreationRequest.DeviceInfo(
@@ -63,7 +68,61 @@ class PostValidateRegistrationTest {
         acceptedDocuments = acceptedDocuments,
         verificationId = Uuid.random(),
         emailCode = "123456",
+        cookieSession = cookieSession,
     )
+
+    @Test
+    fun `should set the refresh token as a cookie and leave it out of the body for a cookie session`() = routeTest {
+        given()
+        val useCase: FinishRegistration = mockk()
+        val expiresAt = Clock.System.now() + 7.days
+        val tokens = AuthTokens.stub(
+            accessToken = "access",
+            refreshToken = "refresh",
+            refreshTokenExpiresAt = expiresAt,
+        )
+        coEvery { useCase.invoke(any(), any()) } returns Result.success(tokens)
+        setupApplication(
+            diModule = module {
+                single<FinishRegistration> { useCase }
+            },
+            routeUnderTest = { registration() },
+        )
+
+        whenn()
+        val response = createTestClient().post(AuthRouting.Api.Auth.SignUp()) {
+            setBody(createSimpleRequest(cookieSession = true))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(AuthTokens(accessToken = "access", refreshToken = null), response.body<AuthTokens>())
+        val cookie = requireNotNull(response.refreshTokenCookie())
+        assertEquals("refresh", cookie.value)
+        assertTrue(cookie.isLimitedToRefresh())
+    }
+
+    @Test
+    fun `should keep the refresh token in the body and set no cookie without a cookie session`() = routeTest {
+        given()
+        val useCase: FinishRegistration = mockk()
+        coEvery { useCase.invoke(any(), any()) } returns Result.success(AuthTokens.stub(refreshToken = "refresh"))
+        setupApplication(
+            diModule = module {
+                single<FinishRegistration> { useCase }
+            },
+            routeUnderTest = { registration() },
+        )
+
+        whenn()
+        val response = createTestClient().post(AuthRouting.Api.Auth.SignUp()) {
+            setBody(createSimpleRequest(cookieSession = false))
+        }
+
+        then()
+        assertEquals("refresh", response.body<AuthTokens>().refreshToken)
+        assertNull(response.refreshTokenCookie())
+    }
 
     @Test
     fun `should pass the accepted legal documents to sign-up`() = routeTest {

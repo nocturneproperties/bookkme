@@ -18,16 +18,18 @@ internal fun Route.logOut() {
          * Sign Out
          *
          * Summary: Sign Out
-         * Description: Mark user as signed out
+         * Description: Sign the calling device out and expire the refresh token cookie of a browser session (the request needs no cookie for that)
          * Tag: auth
          * Security: jwt
-         * Response: 200 application/x-protobuf Success
+         * Response: 204 application/x-protobuf Signed out
          * See: docs/operations/authorization/sign-out.md
          */
         delete<Api.Auth.SignOut> {
             val principal = requireNotNull(call.principal<AppPrincipal>())
             val signOut by application.injectScoped<SignOut>(AuthScope)
-            call.respondWith(signOut(principal.deviceId))
+            val result = signOut(principal.deviceId).onSuccess { RefreshTokenCookie.expire(call) }
+
+            call.respondWith(result)
         }
     }
 }

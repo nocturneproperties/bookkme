@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, and refuses to join a business while one's own account deletion is scheduled.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled and lets the web app keep a browser session in a cookie.
 
 ### Clients
 
@@ -26,6 +26,9 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - The personal data export lists `leavesAt` (field 12) on each employment, and the business data export on each employee.
 - `PUT /api/business/{businessId}/employee/{id}/suspension` refuses to suspend an employee who has scheduled appointments or pending requests starting later with 422 `BUSINESS_EMPLOYEE_HAS_UPCOMING_BOOKINGS` (200063); move them with `POST /api/appointments/reassign/{businessId}` first. Reinstating is unchanged.
 - `POST /api/business/employee_invitation/redeem` refuses a user whose account deletion is scheduled with 422 `BUSINESS_JOIN_ACCOUNT_DELETION_SCHEDULED` (200064), and the invitation stays usable; the app can tell the user to cancel the deletion first.
+- Passkey sign-in and sign-up take `cookieSession` (`VerifySignInRequest` field 4, `VerifyAccountCreationRequest` field 8); when true, the refresh token comes back only as an `HttpOnly; Secure; SameSite=Strict` cookie `__Secure-refresh_token` on `Path=/api/auth/refresh`, and `AuthTokens.refreshToken` is left out of the body.
+- `POST /api/auth/refresh` reads that cookie when no `Authorization` header is sent, rotates it, and expires it on 401; the web app must refresh under a cross-tab lock, since two tabs sending the same cookie look like a reused token and sign the device out.
+- `DELETE /api/auth/session` now also expires the refresh token cookie; Telegram sign-in, demo routes and the mobile apps are unchanged.
 
 ### Services
 

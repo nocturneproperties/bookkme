@@ -29,6 +29,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.koin.dsl.module
 
@@ -63,6 +64,7 @@ internal class TelegramSignInTest {
         then()
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals(tokens, response.body<AuthTokens>())
+        assertNull(response.refreshTokenCookie())
         coVerify(exactly = 1) { useCase.invoke(request, Language.UK) }
     }
 

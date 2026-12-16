@@ -10,7 +10,10 @@ device that no longer exists (deleted after 30 days of inactivity) answers
 success and announces nothing, and so does a device that is already signed
 out, so a retried sign-out can't clear a push token registered in between.
 Only the device row is locked, not the account, so signing out doesn't wait
-on sign-ins or refreshes on the account's other devices.
+on sign-ins or refreshes on the account's other devices. Every successful
+answer expires the browser's refresh token cookie
+(`Max-Age=0` on `Path=/api/auth/refresh`), which needs no cookie in the
+request: a mobile app just ignores the header.
 
 ```mermaid
 flowchart TD
@@ -18,7 +21,7 @@ flowchart TD
     Auth -- No --> R401([401 Unauthorized])
     Auth -- Yes --> Tx[[Begin transaction]]
     Tx --> Lock[DeviceDataSource.getDeviceByIdForUpdate principal.deviceId - locks the device row first]
-    Lock -- device absent --> R200([200 Success])
+    Lock -- device absent --> R200([204 + Set-Cookie expiring the refresh token cookie])
     Lock -- found --> SignedIn{device.isSignedIn?}
     SignedIn -- No --> R200
     SignedIn -- Yes --> Delete[DeviceDataSource.deleteTokenFromDevice deviceId]

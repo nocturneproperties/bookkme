@@ -7,6 +7,12 @@ Verifies the assertion produced against the challenge from `GET
 new or just refreshes its language if it already signed in before — either
 way a token pair is minted for it.
 
+With `cookieSession` set (the web app outside Telegram), the route puts the
+refresh token in a `__Secure-refresh_token` cookie instead of the body:
+`HttpOnly; Secure; SameSite=Strict; Path=/api/auth/refresh`, `Max-Age` until
+the token expires, no `Domain`. The body then carries only the access token.
+A failed sign-in sets no cookie. [Sign-up](sign-up.md) does the same.
+
 ```mermaid
 flowchart TD
     Start([POST /api/auth/sign_in]) --> Tx[[Begin transaction]]
@@ -21,7 +27,9 @@ flowchart TD
     UpdateLang --> LangEvt[eventProducer.send AuthEvent.DeviceLanguageUpdated authId deviceUuid language]
     DeviceCreatedEvt --> GenToken[GenerateAuthToken InitialAuthentication ownerId deviceUuid - also AccountDataSource.recordActivity]
     LangEvt --> GenToken
-    GenToken --> R200([200 AuthTokens])
+    GenToken --> Cookie{cookieSession?}
+    Cookie -- No --> R200([200 AuthTokens])
+    Cookie -- Yes --> R200c([200 AuthTokens without refreshToken + Set-Cookie refresh token])
 ```
 
 **Consumed by:** `AuthEvent.DeviceCreated` → [notifications: mirror the new

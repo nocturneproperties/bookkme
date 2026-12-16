@@ -9,6 +9,7 @@ data class VerifySignInRequest(
     @ProtoNumber(1) override val requestId: String,
     @ProtoNumber(2) override val publicKeyCredentialJson: String,
     @ProtoNumber(3) val deviceInfo: DeviceInfo,
+    @ProtoNumber(4) val cookieSession: Boolean = false,
 ) : FinishAssertionRequest {
     @Serializable
     data class DeviceInfo(

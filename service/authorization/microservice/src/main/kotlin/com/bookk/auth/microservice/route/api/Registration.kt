@@ -40,7 +40,7 @@ internal fun Route.registration() {
      * Validate passkey data
      *
      * Summary: Validate passkey data
-     * Description: Validate passkey data from native credentials API together with the emailed code (verificationId and emailCode from the sign up challenge), and create the account with the verified address. userInfo.email is ignored. userInfo.name is the user's full name in one field, split at the first space into the first name and the last name, which may be empty or a single letter. acceptedDocuments must name the version in effect of every published legal document (GET /api/user/legal), and is recorded with the new account.
+     * Description: Validate passkey data from native credentials API together with the emailed code (verificationId and emailCode from the sign up challenge), and create the account with the verified address. userInfo.email is ignored. userInfo.name is the user's full name in one field, split at the first space into the first name and the last name, which may be empty or a single letter. acceptedDocuments must name the version in effect of every published legal document (GET /api/user/legal), and is recorded with the new account. With cookieSession set, the refresh token comes back only in the __Secure-refresh_token cookie, as on sign-in.
      * Tag: auth
      * Body: application/x-protobuf [com.bookk.auth.domain.api.registration.entity.VerifyAccountCreationRequest] User parameters
      * Response: 200 application/x-protobuf [com.bookk.auth.domain.api.token.entity.AuthTokens] User has been created
@@ -52,6 +52,6 @@ internal fun Route.registration() {
         val info = call.receive<VerifyAccountCreationRequest>()
         val language = Language.fromAcceptLanguage(call.request.headers[HttpHeaders.AcceptLanguage])
         val finishRegistration by application.injectScoped<FinishRegistration>(AuthScope)
-        call.respondWith(finishRegistration(info, language))
+        call.respondWithSession(finishRegistration(info, language), info.cookieSession)
     }
 }

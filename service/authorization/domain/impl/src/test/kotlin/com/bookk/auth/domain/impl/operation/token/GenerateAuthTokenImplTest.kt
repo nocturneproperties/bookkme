@@ -165,6 +165,23 @@ internal class GenerateAuthTokenImplTest {
     }
 
     @Test
+    fun `should return when the new refresh token expires`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val refreshToken = OpaqueRefreshToken.generate()
+        val demoExpiresAt = Clock.System.now() + 10.days
+        val deviceRecord = device(refreshToken.toSafe(), demoExpiresAt = demoExpiresAt)
+        fixture.stubRefreshOf(deviceRecord, refreshToken)
+        coEvery { fixture.tokenIssuer.issue(any(), any()) } returns "access-token"
+
+        whenn()
+        val tokens = fixture.sut.invoke(Source.RefreshToken(refreshToken.token)).getOrThrow()
+
+        then()
+        assertEquals(demoExpiresAt + DemoAccountPolicy.UPGRADE_GRACE_PERIOD, tokens.refreshTokenExpiresAt)
+    }
+
+    @Test
     fun `should publish DeviceSignedOut when a rotated-out refresh token is replayed`() = runUnitTest {
         given()
         val fixture = SutFixture()
