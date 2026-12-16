@@ -63,7 +63,7 @@ configs:
     name: loki_security_rules_cfg-v1
     file: loki/security_rules.yml
   loki_certificate_rules_cfg:
-    name: loki_certificate_rules_cfg-v1
+    name: loki_certificate_rules_cfg-v2
     file: loki/certificate_rules.yml
   alloy_cfg:
     name: alloy_cfg-v3

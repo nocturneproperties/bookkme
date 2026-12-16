@@ -1,27 +1,13 @@
 [
   {
-    "relation" : [
+    "relation": [
       "delegate_permission/common.handle_all_urls",
       "delegate_permission/common.get_login_creds"
     ],
-    "target" : {
-      "namespace" : "android_app",
-      "package_name" : "me.bookk.android",
-      "sha256_cert_fingerprints" : [
-        "97:AD:F3:D9:4A:18:98:29:A8:27:65:7C:67:D0:9F:03:13:E4:6E:17:7B:22:36:6F:52:B8:A1:BA:C5:DD:B7:5D",
-        "38:22:17:05:94:BF:35:B5:63:ED:1A:FC:4D:27:2D:6E:B3:06:97:1A:0C:C9:9D:30:97:A6:A3:55:AE:D8:AF:2E"
-      ]
-    }
-  },
-  {
-    "relation" : [
-      "delegate_permission/common.handle_all_urls",
-      "delegate_permission/common.get_login_creds"
-    ],
-    "target" : {
-      "namespace" : "android_app",
-      "package_name" : "me.bookk.android.dev",
-      "sha256_cert_fingerprints" : [
+    "target": {
+      "namespace": "android_app",
+      "package_name": "me.bookk.android",
+      "sha256_cert_fingerprints": [
         "97:AD:F3:D9:4A:18:98:29:A8:27:65:7C:67:D0:9F:03:13:E4:6E:17:7B:22:36:6F:52:B8:A1:BA:C5:DD:B7:5D",
         "38:22:17:05:94:BF:35:B5:63:ED:1A:FC:4D:27:2D:6E:B3:06:97:1A:0C:C9:9D:30:97:A6:A3:55:AE:D8:AF:2E"
       ]
