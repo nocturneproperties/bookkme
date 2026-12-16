@@ -11,6 +11,7 @@ import com.bookk.appointments.domain.api.operation.DeclineAppointmentRequest
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequest
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequestHistory
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequests
+import com.bookk.appointments.domain.api.operation.GetBookingConflicts
 import com.bookk.appointments.domain.api.operation.UpdateAppointmentRequest
 import com.bookk.appointments.domain.api.operation.WithdrawAppointmentRequest
 import com.bookk.appointments.domain.impl.di.AppointmentsScope
@@ -55,6 +56,26 @@ fun Routing.requests() {
             )
 
             call.respondWith(getHistory(principal.userId, it.businessId, filter, it.limit, it.cursor))
+        }
+
+        /**
+         * Get booking conflicts
+         *
+         * Summary: Get booking conflicts
+         * Description: Get one page of the business's pending requests that can't be approved as they are, because a scheduled appointment of the same employee takes their time. A request is blocked when it ends after now and an appointment's time intersects it, widened by the business's break between appointments, the rule approval checks; two pending requests at the same time are not a conflict. Each conflict carries the request and every scheduled appointment blocking it, ordered by start, and conflicts are ordered by the request's start. Pass employeeId for one employee's requests, limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same employeeId; the last page has no nextCursor
+         * Tag: appointment
+         * Security: jwt
+         * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.BookingConflictPage] Page of booking conflicts
+         * Response: 401 application/x-protobuf Authentication required
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller has no appointments view permission in this business, or the business doesn't take appointments
+         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Booking conflicts errors<br>PAGE_LIMIT_INVALID (900003) Page limit must be from 1 to 100<br>PAGE_CURSOR_INVALID (900004) Page cursor is invalid, start from the first page
+         */
+        get<Api.Appointment.RequestConflicts> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val getConflicts by application.injectScoped<GetBookingConflicts>(AppointmentsScope)
+
+            call.respondWith(getConflicts(principal.userId, it.businessId, it.employeeId, it.limit, it.cursor))
         }
 
         /**

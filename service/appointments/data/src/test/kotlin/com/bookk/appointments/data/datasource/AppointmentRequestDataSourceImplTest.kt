@@ -3,8 +3,13 @@ package com.bookk.appointments.data.datasource
 import com.bookk.appointments.data.orm.table.AppointmentBusinessTable
 import com.bookk.appointments.data.orm.table.AppointmentRequestServicesTable
 import com.bookk.appointments.data.orm.table.AppointmentRequestTable
+import com.bookk.appointments.data.orm.table.AppointmentServicesTable
+import com.bookk.appointments.data.orm.table.AppointmentTable
 import com.bookk.appointments.data.orm.table.DayOffsTable
+import com.bookk.appointments.data.orm.table.PriceAdjustmentServicesTable
+import com.bookk.appointments.data.orm.table.PriceAdjustmentTable
 import com.bookk.appointments.data.orm.table.WorkingHoursTable
+import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
@@ -37,6 +42,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -53,9 +59,16 @@ internal class AppointmentRequestDataSourceImplTest {
             DayOffsTable,
             AppointmentRequestTable,
             AppointmentRequestServicesTable,
+            AppointmentTable,
+            AppointmentServicesTable,
+            PriceAdjustmentTable,
+            PriceAdjustmentServicesTable,
         )
         val cacheClient = InMemoryCacheClient()
         val sut = AppointmentRequestDataSourceImpl(cacheClient, testSnapshotCipher())
+        val appointmentSut = AppointmentDataSourceImpl(testSnapshotCipher())
+        val now = Instant.parse("2030-06-03T08:00:00Z")
+        val morning = Instant.parse("2030-06-03T10:00:00Z")
         val subscriptionSut = AppointmentSubscriptionDataSourceImpl()
         lateinit var businessId: Uuid
 
@@ -70,6 +83,28 @@ internal class AppointmentRequestDataSourceImplTest {
             date: Instant = Instant.fromEpochMilliseconds(0),
             employee: EmployeeSnapshot = EmployeeSnapshot.stub(),
         ) = AppointmentRequest.stub(initiatorUserId = userId, businessId = businessId, date = date, employee = employee)
+
+        suspend fun createRequest(
+            date: Instant,
+            employee: EmployeeSnapshot = EmployeeSnapshot.stub(),
+        ): AppointmentRequest {
+            return suspendTransaction { sut.create(buildRequest(date = date, employee = employee)) }
+        }
+
+        suspend fun schedule(date: Instant, employee: EmployeeSnapshot): Appointment {
+            return suspendTransaction { appointmentSut.create(buildRequest(date = date, employee = employee)) }
+        }
+
+        suspend fun blockedPage(
+            employeeId: Uuid? = null,
+            gap: Duration = Duration.ZERO,
+            limit: Int = 10,
+            after: PageCursor? = null,
+        ): Page<AppointmentRequest> {
+            return suspendTransaction {
+                sut.getBlockedPage(businessId, employeeId, endingAfter = now, gap, pageRequest(limit, after))
+            }
+        }
     }
 
     @Test
@@ -1546,5 +1581,125 @@ internal class AppointmentRequestDataSourceImplTest {
 
         then()
         assertEquals(created.employee, suspendTransaction { fixture.sut.get(created.id) }?.employee)
+    }
+
+    @Test
+    fun `should page the pending requests overlapping a scheduled appointment of their employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        fixture.schedule(fixture.morning, employee)
+        val blocked = fixture.createRequest(fixture.morning + 15.minutes, employee)
+        fixture.createRequest(fixture.morning + 15.minutes)
+        fixture.createRequest(fixture.morning + 30.minutes, employee)
+        val cancelled = fixture.schedule(fixture.morning + 3.hours, employee)
+        suspendTransaction { fixture.appointmentSut.cancel(cancelled.id, "Client called") }
+        fixture.createRequest(fixture.morning + 3.hours, employee)
+
+        whenn()
+        val page = fixture.blockedPage()
+
+        then()
+        assertEquals(listOf(blocked.id), page.items.map { it.id })
+        assertNull(page.next)
+    }
+
+    @Test
+    fun `should count a scheduled appointment within the break around a request as blocking`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        fixture.schedule(fixture.morning, employee)
+        val withinBreak = fixture.createRequest(fixture.morning + 40.minutes, employee)
+        fixture.createRequest(fixture.morning + 45.minutes, employee)
+        val endingWithinBreak = fixture.createRequest(fixture.morning - 40.minutes, employee)
+        fixture.createRequest(fixture.morning - 45.minutes, employee)
+
+        whenn()
+        val page = fixture.blockedPage(gap = 15.minutes)
+
+        then()
+        assertEquals(listOf(endingWithinBreak.id, withinBreak.id), page.items.map { it.id })
+    }
+
+    @Test
+    fun `should not page answered, ended or other businesses' requests as blocked`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        fixture.schedule(fixture.now - 1.hours, employee)
+        fixture.schedule(fixture.morning, employee)
+        fixture.createRequest(fixture.now - 1.hours, employee)
+        val declined = fixture.createRequest(fixture.morning, employee)
+        suspendTransaction { fixture.sut.decline(declined.id, "Fully booked") }
+        val otherBusiness = BusinessSnapshot.stub()
+        suspendTransaction { fixture.subscriptionSut.attachBusiness(otherBusiness) }
+        val ofOtherBusiness = fixture.buildRequest(date = fixture.morning, employee = employee)
+        suspendTransaction { fixture.sut.create(ofOtherBusiness.copy(businessId = otherBusiness.id)) }
+
+        whenn()
+        val page = fixture.blockedPage()
+
+        then()
+        assertTrue(page.items.isEmpty())
+    }
+
+    @Test
+    fun `should page one employee's blocked requests when filtered by employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        val other = EmployeeSnapshot.stub()
+        fixture.schedule(fixture.morning, employee)
+        fixture.schedule(fixture.morning, other)
+        val ofEmployee = fixture.createRequest(fixture.morning, employee)
+        fixture.createRequest(fixture.morning, other)
+
+        whenn()
+        val page = fixture.blockedPage(employeeId = employee.id)
+
+        then()
+        assertEquals(listOf(ofEmployee.id), page.items.map { it.id })
+    }
+
+    @Test
+    fun `should page blocked requests soonest first and continue after the cursor`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        val starts = listOf(0, 2, 4).map { fixture.morning + it.hours }
+        starts.forEach { fixture.schedule(it, employee) }
+        val blocked = starts.reversed().map { fixture.createRequest(it, employee) }.reversed()
+
+        whenn()
+        val first = fixture.blockedPage(limit = 2)
+        val second = fixture.blockedPage(limit = 2, after = first.next)
+
+        then()
+        assertEquals(blocked.take(2).map { it.id }, first.items.map { it.id })
+        assertEquals(PageCursor(after = blocked[1].date, id = blocked[1].id), first.next)
+        assertEquals(listOf(blocked[2].id), second.items.map { it.id })
+        assertNull(second.next)
+    }
+
+    @Test
+    fun `should load the blocked requests with their services`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val employee = EmployeeSnapshot.stub()
+        fixture.schedule(fixture.morning, employee)
+        val blocked = fixture.createRequest(fixture.morning, employee)
+
+        whenn()
+        val page = fixture.blockedPage()
+
+        then()
+        assertEquals(blocked.services, page.items.single().services)
     }
 }

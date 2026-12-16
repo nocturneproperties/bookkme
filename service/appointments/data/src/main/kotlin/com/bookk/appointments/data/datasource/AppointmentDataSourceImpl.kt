@@ -38,6 +38,7 @@ import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
+import org.jetbrains.exposed.v1.core.compoundOr
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
@@ -56,6 +57,7 @@ import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -200,6 +202,38 @@ internal class AppointmentDataSourceImpl(
                     end = it[AppointmentTable.dateEnd],
                 )
             }
+    }
+
+    override suspend fun getBlocking(
+        businessId: Uuid,
+        requests: Collection<AppointmentRequest>,
+        gap: Duration,
+    ): List<Appointment> {
+        if (requests.isEmpty()) return emptyList()
+        return dbQuery {
+            AppointmentEntity.find { scheduledBlocking(businessId, requests, gap) }
+                .orderBy(AppointmentTable.dateStart to SortOrder.ASC, AppointmentTable.id to SortOrder.ASC)
+                .toList()
+                .withDetails()
+                .decrypted()
+        }
+    }
+
+    private fun scheduledBlocking(
+        businessId: Uuid,
+        requests: Collection<AppointmentRequest>,
+        gap: Duration,
+    ): Op<Boolean> {
+        val aroundAnyRequest = requests.map { blocking(it, gap) }.compoundOr()
+        return (AppointmentTable.businessId eq businessId)
+            .and(AppointmentTable.status eq AppointmentStatus.SCHEDULED)
+            .and(aroundAnyRequest)
+    }
+
+    private fun blocking(request: AppointmentRequest, gap: Duration): Op<Boolean> {
+        return (AppointmentTable.employeeId eq request.employee.id)
+            .and(AppointmentTable.dateStart less request.dateEnd + gap)
+            .and(AppointmentTable.dateEnd greater request.date - gap)
     }
 
     override suspend fun create(request: AppointmentRequest): Appointment = dbQuery {

@@ -3,6 +3,7 @@ package com.bookk.appointments.domain.api.entity
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -48,6 +49,11 @@ data class AppointmentRequest(
     fun bookingDiffersFrom(other: AppointmentRequest): Boolean {
         val movesEmployee = employee.id != other.employee.id
         return movesEmployee || date != other.date || servicesDifferFrom(other)
+    }
+
+    fun isBlockedBy(appointment: Appointment, gap: Duration): Boolean {
+        val sameEmployee = appointment.employee.id == employee.id
+        return sameEmployee && appointment.date < dateEnd + gap && appointment.dateEnd > date - gap
     }
 
     fun servicesDifferFrom(other: AppointmentRequest): Boolean {
