@@ -10,23 +10,31 @@ import kotlin.uuid.Uuid
 internal class MasterKey private constructor(val version: Int, private val key: SecretKey) {
 
     fun wrap(subjectId: Uuid, subjectKey: SecretKey): ByteArray {
-        val iv = ByteArray(IV_LENGTH_BYTES).also(random::nextBytes)
-        return iv + AesGcm.seal(key, iv, subjectKey.encoded, associatedData(subjectId))
+        return seal(subjectId, subjectKey.encoded, context = ByteArray(0))
     }
 
     fun unwrap(stored: StoredSubjectKey.Live): SecretKey {
-        check(stored.masterKeyVersion == version) {
-            val storedVersion = stored.masterKeyVersion
-            "The key of subject ${stored.subjectId} is wrapped by master key version $storedVersion, not $version"
-        }
-        val iv = stored.wrappedKey.copyOfRange(0, IV_LENGTH_BYTES)
-        val sealed = stored.wrappedKey.copyOfRange(IV_LENGTH_BYTES, stored.wrappedKey.size)
-        return SecretKeySpec(AesGcm.open(key, iv, sealed, associatedData(stored.subjectId)), ALGORITHM)
+        val plain = open(stored.subjectId, stored.masterKeyVersion, stored.wrappedKey, context = ByteArray(0))
+        return SecretKeySpec(plain, ALGORITHM)
     }
 
-    private fun associatedData(subjectId: Uuid): ByteArray {
+    fun seal(ownerId: Uuid, plain: ByteArray, context: ByteArray): ByteArray {
+        val iv = ByteArray(IV_LENGTH_BYTES).also(random::nextBytes)
+        return iv + AesGcm.seal(key, iv, plain, associatedData(ownerId, context))
+    }
+
+    fun open(ownerId: Uuid, wrappedVersion: Int, wrapped: ByteArray, context: ByteArray): ByteArray {
+        check(wrappedVersion == version) {
+            "The key of $ownerId is wrapped by master key version $wrappedVersion, not $version"
+        }
+        val iv = wrapped.copyOfRange(0, IV_LENGTH_BYTES)
+        val sealed = wrapped.copyOfRange(IV_LENGTH_BYTES, wrapped.size)
+        return AesGcm.open(key, iv, sealed, associatedData(ownerId, context))
+    }
+
+    private fun associatedData(ownerId: Uuid, context: ByteArray): ByteArray {
         val versionBytes = ByteBuffer.allocate(Int.SIZE_BYTES).putInt(version).array()
-        return subjectId.toByteArray() + versionBytes
+        return ownerId.toByteArray() + versionBytes + context
     }
 
     companion object {

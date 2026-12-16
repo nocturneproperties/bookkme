@@ -1,10 +1,12 @@
 package library.encryption.impl.di
 
 import library.encryption.BlindIndex
+import library.encryption.KeyWrapper
 import library.encryption.MissingKeys
 import library.encryption.SubjectKeys
 import library.encryption.impl.HmacBlindIndex
 import library.encryption.impl.MasterKey
+import library.encryption.impl.MasterKeyWrapper
 import library.encryption.impl.MeteredMissingKeys
 import library.encryption.impl.SubjectKeyDataSource
 import library.encryption.impl.SubjectKeysImpl
@@ -25,6 +27,13 @@ fun ScopeDSL.subjectKeys(keySchema: String, environment: (String) -> String? = S
     }
     blindIndex(environment)
     scoped<MissingKeys> { MeteredMissingKeys(get()) }
+}
+
+fun ScopeDSL.keyWrapper(purpose: String, environment: (String) -> String? = System::getenv) {
+    scoped<KeyWrapper> {
+        val masterKey = environment.parse(MASTER_KEY) { MasterKey.fromBase64(MASTER_KEY_VERSION, it) }
+        MasterKeyWrapper(masterKey, purpose)
+    }
 }
 
 fun ScopeDSL.blindIndex(environment: (String) -> String? = System::getenv) {
