@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, and stops sending every push twice to a phone that got a new device id.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, stops sending every push twice to a phone that got a new device id, and moves prod's API and passkeys to `app.bookkme.com` and `bookkme.com`.
 
 ### Clients
 
@@ -31,6 +31,8 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - `DELETE /api/auth/session` now also expires the refresh token cookie; Telegram sign-in, demo routes and the mobile apps are unchanged.
 - New route `GET /api/auth/cache_key` returns the caller's device its 256-bit web app cache key (`CacheKey`), created on first request and deleted on that device's sign-out, device deletion and account erasure; a signed-out device answers 404.
 - The personal data export says per device whether a cache key exists (`DeviceExport.cacheKeyStored`, field 4), never the key.
+- Prod's API is served at `https://app.bookkme.com/api/`, for the web app, the native apps and the website alike; `https://bookkme.app/api/` keeps working, without CORS, only until apps released before this version are no longer supported.
+- Prod's passkey relying party is `bookkme.com` (`PasskeyList.rpId`), so passkeys made for `bookkme.app` no longer sign in to prod; a signed-in user adds a new one with `/api/auth/passkey/add` in an app version that uses `bookkme.com`. Dev builds keep `bookkme.app` and call the API at `https://local-app.bookkme.app/api/` over the VPN.
 - `PUT /api/notifications/{deviceUuid}/token` now gets the account's older devices holding the same token (left over from a reinstall or cleared app data) deleted and signed out, so the phone no longer gets every push twice.
 
 ### Services
@@ -57,6 +59,8 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - The BookkMe privacy policy, DPA and record of processing should say that a deleted employee's upcoming appointments stay with the business for reassignment, and that the businesses an employee works for are told when the employee asks to delete their account; update them with this release.
 - Deploy nginx (`make infra tags=nginx`) before the web app uses cookie sessions: `app.` of the website's domain now serves the API routes itself, and the web app must call `/api/` there, never the API domain.
 - The privacy policies don't mention the browser's sign-in cookie or the cache key yet; add them before the web app runs outside Telegram.
+- Release app versions that call `https://app.bookkme.com/api/` and use `bookkme.com` for passkeys (iOS `webcredentials:bookkme.com`; dev builds `bookkme.app` and `local-app.bookkme.app`), and the website on the same API address; older apps keep reaching the API through `bookkme.app` but can't sign in with a passkey.
+- Deploy with `make infra tags=nginx,vpn,monitoring` and then `make deploy v=0.24.0`: nginx moves the API and the `/.well-known/` files, dnsmasq resolves `app.bookkme.app`, and the app takes `bookkme.com` as its domain. Access tokens issued for `bookkme.app` are refused once, and clients refresh.
 
 ## 0.23.0
 

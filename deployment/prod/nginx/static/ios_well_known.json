@@ -3,8 +3,7 @@
     "details": [
       {
         "appIDs": [
-          "HP9WP2QQG8.me.bookk.ios",
-          "HP9WP2QQG8.me.bookk.ios.dev"
+          "HP9WP2QQG8.me.bookk.ios"
         ],
         "paths": [
           "*"
@@ -19,8 +18,7 @@
   },
   "webcredentials": {
     "apps": [
-      "HP9WP2QQG8.me.bookk.ios",
-      "HP9WP2QQG8.me.bookk.ios.dev"
+      "HP9WP2QQG8.me.bookk.ios"
     ]
   }
 }

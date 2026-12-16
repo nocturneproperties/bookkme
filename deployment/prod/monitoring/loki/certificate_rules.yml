@@ -15,10 +15,10 @@ groups:
         expr: |
           sum(count_over_time({stack="nginx", service="acme-sh"} |= `nginx keeps serving its self-signed placeholder` [1h])) > 0
         labels:
-          severity: warning
+          severity: critical
         annotations:
-          summary: "The website has no certificate, nginx serves a self-signed placeholder"
-          description: "acme-sh started but could not issue or deploy the website's certificate, so its domain serves the 30-day self-signed placeholder from wait_for_cert.sh, which Cloudflare refuses in Full (strict) mode. Check that the Cloudflare DNS token has access to the website's zone (Website in deployment/ansible/README.md), then restart acme-sh with 'docker service update --force nginx_acme-sh'."
+          summary: "The website's domain has no certificate, nginx serves a self-signed placeholder"
+          description: "acme-sh started but could not issue or deploy the website's certificate, so its domain, the web app and the API on app. of it serve the 30-day self-signed placeholder from wait_for_cert.sh, which Cloudflare refuses in Full (strict) mode. Check that the Cloudflare DNS token has access to the website's zone (Website in deployment/ansible/README.md), then restart acme-sh with 'docker service update --force nginx_acme-sh'."
 
       - alert: CertificateRenewalNotRunning
         expr: |
