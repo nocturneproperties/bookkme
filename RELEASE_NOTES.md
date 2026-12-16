@@ -52,6 +52,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Release an app version that opens `appointment.changed` on the appointment; older apps show the push but don't open it.
 - Release an app version that shows a leaving employee (`leavesAt`) and opens `employee.leaving` and `employee.staying`; an account deletion asked for before this release is announced with its next reminder, 2 days or 1 day before the deletion.
 - The BookkMe privacy policy, DPA and record of processing should say that a deleted employee's upcoming appointments stay with the business for reassignment, and that the businesses an employee works for are told when the employee asks to delete their account; update them with this release.
+- Deploy nginx (`make infra tags=nginx`) before the web app uses cookie sessions: `app.` of the website's domain now serves the API routes itself, and the web app must call `/api/` there, never the API domain.
 - The privacy policies don't mention the browser's sign-in cookie or the cache key yet; add them before the web app runs outside Telegram.
 
 ## 0.23.0
