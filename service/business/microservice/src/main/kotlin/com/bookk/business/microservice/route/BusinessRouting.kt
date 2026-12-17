@@ -68,6 +68,9 @@ object BusinessRouting {
                 @Resource("/link")
                 class Link(val parent: Id)
 
+                @Resource("/logo")
+                class Logo(val parent: Id, val version: String? = null)
+
                 @Resource("/export")
                 class Export(val parent: Id) {
                     @Resource("/download")

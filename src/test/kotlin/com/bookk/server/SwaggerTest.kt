@@ -90,6 +90,7 @@ internal class SwaggerTest {
                 "post /api/business/bulk",
                 "put /api/business/{id}",
                 "put /api/business/{id}/link",
+                "put /api/business/{id}/logo",
                 "post /api/business/{id}/export",
                 "post /api/business/{businessId}/clients/import",
                 "post /api/business/{businessId}/clients/bulk",

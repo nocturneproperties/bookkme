@@ -34,6 +34,13 @@ internal data class BusinessDataExport(
         val workingHours: List<WorkingHoursExport>,
         val daysOff: List<DayOffExport>,
         val clientDataRetentionMonths: Int,
+        val logo: LogoExport?,
+    )
+
+    @Serializable
+    data class LogoExport(
+        val contentType: String,
+        val base64: String,
     )
 
     @Serializable

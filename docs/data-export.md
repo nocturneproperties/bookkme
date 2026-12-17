@@ -134,7 +134,7 @@ data in one transaction and asks appointments for its part over
 
 | Section | Source | Contents |
 |---|---|---|
-| `business` | business | Name, description, address and location, currency, time zone, contacts (the filled-in socials), working hours and days off, client data retention period |
+| `business` | business | Name, description, address and location, currency, time zone, contacts (the filled-in socials), working hours and days off, client data retention period, the logo with its content type, base64 encoded (`logo`, null without one) |
 | `serviceGroups` | business | Every service group with its services (price, duration, whether available) |
 | `employees` | business | Every employee, the owner included (`role` `OWNER` or `EMPLOYEE`): name and contact details, when they joined, suspension, the services they provide, working hours, days off and permissions per resource |
 | `pendingInvitations` | business | Invitations still waiting, with the employee who sent them (null when they left) and when; never the code |

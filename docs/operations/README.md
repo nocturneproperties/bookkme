@@ -101,6 +101,8 @@ Reactions to cross-service events:
 | `PUT /api/business/{id}` | [Update business](business/update-business.md) |
 | `PUT /api/business/{id}/dashboard` | [Set dashboard business](business/set-dashboard-business.md) |
 | `PUT /api/business/{id}/link` | [Set business link](business/set-business-link.md) |
+| `PUT /api/business/{id}/logo` | [Set business logo](business/set-business-logo.md) |
+| `DELETE /api/business/{id}/logo` | [Remove business logo](business/delete-business-logo.md) |
 | `POST /api/business/{businessId}/clients` | [Create client](business/create-client.md) |
 | `POST /api/business/{businessId}/clients/import` | [Import clients](business/import-clients.md) |
 | `DELETE /api/business/{businessId}/clients/{id}` | [Delete client](business/delete-client.md) |

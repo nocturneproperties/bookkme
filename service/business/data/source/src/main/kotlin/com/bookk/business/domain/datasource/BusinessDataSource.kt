@@ -2,6 +2,7 @@ package com.bookk.business.domain.datasource
 
 import com.bookk.business.domain.api.business.entity.Business
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
+import com.bookk.business.domain.api.business.entity.LogoImage
 import com.bookk.business.domain.api.business.entity.UserBusinesses
 import kotlinx.datetime.TimeZone
 import kotlin.time.Instant
@@ -29,4 +30,7 @@ interface BusinessDataSource {
     suspend fun getUserBusinesses(userId: Uuid): UserBusinesses
     suspend fun deleteDayOffsInThePast()
     suspend fun getClientDataRetentionMonths(): Map<Uuid, Int>
+    suspend fun setLogo(businessId: Uuid, logo: LogoImage)
+    suspend fun deleteLogo(businessId: Uuid)
+    suspend fun getLogo(businessId: Uuid): LogoImage?
 }

@@ -109,3 +109,5 @@ services:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
       - ./certs:/etc/nginx/certs:ro
       - ./well-known:/srv/well-known:ro
+    tmpfs:
+      - /var/cache/nginx/logos:size=160m
