@@ -4,7 +4,9 @@ import com.bookk.appointments.data.orm.table.AppointmentBusinessTable
 import com.bookk.appointments.data.orm.table.AppointmentPermissionGrantsTable
 import com.bookk.appointments.data.orm.table.AppointmentServicesTable
 import com.bookk.appointments.data.orm.table.AppointmentTable
+import com.bookk.appointments.data.orm.table.BusinessDaySummaryDoneTable
 import com.bookk.appointments.data.orm.table.DayOffsTable
+import com.bookk.appointments.data.orm.table.ExtraWorkDaysTable
 import com.bookk.appointments.data.orm.table.PriceAdjustmentServicesTable
 import com.bookk.appointments.data.orm.table.PriceAdjustmentTable
 import com.bookk.appointments.data.orm.table.SentDaySummaryTable
@@ -34,6 +36,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import library.permissions.ResourcePermission
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.jetbrains.exposed.v1.core.eq
@@ -58,6 +61,7 @@ internal class AppointmentReminderDataSourceImplTest {
             AppointmentBusinessTable,
             WorkingHoursTable,
             DayOffsTable,
+            ExtraWorkDaysTable,
             SettingsTable,
             AppointmentTable,
             AppointmentServicesTable,
@@ -66,6 +70,7 @@ internal class AppointmentReminderDataSourceImplTest {
             AppointmentPermissionGrantsTable,
             SentReminderTable,
             SentDaySummaryTable,
+            BusinessDaySummaryDoneTable,
         )
         val sut = AppointmentReminderDataSourceImpl()
         val subscriptionSut = AppointmentSubscriptionDataSourceImpl()
@@ -73,6 +78,7 @@ internal class AppointmentReminderDataSourceImplTest {
         val appointmentSut = AppointmentDataSourceImpl(testSnapshotCipher())
         val permissionSut = AppointmentPermissionDataSourceImpl()
         val start = Instant.parse("2027-03-11T10:00:00Z")
+        val dayOff = DayOffRange(LocalDate(2027, 3, 20), LocalDate(2027, 3, 21))
 
         suspend fun business(
             reminders: List<ReminderOffset> = listOf(ReminderOffset.ONE_DAY),
@@ -392,7 +398,7 @@ internal class AppointmentReminderDataSourceImplTest {
         val second = fixture.business(schedule = Schedule.empty())
 
         whenn()
-        val schedules = suspendTransaction { fixture.sut.getBusinessSchedules(LocalDate(2027, 3, 9)) }
+        val schedules = suspendTransaction { fixture.sut.getBusinessSchedules(LocalDate(2027, 3, 9), fixture.start) }
 
         then()
         assertEquals(
@@ -414,11 +420,29 @@ internal class AppointmentReminderDataSourceImplTest {
         val business = fixture.business(schedule = Schedule().copy(dayOffs = listOf(past, endingThatDay, coming)))
 
         whenn()
-        val schedules = suspendTransaction { fixture.sut.getBusinessSchedules(LocalDate(2027, 3, 9)) }
+        val schedules = suspendTransaction { fixture.sut.getBusinessSchedules(LocalDate(2027, 3, 9), fixture.start) }
 
         then()
         val dayOffs = schedules.single { it.businessId == business.id }.schedule.dayOffs
         assertEquals(setOf(endingThatDay, coming), dayOffs.toSet())
+    }
+
+    @Test
+    fun `should read only extra working days on or after the given day`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val hours = listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0)))
+        val past = ExtraWorkDay(LocalDate(2027, 3, 8), hours)
+        val thatDay = ExtraWorkDay(LocalDate(2027, 3, 9), hours)
+        val coming = ExtraWorkDay(LocalDate(2027, 3, 14), hours)
+        val business = fixture.business(schedule = Schedule().copy(extraWorkDays = listOf(past, thatDay, coming)))
+
+        whenn()
+        val schedules = suspendTransaction { fixture.sut.getBusinessSchedules(LocalDate(2027, 3, 9), fixture.start) }
+
+        then()
+        val extraWorkDays = schedules.single { it.businessId == business.id }.schedule.extraWorkDays
+        assertEquals(setOf(thatDay, coming), extraWorkDays.toSet())
     }
 
     @Test
@@ -518,6 +542,64 @@ internal class AppointmentReminderDataSourceImplTest {
     }
 
     @Test
+    fun `should leave out businesses summarized for a day that has not started yet`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val summarized = fixture.business(schedule = Schedule().copy(dayOffs = listOf(fixture.dayOff)))
+        val summarizedEarlier = fixture.business(schedule = Schedule().copy(dayOffs = listOf(fixture.dayOff)))
+        val waiting = fixture.business()
+        suspendTransaction {
+            fixture.sut.markDaySummarized(listOf(summarized.id), LocalDate(2027, 3, 12), fixture.start + 1.minutes)
+            fixture.sut.markDaySummarized(listOf(summarizedEarlier.id), LocalDate(2027, 3, 11), fixture.start)
+        }
+
+        whenn()
+        val schedules = suspendTransaction { fixture.sut.getBusinessSchedules(LocalDate(2027, 3, 9), fixture.start) }
+
+        then()
+        assertEquals(setOf(summarizedEarlier.id, waiting.id), schedules.map { it.businessId }.toSet())
+        assertEquals(
+            listOf(fixture.dayOff),
+            schedules.single {
+                it.businessId == summarizedEarlier.id
+            }.schedule.dayOffs,
+        )
+    }
+
+    @Test
+    fun `should mark a business summarized for a day only once`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val business = fixture.business()
+        val day = LocalDate(2027, 3, 12)
+        val dayStartsAt = Instant.parse("2027-03-12T00:00:00Z")
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.markDaySummarized(listOf(business.id), day, dayStartsAt)
+            fixture.sut.markDaySummarized(listOf(business.id), day, dayStartsAt)
+        }
+
+        then()
+        val marked = suspendTransaction {
+            BusinessDaySummaryDoneTable.selectAll().map { it[BusinessDaySummaryDoneTable.day] }
+        }
+        assertEquals(listOf(day), marked)
+    }
+
+    @Test
+    fun `should mark nothing for no businesses`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        suspendTransaction { fixture.sut.markDaySummarized(emptyList(), LocalDate(2027, 3, 12), fixture.start) }
+
+        then()
+        assertTrue(suspendTransaction { BusinessDaySummaryDoneTable.selectAll().empty() })
+    }
+
+    @Test
     fun `should claim a day summary only once`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -535,7 +617,7 @@ internal class AppointmentReminderDataSourceImplTest {
     }
 
     @Test
-    fun `should delete claims for appointments and days before the cutoff`() = runUnitTest {
+    fun `should delete claims and summarized days before the cutoff`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val business = fixture.business()
@@ -546,6 +628,8 @@ internal class AppointmentReminderDataSourceImplTest {
             fixture.sut.claimReminder(appointment.id, ReminderKind.CLIENT_ONE_DAY, fixture.start)
             fixture.sut.claimDaySummary(employeeUserId, business.id, LocalDate(2027, 3, 10))
             fixture.sut.claimDaySummary(employeeUserId, business.id, LocalDate(2027, 3, 11))
+            fixture.sut.markDaySummarized(listOf(business.id), LocalDate(2027, 3, 10), fixture.start - 1.days)
+            fixture.sut.markDaySummarized(listOf(business.id), LocalDate(2027, 3, 11), fixture.start)
         }
 
         whenn()
@@ -558,8 +642,12 @@ internal class AppointmentReminderDataSourceImplTest {
         val summaryDays = suspendTransaction {
             SentDaySummaryTable.selectAll().map { it[SentDaySummaryTable.day] }
         }
+        val summarizedDays = suspendTransaction {
+            BusinessDaySummaryDoneTable.selectAll().map { it[BusinessDaySummaryDoneTable.day] }
+        }
         assertEquals(listOf(fixture.start), reminderStarts)
         assertEquals(listOf(LocalDate(2027, 3, 11)), summaryDays)
+        assertEquals(listOf(LocalDate(2027, 3, 11)), summarizedDays)
     }
 
     private fun Schedule.withSortedHours(): Schedule {

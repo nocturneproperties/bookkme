@@ -68,12 +68,14 @@ erDiagram
     BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT : "hosts"
     BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT_REQUEST : "hosts"
     BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT_DAY_OFFS : "has"
+    BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT_EXTRA_WORK_DAY : "opens (cascade delete)"
     BUSINESS_HAS_APPOINTMENTS ||--|| APPOINTMENT_SETTINGS : "configures"
     BUSINESS_HAS_APPOINTMENTS ||--o{ WORKING_HOURS : "has"
     BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT_PERMISSION_GRANTS : "grants"
     BUSINESS_HAS_APPOINTMENTS ||--o{ SAVED_BUSINESS : "saved by clients"
     BUSINESS_HAS_APPOINTMENTS ||--o{ CLIENT_APPOINTMENT_STATS : "counts per client"
     BUSINESS_HAS_APPOINTMENTS ||--o{ EMPLOYEE_DAY_SUMMARY_SENT : "day summaries sent"
+    BUSINESS_HAS_APPOINTMENTS ||--o{ BUSINESS_DAY_SUMMARY_DONE : "days summarized"
     APPOINTMENT ||--o{ APPOINTMENT_REMINDER_SENT : "reminders sent"
     APPOINTMENT ||--o{ APPOINTMENT_SERVICES : "line items"
     APPOINTMENT ||--o| APPOINTMENT_PRICE_ADJUSTMENT : "checkout price"
@@ -220,6 +222,16 @@ erDiagram
         timestamp updatedAt
     }
 
+    APPOINTMENT_EXTRA_WORK_DAY {
+        uuid id PK
+        uuid business_id FK "indexed with date"
+        date date "copy of the business's extra working day, one row per working range"
+        time start_time
+        time end_time
+        timestamp createdAt
+        timestamp updatedAt
+    }
+
     APPOINTMENT_SETTINGS {
         uuid id PK
         uuid business_id FK,UK
@@ -321,6 +333,12 @@ erDiagram
         date day PK "the business-local day summarized; indexed, deleted after a day by appointments-deleteSentReminders"
     }
 
+    BUSINESS_DAY_SUMMARY_DONE {
+        uuid business_id PK,FK "ON DELETE CASCADE"
+        date day PK "the business-local day whose summaries went out; indexed, deleted after a day by appointments-deleteSentReminders"
+        timestamp day_starts_at "start of that day in the business time zone; the business's schedule is not read again until then"
+    }
+
     SHREDDED_SUBJECT {
         uuid subject_id PK "a person whose key in appointments_short_retention was shredded"
         timestamp shredded_at "the first shredding time"
@@ -329,7 +347,7 @@ erDiagram
 
 `SAVED_BUSINESS` lists the businesses a user saved to book again (`POST /api/appointments/businesses/{businessId}`, see [save-business](../operations/appointments/save-business.md)). Only a business that takes appointments can be saved, so every row references its `BUSINESS_HAS_APPOINTMENTS` copy and goes with it when the business is erased. A user saves at most 100 businesses, a soft cap: saves aren't serialized per user, so two at the same moment can end one over it. A repeated save is an `INSERT IGNORE` and keeps the first `saved_at`. Account deletion deletes the user's rows.
 
-`APPOINTMENT_REMINDER_SENT` and `EMPLOYEE_DAY_SUMMARY_SENT` are the claims of the [`appointments-sendReminders` job](../operations/scheduled-jobs.md#appointment-reminders): one `INSERT IGNORE` on the primary key per reminder before its event is written, so a reminder is sent at most once whatever the number of instances or retries. They hold ids and times only and live about a day.
+`APPOINTMENT_REMINDER_SENT` and `EMPLOYEE_DAY_SUMMARY_SENT` are the claims of the [`appointments-sendReminders` job](../operations/scheduled-jobs.md#appointment-reminders): one `INSERT IGNORE` on the primary key per reminder before its event is written, so a reminder is sent at most once whatever the number of instances or retries. `BUSINESS_DAY_SUMMARY_DONE` marks a business whose summaries for a day went out, written in the same transaction, so the job stops reading its schedule until that day starts. They hold ids and times only and live about a day.
 
 `DELETED_USER` records every account whose deletion appointments has handled, the user id and the time only. `AuthEvent.UserDeleted` erases by `client_user_id`, but `BusinessEvent.ClientLinked`, which fills `client_user_id` in after the fact, can arrive after the deletion on its own topic. It reads this table first with a shared lock and erases the rows it links when the account is already gone (see [React to a client getting an account](../operations/appointments/on-client-linked.md)). Both booking paths read it the same way and reject a deleted account. A row is inserted once (`INSERT IGNORE`) and keeps the first deletion time.
 

@@ -3,6 +3,7 @@ package com.bookk.appointments.data.datasource
 import com.bookk.appointments.data.orm.table.AppointmentBusinessTable
 import com.bookk.appointments.data.orm.table.ClientAppointmentStatsTable
 import com.bookk.appointments.data.orm.table.DayOffsTable
+import com.bookk.appointments.data.orm.table.ExtraWorkDaysTable
 import com.bookk.appointments.data.orm.table.WorkingHoursTable
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
@@ -26,6 +27,7 @@ internal class ClientAppointmentStatsDataSourceImplTest {
             AppointmentBusinessTable,
             WorkingHoursTable,
             DayOffsTable,
+            ExtraWorkDaysTable,
             ClientAppointmentStatsTable,
         )
         val sut = ClientAppointmentStatsDataSourceImpl()

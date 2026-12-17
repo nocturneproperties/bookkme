@@ -1,5 +1,6 @@
 package com.bookk.appointments.domain.impl.operation
 
+import com.bookk.appointments.domain.api.entity.BusinessSchedule
 import com.bookk.appointments.domain.api.entity.EmployeeDay
 import com.bookk.appointments.domain.api.entity.ReminderCandidate
 import com.bookk.appointments.domain.api.entity.ReminderKind
@@ -57,28 +58,43 @@ internal class SendRemindersImpl(
             .filter { reminderDataSource.claimReminder(it.appointmentId, kind, it.from) }
     }
 
-    private suspend fun sendDaySummaries(now: Instant): Result<Unit> = inReadCommitted {
-        val dayOffsEndingFrom = now.toLocalDateTime(TimeZone.UTC).date.minus(1, DateTimeUnit.DAY)
-        reminderDataSource.getBusinessSchedules(dayOffsEndingFrom)
+    private suspend fun sendDaySummaries(now: Instant): Result<Unit> {
+        val dueBusinesses = inReadCommitted { dueBusinesses(now) }.getOrElse { return Result.failure(it) }
+
+        val results = dueBusinesses
+            .chunked(DAY_SUMMARY_BATCH)
+            .map { batch ->
+                inReadCommitted { summarize(batch, now) }
+            }
+        return results.firstOrNull { it.isFailure } ?: Result.success(Unit)
+    }
+
+    private suspend fun dueBusinesses(now: Instant): List<BusinessSchedule> {
+        val scheduleDatesFrom = now.toLocalDateTime(TimeZone.UTC).date.minus(1, DateTimeUnit.DAY)
+        return reminderDataSource.getBusinessSchedules(scheduleDatesFrom, now)
             .filter { it.isDaySummaryDue(now) }
+            .sortedBy { it.businessId }
+    }
+
+    private suspend fun summarize(businesses: List<BusinessSchedule>, now: Instant) {
+        val tomorrows = businesses
             .groupBy({ it.timeZone }, { it.businessId })
-            .flatMap { (timeZone, businessIds) -> tomorrowsDays(timeZone, businessIds, now) }
+            .map { (timeZone, businessIds) -> Tomorrow(timeZone, businessIds, now) }
+        tomorrows
+            .flatMap { tomorrowsDays(it) }
             .sortedWith(compareBy({ it.day.employeeUserId }, { it.day.businessId }))
             .filter { reminderDataSource.claimDaySummary(it.day.employeeUserId, it.day.businessId, it.date) }
             .forEach { eventProducer.send(it.summary()) }
+        tomorrows
+            .forEach { reminderDataSource.markDaySummarized(it.businessIds, it.date, it.starts.start) }
     }
 
-    private suspend fun tomorrowsDays(timeZone: TimeZone, businessIds: List<Uuid>, now: Instant): List<ZonedDay> {
-        val localNow = now.toLocalDateTime(timeZone)
-        val tomorrow = localNow.date.plus(1, DateTimeUnit.DAY)
-        val dayAfter = tomorrow.plus(1, DateTimeUnit.DAY)
-        val starts = tomorrow.atStartOfDayIn(timeZone)..<dayAfter.atStartOfDayIn(timeZone)
-        return reminderDataSource.getEmployeeDays(businessIds, tomorrow, starts).map { day ->
-            ZonedDay(day, timeZone, tomorrow)
-        }
+    private suspend fun tomorrowsDays(tomorrow: Tomorrow): List<ZonedDay> {
+        val days = reminderDataSource.getEmployeeDays(tomorrow.businessIds, tomorrow.date, tomorrow.starts)
+        return days.map { ZonedDay(it, tomorrow.timeZone, tomorrow.date) }
     }
 
-    private suspend fun inReadCommitted(block: suspend () -> Unit): Result<Unit> {
+    private suspend fun <T> inReadCommitted(block: suspend () -> T): Result<T> {
         return transactionManager.transaction(TransactionIsolation.READ_COMMITTED, block)
     }
 
@@ -109,6 +125,12 @@ internal class SendRemindersImpl(
         )
     }
 
+    private class Tomorrow(val timeZone: TimeZone, val businessIds: List<Uuid>, now: Instant) {
+        val date: LocalDate = now.toLocalDateTime(timeZone).date.plus(1, DateTimeUnit.DAY)
+        private val dayAfter: LocalDate = date.plus(1, DateTimeUnit.DAY)
+        val starts: OpenEndRange<Instant> = date.atStartOfDayIn(timeZone)..<dayAfter.atStartOfDayIn(timeZone)
+    }
+
     private class ZonedDay(
         val day: EmployeeDay,
         val timeZone: TimeZone,
@@ -125,5 +147,9 @@ internal class SendRemindersImpl(
                 firstStart = day.firstStart,
             )
         }
+    }
+
+    private companion object {
+        const val DAY_SUMMARY_BATCH = 100
     }
 }

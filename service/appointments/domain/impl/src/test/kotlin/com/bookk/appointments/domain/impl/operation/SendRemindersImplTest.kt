@@ -52,10 +52,11 @@ internal class SendRemindersImplTest {
             transactionManager.mockTransaction()
             coEvery { reminderDataSource.getClientReminderCandidates(any(), any()) } returns emptyList()
             coEvery { reminderDataSource.getEmployeeReminderCandidates(any()) } returns emptyList()
-            coEvery { reminderDataSource.getBusinessSchedules(any()) } returns emptyList()
+            coEvery { reminderDataSource.getBusinessSchedules(any(), any()) } returns emptyList()
             coEvery { reminderDataSource.getEmployeeDays(any(), any(), any()) } returns emptyList()
             coEvery { reminderDataSource.claimReminder(any(), any(), any()) } returns true
             coEvery { reminderDataSource.claimDaySummary(any(), any(), any()) } returns true
+            coEvery { reminderDataSource.markDaySummarized(any(), any(), any()) } returns Unit
             coEvery { eventProducer.send(any<AppointmentEvent>(), any()) } coAnswers {
                 sentEvents += firstArg<AppointmentEvent>()
                 sentInTransaction += transactionManager.isInTransaction()
@@ -68,7 +69,7 @@ internal class SendRemindersImplTest {
 
         fun employeeDays(timeZone: TimeZone, vararg days: EmployeeDay, schedule: Schedule = Schedule()) {
             val businessIds = days.map { it.businessId }.distinct()
-            coEvery { reminderDataSource.getBusinessSchedules(any()) } returns businessIds.map {
+            coEvery { reminderDataSource.getBusinessSchedules(any(), any()) } returns businessIds.map {
                 BusinessSchedule.stub(businessId = it, timeZone = timeZone, schedule = schedule)
             }
             coEvery { reminderDataSource.getEmployeeDays(businessIds, any(), any()) } returns days.toList()
@@ -319,7 +320,9 @@ internal class SendRemindersImplTest {
                 workingHours = mapOf(DayOfWeek.WEDNESDAY to listOf(WorkHour(LocalTime(9, 0), LocalTime(20, 0)))),
             ),
         )
-        coEvery { fixture.reminderDataSource.getBusinessSchedules(LocalDate(2027, 3, 9)) } returns listOf(due, notYet)
+        coEvery {
+            fixture.reminderDataSource.getBusinessSchedules(LocalDate(2027, 3, 9), fixture.clock.now)
+        } returns listOf(due, notYet)
 
         whenn()
         fixture.sut()
@@ -350,6 +353,116 @@ internal class SendRemindersImplTest {
         }
         assertEquals(listOf(LocalDate(2027, 3, 11)), fixture.daySummaries().map { it.date })
         assertEquals(listOf(tokyo), fixture.daySummaries().map { it.timeZone })
+        coVerify(exactly = 1) {
+            fixture.reminderDataSource.markDaySummarized(
+                listOf(day.businessId),
+                LocalDate(2027, 3, 11),
+                Instant.parse("2027-03-10T15:00:00Z"),
+            )
+        }
+    }
+
+    @Test
+    fun `should mark every due business summarized for tomorrow, with or without appointments`() = runUnitTest {
+        given()
+        val fixture = SutFixture(now = Instant.parse("2027-03-10T20:00:00Z"))
+        val withAppointments = BusinessSchedule.stub()
+        val withoutAppointments = BusinessSchedule.stub()
+        coEvery {
+            fixture.reminderDataSource.getBusinessSchedules(any(), any())
+        } returns listOf(withAppointments, withoutAppointments)
+        coEvery {
+            fixture.reminderDataSource.getEmployeeDays(any(), any(), any())
+        } returns listOf(EmployeeDay.stub(businessId = withAppointments.businessId))
+
+        whenn()
+        val result = fixture.sut()
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) {
+            fixture.reminderDataSource.markDaySummarized(
+                listOf(withAppointments.businessId, withoutAppointments.businessId).sorted(),
+                LocalDate(2027, 3, 11),
+                Instant.parse("2027-03-11T00:00:00Z"),
+            )
+        }
+    }
+
+    @Test
+    fun `should not mark a business whose summary is not due yet`() = runUnitTest {
+        given()
+        val fixture = SutFixture(now = Instant.parse("2027-03-10T17:59:00Z"))
+        fixture.employeeDays(TimeZone.UTC, EmployeeDay.stub())
+
+        whenn()
+        fixture.sut()
+
+        then()
+        coVerify(exactly = 0) { fixture.reminderDataSource.markDaySummarized(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should summarize the due businesses in batches of a hundred, each in its own transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture(now = Instant.parse("2027-03-10T20:00:00Z"))
+        val businesses = List(250) { BusinessSchedule.stub() }
+        coEvery { fixture.reminderDataSource.getBusinessSchedules(any(), any()) } returns businesses
+        val batches = mutableListOf<List<Uuid>>()
+        coEvery { fixture.reminderDataSource.getEmployeeDays(any(), any(), any()) } coAnswers {
+            batches += firstArg<Collection<Uuid>>().toList()
+            emptyList()
+        }
+
+        whenn()
+        fixture.sut()
+
+        then()
+        assertEquals(businesses.map { it.businessId }.sorted().chunked(100), batches)
+        coVerify(exactly = 6) {
+            fixture.transactionManager.transaction<Any>(TransactionIsolation.READ_COMMITTED, any())
+        }
+    }
+
+    @Test
+    fun `should still summarize the other batches when one fails and then report the failure`() = runUnitTest {
+        given()
+        val fixture = SutFixture(now = Instant.parse("2027-03-10T20:00:00Z"))
+        val businesses = List(150) { BusinessSchedule.stub() }.sortedBy { it.businessId }
+        val failing = businesses.first()
+        val succeeding = businesses.last()
+        val failure = IllegalStateException("database down")
+        coEvery { fixture.reminderDataSource.getBusinessSchedules(any(), any()) } returns businesses
+        coEvery {
+            fixture.reminderDataSource.getEmployeeDays(match { failing.businessId in it }, any(), any())
+        } throws failure
+        coEvery {
+            fixture.reminderDataSource.getEmployeeDays(match { succeeding.businessId in it }, any(), any())
+        } returns listOf(EmployeeDay.stub(businessId = succeeding.businessId))
+
+        whenn()
+        val result = fixture.sut()
+
+        then()
+        assertEquals(failure, result.exceptionOrNull())
+        assertEquals(listOf(succeeding.businessId), fixture.daySummaries().map { it.businessId })
+        coVerify(exactly = 1) { fixture.reminderDataSource.markDaySummarized(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should send no day summary when reading the schedules fails and then report the failure`() = runUnitTest {
+        given()
+        val fixture = SutFixture(now = Instant.parse("2027-03-10T20:00:00Z"))
+        val failure = IllegalStateException("database down")
+        coEvery { fixture.reminderDataSource.getBusinessSchedules(any(), any()) } throws failure
+
+        whenn()
+        val result = fixture.sut()
+
+        then()
+        assertEquals(failure, result.exceptionOrNull())
+        coVerify(exactly = 0) { fixture.reminderDataSource.getEmployeeDays(any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.reminderDataSource.markDaySummarized(any(), any(), any()) }
     }
 
     @Test
@@ -381,7 +494,7 @@ internal class SendRemindersImplTest {
 
         then()
         assertEquals(listOf(true, true), fixture.sentInTransaction)
-        coVerify(exactly = 3) {
+        coVerify(exactly = 4) {
             fixture.transactionManager.transaction<Any>(TransactionIsolation.READ_COMMITTED, any())
         }
     }

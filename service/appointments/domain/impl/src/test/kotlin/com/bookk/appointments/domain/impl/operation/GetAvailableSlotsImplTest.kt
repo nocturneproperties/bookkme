@@ -34,6 +34,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -137,6 +138,41 @@ internal class GetAvailableSlotsImplTest {
         assertEquals(listOf(monday), result.getOrThrow().map { it.date })
         assertEquals(expected, result.getOrThrow().single().slots.map { it.start })
         assertEquals(TimeSlot(monday.at(9), monday.at(10)), result.getOrThrow().single().slots.first())
+    }
+
+    @Test
+    fun `should give starts on an extra working day of both the business and the employee only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val sunday = LocalDate(2099, 6, 7)
+        val nextSunday = LocalDate(2099, 6, 14)
+        val extraSunday = ExtraWorkDay(sunday, hours(9, 11))
+        val weekdays = schedule(mapOf(DayOfWeek.MONDAY to hours(9, 12)))
+        fixture.givenBusiness(settings(weekdays.copy(extraWorkDays = listOf(extraSunday))))
+
+        whenn()
+        val result = fixture.slots(sunday, nextSunday)
+
+        then()
+        val days = result.getOrThrow().associate { it.date to it.slots.map { slot -> slot.start } }
+        assertEquals(listOf(0, 15, 30, 45, 60).map { sunday.at(9) + it.minutes }, days.getValue(sunday))
+        assertEquals(emptyList<Instant>(), days.getValue(nextSunday))
+    }
+
+    @Test
+    fun `should give no starts on an extra working day of the business when the employee is off`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val sunday = LocalDate(2099, 6, 7)
+        val weekdays = schedule(mapOf(DayOfWeek.MONDAY to hours(9, 12)))
+        val business = weekdays.copy(extraWorkDays = listOf(ExtraWorkDay(sunday, hours(9, 11))))
+        fixture.givenBusiness(settings(business), employeeSchedule = weekdays)
+
+        whenn()
+        val result = fixture.slots(sunday)
+
+        then()
+        assertEquals(emptyList<TimeSlot>(), result.getOrThrow().single().slots)
     }
 
     @Test
