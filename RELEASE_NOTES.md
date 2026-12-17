@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, stops sending every push twice to a phone that got a new device id, and moves prod's API and passkeys to `app.bookkme.com` and `bookkme.com`.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, stops sending every push twice to a phone that got a new device id, stores a business logo, and moves prod's API and passkeys to `app.bookkme.com` and `bookkme.com`.
 
 ### Clients
 
@@ -34,6 +34,10 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Prod's API is served at `https://app.bookkme.com/api/`, for the web app, the native apps and the website alike; `https://bookkme.app/api/` keeps working, without CORS, only until apps released before this version are no longer supported.
 - Prod's passkey relying party is `bookkme.com` (`PasskeyList.rpId`), so passkeys made for `bookkme.app` no longer sign in to prod; a signed-in user adds a new one with `/api/auth/passkey/add` in an app version that uses `bookkme.com`. Dev builds keep `bookkme.app` and call the API at `https://local-app.bookkme.app/api/` over the VPN.
 - `PUT /api/notifications/{deviceUuid}/token` now gets the account's older devices holding the same token (left over from a reinstall or cleared app data) deleted and signed out, so the phone no longer gets every push twice.
+- New routes `PUT /api/business/{id}/logo` (body `BusinessLogoRequest`) and `DELETE /api/business/{id}/logo` set, replace and remove the business's logo, with the business update grant; the server stores a re-encoded copy without the file's metadata.
+- The logo must be a square PNG or JPEG of at most 256×256 px and 200 KB, otherwise 422 `BUSINESS_LOGO_FILE_TOO_LARGE` (200065), `BUSINESS_LOGO_FORMAT_UNSUPPORTED` (200066), `BUSINESS_LOGO_NOT_SQUARE` (200067) or `BUSINESS_LOGO_DIMENSIONS_TOO_LARGE` (200068).
+- `Business` has `logo` (field 17, `BusinessLogo` with `path` and `version`), null without a logo; `GET` on that path serves the image to anyone without sign-in, cacheable for good while the version matches, and answers 404 `BUSINESS_LOGO_NOT_FOUND` (200069) when there is none.
+- The business data export carries the logo, base64 encoded, in `business.logo`.
 
 ### Services
 
@@ -43,7 +47,8 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - New event `appointment.changed`, sent by appointments when an upcoming appointment gets a new time or other services and consumed by notifications.
 - Appointments migration `V17` adds `appointment.employee_removed_at`, `appointment_request.employee_removed_at`, `appointment_request.edited_at` and the index `appointment_request_pending`.
 - New events `business.employee_leaving` and `business.employee_staying`, sent by business and consumed by notifications; business now also consumes `auth.account_deletion_scheduled` and `auth.account_deletion_cancelled`.
-- Business migration `V25` adds `employee.leaves_at`.
+- Business migration `V25` adds `employee.leaves_at`, `business.logo_version` and the table `business_logo` (each logo up to about 260 KB, deleted with its business), which is not on NocoDB yet.
+- nginx gets a new `limit_req` zone `business_logo` (60/min per address, burst 100) on `/api/business/{id}/logo`, answering 429 past it.
 - Authorization migration `V7` adds the table `device_cache_key`, which stores each key wrapped by the master key and is kept off NocoDB.
 - The authorization service now needs `APPLICATION_SUBJECT_MASTER_KEY`; the monolith already has it, a standalone authorization service must be given it.
 - New event `notifications.device_replaced`, sent by notifications and consumed by authorization, which deletes the device and sends `auth.device_deleted`.
@@ -56,6 +61,8 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Release an app version that shows appointments and requests without an employee and opens the new push; older apps show them with an empty employee name.
 - Release an app version that opens `appointment.changed` on the appointment; older apps show the push but don't open it.
 - Release an app version that shows a leaving employee (`leavesAt`) and opens `employee.leaving` and `employee.staying`; an account deletion asked for before this release is announced with its next reminder, 2 days or 1 day before the deletion.
+- Release app versions that upload and show the business logo (bookkme-client#285); older apps ignore `Business.logo`.
+- nginx now caches logos in a 160M tmpfs and its memory limit rises to 448M, so `make infra tags=nginx` restarts nginx instead of reloading it and drops HTTPS for a few seconds; the self-hosting setup gets the same cache.
 - The BookkMe privacy policy, DPA and record of processing should say that a deleted employee's upcoming appointments stay with the business for reassignment, and that the businesses an employee works for are told when the employee asks to delete their account; update them with this release.
 - Deploy nginx (`make infra tags=nginx`) before the web app uses cookie sessions: `app.` of the website's domain now serves the API routes itself, and the web app must call `/api/` there, never the API domain.
 - The privacy policies don't mention the browser's sign-in cookie or the cache key yet; add them before the web app runs outside Telegram.

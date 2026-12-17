@@ -1,6 +1,7 @@
 package com.bookk.business.data.orm.table
 
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.LogoImage
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.isoDayNumber
 import org.jetbrains.exposed.v1.core.dao.id.UuidTable
@@ -36,6 +37,7 @@ object BusinessTable : UuidTable("business") {
     val maxServiceGroups = integer("max_service_groups").nullable()
     val demo = bool("demo").default(false)
     val scheduleSet = bool("schedule_set").default(false)
+    val logoVersion = varchar("logo_version", LogoImage.VERSION_LENGTH).nullable()
     val createdAt = timestamp("created_at").clientDefault { Clock.System.now() }
     val updatedAt = timestamp("updated_at").clientDefault { Clock.System.now() }
 }

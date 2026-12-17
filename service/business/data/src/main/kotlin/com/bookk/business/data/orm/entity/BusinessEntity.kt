@@ -1,11 +1,14 @@
 package com.bookk.business.data.orm.entity
 
 import com.bookk.business.data.orm.table.BusinessDayOffTable
+import com.bookk.business.data.orm.table.BusinessLogoTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.BusinessWorkingHoursTable
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.BusinessLogo
 import com.bookk.business.domain.api.business.entity.BusinessPermissions
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
+import com.bookk.business.domain.api.business.entity.LogoImage
 import com.bookk.core.data.DecoratorUuidEntityClass
 import kotlinx.datetime.TimeZone
 import library.schedule.Schedule
@@ -14,8 +17,11 @@ import library.schedule.toWorkingDaysMask
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.statements.api.ExposedBlob
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.dao.with
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -39,6 +45,7 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var workingDays by BusinessTable.workingDays
     var demo by BusinessTable.demo
     var scheduleSet by BusinessTable.scheduleSet
+    var logoVersion by BusinessTable.logoVersion
     val workingHours by BusinessWorkingHourEntity referrersOn BusinessWorkingHoursTable.businessId
     val dayOffs by BusinessDayOffEntity referrersOn BusinessDayOffTable.businessId
 
@@ -73,6 +80,7 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         clientDataRetentionMonths = clientDataRetentionMonths,
         demo = demo,
         scheduleSet = scheduleSet,
+        logo = logoVersion?.let { BusinessLogo.of(id.value, it) },
     )
 
     private fun replaceSchedule(schedule: Schedule) {
@@ -138,6 +146,22 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             }
             model.clientDataRetentionMonths?.let { months -> it.clientDataRetentionMonths = months }
             it.updatedAt = updatedAt
+        }
+
+        fun findByIdAndSetLogo(businessId: Uuid, logo: LogoImage?): BusinessEntity? = findByIdAndUpdate(businessId) {
+            it.logoVersion = logo?.version()
+            writeLogo(businessId, logo)
+        }
+
+        private fun writeLogo(businessId: Uuid, logo: LogoImage?) {
+            BusinessLogoTable.deleteWhere { BusinessLogoTable.businessId eq businessId }
+            logo?.let { image ->
+                BusinessLogoTable.insert {
+                    it[this.businessId] = businessId
+                    it[format] = image.format
+                    it[this.image] = ExposedBlob(image.bytes)
+                }
+            }
         }
     }
 }

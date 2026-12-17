@@ -22,12 +22,13 @@
 - **No probing.** A resource the caller may not see answers 404, the same as one that does not exist, so its existence is not revealed.
 - **Business boundaries.** Every write is limited to the business the caller's permission was checked against, so an id from another business does nothing.
 - **Server-side data.** Prices, durations, names and contact details are looked up on the server from their ids, never taken from what the app sends.
+- **Uploaded logos are re-encoded.** A business logo must be a small square PNG or JPEG, and the server stores a fresh copy of its pixels only, without the file's metadata such as a photo's location. Logos are public: anyone who knows a business's id can download its logo.
 
 **Abuse and replay protection**
 
 - **Idempotency keys** on requests, so a retried request never takes effect twice.
 - **Single-use tokens** that are claimed atomically, so two concurrent requests cannot both use one.
-- **Rate limits** in the nginx configuration for sending and checking email codes, passkey sign-in, business link lookups and creating demo accounts.
+- **Rate limits** in the nginx configuration for sending and checking email codes, passkey sign-in, business link lookups, business logo downloads and creating demo accounts.
 - **Creation limits** on staff, clients, services, businesses, pending booking requests, saved businesses and passkeys, so one account can't fill the database (see [Creation limits](configuration.md#creation-limits)).
 
 **Network**

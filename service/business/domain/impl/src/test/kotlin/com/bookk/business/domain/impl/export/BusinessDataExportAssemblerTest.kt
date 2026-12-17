@@ -2,6 +2,8 @@ package com.bookk.business.domain.impl.export
 
 import com.bookk.business.domain.api.business.entity.Business
 import com.bookk.business.domain.api.business.entity.BusinessPermissions
+import com.bookk.business.domain.api.business.entity.LogoFormat
+import com.bookk.business.domain.api.business.entity.LogoImage
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.export.BusinessClientExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.DayOffExport
@@ -110,6 +112,7 @@ internal class BusinessDataExportAssemblerTest {
             coEvery { employeeDataSource.getEmployees(business.id) } returns emptyList()
             coEvery { exportDataSource.getPendingInvitations(business.id) } returns emptyList()
             coEvery { exportDataSource.getClients(business.id) } returns emptyList()
+            coEvery { businessDataSource.getLogo(business.id) } returns null
             coEvery { exportBusinessAppointments(business.id) } returns Result.success(appointments)
             coEvery { eventProducer.send(any<BusinessEvent.ExportReady>(), any()) } coAnswers
                 { sentEvents += firstArg<BusinessEvent.ExportReady>() }
@@ -140,11 +143,29 @@ internal class BusinessDataExportAssemblerTest {
                 workingHours = listOf(WorkingHoursExport("MONDAY", LocalTime(9, 0), LocalTime(18, 0))),
                 daysOff = listOf(DayOffExport(LocalDate(2026, 12, 31), LocalDate(2027, 1, 1))),
                 clientDataRetentionMonths = 24,
+                logo = null,
             ),
             export.business,
         )
         assertEquals(fixture.business.id, export.businessId)
         assertEquals(fixture.clock.now, export.generatedAt)
+    }
+
+    @Test
+    fun `should export the logo with its content type, base64 encoded`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.businessDataSource.getLogo(fixture.business.id) } coAnswers {
+            fixture.readInTransaction += fixture.transactionManager.isInTransaction()
+            LogoImage(LogoFormat.JPEG, byteArrayOf(1, 2, 3))
+        }
+
+        whenn()
+        val export = fixture.export()
+
+        then()
+        assertEquals(BusinessDataExport.LogoExport("image/jpeg", "AQID"), export.business.logo)
+        assertEquals(listOf(true, true), fixture.readInTransaction)
     }
 
     @Test

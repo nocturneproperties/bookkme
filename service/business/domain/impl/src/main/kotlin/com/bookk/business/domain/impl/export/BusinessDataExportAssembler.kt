@@ -3,6 +3,7 @@ package com.bookk.business.domain.impl.export
 import com.bookk.business.domain.api.business.entity.Business
 import com.bookk.business.domain.api.business.entity.BusinessPermissions
 import com.bookk.business.domain.api.business.entity.BusinessResource
+import com.bookk.business.domain.api.business.entity.LogoImage
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.export.BusinessClientExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.DayOffExport
@@ -25,6 +26,7 @@ import com.bookk.server.business.client.api.event.BusinessEvent
 import kotlinx.serialization.json.Json
 import library.export.DataExportAssembler
 import library.schedule.Schedule
+import kotlin.io.encoding.Base64
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -42,6 +44,7 @@ internal class BusinessDataExportAssembler(
 
     private class OwnData(
         val business: Business,
+        val logo: LogoImage?,
         val groups: List<ServiceGroup>,
         val services: List<Service>,
         val employees: List<Employee>,
@@ -53,6 +56,7 @@ internal class BusinessDataExportAssembler(
         val own = transactionManager.transactionOrThrow {
             OwnData(
                 business = businessDataSource.getBusinessById(ownerId) ?: throw Error.NotFound(),
+                logo = businessDataSource.getLogo(ownerId),
                 groups = serviceDataSource.getServiceGroups(ownerId),
                 services = serviceDataSource.getServices(ownerId),
                 employees = employeeDataSource.getEmployees(ownerId),
@@ -64,7 +68,7 @@ internal class BusinessDataExportAssembler(
             formatVersion = BusinessDataExport.FORMAT_VERSION,
             generatedAt = clock.now(),
             businessId = ownerId,
-            business = own.business.toExport(),
+            business = own.business.toExport(own.logo),
             serviceGroups = own.groups.map { group ->
                 BusinessDataExport.ServiceGroupExport(
                     group.id,
@@ -96,21 +100,28 @@ internal class BusinessDataExportAssembler(
         )
     }
 
-    private fun Business.toExport() = BusinessDataExport.ProfileExport(
-        name = name,
-        description = description,
-        address = address,
-        latitude = location?.lat,
-        longitude = location?.lng,
-        currency = currencyCode,
-        timeZone = timeZone.id,
-        contacts = socials.mapNotNull { social ->
-            social.value?.takeIf { it.isNotBlank() }?.let { BusinessDataExport.ContactExport(social.kind.name, it) }
-        },
-        workingHours = schedule.workingHoursExport(),
-        daysOff = schedule.daysOffExport(),
-        clientDataRetentionMonths = clientDataRetentionMonths,
-    )
+    private fun Business.toExport(logo: LogoImage?): BusinessDataExport.ProfileExport {
+        return BusinessDataExport.ProfileExport(
+            name = name,
+            description = description,
+            address = address,
+            latitude = location?.lat,
+            longitude = location?.lng,
+            currency = currencyCode,
+            timeZone = timeZone.id,
+            contacts = socials.mapNotNull { social ->
+                social.value?.takeIf { it.isNotBlank() }?.let { BusinessDataExport.ContactExport(social.kind.name, it) }
+            },
+            workingHours = schedule.workingHoursExport(),
+            daysOff = schedule.daysOffExport(),
+            clientDataRetentionMonths = clientDataRetentionMonths,
+            logo = logo?.toExport(),
+        )
+    }
+
+    private fun LogoImage.toExport(): BusinessDataExport.LogoExport {
+        return BusinessDataExport.LogoExport(contentType = format.contentType, base64 = Base64.encode(bytes))
+    }
 
     private fun Service.toExport() = BusinessDataExport.ServiceExport(
         id = id,

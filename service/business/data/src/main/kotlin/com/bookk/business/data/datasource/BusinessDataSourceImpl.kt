@@ -4,11 +4,13 @@ import com.bookk.business.data.orm.entity.BusinessEntity
 import com.bookk.business.data.orm.entity.withSchedule
 import com.bookk.business.data.orm.table.BusinessDashboardTable
 import com.bookk.business.data.orm.table.BusinessDayOffTable
+import com.bookk.business.data.orm.table.BusinessLogoTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.EmployeeTable
 import com.bookk.business.domain.api.business.entity.Business
 import com.bookk.business.domain.api.business.entity.BusinessLimits
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
+import com.bookk.business.domain.api.business.entity.LogoImage
 import com.bookk.business.domain.api.business.entity.UserBusinesses
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.LockedBusiness
@@ -28,6 +30,7 @@ import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.upsert
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -191,4 +194,23 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
             maxServiceGroups = this[BusinessTable.maxServiceGroups] ?: BusinessLimits.DEFAULT_MAX_SERVICE_GROUPS,
         )
     }
+
+    override suspend fun setLogo(businessId: Uuid, logo: LogoImage) {
+        dbQuery { BusinessEntity.findByIdAndSetLogo(businessId, logo) }
+    }
+
+    override suspend fun deleteLogo(businessId: Uuid) {
+        dbQuery { BusinessEntity.findByIdAndSetLogo(businessId, null) }
+    }
+
+    override suspend fun getLogo(businessId: Uuid): LogoImage? = dbQuery {
+        BusinessLogoTable.selectAll()
+            .where { BusinessLogoTable.businessId eq businessId }
+            .singleOrNull()
+            ?.toLogoImage()
+    }
+}
+
+private fun ResultRow.toLogoImage(): LogoImage {
+    return LogoImage(format = this[BusinessLogoTable.format], bytes = this[BusinessLogoTable.image].bytes)
 }

@@ -9,6 +9,7 @@ erDiagram
     BUSINESS ||--o{ BUSINESS_DASHBOARD : "has"
     BUSINESS ||--o{ BUSINESS_LINK : "is opened by (cascade delete)"
     BUSINESS ||--o{ BUSINESS_LINK_CHANGE : "counts link changes (cascade delete)"
+    BUSINESS ||--o| BUSINESS_LOGO : "shows (cascade delete)"
     BUSINESS ||--o{ BUSINESS_DAY_OFFS : "has"
     BUSINESS ||--o{ BUSINESS_PERMISSION_GRANTS : "grants"
     BUSINESS ||--o{ BUSINESS_WORKING_HOURS : "has"
@@ -44,6 +45,7 @@ erDiagram
         int max_service_groups "nullable; operator override of the service group limit, NULL means 50"
         boolean demo "default false; set when a demo account creates the business (or business seeds the sample one), cleared on AuthEvent.DemoUpgraded; exposed as Business.demo for a Demo badge"
         boolean schedule_set "default false; set when PUT /api/business/{id} carries a schedule, never cleared; exposed as Business.scheduleSet"
+        string logo_version "nullable; first 16 hex digits of the stored logo's SHA-256, written with business_logo; exposed as Business.logo"
         string instagram
         string telegram
         string viber
@@ -51,6 +53,12 @@ erDiagram
         string phone
         timestamp created_at
         timestamp updated_at
+    }
+
+    BUSINESS_LOGO {
+        uuid business_id PK, FK "cascade delete with the business"
+        string format "PNG or JPEG"
+        blob image "MEDIUMBLOB; the upload re-encoded without metadata, at most 256x256 px, served publicly by GET /api/business/{id}/logo"
     }
 
     BUSINESS_DASHBOARD {
