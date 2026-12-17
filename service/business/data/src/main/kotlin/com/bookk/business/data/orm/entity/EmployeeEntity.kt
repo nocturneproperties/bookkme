@@ -15,12 +15,14 @@ import com.bookk.core.data.DecoratorUuidEntityClass
 import library.schedule.Schedule
 import library.schedule.toWorkingDays
 import library.schedule.toWorkingDaysMask
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -41,6 +43,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var suspendedAt by EmployeeTable.suspendedAt
     var labelEncrypted by EmployeeTable.labelEncrypted
     var leavesAt by EmployeeTable.leavesAt
+    var followsBusinessSchedule by EmployeeTable.followsBusinessSchedule
 
     val services by ServiceEntity via EmployeeCanProvideServiceTable
     val workingHours by EmployeeWorkingHourEntity referrersOn EmployeeWorkingHoursTable.employeeId
@@ -70,6 +73,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         store(contact)
         replaceSchedule(model.schedule)
         replaceServices(model.services)
+        model.followsBusinessSchedule?.let { followsBusinessSchedule = it }
         updatedAt = Clock.System.now()
     }
 
@@ -93,6 +97,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             suspendedAt = suspendedAt,
             label = contact.label,
             leavesAt = leavesAt,
+            followsBusinessSchedule = followsBusinessSchedule,
         )
     }
 
@@ -126,11 +131,25 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         fun new(model: Employee, contact: EncryptedContact): EmployeeEntity = new {
             businessId = EntityID(model.businessId, BusinessTable)
             userId = model.userId
+            followsBusinessSchedule = model.followsBusinessSchedule
             store(contact)
         }.apply {
             replaceSchedule(model.schedule)
             replaceServices(model.services)
             writePermissions(model.permissions)
+        }
+
+        fun replaceWorkingWeekOfFollowers(businessId: Uuid, workingWeek: Schedule) {
+            val followerIds = EmployeeTable.select(EmployeeTable.id)
+                .where { (EmployeeTable.businessId eq businessId) and EmployeeTable.followsBusinessSchedule }
+                .forUpdate()
+                .map { it[EmployeeTable.id].value }
+            if (followerIds.isEmpty()) return
+            EmployeeTable.update(where = { EmployeeTable.id inList followerIds }) {
+                it[EmployeeTable.workingDays] = workingWeek.activeDays().toWorkingDaysMask()
+                it[EmployeeTable.updatedAt] = Clock.System.now()
+            }
+            EmployeeWorkingHourEntity.batchReplace(followerIds, workingWeek.workingHours())
         }
 
         fun updateLeavesAt(ids: Collection<Uuid>, leavesAt: Instant?) {

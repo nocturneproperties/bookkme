@@ -158,6 +158,7 @@ erDiagram
         timestamp suspended_at "nullable; set = suspended, grants read as NONE"
         timestamp leaves_at "nullable; the account deletion date while the user's deletion is scheduled, not set in a business they own"
         bytes label_encrypted "nullable; role shown to staff and clients, up to 100 characters"
+        boolean follows_business_schedule "default false; true = weekly hours replaced on every business schedule change"
         timestamp created_at
         timestamp updated_at
     }

@@ -4,13 +4,16 @@ import com.bookk.business.domain.api.business.entity.BusinessResource
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
 import com.bookk.business.domain.api.employee.operation.UpdateEmployee
+import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.BusinessPermissionDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
+import com.bookk.business.domain.datasource.RowLock
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.entity.BusinessError
 import com.bookk.core.domain.entity.Error
 import library.permissions.PermissionAction
 import library.permissions.assert
+import library.schedule.Schedule
 import library.validation.EmailValidator
 import library.validation.NameValidator
 import library.validation.PhoneValidator
@@ -18,6 +21,7 @@ import kotlin.uuid.Uuid
 
 internal class UpdateEmployeeImpl(
     private val employeeDataSource: EmployeeDataSource,
+    private val businessDataSource: BusinessDataSource,
     private val businessPermissionDataSource: BusinessPermissionDataSource,
     private val transactionManager: TransactionManager,
 ) : UpdateEmployee {
@@ -25,11 +29,18 @@ internal class UpdateEmployeeImpl(
         val normalized = employee.copy(label = employee.label?.trim()?.ifEmpty { null })
         val inputError = normalized.inputError()
         if (inputError != null) return Result.failure(inputError)
+
         return transactionManager.transaction {
+            businessDataSource.lockBusiness(normalized.businessId, RowLock.EXCLUSIVE) ?: throw Error.NotFound()
             businessPermissionDataSource.getPermission(requestUserId, normalized.businessId, BusinessResource.EMPLOYEES)
                 .assert(PermissionAction.UPDATE)
-            employeeDataSource.getEmployee(normalized.businessId, normalized.id) ?: throw Error.NotFound()
-            employeeDataSource.updateEmployee(normalized)
+            val stored = employeeDataSource.getEmployee(normalized.businessId, normalized.id) ?: throw Error.NotFound()
+            val follows = normalized.followsBusinessSchedule ?: stored.followsBusinessSchedule
+            val businessWeek = if (follows) businessWorkingWeek(normalized.businessId) else null
+            if (stored.followsBusinessSchedule && businessWeek != null) requireBusinessHours(normalized, businessWeek)
+
+            val schedule = businessWeek?.copy(dayOffs = normalized.schedule.dayOffs) ?: normalized.schedule
+            employeeDataSource.updateEmployee(normalized.copy(schedule = schedule, followsBusinessSchedule = follows))
         }
     }
 
@@ -52,5 +63,14 @@ internal class UpdateEmployeeImpl(
 
             else -> null
         }
+    }
+
+    private suspend fun businessWorkingWeek(businessId: Uuid): Schedule {
+        val business = businessDataSource.getBusinessById(businessId) ?: throw Error.NotFound()
+        return business.schedule.workingWeek()
+    }
+
+    private fun requireBusinessHours(employee: EmployeeUpdateModel, businessWeek: Schedule) {
+        if (!employee.schedule.workingWeek().sameAs(businessWeek)) throw UpdateEmployee.Error.ScheduleFollowsBusiness()
     }
 }

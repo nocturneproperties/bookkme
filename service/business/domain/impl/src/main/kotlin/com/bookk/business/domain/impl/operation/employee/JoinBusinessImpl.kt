@@ -88,6 +88,7 @@ internal class JoinBusinessImpl(
                 suspendedAt = null,
                 label = null,
                 leavesAt = null,
+                followsBusinessSchedule = false,
             ),
         )
         eventProducer.send(

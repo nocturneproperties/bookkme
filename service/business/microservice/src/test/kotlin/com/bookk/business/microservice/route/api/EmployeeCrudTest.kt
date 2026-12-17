@@ -38,6 +38,7 @@ import io.mockk.mockk
 import library.permissions.EmployeeAccessSuspended
 import library.permissions.ResourcePermission
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.dsl.module
 import kotlin.time.Instant
@@ -115,6 +116,74 @@ internal class EmployeeCrudTest {
         then()
         assertEquals(HttpStatusCode.OK, response.status)
     }
+
+    @Test
+    fun `should return whether the updated employee follows the business schedule`() = routeTest {
+        given()
+        val useCase: UpdateEmployee = mockk()
+        val employee = createTestEmployee().copy(followsBusinessSchedule = true)
+        coEvery { useCase.invoke(userId, updateModel(employee)) } returns Result.success(employee)
+        authenticatedApplication(useCase)
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(
+            BusinessRouting.Api.Employee.Id(BusinessRouting.Api.Employee(businessId = businessId), employee.id),
+        ) {
+            setBody(updateModel(employee))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertTrue(response.body<Employee>().followsBusinessSchedule)
+    }
+
+    @Test
+    fun `should pass no follow flag on when an older app sends none`() = routeTest {
+        given()
+        val useCase: UpdateEmployee = mockk()
+        val employee = createTestEmployee()
+        coEvery { useCase.invoke(userId, match { it.followsBusinessSchedule == null }) } returns
+            Result.success(employee)
+        authenticatedApplication(useCase)
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(
+            BusinessRouting.Api.Employee.Id(BusinessRouting.Api.Employee(businessId = businessId), employee.id),
+        ) {
+            setBody(updateModel(employee).copy(followsBusinessSchedule = null))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.OK, response.status)
+    }
+
+    @Test
+    fun `should return unprocessable entity when an employee who follows the business sends other hours`() =
+        routeTest {
+            given()
+            val useCase: UpdateEmployee = mockk()
+            val employee = createTestEmployee()
+            coEvery { useCase.invoke(userId, updateModel(employee)) } returns
+                Result.failure(UpdateEmployee.Error.ScheduleFollowsBusiness())
+            authenticatedApplication(useCase)
+
+            whenn()
+            val client = createTestClient()
+            val response = client.put(
+                BusinessRouting.Api.Employee.Id(BusinessRouting.Api.Employee(businessId = businessId), employee.id),
+            ) {
+                setBody(updateModel(employee))
+            }
+
+            then()
+            assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+            assertEquals(
+                BusinessErrorCodes.BUSINESS_EMPLOYEE_SCHEDULE_FOLLOWS_BUSINESS,
+                response.body<SimpleServerError>().errorCode,
+            )
+        }
 
     @Test
     fun `should return bad request when path business id does not match body business id`() = routeTest {
@@ -838,6 +907,7 @@ internal class EmployeeCrudTest {
         services = employee.services,
         schedule = employee.schedule,
         label = employee.label,
+        followsBusinessSchedule = employee.followsBusinessSchedule,
     )
 
     private fun permissionsRequest(

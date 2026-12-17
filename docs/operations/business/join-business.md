@@ -11,7 +11,9 @@ afterward by an owner via [Set employee
 permissions](set-employee-permissions.md). The new employee starts on the
 business's working days and hours (`Schedule.workingWeek()`, without the
 business day offs), so they can be booked right away; they change it later
-through [Update employee](update-employee.md). The schedule is copied in a
+through [Update employee](update-employee.md). They don't follow the business
+schedule (`followsBusinessSchedule = false`), so later business schedule
+changes leave their hours alone until someone turns it on. The schedule is copied in a
 second transaction that first takes an exclusive lock on the business row
 (`lockBusiness … EXCLUSIVE`), found through the invitation read in a first
 short transaction: a concurrent [Update business](update-business.md) holds
@@ -89,7 +91,7 @@ flowchart TD
     Redeem -- race lost, already processed --> R422a
     Redeem -- ok --> GetBiz[BusinessDataSource.getBusinessById businessId]
     GetBiz -- not found --> R404b([404 Error.NotFound])
-    GetBiz -- found --> CreateEmployee[EmployeeDataSource.createEmployee from requestUser, schedule = business.schedule.workingWeek, permissions = BusinessPermissions.VIEW_ONLY - also upserts the five business_permission_grants rows]
+    GetBiz -- found --> CreateEmployee[EmployeeDataSource.createEmployee from requestUser, schedule = business.schedule.workingWeek, followsBusinessSchedule = false, permissions = BusinessPermissions.VIEW_ONLY - also upserts the five business_permission_grants rows]
     CreateEmployee -- employee_business_id_user_id_unique violated, concurrent join --> R422b
     CreateEmployee -- ok --> Event[eventProducer.send BusinessEvent.EmployeeInvitationRedeemed]
     Event --> PermEvent[eventProducer.send BusinessEvent.EmployeePermissionsChanged employee.permissions]

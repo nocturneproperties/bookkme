@@ -38,6 +38,7 @@ import library.schedule.DayOffRange
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Instant
@@ -134,6 +135,7 @@ internal class JoinBusinessImplTest {
         assertEquals("+10000000000", createdEmployee.captured.phone)
         assertEquals(requestUserId, createdEmployee.captured.userId)
         assertEquals(invitation.businessId, createdEmployee.captured.businessId)
+        assertFalse(createdEmployee.captured.followsBusinessSchedule)
         coVerify(exactly = 1) { fixture.invitationDataSource.redeemInvitation(invitation.id) }
     }
 
