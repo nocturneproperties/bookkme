@@ -41,7 +41,10 @@ internal class SubjectKeysImpl(
         val liveKeys = stored.filterIsInstance<StoredSubjectKey.Live>().associate {
             it.subjectId to masterKey.unwrap(it)
         }
-        val shredded = stored.filterIsInstance<StoredSubjectKey.Shredded>().map { it.subjectId }.toSet()
+        val shredded = stored
+            .filterIsInstance<StoredSubjectKey.Shredded>()
+            .map { it.subjectId }
+            .toSet()
         return SubjectDecryptor(requested, liveKeys, shredded)
     }
 

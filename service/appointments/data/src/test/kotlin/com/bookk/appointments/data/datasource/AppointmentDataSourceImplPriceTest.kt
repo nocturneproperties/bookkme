@@ -60,7 +60,10 @@ internal class AppointmentDataSourceImplPriceTest {
         }
 
         suspend fun storedPrice(id: Uuid): StoredPrice = suspendTransaction {
-            val row = AppointmentTable.selectAll().where { AppointmentTable.id eq id }.single()
+            val row = AppointmentTable
+                .selectAll()
+                .where { AppointmentTable.id eq id }
+                .single()
             StoredPrice(
                 currency = row[AppointmentTable.priceCurrency],
                 scale = row[AppointmentTable.priceScale],

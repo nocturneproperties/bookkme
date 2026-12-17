@@ -495,7 +495,11 @@ internal class GetAvailableSlotsImplTest {
             val result = fixture.slots(sunday)
 
             then()
-            val starts = result.getOrThrow().single().slots.map { it.start }
+            val starts = result
+                .getOrThrow()
+                .single()
+                .slots
+                .map { it.start }
             assertEquals((0 until 25).map { sunday.at(0) + (it * 15).minutes }, starts)
             assertEquals(2, starts.count { it.toLocalDateTime(kyiv).time == LocalTime(3, 0) })
         }
@@ -515,7 +519,11 @@ internal class GetAvailableSlotsImplTest {
             (0 until 17).map {
                 sunday.at(0) + (it * 15).minutes
             },
-            result.getOrThrow().single().slots.map { it.start },
+            result
+                .getOrThrow()
+                .single()
+                .slots
+                .map { it.start },
         )
     }
 

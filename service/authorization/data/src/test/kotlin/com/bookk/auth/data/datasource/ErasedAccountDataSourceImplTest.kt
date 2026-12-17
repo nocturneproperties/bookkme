@@ -47,7 +47,10 @@ internal class ErasedAccountDataSourceImplTest {
         }
 
         suspend fun recordedUserIds(): Set<Uuid> = suspendTransaction {
-            ErasedAccountTable.selectAll().map { it[ErasedAccountTable.userId] }.toSet()
+            ErasedAccountTable
+                .selectAll()
+                .map { it[ErasedAccountTable.userId] }
+                .toSet()
         }
     }
 

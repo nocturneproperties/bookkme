@@ -67,7 +67,10 @@ internal class AppointmentRequestDataSourceImplEncryptionTest {
 
         suspend fun storedRow(id: Uuid): ResultRow {
             return suspendTransaction {
-                AppointmentRequestTable.selectAll().where { AppointmentRequestTable.id eq id }.single()
+                AppointmentRequestTable
+                    .selectAll()
+                    .where { AppointmentRequestTable.id eq id }
+                    .single()
             }
         }
 

@@ -42,7 +42,10 @@ internal class CacheKeyDataSourceImplTest {
         }
 
         suspend fun storedRow(deviceId: Uuid): ResultRow = suspendTransaction {
-            DeviceCacheKeyTable.selectAll().where { DeviceCacheKeyTable.deviceId eq deviceId }.single()
+            DeviceCacheKeyTable
+                .selectAll()
+                .where { DeviceCacheKeyTable.deviceId eq deviceId }
+                .single()
         }
 
         fun key(seed: Int): ByteArray {

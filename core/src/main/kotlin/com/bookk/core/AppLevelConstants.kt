@@ -46,7 +46,11 @@ object AppLevelConstants {
     private fun readSecret(name: String): String {
         val envVarName = "APPLICATION_${name.uppercase()}_FILE"
         val path = System.getenv(envVarName) ?: "/run/secrets/$name"
-        return File(path).takeIf { it.exists() }?.readText()?.trim().orEmpty()
+        return File(path)
+            .takeIf { it.exists() }
+            ?.readText()
+            ?.trim()
+            .orEmpty()
     }
 
     sealed interface SupportedSerializers {

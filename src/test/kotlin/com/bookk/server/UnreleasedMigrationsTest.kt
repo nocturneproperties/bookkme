@@ -47,12 +47,20 @@ internal class UnreleasedMigrationsTest {
     }
 
     private fun scriptsIn(directory: File): Set<String> {
-        return directory.listFiles { file -> file.extension == "sql" }.orEmpty().map { it.name }.toSet()
+        return directory
+            .listFiles { file -> file.extension == "sql" }
+            .orEmpty()
+            .map { it.name }
+            .toSet()
     }
 
     private fun releasedScriptsIn(release: String, directory: File): Set<String> {
         val listing = git("ls-tree", "--name-only", "$release:${relativePathOf(directory)}")
-        return listing?.lines()?.filter { it.endsWith(".sql") }?.toSet().orEmpty()
+        return listing
+            ?.lines()
+            ?.filter { it.endsWith(".sql") }
+            ?.toSet()
+            .orEmpty()
     }
 
     private fun relativePathOf(directory: File): String {

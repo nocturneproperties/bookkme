@@ -107,7 +107,10 @@ private fun cacheControl(isCurrent: Boolean): String {
 }
 
 private fun String?.matches(entityTag: String): Boolean {
-    val tags = this?.split(",")?.map { it.trim().removePrefix("W/") }.orEmpty()
+    val tags = this
+        ?.split(",")
+        ?.map { it.trim().removePrefix("W/") }
+        .orEmpty()
     return entityTag in tags || "*" in tags
 }
 

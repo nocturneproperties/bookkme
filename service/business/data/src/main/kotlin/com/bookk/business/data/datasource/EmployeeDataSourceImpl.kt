@@ -50,7 +50,10 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
     }
 
     override suspend fun updateEmployee(model: EmployeeUpdateModel): Employee = dbQuery {
-        val entity = EmployeeEntity.find { EmployeeTable.id eq model.id }.forUpdate().singleOrNull()
+        val entity = EmployeeEntity
+            .find { EmployeeTable.id eq model.id }
+            .forUpdate()
+            .singleOrNull()
             ?: throw Error.NotFound()
         val contact = Contact(
             name = model.name.trim(),
@@ -156,7 +159,10 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
     }
 
     override suspend fun getEmployeesOfUserForUpdate(userId: Uuid): List<Employee> = dbQuery {
-        EmployeeEntity.find { EmployeeTable.userId eq userId }.forUpdate().withRelations()
+        EmployeeEntity
+            .find { EmployeeTable.userId eq userId }
+            .forUpdate()
+            .withRelations()
     }
 
     override suspend fun setLeavesAt(ids: Collection<Uuid>, leavesAt: Instant?) {
@@ -215,9 +221,13 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
 
     override suspend fun deletePastScheduleDays() = dbQuery<Unit> {
         val now = Clock.System.now()
-        BusinessTable.select(BusinessTable.timezone).withDistinct().map { it[BusinessTable.timezone] }.forEach {
-            deleteScheduleDaysBefore(now.toLocalDateTime(TimeZone.of(it)).date, it)
-        }
+        BusinessTable
+            .select(BusinessTable.timezone)
+            .withDistinct()
+            .map { it[BusinessTable.timezone] }
+            .forEach {
+                deleteScheduleDaysBefore(now.toLocalDateTime(TimeZone.of(it)).date, it)
+            }
     }
 
     private suspend fun encryptExisting(userId: Uuid, contact: Contact): EncryptedContact {

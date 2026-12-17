@@ -96,7 +96,10 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
     }
 
     override suspend fun countBusinessesOwnedBy(userId: Uuid): Long = dbQuery {
-        BusinessTable.select(BusinessTable.id).where { BusinessTable.userId eq userId }.count()
+        BusinessTable
+            .select(BusinessTable.id)
+            .where { BusinessTable.userId eq userId }
+            .count()
     }
 
     override suspend fun isOwner(userId: Uuid, businessId: Uuid): Boolean = dbQuery {

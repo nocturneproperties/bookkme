@@ -534,7 +534,10 @@ internal class SendRemindersImplTest {
         then()
         assertEquals(
             setOf(first.employeeUserId, second.employeeUserId),
-            fixture.daySummaries().map { it.employeeUserId }.toSet(),
+            fixture
+                .daySummaries()
+                .map { it.employeeUserId }
+                .toSet(),
         )
     }
 

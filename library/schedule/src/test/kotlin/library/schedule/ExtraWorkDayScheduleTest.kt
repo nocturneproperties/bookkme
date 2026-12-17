@@ -180,8 +180,14 @@ internal class ExtraWorkDayScheduleTest {
     fun `should allow at most the maximum number of extra working days`() = runUnitTest {
         given()
         val dates = generateSequence(sunday) { it.plus(1, DateTimeUnit.DAY) }
-        val allowed = dates.take(Schedule.MAX_EXTRA_WORK_DAYS).map { ExtraWorkDay(it, listOf(morning)) }.toList()
-        val oneMore = dates.take(Schedule.MAX_EXTRA_WORK_DAYS + 1).map { ExtraWorkDay(it, listOf(morning)) }.toList()
+        val allowed = dates
+            .take(Schedule.MAX_EXTRA_WORK_DAYS)
+            .map { ExtraWorkDay(it, listOf(morning)) }
+            .toList()
+        val oneMore = dates
+            .take(Schedule.MAX_EXTRA_WORK_DAYS + 1)
+            .map { ExtraWorkDay(it, listOf(morning)) }
+            .toList()
 
         whenn()
         val tooMany = weekdays(extraWorkDays = oneMore).hasTooManyExtraWorkDays()

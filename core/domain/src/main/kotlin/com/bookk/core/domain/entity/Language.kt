@@ -21,6 +21,12 @@ enum class Language {
 
 fun Language.Companion.fromAcceptLanguage(header: String?): Language {
     if (header.isNullOrBlank()) return Language.EN
-    val primaryTag = header.split(",").first().split(";").first().trim().lowercase()
+    val primaryTag = header
+        .split(",")
+        .first()
+        .split(";")
+        .first()
+        .trim()
+        .lowercase()
     return Language.entries.firstOrNull { primaryTag.startsWith(it.name.lowercase()) } ?: Language.EN
 }

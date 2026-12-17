@@ -33,14 +33,20 @@ fun KtorExtension.applyConvention(project: Project) {
                 namespace = project.provider { "nocturneproperties" },
                 hostname = project.provider { "ghcr.io" },
                 username = project.provider {
-                    System.getenv("DOCKER_USERNAME").orEmpty().ifBlank {
-                        project.property("DOCKER_USERNAME").toString()
-                    }
+                    System
+                        .getenv("DOCKER_USERNAME")
+                        .orEmpty()
+                        .ifBlank {
+                            project.property("DOCKER_USERNAME").toString()
+                        }
                 },
                 password = project.provider {
-                    System.getenv("DOCKER_PASSWORD").orEmpty().ifBlank {
-                        project.property("DOCKER_PASSWORD").toString()
-                    }
+                    System
+                        .getenv("DOCKER_PASSWORD")
+                        .orEmpty()
+                        .ifBlank {
+                            project.property("DOCKER_PASSWORD").toString()
+                        }
                 },
             ),
         )

@@ -1676,7 +1676,10 @@ internal class AppointmentRequestDataSourceImplTest {
         val employee = EmployeeSnapshot.stub()
         val starts = listOf(0, 2, 4).map { fixture.morning + it.hours }
         starts.forEach { fixture.schedule(it, employee) }
-        val blocked = starts.reversed().map { fixture.createRequest(it, employee) }.reversed()
+        val blocked = starts
+            .reversed()
+            .map { fixture.createRequest(it, employee) }
+            .reversed()
 
         whenn()
         val first = fixture.blockedPage(limit = 2)

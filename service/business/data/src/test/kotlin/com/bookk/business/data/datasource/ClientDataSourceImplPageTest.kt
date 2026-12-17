@@ -322,8 +322,14 @@ internal class ClientDataSourceImplPageTest {
         val elsewhere = fixture.create(alice(), businessId = fixture.createBusiness())
 
         whenn()
-        val hereTokens = fixture.tokens(here.id).map { it.toList() }.toSet()
-        val elsewhereTokens = fixture.tokens(elsewhere.id).map { it.toList() }.toSet()
+        val hereTokens = fixture
+            .tokens(here.id)
+            .map { it.toList() }
+            .toSet()
+        val elsewhereTokens = fixture
+            .tokens(elsewhere.id)
+            .map { it.toList() }
+            .toSet()
 
         then()
         assertEquals(6, hereTokens.size)

@@ -458,7 +458,11 @@ internal class EmployeeDataSourceImplTest {
         assertEquals(1, employees.size)
         assertEquals(
             setOf(first.id, second.id),
-            employees.first().services.map { it.id }.toSet(),
+            employees
+                .first()
+                .services
+                .map { it.id }
+                .toSet(),
         )
     }
 
