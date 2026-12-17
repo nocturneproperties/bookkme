@@ -11,12 +11,15 @@ import com.bookk.business.domain.datasource.RowLock
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.entity.BusinessError
 import com.bookk.core.domain.entity.Error
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import library.permissions.PermissionAction
 import library.permissions.assert
 import library.schedule.Schedule
 import library.validation.EmailValidator
 import library.validation.NameValidator
 import library.validation.PhoneValidator
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 internal class UpdateEmployeeImpl(
@@ -24,6 +27,7 @@ internal class UpdateEmployeeImpl(
     private val businessDataSource: BusinessDataSource,
     private val businessPermissionDataSource: BusinessPermissionDataSource,
     private val transactionManager: TransactionManager,
+    private val clock: Clock,
 ) : UpdateEmployee {
     override suspend fun invoke(requestUserId: Uuid, employee: EmployeeUpdateModel): Result<Employee> {
         val normalized = employee.copy(label = employee.label?.trim()?.ifEmpty { null })
@@ -31,15 +35,17 @@ internal class UpdateEmployeeImpl(
         if (inputError != null) return Result.failure(inputError)
 
         return transactionManager.transaction {
-            businessDataSource.lockBusiness(normalized.businessId, RowLock.EXCLUSIVE) ?: throw Error.NotFound()
+            val business =
+                businessDataSource.lockBusiness(normalized.businessId, RowLock.EXCLUSIVE) ?: throw Error.NotFound()
             businessPermissionDataSource.getPermission(requestUserId, normalized.businessId, BusinessResource.EMPLOYEES)
                 .assert(PermissionAction.UPDATE)
             val stored = employeeDataSource.getEmployee(normalized.businessId, normalized.id) ?: throw Error.NotFound()
+            requireExtraWorkDaysAhead(normalized.schedule, stored.schedule, business.timeZone)
             val follows = normalized.followsBusinessSchedule ?: stored.followsBusinessSchedule
             val businessWeek = if (follows) businessWorkingWeek(normalized.businessId) else null
             if (stored.followsBusinessSchedule && businessWeek != null) requireBusinessHours(normalized, businessWeek)
 
-            val schedule = businessWeek?.copy(dayOffs = normalized.schedule.dayOffs) ?: normalized.schedule
+            val schedule = scheduleToSave(normalized.schedule, businessWeek)
             employeeDataSource.updateEmployee(normalized.copy(schedule = schedule, followsBusinessSchedule = follows))
         }
     }
@@ -61,7 +67,20 @@ internal class UpdateEmployeeImpl(
 
             schedule.dayOffs.any { it.start > it.end } -> UpdateEmployee.Error.InvalidDayOffRange()
 
+            schedule.hasExtraWorkDayWithoutHours() -> UpdateEmployee.Error.ExtraWorkDayWithoutWorkHours()
+
+            schedule.hasDuplicateExtraWorkDay() -> UpdateEmployee.Error.DuplicateExtraWorkDay()
+
+            schedule.hasTooManyExtraWorkDays() -> UpdateEmployee.Error.ExtraWorkDaysLimitReached()
+
             else -> null
+        }
+    }
+
+    private fun requireExtraWorkDaysAhead(sent: Schedule, stored: Schedule, timeZone: TimeZone) {
+        val today = clock.now().toLocalDateTime(timeZone).date
+        if (!stored.extraWorkDatesBefore(today).containsAll(sent.extraWorkDatesBefore(today))) {
+            throw UpdateEmployee.Error.ExtraWorkDayInPast()
         }
     }
 
@@ -72,5 +91,10 @@ internal class UpdateEmployeeImpl(
 
     private fun requireBusinessHours(employee: EmployeeUpdateModel, businessWeek: Schedule) {
         if (!employee.schedule.workingWeek().sameAs(businessWeek)) throw UpdateEmployee.Error.ScheduleFollowsBusiness()
+    }
+
+    private fun scheduleToSave(sent: Schedule, businessWeek: Schedule?): Schedule {
+        if (businessWeek == null) return sent
+        return businessWeek.copy(dayOffs = sent.dayOffs, extraWorkDays = sent.extraWorkDays)
     }
 }

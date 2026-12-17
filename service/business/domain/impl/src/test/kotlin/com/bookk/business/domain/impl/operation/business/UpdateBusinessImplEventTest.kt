@@ -13,6 +13,7 @@ import com.bookk.core.data.eventstreaming.impl.kafka.KafkaEventProducer
 import com.bookk.core.data.eventstreaming.impl.kafka.KafkaTestBroker
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
+import com.bookk.core.test.TestClock
 import com.bookk.core.test.given
 import com.bookk.core.test.runIntegrationTest
 import com.bookk.core.test.then
@@ -65,6 +66,7 @@ internal class UpdateBusinessImplEventTest {
                 businessPermissionDataSource,
                 transactionManager,
                 eventProducer,
+                TestClock(),
             )
 
         init {

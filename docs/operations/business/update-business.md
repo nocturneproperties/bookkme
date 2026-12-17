@@ -42,7 +42,9 @@ A sent schedule also gives its working week (`Schedule.workingWeek()`, the
 weekdays and their hours) to every employee of the business who follows the
 business schedule (`Employee.followsBusinessSchedule`), in the same
 transaction, through `EmployeeDataSource.replaceWorkingWeekOfFollowers`.
-Their own days off stay: business days off already block every booking. It
+Their own days off and extra working days stay: business days off already
+block every booking, and a business's extra working day opens a date only for
+the employees who open it too. It
 never changes the schedule of an employee who doesn't follow it, not even one
 with no working days: an owner may leave an employee without working days on
 purpose so they can't be booked. Copying needs no event, since appointments
@@ -52,6 +54,22 @@ from [Create business](create-business.md) on; an employee who
 A working range whose start equals its
 end is rejected; it would cover no time, since only an end before the start
 runs past midnight.
+
+The schedule and retention checks read nothing from the database, so they run
+before the transaction opens, and an invalid body answers 422 before the
+business is locked or the permission is read.
+
+`schedule.extraWorkDays` opens single dates outside the weekly hours, such as
+a working Sunday before the holidays, each with its own hours. An extra
+working day is a workday even inside a day-off range, and on an open weekday
+its hours replace that weekday's hours. There are at most 30, one per date,
+each with at least one range. A date before today in the business time zone
+(the time zone the request sets, else the stored one) is refused unless the
+business already has it: the daily
+[`business-deletePastScheduleDays`](../scheduled-jobs.md) job deletes past
+ones, so until it runs the app may send yesterday's day back unchanged. The
+extra working days reach appointments with `BusinessEvent.Updated`, like the
+weekly hours and days off.
 
 `clientDataRetentionMonths` is how long the business keeps a client who
 stops visiting. The business sets it as the controller of its clients'
@@ -67,25 +85,36 @@ flowchart TD
     PathCheck -- No --> R400a([400 Bad Request])
     PathCheck -- Yes --> Auth{JWT valid?}
     Auth -- No --> R401([401 Unauthorized])
-    Auth -- Yes --> Tx[[Begin transaction]]
-    Tx --> Lock[BusinessDataSource.lockBusiness id EXCLUSIVE - FOR UPDATE, first statement of the transaction]
-    Lock --> Found{business found?}
-    Found -- No --> R404nf([404 Error.NotFound])
-    Found -- Yes --> Suspended{BusinessPermissionDataSource.getPermission - caller is a suspended employee of the business?}
-    Suspended -- Yes --> R403s([403 BUSINESS_EMPLOYEE_ACCESS_SUSPENDED 200034])
-    Suspended -- No --> Perm{caller BUSINESS.update?}
-    Perm -- No --> R404([404 Error.OperationNotAllowed])
-    Perm -- Yes --> ScheduleGiven{body.schedule present?}
+    Auth -- Yes --> ScheduleGiven{body.schedule present?}
     ScheduleGiven -- Yes --> WorkHours{any active day with empty workingTime?}
     WorkHours -- Yes --> R422a([422 BUSINESS_ACTIVE_DAY_WITHOUT_WORK_HOURS 200019])
     WorkHours -- No --> EmptyRange{schedule.hasEmptyWorkHour - any range with from == to?}
     EmptyRange -- Yes --> R422e([422 BUSINESS_EMPTY_WORK_HOUR_RANGE 200042])
     EmptyRange -- No --> DayOffRange{any dayOff.start > end?}
     DayOffRange -- Yes --> R422b([422 BUSINESS_INVALID_DAY_OFF_RANGE 200020])
-    DayOffRange -- No --> Retention{body.clientDataRetentionMonths present and outside 12..120?}
+    DayOffRange -- No --> ExtraHours{schedule.hasExtraWorkDayWithoutHours?}
+    ExtraHours -- Yes --> R422x1([422 BUSINESS_EXTRA_WORK_DAY_WITHOUT_WORK_HOURS 200071])
+    ExtraHours -- No --> ExtraDuplicate{schedule.hasDuplicateExtraWorkDay - two on one date?}
+    ExtraDuplicate -- Yes --> R422x3([422 BUSINESS_DUPLICATE_EXTRA_WORK_DAY 200073])
+    ExtraDuplicate -- No --> ExtraLimit{schedule.hasTooManyExtraWorkDays - more than 30?}
+    ExtraLimit -- Yes --> R422x4([422 BUSINESS_EXTRA_WORK_DAYS_LIMIT_REACHED 200074])
+    ExtraLimit -- No --> Retention{body.clientDataRetentionMonths present and outside 12..120?}
     ScheduleGiven -- No --> Retention
     Retention -- Yes --> R422r([422 BUSINESS_CLIENT_DATA_RETENTION_OUT_OF_RANGE 200041])
-    Retention -- No --> CurrencySent{body.currencyCode present?}
+    Retention -- No --> Tx[[Begin transaction]]
+    Tx --> Lock[BusinessDataSource.lockBusiness id EXCLUSIVE - FOR UPDATE, first statement of the transaction, gives currency and time zone]
+    Lock --> Found{business found?}
+    Found -- No --> R404nf([404 Error.NotFound])
+    Found -- Yes --> Suspended{BusinessPermissionDataSource.getPermission - caller is a suspended employee of the business?}
+    Suspended -- Yes --> R403s([403 BUSINESS_EMPLOYEE_ACCESS_SUSPENDED 200034])
+    Suspended -- No --> Perm{caller BUSINESS.update?}
+    Perm -- No --> R404([404 Error.OperationNotAllowed])
+    Perm -- Yes --> ExtraPast{schedule.extraWorkDatesBefore today in body.timeZone or the locked business's time zone not empty?}
+    ExtraPast -- No --> CurrencySent{body.currencyCode present?}
+    ExtraPast -- Yes --> Stored[BusinessDataSource.getBusinessById id]
+    Stored --> StoredPast{every past date already among the stored extra working days?}
+    StoredPast -- No --> R422x2([422 BUSINESS_EXTRA_WORK_DAY_IN_PAST 200072])
+    StoredPast -- Yes --> CurrencySent
     CurrencySent -- No --> Truncate
     CurrencySent -- Yes --> SameCurrency{currencyCode == stored currency?}
     SameCurrency -- Yes --> Truncate
@@ -99,7 +128,7 @@ flowchart TD
     Truncate[Truncate name/description/address/socials to max length]
     Truncate --> Update[BusinessDataSource.updateBusiness updatedModel updatedAt - replaces the schedule and sets schedule_set = true when body.schedule is present]
     Update --> ScheduleSent{body.schedule present?}
-    ScheduleSent -- Yes --> Followers[EmployeeDataSource.replaceWorkingWeekOfFollowers id, schedule.workingWeek - working days and hours of every employee with follows_business_schedule, their days off kept]
+    ScheduleSent -- Yes --> Followers[EmployeeDataSource.replaceWorkingWeekOfFollowers id, schedule.workingWeek - working days and hours of every employee with follows_business_schedule, their days off and extra working days kept]
     Followers --> Event
     ScheduleSent -- No --> Event[eventProducer.send BusinessEvent.Updated]
     Event --> R204([204 No Content])

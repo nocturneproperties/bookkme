@@ -5,6 +5,7 @@ import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
 import com.bookk.business.domain.api.error.BusinessErrorCodes
 import com.bookk.core.domain.entity.BusinessError
 import io.ktor.http.HttpStatusCode
+import library.schedule.Schedule
 import kotlin.uuid.Uuid
 
 interface UpdateEmployee {
@@ -40,6 +41,38 @@ interface UpdateEmployee {
                 statusCode = HttpStatusCode.UnprocessableEntity.value,
                 code = BusinessErrorCodes.BUSINESS_EMPLOYEE_INVALID_DAY_OFF_RANGE,
                 message = "Day off range start date must not be after end date",
+            ),
+            Error
+
+        class ExtraWorkDayWithoutWorkHours :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_EMPLOYEE_EXTRA_WORK_DAY_WITHOUT_WORK_HOURS,
+                message = "Extra working day must have at least one work hour",
+            ),
+            Error
+
+        class ExtraWorkDayInPast :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_EMPLOYEE_EXTRA_WORK_DAY_IN_PAST,
+                message = "Extra working day must not be before today",
+            ),
+            Error
+
+        class DuplicateExtraWorkDay :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_EMPLOYEE_DUPLICATE_EXTRA_WORK_DAY,
+                message = "Only one extra working day is allowed per date",
+            ),
+            Error
+
+        class ExtraWorkDaysLimitReached :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_EMPLOYEE_EXTRA_WORK_DAYS_LIMIT_REACHED,
+                message = "At most ${Schedule.MAX_EXTRA_WORK_DAYS} extra working days are allowed",
             ),
             Error
 

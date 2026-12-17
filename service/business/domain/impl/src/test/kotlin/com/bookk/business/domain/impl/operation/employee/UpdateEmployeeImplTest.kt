@@ -13,6 +13,7 @@ import com.bookk.business.domain.datasource.RowLock
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
 import com.bookk.core.domain.entity.Error
+import com.bookk.core.test.TestClock
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -21,32 +22,46 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.mockk
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
 import library.permissions.ResourcePermission
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class UpdateEmployeeImplTest {
 
     private val requestUserId = Uuid.random()
+    private val today = LocalDate(2027, 3, 10)
+    private val yesterday = LocalDate(2027, 3, 9)
+    private val shift = listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0)))
+
+    private fun withExtraWorkDays(vararg days: ExtraWorkDay): Schedule {
+        return Schedule().copy(extraWorkDays = days.toList())
+    }
 
     private class SutFixture {
         val employeeDataSource = mockk<EmployeeDataSource>()
         val businessDataSource = mockk<BusinessDataSource>()
         val businessPermissionDataSource = mockk<BusinessPermissionDataSource>()
         val transactionManager = mockk<TransactionManager>()
+        val clock = TestClock(Instant.parse("2027-03-10T12:00:00Z"))
         val sut = UpdateEmployeeImpl(
             employeeDataSource,
             businessDataSource,
             businessPermissionDataSource,
             transactionManager,
+            clock,
         )
 
         init {
@@ -578,6 +593,173 @@ internal class UpdateEmployeeImplTest {
         assertTrue(result.isSuccess)
         coVerify(exactly = 0) { fixture.businessDataSource.getBusinessById(any()) }
         coVerify(exactly = 1) { fixture.employeeDataSource.updateEmployee(updateModel(employee)) }
+    }
+
+    @Test
+    fun `should return failure when an extra working day has no work hours`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val employee = Employee.stub(schedule = withExtraWorkDays(ExtraWorkDay(today, emptyList())))
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateEmployee.Error.ExtraWorkDayWithoutWorkHours)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should return failure when an extra working day range starts and ends at the same time`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val empty = listOf(WorkHour(LocalTime(10, 0), LocalTime(10, 0)))
+        val employee = Employee.stub(schedule = withExtraWorkDays(ExtraWorkDay(today, empty)))
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateEmployee.Error.EmptyWorkHourRange)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should return failure when two extra working days fall on one date`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val schedule = withExtraWorkDays(ExtraWorkDay(today, shift), ExtraWorkDay(today, shift))
+        val employee = Employee.stub(schedule = schedule)
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateEmployee.Error.DuplicateExtraWorkDay)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should return failure when there are more extra working days than allowed`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val days = (0..Schedule.MAX_EXTRA_WORK_DAYS).map { ExtraWorkDay(today.plus(DatePeriod(days = it)), shift) }
+        val employee = Employee.stub(schedule = withExtraWorkDays(*days.toTypedArray()))
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateEmployee.Error.ExtraWorkDaysLimitReached)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should save extra working days from today on`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        val days = (0 until Schedule.MAX_EXTRA_WORK_DAYS).map { ExtraWorkDay(today.plus(DatePeriod(days = it)), shift) }
+        val employee = Employee.stub(schedule = withExtraWorkDays(*days.toTypedArray()))
+        coEvery { fixture.employeeDataSource.updateEmployee(updateModel(employee)) } returns employee
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.employeeDataSource.updateEmployee(updateModel(employee)) }
+    }
+
+    @Test
+    fun `should return failure when a new extra working day is before today`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        val employee = Employee.stub(schedule = withExtraWorkDays(ExtraWorkDay(yesterday, shift)))
+        coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns
+            employee.copy(schedule = withExtraWorkDays())
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateEmployee.Error.ExtraWorkDayInPast)
+        coVerify(exactly = 0) { fixture.employeeDataSource.updateEmployee(any()) }
+    }
+
+    @Test
+    fun `should keep a past extra working day that is already stored`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        val employee = Employee.stub(schedule = withExtraWorkDays(ExtraWorkDay(yesterday, shift)))
+        coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns employee
+        coEvery { fixture.employeeDataSource.updateEmployee(updateModel(employee)) } returns employee
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.isSuccess)
+    }
+
+    @Test
+    fun `should tell a past extra working day by the business time zone`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        fixture.clock.now = Instant.parse("2027-03-10T23:30:00Z")
+        coEvery { fixture.businessDataSource.lockBusiness(any(), RowLock.EXCLUSIVE) } returns
+            LockedBusiness.stub(timeZone = TimeZone.of("Europe/Kyiv"))
+        val employee = Employee.stub(schedule = withExtraWorkDays(ExtraWorkDay(today, shift)))
+        coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns
+            employee.copy(schedule = withExtraWorkDays())
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.exceptionOrNull() is UpdateEmployee.Error.ExtraWorkDayInPast)
+    }
+
+    @Test
+    fun `should check the permission before looking for past extra working days`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        fixture.grantPermission(ResourcePermission.NONE)
+        val employee = Employee.stub(schedule = withExtraWorkDays(ExtraWorkDay(yesterday, shift)))
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+    }
+
+    @Test
+    fun `should save the own extra working days of an employee who follows the business hours`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        val extraWorkDays = listOf(ExtraWorkDay(today, shift))
+        val employee = Employee.stub(
+            schedule = Schedule().copy(extraWorkDays = extraWorkDays),
+            followsBusinessSchedule = true,
+        )
+        coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns
+            employee.copy(schedule = Schedule())
+        coEvery { fixture.employeeDataSource.updateEmployee(any()) } returns employee
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee))
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) {
+            fixture.employeeDataSource.updateEmployee(match { it.schedule.extraWorkDays == extraWorkDays })
+        }
     }
 
     private fun sundaySchedule() = Schedule(
