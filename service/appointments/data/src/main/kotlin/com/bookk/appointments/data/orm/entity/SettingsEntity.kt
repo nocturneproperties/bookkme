@@ -59,8 +59,7 @@ internal class SettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         }
 
         fun findByBusinessIdAndUpdate(update: AppointmentSettingsUpdate): SettingsEntity? = findSingleByAndUpdate(
-            op =
-            SettingsTable.businessId eq update.businessId,
+            op = SettingsTable.businessId eq update.businessId,
         ) {
             it.inBetweenBreakInMinutes = update.inBetweenBreakInMinutes
             it.appointmentNote = update.appointmentNote
