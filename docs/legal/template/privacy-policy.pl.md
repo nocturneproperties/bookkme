@@ -61,7 +61,7 @@ Przetwarzamy dane osobowe zgodnie z {{DATA_PROTECTION_LAW}}, w tym RODO, gdy ma 
 
 **Źródła.** Otrzymujemy informacje od Ciebie, pracowników tworzących rekordy klientów lub pracowników, osoby rezerwującej wizytę dla Ciebie oraz z wybranych kontaktów urządzenia zgodnie z prawem importowanych przez pracowników. Osobom bez konta przekazujemy informacje o prywatności przez {{INDIRECT_NOTICE_METHOD}}, w terminach wymaganych prawem.
 
-**Jeśli dla nas pracujesz.** Twój profil pracownika (imię i nazwisko, dane kontaktowe, usługi, godziny pracy, dni wolne, uprawnienia i informacja o zawieszeniu dostępu) i przypisane Ci wizyty. Dopóki Twój dostęp nie jest zawieszony, każdy zalogowany użytkownik {{SERVICE_NAME}} widzi Twoje imię i nazwisko, usługi, godziny pracy, dni wolne oraz wolne terminy, aby móc się do Ciebie zapisać.
+**Jeśli dla nas pracujesz.** Twój profil pracownika (imię i nazwisko, dane kontaktowe, usługi, godziny pracy, dni wolne, dodatkowe dni pracy, uprawnienia i informacja o zawieszeniu dostępu) i przypisane Ci wizyty. Dopóki Twój dostęp nie jest zawieszony, każdy zalogowany użytkownik {{SERVICE_NAME}} widzi Twoje imię i nazwisko, usługi, godziny pracy, dni wolne, dodatkowe dni pracy oraz wolne terminy, aby móc się do Ciebie zapisać.
 
 **Eksporty danych**, które zamawiasz, przechowywane do wygaśnięcia ([punkt 7](#section-7)).
 
@@ -113,7 +113,7 @@ Powody anulowania, odrzucenia i zmiany ceny nie mogą zawierać danych osobowych
 ## <a id="section-5"></a>5. Kto ma dostęp do danych
 
 - **Nasi pracownicy** widzą dane wymagane do wykonywania obowiązków: wizyty i rekordy klientów zgodnie z uprawnieniami.
-- **Każdy zalogowany użytkownik {{SERVICE_NAME}}** widzi profil firmy oraz, dla każdego pracownika bez zawieszonego dostępu, jego imię i nazwisko, usługi, godziny pracy, dni wolne oraz wolne terminy, ale nigdy jego danych kontaktowych ani uprawnień.
+- **Każdy zalogowany użytkownik {{SERVICE_NAME}}** widzi profil firmy oraz, dla każdego pracownika bez zawieszonego dostępu, jego imię i nazwisko, usługi, godziny pracy, dni wolne, dodatkowe dni pracy oraz wolne terminy, ale nigdy jego danych kontaktowych ani uprawnień.
 - **Nasi dostawcy usług**, działający jako podmioty przetwarzające dane klientów na nasze polecenie. Niektórzy działają także jako administratorzy określonych danych usługowych lub sieciowych zgodnie z własnymi informacjami o prywatności:
 
 | Dostawca | Zadanie | Lokalizacja |

@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, stops sending every push twice to a phone that got a new device id, stores a business logo, lets a business pause online booking and limit how far ahead clients book, lets employees follow the business hours, and moves prod's API and passkeys to `app.bookkme.com` and `bookkme.com`.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, stops sending every push twice to a phone that got a new device id, stores a business logo, lets a business pause online booking and limit how far ahead clients book, lets employees follow the business hours, lets a business and its employees open single extra working days, and moves prod's API and passkeys to `app.bookkme.com` and `bookkme.com`.
 
 ### Clients
 
@@ -46,6 +46,12 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - `BookingInfo` has `maxBookingDaysAhead` (field 4), so the calendar can stop at the last bookable date.
 - `Employee` has `followsBusinessSchedule` (field 15) and `EmployeeUpdateModel` takes it (field 15, null keeps the value); an employee who follows gets the business weekly hours, and every schedule saved with `PUT /api/business/{id}` replaces them in the same transaction, their own days off kept.
 - While following, `PUT /api/business/{businessId}/employee/{id}` with other weekly hours answers 422 `BUSINESS_EMPLOYEE_SCHEDULE_FOLLOWS_BUSINESS` (200070); a new business's owner follows, an employee who joins doesn't.
+- `Schedule` has `extraWorkDays` (field 3, `ExtraWorkDay` with `date` 1 and `workingTime` 2), sent and returned on business and employee schedules; an extra working day opens one date with its own hours, even inside a day-off range, and on an open weekday its hours replace that day's.
+- Bookings and `POST /api/appointments/slots` accept an extra working day only when the business and the employee both open it; the day summary push uses its hours.
+- `PUT /api/business/{id}` answers 422 `BUSINESS_EXTRA_WORK_DAY_WITHOUT_WORK_HOURS` (200071), `BUSINESS_EXTRA_WORK_DAY_IN_PAST` (200072, a date before today in the business time zone that isn't stored yet), `BUSINESS_DUPLICATE_EXTRA_WORK_DAY` (200073) or `BUSINESS_EXTRA_WORK_DAYS_LIMIT_REACHED` (200074, more than 30); an empty range answers `BUSINESS_EMPTY_WORK_HOUR_RANGE` (200042).
+- `PUT /api/business/{businessId}/employee/{id}` answers the same cases as `BUSINESS_EMPLOYEE_EXTRA_WORK_DAY_WITHOUT_WORK_HOURS` (200075), `BUSINESS_EMPLOYEE_EXTRA_WORK_DAY_IN_PAST` (200076), `BUSINESS_EMPLOYEE_DUPLICATE_EXTRA_WORK_DAY` (200077) and `BUSINESS_EMPLOYEE_EXTRA_WORK_DAYS_LIMIT_REACHED` (200078); an employee who follows the business hours keeps their own extra working days.
+- Past extra working days are deleted daily, and so are employees' past days off, which were kept until now; the app can say past days off are deleted automatically.
+- The personal data export lists `extraWorkDays` (field 13) on each employment, and the business data export on the business and each employee.
 
 ### Services
 
@@ -54,9 +60,14 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - New event `appointment.request_updated`, sent by appointments when staff edit a pending request and consumed by notifications.
 - New event `appointment.changed`, sent by appointments when an upcoming appointment gets a new time or other services and consumed by notifications.
 - Appointments migration `V17` adds `appointment.employee_removed_at`, `appointment_request.employee_removed_at`, `appointment_request.edited_at`, `appointment_settings.online_booking_paused`, `appointment_settings.max_booking_days_ahead` (730 for existing businesses) and the index `appointment_request_pending`.
+- `appointments-sendReminders` now handles each business's day summaries once a day, in batches of 100 businesses per transaction, so a run no longer rereads every business all evening; an appointment booked for tomorrow after the business's summaries went out no longer sends a late summary.
+- Appointments migration `V17` adds the table `business_day_summary_done` (business ids and dates, deleted a day later by `appointments-deleteSentReminders`), kept off NocoDB like the other reminder claims.
 - New events `business.employee_leaving` and `business.employee_staying`, sent by business and consumed by notifications; business now also consumes `auth.account_deletion_scheduled` and `auth.account_deletion_cancelled`.
 - Business migration `V25` adds `employee.leaves_at`, `business.logo_version` and the table `business_logo` (each logo up to about 260 KB, deleted with its business), which is not on NocoDB yet.
 - `V25` also adds `employee.follows_business_schedule`, turns it on for every owner who is their business's only employee and gives them the business weekly hours, which can open bookable hours they had closed only in their own schedule.
+- Business migration `V25` adds the tables `business_extra_work_day` and `employee_extra_work_day`, and appointments migration `V17` adds `appointment_extra_work_day`; NocoDB reads all three once the database restarts.
+- The MariaDB users-init secret is now `monolith-mariadb-users-init-v8`, so the deploy restarts the database once (a few seconds without database).
+- The daily job `business-deleteDayOffsInThePast` is renamed `business-deletePastScheduleDays`; only its log lines change.
 - nginx gets a new `limit_req` zone `business_logo` (60/min per address, burst 100) on `/api/business/{id}/logo`, answering 429 past it.
 - Authorization migration `V7` adds the table `device_cache_key`, which stores each key wrapped by the master key and is kept off NocoDB.
 - The authorization service now needs `APPLICATION_SUBJECT_MASTER_KEY`; the monolith already has it, a standalone authorization service must be given it.
@@ -73,6 +84,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Release app versions that upload and show the business logo (bookkme-client#285); older apps ignore `Business.logo`.
 - Release app versions that pause and resume online booking and show it to clients (bookkme-client#289); older apps get 422 `ONLINE_BOOKING_PAUSED` with no explanation while a business is paused.
 - Release app versions that set the booking limit and stop the client calendar at it (bookkme-client#292); older apps show days past it without slots and get 422 `BOOKING_TOO_FAR_AHEAD` with no explanation; with the default of 730 days only bookings over two years ahead are refused.
+- Release app versions that edit extra working days (bookkme-client#288).
 - nginx now caches logos in a 160M tmpfs and its memory limit rises to 448M, so `make infra tags=nginx` restarts nginx instead of reloading it and drops HTTPS for a few seconds; the self-hosting setup gets the same cache.
 - The BookkMe privacy policy, DPA and record of processing should say that a deleted employee's upcoming appointments stay with the business for reassignment, and that the businesses an employee works for are told when the employee asks to delete their account; update them with this release.
 - Deploy nginx (`make infra tags=nginx`) before the web app uses cookie sessions: `app.` of the website's domain now serves the API routes itself, and the web app must call `/api/` there, never the API domain.

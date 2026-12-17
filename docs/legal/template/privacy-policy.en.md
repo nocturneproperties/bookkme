@@ -61,7 +61,7 @@ We process personal data under {{DATA_PROTECTION_LAW}}, including GDPR where it 
 
 **Sources.** We receive information from you, our staff who create client or employee records, the person booking for you, and selected device contacts our staff lawfully import. We provide privacy information to people who do not have an account through {{INDIRECT_NOTICE_METHOD}}, within the applicable legal deadlines.
 
-**If you work for us.** Your employee profile (name, contact details, services, working hours, days off, permissions, and whether your access is suspended) and the appointments assigned to you. While your access is not suspended, anyone signed in to {{SERVICE_NAME}} can see your name, services, working hours, days off and the times you are free, so they can book you.
+**If you work for us.** Your employee profile (name, contact details, services, working hours, days off, extra working days, permissions, and whether your access is suspended) and the appointments assigned to you. While your access is not suspended, anyone signed in to {{SERVICE_NAME}} can see your name, services, working hours, days off, extra working days and the times you are free, so they can book you.
 
 **Data exports** you request, kept until they expire ([section 7](#section-7)).
 
@@ -113,7 +113,7 @@ Cancellation, decline and price adjustment reasons must not contain personal det
 ## <a id="section-5"></a>5. Who sees your data
 
 - **Our staff** see what their role requires: employees see the appointments and client records their permissions allow.
-- **Anyone signed in to {{SERVICE_NAME}}** sees our business profile and, for each employee whose access is not suspended, their name, services, working hours, days off and free times, but never their contact details or permissions.
+- **Anyone signed in to {{SERVICE_NAME}}** sees our business profile and, for each employee whose access is not suspended, their name, services, working hours, days off, extra working days and free times, but never their contact details or permissions.
 - **Our service providers**, acting as processors for customer data under our instructions. Some also act as controllers for specified service or network data under their own privacy notices:
 
 | Provider | What it does | Where |
