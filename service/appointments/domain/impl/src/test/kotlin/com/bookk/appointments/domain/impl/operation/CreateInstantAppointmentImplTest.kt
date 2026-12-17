@@ -719,4 +719,18 @@ internal class CreateInstantAppointmentImplTest {
         then()
         assertEquals(listOf(result.getOrThrow()), fixture.stored)
     }
+
+    @Test
+    fun `should let staff book instantly past the clients' booking limit`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.settings.maxBookingDaysAhead } returns 1
+        every { fixture.settings.isWithinBookingWindow(any<Instant>(), any()) } returns false
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, fixture.draft)
+
+        then()
+        assertEquals(listOf(result.getOrThrow()), fixture.stored)
+    }
 }

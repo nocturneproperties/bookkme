@@ -56,7 +56,7 @@ internal class GetAvailableSlotsImplTest {
         val appointmentDataSource = mockk<AppointmentDataSource>()
         val businessClient = mockk<BusinessClient>()
         val transactionManager = mockk<TransactionManager>()
-        val clock = TestClock(Instant.parse("2050-01-01T00:00:00Z"))
+        val clock = TestClock(Instant.parse("2099-01-01T00:00:00Z"))
         val sut = GetAvailableSlotsImpl(
             settingsDataSource,
             subscriptionDataSource,
@@ -644,5 +644,66 @@ internal class GetAvailableSlotsImplTest {
         then()
         assertTrue(whilePaused.exceptionOrNull() is GetAvailableSlots.Error.OnlineBookingPaused)
         assertTrue(afterResuming.getOrThrow().single().slots.isNotEmpty())
+    }
+
+    @Test
+    fun `should give no starts after the last bookable date and keep the earlier days`() = runUnitTest {
+        given()
+        val limited = SutFixture()
+        val twoYears = SutFixture()
+        val wednesday = monday.plus(DatePeriod(days = 2))
+        val weekdays = settings(schedule(DayOfWeek.entries.associateWith { hours(9, 12) }))
+        limited.clock.now = monday.at(8)
+        twoYears.clock.now = monday.at(8)
+        limited.givenBusiness(weekdays.copy(maxBookingDaysAhead = 1))
+        twoYears.givenBusiness(weekdays)
+
+        whenn()
+        val result = limited.slots(monday, wednesday)
+        val withDefaultLimit = twoYears.slots(monday, wednesday)
+
+        then()
+        val days = result.getOrThrow()
+        assertEquals(listOf(monday, monday.plus(DatePeriod(days = 1)), wednesday), days.map { it.date })
+        assertEquals(withDefaultLimit.getOrThrow().take(2), days.take(2))
+        assertEquals(DaySlots(wednesday, emptyList()), days.last())
+        assertTrue(withDefaultLimit.getOrThrow().last().slots.isNotEmpty())
+    }
+
+    @Test
+    fun `should count the last bookable date from today in the business time zone`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val tuesday = monday.plus(DatePeriod(days = 1))
+        val wednesday = monday.plus(DatePeriod(days = 2))
+        fixture.clock.now = monday.at(0, 30)
+        fixture.givenBusiness(
+            settings(schedule(DayOfWeek.entries.associateWith { hours(9, 12) })).copy(maxBookingDaysAhead = 1),
+        )
+
+        whenn()
+        val result = fixture.slots(tuesday, wednesday)
+
+        then()
+        val days = result.getOrThrow()
+        assertTrue(days.first().slots.isNotEmpty())
+        assertEquals(DaySlots(wednesday, emptyList()), days.last())
+    }
+
+    @Test
+    fun `should give no starts more than two years ahead by default`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val lastDate = monday.plus(DatePeriod(days = AppointmentSettings.MAX_BOOKING_DAYS_AHEAD))
+        fixture.clock.now = monday.at(8)
+        fixture.givenBusiness(settings(schedule(DayOfWeek.entries.associateWith { hours(9, 12) })))
+
+        whenn()
+        val result = fixture.slots(lastDate, lastDate.plus(DatePeriod(days = 1)))
+
+        then()
+        val days = result.getOrThrow()
+        assertTrue(days.first().slots.isNotEmpty())
+        assertTrue(days.last().slots.isEmpty())
     }
 }

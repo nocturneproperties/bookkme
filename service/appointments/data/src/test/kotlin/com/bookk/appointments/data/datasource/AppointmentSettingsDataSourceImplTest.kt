@@ -126,6 +126,7 @@ internal class AppointmentSettingsDataSourceImplTest {
                     automaticCompletion = null,
                     clientReminders = null,
                     onlineBookingPaused = null,
+                    maxBookingDaysAhead = null,
                 ),
             )
         }
@@ -440,5 +441,58 @@ internal class AppointmentSettingsDataSourceImplTest {
 
         then()
         assertEquals(true, updated.onlineBookingPaused)
+    }
+
+    @Test
+    fun `should let clients of new settings book two years ahead`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+
+        whenn()
+        suspendTransaction { fixture.sut.create(AppointmentSettings.stub(fixture.businessId)) }
+
+        then()
+        val stored = suspendTransaction { fixture.sut.get(fixture.businessId) }
+        assertEquals(AppointmentSettings.MAX_BOOKING_DAYS_AHEAD, stored?.maxBookingDaysAhead)
+    }
+
+    @Test
+    fun `should store the booking limit and raise it again`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        suspendTransaction { fixture.sut.create(AppointmentSettings.stub(fixture.businessId)) }
+        val limit = AppointmentSettingsUpdate.stub(businessId = fixture.businessId, maxBookingDaysAhead = 60)
+        val raise = AppointmentSettingsUpdate.stub(businessId = fixture.businessId, maxBookingDaysAhead = 90)
+
+        whenn()
+        val limited = suspendTransaction { fixture.sut.update(limit) }
+        val storedWhileLimited = suspendTransaction { fixture.sut.getForUpdate(fixture.businessId) }
+        val raised = suspendTransaction { fixture.sut.update(raise) }
+
+        then()
+        assertEquals(60, limited.maxBookingDaysAhead)
+        assertEquals(60, storedWhileLimited?.maxBookingDaysAhead)
+        assertEquals(90, raised.maxBookingDaysAhead)
+    }
+
+    @Test
+    fun `should keep the booking limit when the update leaves it out`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        suspendTransaction { fixture.sut.create(AppointmentSettings.stub(fixture.businessId)) }
+        suspendTransaction {
+            fixture.sut.update(AppointmentSettingsUpdate.stub(fixture.businessId, maxBookingDaysAhead = 30))
+        }
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.update(AppointmentSettingsUpdate.stub(fixture.businessId, appointmentNote = "New note"))
+        }
+
+        then()
+        assertEquals(30, updated.maxBookingDaysAhead)
     }
 }

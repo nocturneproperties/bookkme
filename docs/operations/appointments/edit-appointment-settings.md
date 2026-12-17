@@ -29,6 +29,13 @@ booking, editing and approving, pending requests stay pending, and reminders and
 automatic completion run as usual. Pausing needs the same appointments update
 grant as every other setting, and a `null` keeps the stored value.
 
+`maxBookingDaysAhead` limits how many days after today, in the business time
+zone, clients may book online: from 1 to 730, and 730 (two years) until the
+business changes it. There is no unlimited value. Anything else answers 422 `MAX_BOOKING_DAYS_AHEAD_INVALID` before any
+transaction opens, and a `null` keeps the stored value. Lowering it leaves
+pending requests already sent for later dates as they are (see
+[Create appointment request](create-appointment-request.md)).
+
 ```mermaid
 flowchart TD
     Start([PUT /api/appointments/settings/businessId]) --> PathCheck{path businessId == body.businessId?}
@@ -37,12 +44,14 @@ flowchart TD
     Auth -- No --> R401([401 Unauthorized])
     Auth -- Yes --> Reminders{"clientReminders null, or at most 2 offsets without duplicates?"}
     Reminders -- No --> R422([422 CLIENT_REMINDERS_INVALID 300036])
-    Reminders -- Yes --> Tx[[Begin transaction]]
+    Reminders -- Yes --> Limit{"maxBookingDaysAhead null or 1..730?"}
+    Limit -- No --> R422limit([422 MAX_BOOKING_DAYS_AHEAD_INVALID 300045])
+    Limit -- Yes --> Tx[[Begin transaction]]
     Tx --> Suspended{AppointmentPermissionDataSource.getPermission - grant row marked suspended?}
     Suspended -- Yes --> R403s([403 BUSINESS_EMPLOYEE_ACCESS_SUSPENDED 200034])
     Suspended -- No --> Perm{caller update permission?}
     Perm -- No --> R404([404 Error.OperationNotAllowed])
-    Perm -- Yes --> Update[AppointmentSettingsDataSource.update update - automaticCompletion, clientReminders and onlineBookingPaused only when non-null]
+    Perm -- Yes --> Update[AppointmentSettingsDataSource.update update - automaticCompletion, clientReminders, onlineBookingPaused and maxBookingDaysAhead only when non-null]
     Update --> Attach[Attach caller's permission onto the returned settings]
     Attach --> R200([200 Updated AppointmentSettings])
 ```

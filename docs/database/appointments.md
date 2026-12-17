@@ -230,6 +230,7 @@ erDiagram
         int max_pending_requests_per_client "nullable; operator override of the pending requests one user may hold at the business, NULL means 10"
         byte client_reminders "default 4 (24 hours); bit set of the client reminder offsets, 1 = 1 hour, 2 = 2 hours, 4 = 24 hours, 8 = 48 hours, at most two set, 0 = none"
         bool online_booking_paused "default false; while true clients can't send booking requests or look up free slots, staff bookings unaffected"
+        int max_booking_days_ahead "default 730; 1..730, clients book at most this many days after today in the business time zone, staff bookings unaffected"
         timestamp createdAt
         timestamp updatedAt
     }

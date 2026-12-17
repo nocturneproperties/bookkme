@@ -2,7 +2,7 @@
 
 ## 0.24.0
 
-Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, stops sending every push twice to a phone that got a new device id, stores a business logo, and moves prod's API and passkeys to `app.bookkme.com` and `bookkme.com`.
+Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, stops sending every push twice to a phone that got a new device id, stores a business logo, lets a business pause online booking and limit how far ahead clients book, and moves prod's API and passkeys to `app.bookkme.com` and `bookkme.com`.
 
 ### Clients
 
@@ -41,6 +41,9 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 
 - `AppointmentSettings` has `onlineBookingPaused` (field 12) and `AppointmentSettingsUpdate` takes it (field 7, null keeps the value), with the appointments update grant; while it is true, `POST /api/appointments/request` and `POST /api/appointments/slots` answer 422 `ONLINE_BOOKING_PAUSED` (300043).
 - `BookingInfo` has `onlineBookingPaused` (field 3), so the app can say booking is paused before the client picks services; staff bookings, edits, approvals and pending requests are unaffected.
+- `AppointmentSettings` has `maxBookingDaysAhead` (field 13, 730 for every business) and `AppointmentSettingsUpdate` takes it (field 8, null keeps the value); a value outside `1..730` answers 422 `MAX_BOOKING_DAYS_AHEAD_INVALID` (300045).
+- `POST /api/appointments/request` starting after today plus that many days in the business time zone answers 422 `BOOKING_TOO_FAR_AHEAD` (300044), and `POST /api/appointments/slots` returns those days empty; staff bookings and requests already sent are unaffected.
+- `BookingInfo` has `maxBookingDaysAhead` (field 4), so the calendar can stop at the last bookable date.
 
 ### Services
 
@@ -48,7 +51,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - New event `appointment.reassigned`, sent by appointments once per person to tell when an appointment gets another employee and consumed by notifications.
 - New event `appointment.request_updated`, sent by appointments when staff edit a pending request and consumed by notifications.
 - New event `appointment.changed`, sent by appointments when an upcoming appointment gets a new time or other services and consumed by notifications.
-- Appointments migration `V17` adds `appointment.employee_removed_at`, `appointment_request.employee_removed_at`, `appointment_request.edited_at`, `appointment_settings.online_booking_paused` and the index `appointment_request_pending`.
+- Appointments migration `V17` adds `appointment.employee_removed_at`, `appointment_request.employee_removed_at`, `appointment_request.edited_at`, `appointment_settings.online_booking_paused`, `appointment_settings.max_booking_days_ahead` (730 for existing businesses) and the index `appointment_request_pending`.
 - New events `business.employee_leaving` and `business.employee_staying`, sent by business and consumed by notifications; business now also consumes `auth.account_deletion_scheduled` and `auth.account_deletion_cancelled`.
 - Business migration `V25` adds `employee.leaves_at`, `business.logo_version` and the table `business_logo` (each logo up to about 260 KB, deleted with its business), which is not on NocoDB yet.
 - nginx gets a new `limit_req` zone `business_logo` (60/min per address, burst 100) on `/api/business/{id}/logo`, answering 429 past it.
@@ -66,6 +69,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Release an app version that shows a leaving employee (`leavesAt`) and opens `employee.leaving` and `employee.staying`; an account deletion asked for before this release is announced with its next reminder, 2 days or 1 day before the deletion.
 - Release app versions that upload and show the business logo (bookkme-client#285); older apps ignore `Business.logo`.
 - Release app versions that pause and resume online booking and show it to clients (bookkme-client#289); older apps get 422 `ONLINE_BOOKING_PAUSED` with no explanation while a business is paused.
+- Release app versions that set the booking limit and stop the client calendar at it (bookkme-client#292); older apps show days past it without slots and get 422 `BOOKING_TOO_FAR_AHEAD` with no explanation; with the default of 730 days only bookings over two years ahead are refused.
 - nginx now caches logos in a 160M tmpfs and its memory limit rises to 448M, so `make infra tags=nginx` restarts nginx instead of reloading it and drops HTTPS for a few seconds; the self-hosting setup gets the same cache.
 - The BookkMe privacy policy, DPA and record of processing should say that a deleted employee's upcoming appointments stay with the business for reassignment, and that the businesses an employee works for are told when the employee asks to delete their account; update them with this release.
 - Deploy nginx (`make infra tags=nginx`) before the web app uses cookie sessions: `app.` of the website's domain now serves the API routes itself, and the web app must call `/api/` there, never the API domain.

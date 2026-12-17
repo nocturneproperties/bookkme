@@ -134,4 +134,34 @@ internal class GetBookingInfoTest {
         then()
         assertEquals(true, response.body<BookingInfo>().onlineBookingPaused)
     }
+
+    @Test
+    fun `should tell the client how many days ahead they may book`() = routeTest {
+        given()
+        val useCase: GetBookingInfo = mockk()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val info = BookingInfo.stub(businessId = businessId, maxBookingDaysAhead = 60)
+        coEvery { useCase.invoke(businessId) } returns Result.success(info)
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { clientBookings() },
+        )
+
+        whenn()
+        val response = createTestClient().get(Api.Appointment.BookingInfo(businessId = businessId))
+
+        then()
+        assertEquals(60, response.body<BookingInfo>().maxBookingDaysAhead)
+    }
 }

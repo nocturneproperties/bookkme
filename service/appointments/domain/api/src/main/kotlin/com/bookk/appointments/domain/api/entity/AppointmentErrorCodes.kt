@@ -37,4 +37,6 @@ object AppointmentErrorCodes {
     const val REASSIGN_SAME_EMPLOYEE = BASE + 41
     const val EMPLOYEE_LEAVING = BASE + 42
     const val ONLINE_BOOKING_PAUSED = BASE + 43
+    const val BOOKING_TOO_FAR_AHEAD = BASE + 44
+    const val MAX_BOOKING_DAYS_AHEAD_INVALID = BASE + 45
 }

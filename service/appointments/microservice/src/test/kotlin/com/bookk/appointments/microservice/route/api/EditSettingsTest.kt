@@ -323,4 +323,72 @@ internal class EditSettingsTest {
         then()
         assertEquals(true, response.body<AppointmentSettings>().onlineBookingPaused)
     }
+
+    @Test
+    fun `should pass the booking limit to the settings update`() = routeTest {
+        given()
+        val useCase: EditSettings = mockk()
+        val userId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = testBusinessId, maxBookingDaysAhead = 60)
+        val limited = AppointmentSettings.stub(businessId = testBusinessId, maxBookingDaysAhead = 60)
+        coEvery { useCase.invoke(userId, update) } returns Result.success(limited)
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { settings() },
+        )
+
+        whenn()
+        val response = createTestClient().put(Api.Appointment.Settings(businessId = testBusinessId)) {
+            setBody(update)
+        }
+
+        then()
+        assertEquals(60, response.body<AppointmentSettings>().maxBookingDaysAhead)
+    }
+
+    @Test
+    fun `should answer MAX_BOOKING_DAYS_AHEAD_INVALID for a booking limit out of range`() = routeTest {
+        given()
+        val useCase: EditSettings = mockk()
+        val userId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = testBusinessId, maxBookingDaysAhead = 731)
+        coEvery { useCase.invoke(userId, update) } returns
+            Result.failure(EditSettings.Error.MaxBookingDaysAheadInvalid())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { settings() },
+        )
+
+        whenn()
+        val response = createTestClient().put(Api.Appointment.Settings(businessId = testBusinessId)) {
+            setBody(update)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            AppointmentErrorCodes.MAX_BOOKING_DAYS_AHEAD_INVALID,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
 }

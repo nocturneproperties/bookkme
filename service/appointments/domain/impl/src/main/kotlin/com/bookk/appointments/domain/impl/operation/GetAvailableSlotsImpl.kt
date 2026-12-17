@@ -120,6 +120,7 @@ private class SlotFinder(
     private val step = STEP_MINUTES.minutes
 
     fun slotsOn(date: LocalDate): List<TimeSlot> {
+        if (!settings.isWithinBookingWindow(date, now)) return emptyList()
         val dayEnd = date.nextDay().atStartOfDayIn(settings.timeZone)
         return generateSequence(date.atStartOfDayIn(settings.timeZone)) { it + step }
             .takeWhile { it < dayEnd }
