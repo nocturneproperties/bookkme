@@ -2,12 +2,14 @@ package com.bookk.business.domain.datasource
 
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
+import library.schedule.Schedule
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 interface EmployeeDataSource {
     suspend fun createEmployee(employee: Employee): Employee
     suspend fun updateEmployee(model: EmployeeUpdateModel): Employee
+    suspend fun replaceWorkingWeekOfFollowers(businessId: Uuid, workingWeek: Schedule)
     suspend fun getEmployees(businessId: Uuid): List<Employee>
     suspend fun getActiveEmployees(businessId: Uuid): List<Employee>
     suspend fun countActiveEmployees(businessId: Uuid): Long

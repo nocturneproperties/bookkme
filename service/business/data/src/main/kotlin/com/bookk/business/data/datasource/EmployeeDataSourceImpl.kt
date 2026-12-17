@@ -11,6 +11,7 @@ import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
 import com.bookk.business.domain.datasource.EmployeeDataSource
 import com.bookk.core.data.DataSource
 import com.bookk.core.domain.entity.Error
+import library.schedule.Schedule
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -54,6 +55,10 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
         )
         entity.update(model, encryptExisting(entity.userId, contact))
         entity.toDomain(contact)
+    }
+
+    override suspend fun replaceWorkingWeekOfFollowers(businessId: Uuid, workingWeek: Schedule) = dbQuery<Unit> {
+        EmployeeEntity.replaceWorkingWeekOfFollowers(businessId, workingWeek)
     }
 
     override suspend fun setSuspendedAt(id: Uuid, suspendedAt: Instant?): Employee = dbQuery {

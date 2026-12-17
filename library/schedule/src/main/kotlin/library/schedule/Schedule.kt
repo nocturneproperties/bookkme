@@ -53,6 +53,16 @@ data class Schedule(
         return copy(dayOffs = emptyList())
     }
 
+    fun sameAs(other: Schedule): Boolean {
+        return normalized() == other.normalized()
+    }
+
+    private fun normalized(): Schedule {
+        val sortedDays = days.mapValues { (_, day) -> day.copy(workingTime = day.workingTime.sortedBy { it.from }) }
+        val sortedDayOffs = dayOffs.sortedWith(compareBy({ it.start }, { it.end }))
+        return Schedule(days = sortedDays, dayOffs = sortedDayOffs)
+    }
+
     fun isWorkday(date: LocalDate): Boolean {
         if (!get(date.dayOfWeek).isActive) return false
         return dayOffs.none { date in it.start..it.end }

@@ -5,6 +5,9 @@ import com.bookk.business.domain.api.business.entity.BusinessResource
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.BusinessPermissionDataSource
+import com.bookk.business.domain.datasource.EmployeeDataSource
+import com.bookk.business.domain.datasource.LockedBusiness
+import com.bookk.business.domain.datasource.RowLock
 import com.bookk.business.domain.datasource.ServiceDataSource
 import com.bookk.core.data.eventstreaming.impl.kafka.KafkaEventProducer
 import com.bookk.core.data.eventstreaming.impl.kafka.KafkaTestBroker
@@ -46,6 +49,7 @@ internal class UpdateBusinessImplEventTest {
     private class SutFixture {
         val businessDataSource = mockk<BusinessDataSource>(relaxed = true)
         val serviceDataSource = mockk<ServiceDataSource>()
+        val employeeDataSource = mockk<EmployeeDataSource>(relaxUnitFun = true)
         val businessPermissionDataSource = mockk<BusinessPermissionDataSource>(relaxed = true)
         val transactionManager = mockk<TransactionManager>()
         val eventProducer = KafkaEventProducer(
@@ -57,6 +61,7 @@ internal class UpdateBusinessImplEventTest {
             UpdateBusinessImpl(
                 businessDataSource,
                 serviceDataSource,
+                employeeDataSource,
                 businessPermissionDataSource,
                 transactionManager,
                 eventProducer,
@@ -65,6 +70,7 @@ internal class UpdateBusinessImplEventTest {
         init {
             coEvery { businessPermissionDataSource.getPermission(any(), any(), BusinessResource.BUSINESS) } returns
                 ResourcePermission.FULL
+            coEvery { businessDataSource.lockBusiness(any(), RowLock.EXCLUSIVE) } returns LockedBusiness.stub("USD")
         }
     }
 

@@ -54,6 +54,7 @@ internal class BusinessFounderTest {
         assertEquals(fixture.owner.id, fixture.employee.captured.userId)
         assertEquals("Ann", fixture.employee.captured.name)
         assertEquals(BusinessPermissions.FULL, fixture.employee.captured.permissions)
+        assertTrue(fixture.employee.captured.followsBusinessSchedule)
         assertEquals(fixture.employee.captured.id, founded.employeeId)
         assertEquals(BusinessPermissions.FULL, founded.permissions)
     }

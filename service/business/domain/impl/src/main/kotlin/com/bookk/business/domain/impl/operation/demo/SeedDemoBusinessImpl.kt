@@ -121,6 +121,7 @@ internal class SeedDemoBusinessImpl(
             services = services,
             schedule = business.schedule.workingWeek(),
             label = null,
+            followsBusinessSchedule = null,
         )
     }
 

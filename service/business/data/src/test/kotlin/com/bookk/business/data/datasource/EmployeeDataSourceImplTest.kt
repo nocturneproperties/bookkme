@@ -1409,6 +1409,7 @@ internal class EmployeeDataSourceImplTest {
         services = employee.services,
         schedule = employee.schedule,
         label = employee.label,
+        followsBusinessSchedule = employee.followsBusinessSchedule,
     )
 
     @Test
@@ -1469,5 +1470,168 @@ internal class EmployeeDataSourceImplTest {
 
         then()
         assertTrue(members.isEmpty())
+    }
+
+    @Test
+    fun `should store whether an employee follows the business schedule`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+
+        whenn()
+        val follower = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId, followsBusinessSchedule = true))
+        }
+        val other = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        val listed = suspendTransaction { fixture.sut.getEmployees(fixture.businessId) }
+
+        then()
+        assertTrue(follower.followsBusinessSchedule)
+        assertFalse(other.followsBusinessSchedule)
+        assertEquals(
+            mapOf(follower.id to true, other.id to false),
+            listed.associate { it.id to it.followsBusinessSchedule },
+        )
+    }
+
+    @Test
+    fun `should change whether an employee follows the business schedule on update`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.updateEmployee(updateModel(created).copy(followsBusinessSchedule = true))
+        }
+        val found = suspendTransaction { fixture.sut.getEmployee(fixture.businessId, created.id) }
+
+        then()
+        assertTrue(updated.followsBusinessSchedule)
+        assertTrue(found!!.followsBusinessSchedule)
+    }
+
+    @Test
+    fun `should keep whether an employee follows the business schedule when the update carries no flag`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.setup()
+            val created = suspendTransaction {
+                fixture.sut.createEmployee(
+                    Employee.stub(businessId = fixture.businessId, followsBusinessSchedule = true),
+                )
+            }
+
+            whenn()
+            val updated = suspendTransaction {
+                fixture.sut.updateEmployee(updateModel(created).copy(followsBusinessSchedule = null))
+            }
+
+            then()
+            assertTrue(updated.followsBusinessSchedule)
+        }
+
+    @Test
+    fun `should replace the working week of the employees who follow the business schedule only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val otherBusinessId = suspendTransaction {
+            fixture.businessSut.createBusiness(Uuid.random(), "Other", "USD", TimeZone.UTC)
+        }.id
+        val follower = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId, followsBusinessSchedule = true))
+        }
+        val own = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        val otherFollower = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = otherBusinessId, followsBusinessSchedule = true))
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.replaceWorkingWeekOfFollowers(fixture.businessId, sundayWeek()) }
+        val employees = suspendTransaction {
+            listOf(
+                fixture.sut.getEmployee(fixture.businessId, follower.id)!!,
+                fixture.sut.getEmployee(fixture.businessId, own.id)!!,
+                fixture.sut.getEmployee(otherBusinessId, otherFollower.id)!!,
+            )
+        }
+
+        then()
+        val (replaced, kept, otherKept) = employees
+        assertTrue(replaced.schedule.sameAs(sundayWeek()))
+        assertTrue(kept.schedule.sameAs(own.schedule))
+        assertTrue(otherKept.schedule.sameAs(otherFollower.schedule))
+    }
+
+    @Test
+    fun `should keep a follower's own days off when replacing the working week`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val vacation = listOf(DayOffRange(LocalDate(2027, 7, 1), LocalDate(2027, 7, 14)))
+        val follower = suspendTransaction {
+            fixture.sut.createEmployee(
+                Employee.stub(
+                    businessId = fixture.businessId,
+                    schedule = Schedule.empty().copy(dayOffs = vacation),
+                    followsBusinessSchedule = true,
+                ),
+            )
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.replaceWorkingWeekOfFollowers(fixture.businessId, sundayWeek()) }
+        val found = suspendTransaction { fixture.sut.getEmployee(fixture.businessId, follower.id) }
+
+        then()
+        assertTrue(found!!.schedule.sameAs(sundayWeek().copy(dayOffs = vacation)))
+    }
+
+    @Test
+    fun `should read the replaced working week again in the same transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val follower = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId, followsBusinessSchedule = true))
+        }
+
+        whenn()
+        val found = suspendTransaction {
+            fixture.sut.getEmployees(fixture.businessId)
+            fixture.sut.replaceWorkingWeekOfFollowers(fixture.businessId, sundayWeek())
+            fixture.sut.getEmployee(fixture.businessId, follower.id)
+        }
+
+        then()
+        assertTrue(found!!.schedule.sameAs(sundayWeek()))
+    }
+
+    @Test
+    fun `should return the new schedule from an update that follows a read in the same transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val created = suspendTransaction { fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId)) }
+        val schedule = sundayWeek().copy(dayOffs = listOf(DayOffRange(LocalDate(2027, 1, 1), LocalDate(2027, 1, 7))))
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.getEmployee(fixture.businessId, created.id)
+            fixture.sut.updateEmployee(updateModel(created).copy(schedule = schedule))
+        }
+
+        then()
+        assertTrue(updated.schedule.sameAs(schedule))
+    }
+
+    private fun sundayWeek(): Schedule {
+        return Schedule(
+            workingDays = listOf(DayOfWeek.SUNDAY),
+            workingHours = mapOf(DayOfWeek.SUNDAY to listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0)))),
+        )
     }
 }

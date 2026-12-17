@@ -50,7 +50,7 @@ fun Route.businessCrud() {
          * Update business
          *
          * Summary: Update business
-         * Description: Partially update business. The currency can only change while the business has no services, sending the stored currency again is always accepted. Any request with a schedule sets the business's scheduleSet to true, even when the hours are unchanged, and it never goes back to false. clientDataRetentionMonths sets how long the business keeps client details on ended appointments and requests before they are anonymized or deleted (12 to 120 months, default 36)
+         * Description: Partially update business. The currency can only change while the business has no services, sending the stored currency again is always accepted. Any request with a schedule sets the business's scheduleSet to true, even when the hours are unchanged, and it never goes back to false. clientDataRetentionMonths sets how long the business keeps client details on ended appointments and requests before they are anonymized or deleted (12 to 120 months, default 36). A sent schedule also replaces the weekly hours of every employee who follows the business schedule (Employee.followsBusinessSchedule), in the same transaction; their own days off are kept
          * Tag: business
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.business.domain.api.business.entity.BusinessUpdateModel] Non-null fields will be updated

@@ -13,9 +13,12 @@ The currency is locked once the business has a service: every service price
 and every appointment snapshot taken from it is denominated in it, and money
 in two currencies cannot be summed. Re-sending the stored currency is a no-op
 and always allowed, so clients that send the full model keep working.
-When `currencyCode` is sent, `lockBusiness(id, RowLock.EXCLUSIVE)`
-(`SELECT … FOR UPDATE`) runs first, waiting for every
-`CreateService`/`UpdateService` holding `RowLock.SHARED` on the same row.
+Every update runs `lockBusiness(id, RowLock.EXCLUSIVE)`
+(`SELECT … FOR UPDATE`) first, waiting for every
+`CreateService`/`UpdateService` holding `RowLock.SHARED` on the same row, and
+for an [Update employee](update-employee.md) that turns
+`followsBusinessSchedule` on and reads the business hours under the same
+lock.
 Lock first: the business row lock is the transaction's first statement,
 before the permission lookup. InnoDB fixes a REPEATABLE READ snapshot at the
 first plain read, so taking the lock first makes every later plain read see
@@ -35,11 +38,18 @@ keeping the default week on purpose counts as setting it. A request without
 `schedule` leaves the flag as it is, and nothing ever clears it, so the app
 can tell hours the owner chose from the default nobody looked at.
 
-A saved schedule never changes an employee's schedule, not even one with no
-working days: an owner may leave an employee without working days on purpose
-so they can't be booked. Employees get the business's working week only when
-they are created ([Create business](create-business.md) for the owner,
-[Join business](join-business.md)). A working range whose start equals its
+A sent schedule also gives its working week (`Schedule.workingWeek()`, the
+weekdays and their hours) to every employee of the business who follows the
+business schedule (`Employee.followsBusinessSchedule`), in the same
+transaction, through `EmployeeDataSource.replaceWorkingWeekOfFollowers`.
+Their own days off stay: business days off already block every booking. It
+never changes the schedule of an employee who doesn't follow it, not even one
+with no working days: an owner may leave an employee without working days on
+purpose so they can't be booked. Copying needs no event, since appointments
+reads an employee's schedule from business when it books. The owner follows
+from [Create business](create-business.md) on; an employee who
+[joins](join-business.md) doesn't, and gets the business's working week once.
+A working range whose start equals its
 end is rejected; it would cover no time, since only an end before the start
 runs past midnight.
 
@@ -58,12 +68,10 @@ flowchart TD
     PathCheck -- Yes --> Auth{JWT valid?}
     Auth -- No --> R401([401 Unauthorized])
     Auth -- Yes --> Tx[[Begin transaction]]
-    Tx --> CurrencyGiven{body.currencyCode present?}
-    CurrencyGiven -- Yes --> Lock[BusinessDataSource.lockBusiness id EXCLUSIVE - FOR UPDATE, first statement of the transaction]
+    Tx --> Lock[BusinessDataSource.lockBusiness id EXCLUSIVE - FOR UPDATE, first statement of the transaction]
     Lock --> Found{business found?}
     Found -- No --> R404nf([404 Error.NotFound])
-    Found -- Yes --> Suspended
-    CurrencyGiven -- No --> Suspended{BusinessPermissionDataSource.getPermission - caller is a suspended employee of the business?}
+    Found -- Yes --> Suspended{BusinessPermissionDataSource.getPermission - caller is a suspended employee of the business?}
     Suspended -- Yes --> R403s([403 BUSINESS_EMPLOYEE_ACCESS_SUSPENDED 200034])
     Suspended -- No --> Perm{caller BUSINESS.update?}
     Perm -- No --> R404([404 Error.OperationNotAllowed])
@@ -90,7 +98,10 @@ flowchart TD
     HasServices -- No --> Truncate
     Truncate[Truncate name/description/address/socials to max length]
     Truncate --> Update[BusinessDataSource.updateBusiness updatedModel updatedAt - replaces the schedule and sets schedule_set = true when body.schedule is present]
-    Update --> Event[eventProducer.send BusinessEvent.Updated]
+    Update --> ScheduleSent{body.schedule present?}
+    ScheduleSent -- Yes --> Followers[EmployeeDataSource.replaceWorkingWeekOfFollowers id, schedule.workingWeek - working days and hours of every employee with follows_business_schedule, their days off kept]
+    Followers --> Event
+    ScheduleSent -- No --> Event[eventProducer.send BusinessEvent.Updated]
     Event --> R204([204 No Content])
 ```
 

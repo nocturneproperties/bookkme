@@ -17,4 +17,5 @@ data class EmployeeUpdateModel(
     @ProtoNumber(8) val services: List<Service>,
     @ProtoNumber(9) val schedule: Schedule,
     @ProtoNumber(13) val label: String?,
+    @ProtoNumber(15) val followsBusinessSchedule: Boolean?,
 )

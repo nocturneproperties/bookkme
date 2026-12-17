@@ -6,7 +6,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.isoDayNumber
 import library.schedule.WorkHour
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
-import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -22,9 +22,16 @@ internal class EmployeeWorkingHourEntity(id: EntityID<Uuid>) : UuidEntity(id) {
 
     companion object : DecoratorUuidEntityClass<EmployeeWorkingHourEntity>(EmployeeWorkingHoursTable) {
         fun batchReplace(employeeId: Uuid, hours: Map<DayOfWeek, List<WorkHour>>) {
-            EmployeeWorkingHoursTable.deleteWhere { EmployeeWorkingHoursTable.employeeId eq employeeId }
-            val rows = hours.flatMap { (dayOfWeek, workingTime) -> workingTime.map { dayOfWeek to it } }
-            EmployeeWorkingHoursTable.batchInsert(rows) { (dayOfWeek, workHour) ->
+            batchReplace(listOf(employeeId), hours)
+        }
+
+        fun batchReplace(employeeIds: List<Uuid>, hours: Map<DayOfWeek, List<WorkHour>>) {
+            EmployeeWorkingHoursTable.deleteWhere { EmployeeWorkingHoursTable.employeeId inList employeeIds }
+            val dayHours = hours.flatMap { (dayOfWeek, workingTime) -> workingTime.map { dayOfWeek to it } }
+            val rows = employeeIds.flatMap { employeeId ->
+                dayHours.map { (day, hour) -> Triple(employeeId, day, hour) }
+            }
+            EmployeeWorkingHoursTable.batchInsert(rows) { (employeeId, dayOfWeek, workHour) ->
                 this[EmployeeWorkingHoursTable.employeeId] = employeeId
                 this[EmployeeWorkingHoursTable.dayOfWeek] = dayOfWeek.isoDayNumber.toByte()
                 this[EmployeeWorkingHoursTable.startTime] = workHour.from

@@ -45,6 +45,7 @@ internal class BusinessFounder(
             suspendedAt = null,
             label = null,
             leavesAt = null,
+            followsBusinessSchedule = true,
         )
     }
 

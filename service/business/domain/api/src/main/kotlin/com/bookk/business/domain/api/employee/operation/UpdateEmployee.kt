@@ -42,5 +42,13 @@ interface UpdateEmployee {
                 message = "Day off range start date must not be after end date",
             ),
             Error
+
+        class ScheduleFollowsBusiness :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_EMPLOYEE_SCHEDULE_FOLLOWS_BUSINESS,
+                message = "The employee follows the business hours, so their own hours can't be set",
+            ),
+            Error
     }
 }

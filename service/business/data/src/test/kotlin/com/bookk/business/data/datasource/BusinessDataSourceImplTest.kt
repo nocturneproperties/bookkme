@@ -963,4 +963,28 @@ internal class BusinessDataSourceImplTest {
         then()
         assertEquals(mapOf(shortRetention.id to 12, longRetention.id to 120), retention)
     }
+
+    @Test
+    fun `should return the new schedule from an update that follows a read in the same transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val business = suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Read", "USD", TimeZone.UTC) }
+        val schedule = Schedule(
+            workingDays = listOf(DayOfWeek.SUNDAY),
+            workingHours = mapOf(DayOfWeek.SUNDAY to listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0)))),
+        )
+        val dayOffs = listOf(DayOffRange(LocalDate(2027, 1, 1), LocalDate(2027, 1, 7)))
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.getBusinessById(business.id)
+            fixture.sut.updateBusiness(
+                updateModel(business.id, schedule = schedule, dayOffs = dayOffs),
+                Clock.System.now(),
+            )
+        }
+
+        then()
+        assertTrue(updated.schedule.sameAs(schedule.copy(dayOffs = dayOffs)))
+    }
 }

@@ -21,6 +21,21 @@ takes at most 100 characters. Like every other field it is replaced: a body
 without a label clears it. An employee without `EMPLOYEES.update` can't
 change their own label, since the whole route needs that permission.
 
+`followsBusinessSchedule` says whether the employee follows the business
+schedule; a body without it (`null`, older apps) keeps the stored value.
+While it is on, the employee's weekly hours are the business's: turning it
+on stores the business working week (`Schedule.workingWeek()`) with the
+employee's own days off from the body, whatever hours the body carries, and
+every later [Update business](update-business.md) schedule replaces them. An
+employee who already follows and stays following must send the business
+weekly hours (`Schedule.sameAs`, order of ranges ignored), or the route
+answers 422 `BUSINESS_EMPLOYEE_SCHEDULE_FOLLOWS_BUSINESS` (200070); days off
+can always change. Turning it off keeps the current hours as the employee's
+own, and a body that turns it off may set other hours at once. The business
+row is locked (`lockBusiness(businessId, RowLock.EXCLUSIVE)`) as the
+transaction's first statement, so the business hours read here can't predate
+a concurrent business update.
+
 ```mermaid
 flowchart TD
     Start([PUT /api/business/businessId/employee/id]) --> PathCheck{path businessId/id == body businessId/id?}
@@ -42,13 +57,24 @@ flowchart TD
     EmptyRange -- No --> DayOffRange{any dayOff.start > end?}
     DayOffRange -- Yes --> R422c([422 BUSINESS_EMPLOYEE_INVALID_DAY_OFF_RANGE 200023])
     DayOffRange -- No --> Tx[[Begin transaction]]
-    Tx --> Suspended{BusinessPermissionDataSource.getPermission - caller is a suspended employee of the business?}
+    Tx --> Lock[BusinessDataSource.lockBusiness businessId EXCLUSIVE - FOR UPDATE, first statement of the transaction]
+    Lock --> BusinessFound{business found?}
+    BusinessFound -- No --> R404nf([404 Error.NotFound])
+    BusinessFound -- Yes --> Suspended{BusinessPermissionDataSource.getPermission - caller is a suspended employee of the business?}
     Suspended -- Yes --> R403s([403 BUSINESS_EMPLOYEE_ACCESS_SUSPENDED 200034])
     Suspended -- No --> Perm{caller EMPLOYEES.update?}
     Perm -- No --> R404a([404 Error.OperationNotAllowed])
     Perm -- Yes --> Lookup[EmployeeDataSource.getEmployee businessId, id]
     Lookup --> Found{employee found in this business?}
     Found -- No --> R404b([404 Error.NotFound])
-    Found -- Yes --> Update[EmployeeDataSource.updateEmployee model]
-    Update --> R200([200 Updated Employee with its permissions, via EmployeeEntity.grants])
+    Found -- Yes --> Follows{body.followsBusinessSchedule, or the stored value when null, is true?}
+    Follows -- No --> Update[EmployeeDataSource.updateEmployee model with body schedule]
+    Follows -- Yes --> Week[BusinessDataSource.getBusinessById businessId - schedule.workingWeek]
+    Week --> Already{stored employee already follows?}
+    Already -- No --> Take
+    Already -- Yes --> Same{body weekly hours sameAs business working week?}
+    Same -- No --> R422f([422 BUSINESS_EMPLOYEE_SCHEDULE_FOLLOWS_BUSINESS 200070])
+    Same -- Yes --> Take[schedule = business working week with the body's days off]
+    Take --> Update
+    Update --> R200([200 Updated Employee with its permissions, via EmployeeEntity.grants, and followsBusinessSchedule])
 ```

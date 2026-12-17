@@ -17,7 +17,10 @@ invite code for their own business — `EmployeeDataSource.getEmployeeByUserId`
 already finds their owner-employee row and `JoinBusiness.Error.EmployeeExist`
 fires. The owner starts on the new business's working week
 (`business.schedule.workingWeek()`, Monday to Friday 9 to 17 by default),
-since bookings check the employee's schedule as well as the business's.
+since bookings check the employee's schedule as well as the business's, and
+follows the business schedule (`followsBusinessSchedule = true`), so every
+later [Update business](update-business.md) schedule reaches their own hours
+too.
 The business itself starts with that default week and `scheduleSet = false`,
 demo businesses included, until the owner saves its hours with
 [Update business](update-business.md).
@@ -58,7 +61,7 @@ flowchart TD
     LockLimits --> Owned{BusinessDataSource.countBusinessesOwnedBy userId >= limit - 1 for a demo account, else userLimits.maxBusinesses?}
     Owned -- Yes --> R422m([422 BUSINESS_OWNED_BUSINESSES_LIMIT_REACHED 200045])
     Owned -- No --> Create[BusinessDataSource.createBusiness userId name currencyCode timeZone demo = isDemo]
-    Create --> CreateEmployee[EmployeeDataSource.createEmployee owner as employee of business.id, schedule = business.schedule.workingWeek, permissions = BusinessPermissions.FULL - also upserts the five business_permission_grants rows]
+    Create --> CreateEmployee[EmployeeDataSource.createEmployee owner as employee of business.id, schedule = business.schedule.workingWeek, followsBusinessSchedule = true, permissions = BusinessPermissions.FULL - also upserts the five business_permission_grants rows]
     CreateEmployee --> Demo{demo account?}
     Demo -- No --> R200([200 Created Business - permissions = FULL, employeeId = owner employee id, clientId = null])
     Demo -- Yes --> Link[BusinessLinkDataSource.getLinkByNameForUpdate random demo- name until a free one, up to 5 tries, then createLink]
