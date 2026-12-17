@@ -18,5 +18,13 @@ interface EditSettings {
                 message = "Choose at most two different client reminders",
             ),
             Error
+
+        class MaxBookingDaysAheadInvalid :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = AppointmentErrorCodes.MAX_BOOKING_DAYS_AHEAD_INVALID,
+                message = "Booking limit must be from 1 to 730 days",
+            ),
+            Error
     }
 }

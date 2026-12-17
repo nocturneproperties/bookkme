@@ -31,7 +31,7 @@ fun Routing.clientBookings() {
          * Get available slots
          *
          * Summary: Get available slots
-         * Description: Free start times for booking the given services with one employee, for every date from from to to (inclusive, in the business time zone, at most 31 days). Starts are on a 15 minute grid, the whole booking fits both the business and the employee schedules, starts in the past and bookings ending after the employee leaves the business are left out, and the employee's scheduled appointments block their time plus the business break before and after (pending requests don't). A date with nothing free has an empty list. Refused while the business has paused online booking. Any signed in user may ask
+         * Description: Free start times for booking the given services with one employee, for every date from from to to (inclusive, in the business time zone, at most 31 days). Starts are on a 15 minute grid, the whole booking fits both the business and the employee schedules, starts in the past and bookings ending after the employee leaves the business are left out, and the employee's scheduled appointments block their time plus the business break before and after (pending requests don't). A date with nothing free has an empty list, and so has every date after the last bookable date, today in the business time zone plus maxBookingDaysAhead days. Refused while the business has paused online booking. Any signed in user may ask
          * Tag: appointment
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.appointments.microservice.route.api.model.AvailableSlotsRequest]
@@ -50,7 +50,7 @@ fun Routing.clientBookings() {
          * Get booking info
          *
          * Summary: Get booking info
-         * Description: What a client needs to know before booking at a business, the note the business wrote for clients in its appointment settings (empty when it wrote none) and onlineBookingPaused, true while the business takes no booking requests or slot lookups from clients, so the app can say so before the client picks services. Any signed in user may ask
+         * Description: What a client needs to know before booking at a business, the note the business wrote for clients in its appointment settings (empty when it wrote none) and onlineBookingPaused, true while the business takes no booking requests or slot lookups from clients, so the app can say so before the client picks services, and maxBookingDaysAhead, how many days after today in the business time zone a client may still book (1 to 730), so the calendar can stop at the last bookable date. Any signed in user may ask
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.BookingInfo] Booking info of the business

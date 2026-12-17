@@ -1,5 +1,6 @@
 package com.bookk.appointments.data.orm.table
 
+import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.core.data.database.BaseUUIDTable
 import org.jetbrains.exposed.v1.core.ReferenceOption
 
@@ -16,4 +17,5 @@ object SettingsTable : BaseUUIDTable("appointment_settings") {
     val maxPendingRequestsPerClient = integer("max_pending_requests_per_client").nullable()
     val clientReminders = byte("client_reminders").default(ReminderOffsetBits.ONE_DAY)
     val onlineBookingPaused = bool("online_booking_paused").default(false)
+    val maxBookingDaysAhead = integer("max_booking_days_ahead").default(AppointmentSettings.MAX_BOOKING_DAYS_AHEAD)
 }

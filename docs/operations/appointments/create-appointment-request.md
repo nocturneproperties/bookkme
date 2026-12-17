@@ -124,6 +124,18 @@ carries the flag so the app can say so before the client picks services. Staff
 bookings, edits and approvals don't read it, requests sent before the pause stay
 pending, and clients can still withdraw them.
 
+Clients can book only so far ahead (`AppointmentSettings.maxBookingDaysAhead`,
+1 to 730 days, 730 unless the business lowers it), so nobody can fill the
+database with requests for distant dates. The last
+bookable date is today in the business time zone plus that many days, and an
+appointment may start any time on it. A request starting later answers 422
+`BOOKING_TOO_FAR_AHEAD`, checked right after the pause and before
+`automaticApproval`. `POST /api/appointments/slots` still accepts any valid
+range but returns the later days empty, and
+`GET /api/appointments/booking-info/{businessId}` carries the limit. Staff
+bookings, edits and approvals ignore it, and requests already sent for a date
+past a newly lowered limit stay pending.
+
 The employee can hold only one appointment at a time. `EmployeeBookings.requireFree` reads the employee's `SCHEDULED` appointments in the business, whoever booked them, around the slot widened by `inBetweenBreakInMinutes` on both sides, and rejects the booking with 422 `EMPLOYEE_BUSY` (300032) when one other than the booking itself is found. It runs after the settings lock, which serializes every booking of the business, so two bookings can't both take the same employee's time. Pending requests don't block anyone: several clients may request the same time, and once staff approve one, approving another answers `EMPLOYEE_BUSY`. The client's own other bookings are not checked: a client may take two services with two employees at once. `POST /api/appointments/slots` offers only starts that pass the same check.
 
 ```mermaid
@@ -170,7 +182,9 @@ flowchart TD
     Settings -- not found --> R422off([422 APPOINTMENTS_NOT_ENABLED 300030])
     Settings -- found --> Paused{settings.onlineBookingPaused?}
     Paused -- Yes --> R422paused([422 ONLINE_BOOKING_PAUSED 300043])
-    Paused -- No --> AutoApproval{settings.automaticApproval?}
+    Paused -- No --> Window{"request.date on or before today + maxBookingDaysAhead?"}
+    Window -- No --> R422far([422 BOOKING_TOO_FAR_AHEAD 300044])
+    Window -- Yes --> AutoApproval{settings.automaticApproval?}
     AutoApproval -- Yes --> Delegate[CreateAppointment.createBypassingPermissions request context.employee.schedule - request.createdAt = clock now becomes requestedAt]
     Delegate --> DelegateFlow[[See create-appointment-from-request.md verify and persist flow]]
     DelegateFlow --> Commit

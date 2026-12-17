@@ -9,6 +9,7 @@ import com.bookk.appointments.domain.api.entity.RequestedService
 import com.bookk.appointments.domain.api.operation.CreateAppointment
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.AppointmentsNotEnabled
+import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.BookingTooFarAhead
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.DateInThePastNotAllowed
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.DemoRestricted
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.InvalidServiceSelection
@@ -106,6 +107,7 @@ internal class CreateAppointmentRequestImpl(
         }
         val settings = settingsDataSource.getForUpdate(request.businessId) ?: throw AppointmentsNotEnabled()
         if (settings.onlineBookingPaused) throw OnlineBookingPaused()
+        if (!settings.isWithinBookingWindow(request.date, clock.now())) throw BookingTooFarAhead()
 
         if (settings.automaticApproval) {
             return@transaction createAppointment.createBypassingPermissions(request, employeeSchedule)

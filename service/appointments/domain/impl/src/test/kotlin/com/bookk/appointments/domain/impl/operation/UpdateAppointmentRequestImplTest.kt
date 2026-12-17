@@ -798,4 +798,21 @@ internal class UpdateAppointmentRequestImplTest {
         then()
         assertEquals(laterDate, result.getOrThrow().date)
     }
+
+    @Test
+    fun `should let staff edit a pending request past the clients' booking limit`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = pending()
+        fixture.givenValidUpdate(userId, stored)
+        every { fixture.settings.maxBookingDaysAhead } returns 1
+        every { fixture.settings.isWithinBookingWindow(any<Instant>(), any()) } returns false
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        assertEquals(laterDate, result.getOrThrow().date)
+    }
 }

@@ -1603,4 +1603,21 @@ internal class UpdateAppointmentImplTest {
         then()
         assertEquals(stored.copy(date = laterDate, note = "Updated note"), result.getOrNull())
     }
+
+    @Test
+    fun `should let staff reschedule past the clients' booking limit`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        fixture.givenValidUpdate(userId, stored)
+        every { fixture.settings.maxBookingDaysAhead } returns 1
+        every { fixture.settings.isWithinBookingWindow(any<Instant>(), any()) } returns false
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        assertEquals(stored.copy(date = laterDate, note = "Updated note"), result.getOrNull())
+    }
 }

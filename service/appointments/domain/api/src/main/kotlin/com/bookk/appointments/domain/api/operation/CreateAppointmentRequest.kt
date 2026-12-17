@@ -57,5 +57,13 @@ interface CreateAppointmentRequest {
                 message = "This business has paused online booking",
             ),
             Error
+
+        class BookingTooFarAhead :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = AppointmentErrorCodes.BOOKING_TOO_FAR_AHEAD,
+                message = "This business does not take bookings that far ahead",
+            ),
+            Error
     }
 }

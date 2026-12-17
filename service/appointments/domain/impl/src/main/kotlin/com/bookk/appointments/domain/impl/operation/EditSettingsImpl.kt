@@ -19,6 +19,7 @@ internal class EditSettingsImpl(
         if (update.clientReminders?.isValid() == false) {
             return Result.failure(EditSettings.Error.ClientRemindersInvalid())
         }
+        if (!update.isMaxBookingDaysAheadValid()) return Result.failure(EditSettings.Error.MaxBookingDaysAheadInvalid())
         return save(userId, update)
     }
 

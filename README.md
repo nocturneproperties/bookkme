@@ -17,6 +17,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - A client list with import, notes, search and automatic matching to client accounts
 - Booking requests you approve, decline or edit, or instant booking, and a booking link such as `bookkme.com/my-salon`
 - Pausing online booking for a while, without stopping staff from booking
+- A limit on how many days ahead clients can book online, two years at most
 - A list of pending requests that an appointment already blocks, so staff can move or decline them
 - Appointment history with completion and no-show tracking
 - Analytics per day and staff member, and client visit patterns, sent to the app without client names

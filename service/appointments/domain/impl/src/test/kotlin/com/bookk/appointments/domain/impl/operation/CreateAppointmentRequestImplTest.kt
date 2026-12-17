@@ -102,7 +102,7 @@ internal class CreateAppointmentRequestImplTest {
                 coEvery { isDeletedForShare(any(), any()) } returns
                     false
             }
-        val clock = TestClock()
+        val clock = TestClock(Instant.parse("2098-12-01T00:00:00Z"))
 
         val sut = CreateAppointmentRequestImpl(
             requestDataSource,
@@ -149,6 +149,7 @@ internal class CreateAppointmentRequestImplTest {
         return mockk {
             every { bookingGap() } returns 0.minutes
             every { onlineBookingPaused } returns paused
+            every { isWithinBookingWindow(any<Instant>(), any()) } returns true
         }
     }
 
@@ -1755,5 +1756,122 @@ internal class CreateAppointmentRequestImplTest {
         then()
         assertTrue(whilePaused.exceptionOrNull() is CreateAppointmentRequest.Error.OnlineBookingPaused)
         assertTrue(afterResuming.isSuccess)
+    }
+
+    @Test
+    fun `should accept a booking request starting late on the last bookable date`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+        val draft = draftFor(context, businessId, Instant.parse("2027-03-03T23:45:00Z"))
+        val settings = AppointmentSettings.stub(businessId, maxBookingDaysAhead = 2).copy(automaticApproval = true)
+        with(fixture) {
+            clock.now = Instant.parse("2027-03-01T10:00:00Z")
+            coEvery {
+                businessClient.getAppointmentBookingContext(businessId, draft.employeeId, userId, distinctIds(draft))
+            } returns Result.success(context)
+            coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
+            coEvery { createAppointment.createBypassingPermissions(any(), any()) } returns Result.success(mockk())
+            mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, draft, isDemo = false)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.createAppointment.createBypassingPermissions(any(), any()) }
+    }
+
+    @Test
+    fun `should refuse a booking request starting the day after the last bookable date`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+        val draft = draftFor(context, businessId, Instant.parse("2027-03-04T00:00:00Z"))
+        val settings = AppointmentSettings.stub(businessId, maxBookingDaysAhead = 2)
+        with(fixture) {
+            clock.now = Instant.parse("2027-03-01T10:00:00Z")
+            coEvery {
+                businessClient.getAppointmentBookingContext(businessId, draft.employeeId, userId, distinctIds(draft))
+            } returns Result.success(context)
+            coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
+            mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, draft, isDemo = false)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateAppointmentRequest.Error.BookingTooFarAhead)
+        coVerify(exactly = 0) { fixture.requestDataSource.create(any()) }
+        coVerify(exactly = 1) { fixture.requestDataSource.releaseOfferToken("token") }
+    }
+
+    @Test
+    fun `should refuse a booking request too far ahead even when the business approves automatically`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val userId = Uuid.random()
+            val businessId = Uuid.random()
+            val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+            val draft = draftFor(context, businessId, Instant.parse("2027-03-04T00:00:00Z"))
+            val settings = AppointmentSettings.stub(businessId, maxBookingDaysAhead = 2).copy(automaticApproval = true)
+            with(fixture) {
+                clock.now = Instant.parse("2027-03-01T10:00:00Z")
+                coEvery {
+                    businessClient.getAppointmentBookingContext(
+                        businessId,
+                        draft.employeeId,
+                        userId,
+                        distinctIds(draft),
+                    )
+                } returns Result.success(context)
+                coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
+                mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
+                transactionManager.mockTransaction()
+            }
+
+            whenn()
+            val result = fixture.sut.invoke(userId, draft, isDemo = false)
+
+            then()
+            assertTrue(result.exceptionOrNull() is CreateAppointmentRequest.Error.BookingTooFarAhead)
+            coVerify(exactly = 0) { fixture.createAppointment.createBypassingPermissions(any(), any()) }
+        }
+
+    @Test
+    fun `should count the last bookable date from today in the business time zone`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+        val draft = draftFor(context, businessId, Instant.parse("2027-03-03T10:00:00Z"))
+        val settings = AppointmentSettings.stub(businessId, maxBookingDaysAhead = 1)
+            .copy(timeZone = TimeZone.of("Europe/Kyiv"), automaticApproval = true)
+        with(fixture) {
+            clock.now = Instant.parse("2027-03-01T22:30:00Z")
+            coEvery {
+                businessClient.getAppointmentBookingContext(businessId, draft.employeeId, userId, distinctIds(draft))
+            } returns Result.success(context)
+            coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
+            coEvery { createAppointment.createBypassingPermissions(any(), any()) } returns Result.success(mockk())
+            mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, draft, isDemo = false)
+
+        then()
+        assertTrue(result.isSuccess)
     }
 }

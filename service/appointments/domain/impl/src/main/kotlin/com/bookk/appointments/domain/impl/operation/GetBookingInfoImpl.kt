@@ -20,6 +20,7 @@ internal class GetBookingInfoImpl(
             businessId = businessId,
             appointmentNote = settings.appointmentNote,
             onlineBookingPaused = settings.onlineBookingPaused,
+            maxBookingDaysAhead = settings.maxBookingDaysAhead,
         )
     }
 }

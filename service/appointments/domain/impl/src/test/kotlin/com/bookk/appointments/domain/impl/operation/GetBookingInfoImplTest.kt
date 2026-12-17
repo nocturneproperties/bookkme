@@ -101,4 +101,23 @@ internal class GetBookingInfoImplTest {
         then()
         assertEquals(true, result.getOrThrow().onlineBookingPaused)
     }
+
+    @Test
+    fun `should tell how many days ahead clients may book`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val settings = AppointmentSettings.stub(businessId = businessId, maxBookingDaysAhead = 60)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { subscriptionDataSource.isBusinessEnabled(businessId) } returns true
+            coEvery { settingsDataSource.get(businessId) } returns settings
+        }
+
+        whenn()
+        val result = fixture.sut(businessId)
+
+        then()
+        assertEquals(60, result.getOrThrow().maxBookingDaysAhead)
+    }
 }

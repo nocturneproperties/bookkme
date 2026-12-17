@@ -47,13 +47,13 @@ fun Routing.settings() {
          * Update settings
          *
          * Summary: Update settings
-         * Description: Update appointment settings. The working schedule and day offs belong to the business and are updated through the business endpoint. clientReminders sets when clients with an account are reminded of their scheduled appointments, at most two different offsets, an empty list turns them off and no clientReminders keeps the current ones. onlineBookingPaused true stops clients from sending booking requests and looking up free slots (422 ONLINE_BOOKING_PAUSED) until it is set to false again, while staff keep booking, editing and approving as usual and pending requests stay pending; leaving it out keeps the current value
+         * Description: Update appointment settings. The working schedule and day offs belong to the business and are updated through the business endpoint. clientReminders sets when clients with an account are reminded of their scheduled appointments, at most two different offsets, an empty list turns them off and no clientReminders keeps the current ones. onlineBookingPaused true stops clients from sending booking requests and looking up free slots (422 ONLINE_BOOKING_PAUSED) until it is set to false again, while staff keep booking, editing and approving as usual and pending requests stay pending; leaving it out keeps the current value. maxBookingDaysAhead limits how far ahead clients may book online, from 1 to 730 days, 730 for every business until changed. The last bookable date is today in the business time zone plus that many days, a booking request starting later is refused (422 BOOKING_TOO_FAR_AHEAD) and later dates have no free slots, while staff book on any date and requests already sent stay pending; leaving it out keeps the current value
          * Tag: appointment
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentSettingsUpdate]
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentSettings] Updated settings entity
          * Response: 400 application/x-protobuf Path business id does not match body business id
-         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Update settings errors<br>CLIENT_REMINDERS_INVALID (300036) Choose at most two different client reminders
+         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Update settings errors<br>CLIENT_REMINDERS_INVALID (300036) Choose at most two different client reminders<br>MAX_BOOKING_DAYS_AHEAD_INVALID (300045) Booking limit must be from 1 to 730 days
          * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Settings not found or user is not allowed to update them
          * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
          * See: docs/operations/appointments/edit-appointment-settings.md
