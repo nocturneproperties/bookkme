@@ -14,6 +14,7 @@ import com.bookk.business.domain.api.export.BusinessUserDataExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.ClientRecordExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.DayOffExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.EmploymentExport
+import com.bookk.business.domain.api.export.BusinessUserDataExport.ExtraWorkDayExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.OwnedBusinessExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.PermissionExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.WorkingHoursExport
@@ -35,6 +36,7 @@ internal class UserDataExportDataSourceImpl(
                 EmployeeEntity::services,
                 EmployeeEntity::workingHours,
                 EmployeeEntity::dayOffs,
+                EmployeeEntity::extraWorkDays,
                 EmployeeEntity::grants,
             )
             .toList()
@@ -100,6 +102,7 @@ internal class UserDataExportDataSourceImpl(
             schedule[day].workingTime.map { WorkingHoursExport(day.name, start = it.from, end = it.to) }
         },
         daysOff = schedule.dayOffs.map { DayOffExport(start = it.start, end = it.end) },
+        extraWorkDays = ExtraWorkDayExport.of(schedule),
     )
 
     private fun ClientEntity.toClientRecord(contact: Contact, businessName: String): ClientRecordExport {

@@ -99,7 +99,7 @@ only inside the cluster, like every `/api/internal` route):
 |---|---|---|
 | `profile`, `legalAcceptances` | user | Profile with its creation time, accepted legal document versions |
 | `account` | auth (`ExportAccountData`) | Account creation and last activity time, passkeys (name, created, last used, backed up; never key material), devices (name, signed in, last sign-in) |
-| `businesses` | business (`ExportUserBusinessData`) | Every business the user owns, their employee rows (suspended ones too) with permissions, working hours and days off, their client rows as each business keeps them (the business's `description` included), the business their dashboard shows |
+| `businesses` | business (`ExportUserBusinessData`) | Every business the user owns, their employee rows (suspended ones too) with permissions, working hours, days off and extra working days, their client rows as each business keeps them (the business's `description` included), the business their dashboard shows |
 | `appointments` | appointments (`ExportUserAppointments`) | Every appointment and request where the user is the client, the employee or the one who booked (`roles`), with times (a request's `editedAt` included), services, prices, status and employee name (empty, with `employeeErased`, when the employee was erased) |
 | `notifications` | notifications (`ExportUserNotificationData`) | Notification settings and channels, devices (language, whether push is registered; never the push token), email and Telegram targets |
 
@@ -134,9 +134,9 @@ data in one transaction and asks appointments for its part over
 
 | Section | Source | Contents |
 |---|---|---|
-| `business` | business | Name, description, address and location, currency, time zone, contacts (the filled-in socials), working hours and days off, client data retention period, the logo with its content type, base64 encoded (`logo`, null without one) |
+| `business` | business | Name, description, address and location, currency, time zone, contacts (the filled-in socials), working hours, days off and extra working days, client data retention period, the logo with its content type, base64 encoded (`logo`, null without one) |
 | `serviceGroups` | business | Every service group with its services (price, duration, whether available) |
-| `employees` | business | Every employee, the owner included (`role` `OWNER` or `EMPLOYEE`): name and contact details, when they joined, suspension, the services they provide, working hours, days off and permissions per resource |
+| `employees` | business | Every employee, the owner included (`role` `OWNER` or `EMPLOYEE`): name and contact details, when they joined, suspension, the services they provide, working hours, days off, extra working days and permissions per resource |
 | `pendingInvitations` | business | Invitations still waiting, with the employee who sent them (null when they left) and when; never the code |
 | `clients` | business | Every client row with all its fields, `description` included (it may hold special-category data), whether it is linked to an account, and its last activity |
 | `appointments` | appointments (`ExportBusinessAppointments`) | The appointment settings, every appointment and every pending request, with client and employee snapshots (an erased person with an empty name and `erased`), times (a request's `editedAt` included), services, prices, price adjustments, status, notes and reasons |

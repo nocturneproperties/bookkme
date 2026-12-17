@@ -4,6 +4,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import library.schedule.Schedule
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -85,6 +86,7 @@ data class BusinessUserDataExport(
         @ProtoNumber(10) val daysOff: List<DayOffExport>,
         @ProtoNumber(11) val label: String?,
         @ProtoNumber(12) val leavesAt: Instant?,
+        @ProtoNumber(13) val extraWorkDays: List<ExtraWorkDayExport> = emptyList(),
     ) {
         companion object {
             fun stub(
@@ -100,6 +102,7 @@ data class BusinessUserDataExport(
                 daysOff: List<DayOffExport> = emptyList(),
                 label: String? = null,
                 leavesAt: Instant? = null,
+                extraWorkDays: List<ExtraWorkDayExport> = emptyList(),
             ): EmploymentExport {
                 return EmploymentExport(
                     businessId,
@@ -114,6 +117,7 @@ data class BusinessUserDataExport(
                     daysOff,
                     label,
                     leavesAt,
+                    extraWorkDays,
                 )
             }
         }
@@ -139,6 +143,21 @@ data class BusinessUserDataExport(
         @ProtoNumber(1) val start: LocalDate,
         @ProtoNumber(2) val end: LocalDate,
     )
+
+    @Serializable
+    data class ExtraWorkDayExport(
+        @ProtoNumber(1) val date: LocalDate,
+        @ProtoNumber(2) val start: LocalTime,
+        @ProtoNumber(3) val end: LocalTime,
+    ) {
+        companion object {
+            fun of(schedule: Schedule): List<ExtraWorkDayExport> {
+                return schedule.extraWorkDays.sortedBy { it.date }.flatMap { day ->
+                    day.workingTime.map { ExtraWorkDayExport(day.date, start = it.from, end = it.to) }
+                }
+            }
+        }
+    }
 
     @Serializable
     data class ClientRecordExport(
