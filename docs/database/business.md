@@ -11,6 +11,7 @@ erDiagram
     BUSINESS ||--o{ BUSINESS_LINK_CHANGE : "counts link changes (cascade delete)"
     BUSINESS ||--o| BUSINESS_LOGO : "shows (cascade delete)"
     BUSINESS ||--o{ BUSINESS_DAY_OFFS : "has"
+    BUSINESS ||--o{ BUSINESS_EXTRA_WORK_DAY : "opens (cascade delete)"
     BUSINESS ||--o{ BUSINESS_PERMISSION_GRANTS : "grants"
     BUSINESS ||--o{ BUSINESS_WORKING_HOURS : "has"
     BUSINESS ||--o{ CLIENT : "has"
@@ -23,6 +24,7 @@ erDiagram
     EMPLOYEE ||--o{ EMPLOYEE_CAN_PROVIDE_SERVICE : "can provide"
     SERVICE ||--o{ EMPLOYEE_CAN_PROVIDE_SERVICE : "provided via"
     EMPLOYEE ||--o{ EMPLOYEE_DAY_OFFS : "has"
+    EMPLOYEE ||--o{ EMPLOYEE_EXTRA_WORK_DAY : "opens (cascade delete)"
     EMPLOYEE ||--o{ BUSINESS_PERMISSION_GRANTS : "holds (cascade delete)"
     EMPLOYEE ||--o{ EMPLOYEE_WORKING_HOURS : "has"
     SERVICE_GROUP ||--o{ SERVICE : "groups"
@@ -94,6 +96,16 @@ erDiagram
         uuid business_id FK
         date start_date
         date end_date
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    BUSINESS_EXTRA_WORK_DAY {
+        uuid id PK
+        uuid business_id FK "indexed with date"
+        date date "a date outside the weekly hours, one row per working range; past dates deleted daily"
+        time start_time
+        time end_time
         timestamp created_at
         timestamp updated_at
     }
@@ -175,6 +187,16 @@ erDiagram
         uuid employee_id FK
         date start_date
         date end_date
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    EMPLOYEE_EXTRA_WORK_DAY {
+        uuid id PK
+        uuid employee_id FK "indexed with date"
+        date date "a date outside the employee's weekly hours, one row per working range; past dates deleted daily"
+        time start_time
+        time end_time
         timestamp created_at
         timestamp updated_at
     }

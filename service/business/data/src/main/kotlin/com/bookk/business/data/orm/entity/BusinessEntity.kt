@@ -1,6 +1,7 @@
 package com.bookk.business.data.orm.entity
 
 import com.bookk.business.data.orm.table.BusinessDayOffTable
+import com.bookk.business.data.orm.table.BusinessExtraWorkDayTable
 import com.bookk.business.data.orm.table.BusinessLogoTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.BusinessWorkingHoursTable
@@ -48,6 +49,7 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var logoVersion by BusinessTable.logoVersion
     val workingHours by BusinessWorkingHourEntity referrersOn BusinessWorkingHoursTable.businessId
     val dayOffs by BusinessDayOffEntity referrersOn BusinessDayOffTable.businessId
+    val extraWorkDays by BusinessExtraWorkDayEntity referrersOn BusinessExtraWorkDayTable.businessId
 
     fun toDomain(): Business = Business(
         id = id.value,
@@ -66,6 +68,7 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             workingDays = workingDays.toWorkingDays(),
             workingHours = workingHours.toWorkingHours(),
             dayOffs = dayOffs.map { it.domain() },
+            extraWorkDays = extraWorkDays.toExtraWorkDays(),
         ),
         socials = listOf(
             Business.Social(Business.SocialKind.PHONE, phone.orEmpty()),
@@ -87,6 +90,7 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         workingDays = schedule.activeDays().toWorkingDaysMask()
         BusinessWorkingHourEntity.batchReplace(id.value, schedule.workingHours())
         BusinessDayOffEntity.batchReplace(id.value, schedule.dayOffs)
+        BusinessExtraWorkDayEntity.batchReplace(id.value, schedule.extraWorkDays)
     }
 
     private fun updateSocials(socials: List<Business.Social>) {
@@ -167,5 +171,5 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
 }
 
 internal fun <L : Iterable<BusinessEntity>> L.withSchedule(): L {
-    return with(BusinessEntity::workingHours, BusinessEntity::dayOffs)
+    return with(BusinessEntity::workingHours, BusinessEntity::dayOffs, BusinessEntity::extraWorkDays)
 }

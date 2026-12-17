@@ -4,6 +4,7 @@ import com.bookk.business.data.orm.entity.BusinessEntity
 import com.bookk.business.data.orm.entity.withSchedule
 import com.bookk.business.data.orm.table.BusinessDashboardTable
 import com.bookk.business.data.orm.table.BusinessDayOffTable
+import com.bookk.business.data.orm.table.BusinessExtraWorkDayTable
 import com.bookk.business.data.orm.table.BusinessLogoTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.EmployeeTable
@@ -75,6 +76,7 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
     override suspend fun lockBusiness(id: Uuid, lock: RowLock): LockedBusiness? = dbQuery {
         val query = BusinessTable.select(
             BusinessTable.currency,
+            BusinessTable.timezone,
             BusinessTable.maxEmployees,
             BusinessTable.maxClients,
             BusinessTable.maxServices,
@@ -85,7 +87,11 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
             RowLock.EXCLUSIVE -> query.forUpdate()
         }
         lockedQuery.singleOrNull()?.let {
-            LockedBusiness(currencyCode = it[BusinessTable.currency], limits = it.limits())
+            LockedBusiness(
+                currencyCode = it[BusinessTable.currency],
+                limits = it.limits(),
+                timeZone = TimeZone.of(it[BusinessTable.timezone]),
+            )
         }
     }
 
@@ -162,7 +168,7 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
         )
     }
 
-    override suspend fun deleteDayOffsInThePast() = dbQuery {
+    override suspend fun deletePastScheduleDays() = dbQuery {
         val now = Clock.System.now()
         val businessIdsByTimeZone = BusinessTable
             .select(BusinessTable.id, BusinessTable.timezone)
@@ -176,6 +182,10 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
             BusinessDayOffTable.deleteWhere {
                 BusinessDayOffTable.businessId.inList(businessIds)
                     .and(BusinessDayOffTable.endDate.less(today))
+            }
+            BusinessExtraWorkDayTable.deleteWhere {
+                BusinessExtraWorkDayTable.businessId.inList(businessIds)
+                    .and(BusinessExtraWorkDayTable.date.less(today))
             }
         }
     }
