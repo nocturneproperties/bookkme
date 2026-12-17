@@ -22,6 +22,13 @@ an empty list for none. New and existing businesses start with 24 hours. A
 the [`appointments-sendReminders` job](../scheduled-jobs.md#appointment-reminders)
 reads it.
 
+`onlineBookingPaused` stops clients from booking: while it is true, booking
+requests and free slot lookups answer 422 `ONLINE_BOOKING_PAUSED` (see
+[Create appointment request](create-appointment-request.md)). Staff keep
+booking, editing and approving, pending requests stay pending, and reminders and
+automatic completion run as usual. Pausing needs the same appointments update
+grant as every other setting, and a `null` keeps the stored value.
+
 ```mermaid
 flowchart TD
     Start([PUT /api/appointments/settings/businessId]) --> PathCheck{path businessId == body.businessId?}
@@ -35,7 +42,7 @@ flowchart TD
     Suspended -- Yes --> R403s([403 BUSINESS_EMPLOYEE_ACCESS_SUSPENDED 200034])
     Suspended -- No --> Perm{caller update permission?}
     Perm -- No --> R404([404 Error.OperationNotAllowed])
-    Perm -- Yes --> Update[AppointmentSettingsDataSource.update update - automaticCompletion and clientReminders only when non-null]
+    Perm -- Yes --> Update[AppointmentSettingsDataSource.update update - automaticCompletion, clientReminders and onlineBookingPaused only when non-null]
     Update --> Attach[Attach caller's permission onto the returned settings]
     Attach --> R200([200 Updated AppointmentSettings])
 ```

@@ -291,4 +291,36 @@ internal class EditSettingsTest {
         assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
         assertEquals(AppointmentErrorCodes.CLIENT_REMINDERS_INVALID, response.body<SimpleServerError>().errorCode)
     }
+
+    @Test
+    fun `should pass a pause of online booking to the settings update`() = routeTest {
+        given()
+        val useCase: EditSettings = mockk()
+        val userId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = testBusinessId, onlineBookingPaused = true)
+        val paused = AppointmentSettings.stub(businessId = testBusinessId, onlineBookingPaused = true)
+        coEvery { useCase.invoke(userId, update) } returns Result.success(paused)
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { settings() },
+        )
+
+        whenn()
+        val response = createTestClient().put(Api.Appointment.Settings(businessId = testBusinessId)) {
+            setBody(update)
+        }
+
+        then()
+        assertEquals(true, response.body<AppointmentSettings>().onlineBookingPaused)
+    }
 }

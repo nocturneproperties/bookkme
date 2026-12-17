@@ -114,6 +114,16 @@ that is wrong anyway reports that error. The client frees a place by
 withdrawing a request ([Withdraw appointment
 request](withdraw-appointment-request.md)).
 
+A business can pause online booking (`AppointmentSettings.onlineBookingPaused`,
+set through [Edit appointment settings](edit-appointment-settings.md)). While it
+is paused every booking request answers 422 `ONLINE_BOOKING_PAUSED`, checked
+right after the settings row lock and before `automaticApproval`, so a business
+that approves automatically books nothing either. `POST /api/appointments/slots`
+answers the same code, and `GET /api/appointments/booking-info/{businessId}`
+carries the flag so the app can say so before the client picks services. Staff
+bookings, edits and approvals don't read it, requests sent before the pause stay
+pending, and clients can still withdraw them.
+
 The employee can hold only one appointment at a time. `EmployeeBookings.requireFree` reads the employee's `SCHEDULED` appointments in the business, whoever booked them, around the slot widened by `inBetweenBreakInMinutes` on both sides, and rejects the booking with 422 `EMPLOYEE_BUSY` (300032) when one other than the booking itself is found. It runs after the settings lock, which serializes every booking of the business, so two bookings can't both take the same employee's time. Pending requests don't block anyone: several clients may request the same time, and once staff approve one, approving another answers `EMPLOYEE_BUSY`. The client's own other bookings are not checked: a client may take two services with two employees at once. `POST /api/appointments/slots` offers only starts that pass the same check.
 
 ```mermaid
@@ -158,7 +168,9 @@ flowchart TD
     ClientDeleted -- deleted --> R404client([404 Error.OperationNotAllowed - the business deleted the client])
     ClientDeleted -- not deleted --> Settings[AppointmentSettingsDataSource.getForUpdate businessId]
     Settings -- not found --> R422off([422 APPOINTMENTS_NOT_ENABLED 300030])
-    Settings -- found --> AutoApproval{settings.automaticApproval?}
+    Settings -- found --> Paused{settings.onlineBookingPaused?}
+    Paused -- Yes --> R422paused([422 ONLINE_BOOKING_PAUSED 300043])
+    Paused -- No --> AutoApproval{settings.automaticApproval?}
     AutoApproval -- Yes --> Delegate[CreateAppointment.createBypassingPermissions request context.employee.schedule - request.createdAt = clock now becomes requestedAt]
     Delegate --> DelegateFlow[[See create-appointment-from-request.md verify and persist flow]]
     DelegateFlow --> Commit

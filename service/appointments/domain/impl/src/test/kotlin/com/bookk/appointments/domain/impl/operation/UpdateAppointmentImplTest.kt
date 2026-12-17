@@ -1587,4 +1587,20 @@ internal class UpdateAppointmentImplTest {
         assertTrue(result.exceptionOrNull() is Error.NotFound)
         assertTrue(fixture.changeNotices().isEmpty())
     }
+
+    @Test
+    fun `should let staff reschedule while online booking is paused`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        fixture.givenValidUpdate(userId, stored)
+        every { fixture.settings.onlineBookingPaused } returns true
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        assertEquals(stored.copy(date = laterDate, note = "Updated note"), result.getOrNull())
+    }
 }

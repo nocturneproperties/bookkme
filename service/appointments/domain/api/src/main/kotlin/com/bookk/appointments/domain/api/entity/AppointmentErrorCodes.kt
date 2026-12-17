@@ -36,4 +36,5 @@ object AppointmentErrorCodes {
     const val OFFER_EXPIRED = BASE + 40
     const val REASSIGN_SAME_EMPLOYEE = BASE + 41
     const val EMPLOYEE_LEAVING = BASE + 42
+    const val ONLINE_BOOKING_PAUSED = BASE + 43
 }

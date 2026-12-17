@@ -49,5 +49,13 @@ interface CreateAppointmentRequest {
                 message = "This business does not take appointments",
             ),
             Error
+
+        class OnlineBookingPaused :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = AppointmentErrorCodes.ONLINE_BOOKING_PAUSED,
+                message = "This business has paused online booking",
+            ),
+            Error
     }
 }

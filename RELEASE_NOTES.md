@@ -39,13 +39,16 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - `Business` has `logo` (field 17, `BusinessLogo` with `path` and `version`), null without a logo; `GET` on that path serves the image to anyone without sign-in, cacheable for good while the version matches, and answers 404 `BUSINESS_LOGO_NOT_FOUND` (200069) when there is none.
 - The business data export carries the logo, base64 encoded, in `business.logo`.
 
+- `AppointmentSettings` has `onlineBookingPaused` (field 12) and `AppointmentSettingsUpdate` takes it (field 7, null keeps the value), with the appointments update grant; while it is true, `POST /api/appointments/request` and `POST /api/appointments/slots` answer 422 `ONLINE_BOOKING_PAUSED` (300043).
+- `BookingInfo` has `onlineBookingPaused` (field 3), so the app can say booking is paused before the client picks services; staff bookings, edits, approvals and pending requests are unaffected.
+
 ### Services
 
 - New event `appointment.left_without_employee`, sent by appointments when an account is erased and consumed by notifications.
 - New event `appointment.reassigned`, sent by appointments once per person to tell when an appointment gets another employee and consumed by notifications.
 - New event `appointment.request_updated`, sent by appointments when staff edit a pending request and consumed by notifications.
 - New event `appointment.changed`, sent by appointments when an upcoming appointment gets a new time or other services and consumed by notifications.
-- Appointments migration `V17` adds `appointment.employee_removed_at`, `appointment_request.employee_removed_at`, `appointment_request.edited_at` and the index `appointment_request_pending`.
+- Appointments migration `V17` adds `appointment.employee_removed_at`, `appointment_request.employee_removed_at`, `appointment_request.edited_at`, `appointment_settings.online_booking_paused` and the index `appointment_request_pending`.
 - New events `business.employee_leaving` and `business.employee_staying`, sent by business and consumed by notifications; business now also consumes `auth.account_deletion_scheduled` and `auth.account_deletion_cancelled`.
 - Business migration `V25` adds `employee.leaves_at`, `business.logo_version` and the table `business_logo` (each logo up to about 260 KB, deleted with its business), which is not on NocoDB yet.
 - nginx gets a new `limit_req` zone `business_logo` (60/min per address, burst 100) on `/api/business/{id}/logo`, answering 429 past it.
@@ -62,6 +65,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Release an app version that opens `appointment.changed` on the appointment; older apps show the push but don't open it.
 - Release an app version that shows a leaving employee (`leavesAt`) and opens `employee.leaving` and `employee.staying`; an account deletion asked for before this release is announced with its next reminder, 2 days or 1 day before the deletion.
 - Release app versions that upload and show the business logo (bookkme-client#285); older apps ignore `Business.logo`.
+- Release app versions that pause and resume online booking and show it to clients (bookkme-client#289); older apps get 422 `ONLINE_BOOKING_PAUSED` with no explanation while a business is paused.
 - nginx now caches logos in a 160M tmpfs and its memory limit rises to 448M, so `make infra tags=nginx` restarts nginx instead of reloading it and drops HTTPS for a few seconds; the self-hosting setup gets the same cache.
 - The BookkMe privacy policy, DPA and record of processing should say that a deleted employee's upcoming appointments stay with the business for reassignment, and that the businesses an employee works for are told when the employee asks to delete their account; update them with this release.
 - Deploy nginx (`make infra tags=nginx`) before the web app uses cookie sessions: `app.` of the website's domain now serves the API routes itself, and the web app must call `/api/` there, never the API domain.

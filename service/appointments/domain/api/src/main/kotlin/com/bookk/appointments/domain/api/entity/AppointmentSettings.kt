@@ -24,11 +24,15 @@ data class AppointmentSettings(
     @ProtoNumber(9) val automaticCompletion: Boolean,
     @ProtoNumber(10) val maxPendingRequestsPerClient: Int = DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT,
     @ProtoNumber(11) val clientReminders: ClientReminders = ClientReminders.DEFAULT,
+    @ProtoNumber(12) val onlineBookingPaused: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT = 10
 
-        fun stub(businessId: Uuid = Uuid.random()) = AppointmentSettings(businessId = businessId, TimeZone.of("UTC"))
+        fun stub(businessId: Uuid = Uuid.random(), onlineBookingPaused: Boolean = false): AppointmentSettings {
+            return AppointmentSettings(businessId = businessId, TimeZone.of("UTC"))
+                .copy(onlineBookingPaused = onlineBookingPaused)
+        }
     }
 
     constructor(businessId: Uuid, timeZone: TimeZone) : this(

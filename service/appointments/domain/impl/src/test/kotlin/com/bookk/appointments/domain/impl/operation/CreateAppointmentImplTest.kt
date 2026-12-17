@@ -1201,4 +1201,48 @@ internal class CreateAppointmentImplTest {
             sutFixture.statsDataSource.record(AppointmentStatusChange.created(appointment))
         }
     }
+
+    @Test
+    fun `should let staff approve a request while online booking is paused`() = runUnitTest {
+        given()
+        val userId = Uuid.random()
+        val request = AppointmentRequest.stub(initiatorUserId = userId, date = futureDate)
+        val appointment = Appointment.stub(
+            initiatorUserId = userId,
+            businessId = request.businessId,
+            date = request.date,
+        )
+        val settings = mockk<AppointmentSettings> {
+            every { bookingGap() } returns 0.minutes
+            every { onlineBookingPaused } returns true
+        }
+        val fixture = SutFixture()
+        with(fixture) {
+            coEvery { requestDataSource.get(request.id) } returns request
+            coEvery { requestDataSource.getForUpdate(request.id) } returns request
+            coEvery {
+                businessClient.getAppointmentRescheduleContext(
+                    request.businessId,
+                    request.employee.id,
+                    emptyList(),
+                    false,
+                )
+            } returns Result.success(rescheduleContext(request))
+            coEvery { settingsDataSource.getForUpdate(request.businessId) } returns settings
+            every { settings.requireBookable(request.date, request.dateEnd, any()) } just Runs
+            coEvery { appointmentPermissionDataSource.getPermission(userId, request.businessId) } returns
+                ResourcePermission(view = false, update = true, delete = false)
+            coEvery { appointmentDataSource.create(request) } returns appointment
+            coEvery { requestDataSource.approve(request) } returns Unit
+            coEvery { subscriptionDataSource.getBusinessSnapshot(request.businessId) } returns mockk(relaxed = true)
+            coEvery { eventProducer.send(any(), any()) } returns Unit
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, request.id)
+
+        then()
+        assertEquals(appointment, result.getOrNull())
+    }
 }

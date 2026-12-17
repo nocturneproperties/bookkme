@@ -104,4 +104,34 @@ internal class GetBookingInfoTest {
         then()
         assertEquals(HttpStatusCode.Unauthorized, response.status)
     }
+
+    @Test
+    fun `should tell the client that online booking is paused`() = routeTest {
+        given()
+        val useCase: GetBookingInfo = mockk()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val info = BookingInfo.stub(businessId = businessId, onlineBookingPaused = true)
+        coEvery { useCase.invoke(businessId) } returns Result.success(info)
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { clientBookings() },
+        )
+
+        whenn()
+        val response = createTestClient().get(Api.Appointment.BookingInfo(businessId = businessId))
+
+        then()
+        assertEquals(true, response.body<BookingInfo>().onlineBookingPaused)
+    }
 }

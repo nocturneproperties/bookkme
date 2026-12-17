@@ -82,4 +82,23 @@ internal class GetBookingInfoImplTest {
         then()
         assertTrue(result.exceptionOrNull() is Error.NotFound)
     }
+
+    @Test
+    fun `should tell whether the business has paused online booking`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val settings = AppointmentSettings.stub(businessId = businessId, onlineBookingPaused = true)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { subscriptionDataSource.isBusinessEnabled(businessId) } returns true
+            coEvery { settingsDataSource.get(businessId) } returns settings
+        }
+
+        whenn()
+        val result = fixture.sut(businessId)
+
+        then()
+        assertEquals(true, result.getOrThrow().onlineBookingPaused)
+    }
 }

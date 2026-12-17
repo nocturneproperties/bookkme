@@ -15,4 +15,5 @@ object SettingsTable : BaseUUIDTable("appointment_settings") {
     val automaticCompletion = bool("automatic_completion").default(true)
     val maxPendingRequestsPerClient = integer("max_pending_requests_per_client").nullable()
     val clientReminders = byte("client_reminders").default(ReminderOffsetBits.ONE_DAY)
+    val onlineBookingPaused = bool("online_booking_paused").default(false)
 }

@@ -47,7 +47,7 @@ fun Routing.settings() {
          * Update settings
          *
          * Summary: Update settings
-         * Description: Update appointment settings. The working schedule and day offs belong to the business and are updated through the business endpoint. clientReminders sets when clients with an account are reminded of their scheduled appointments, at most two different offsets, an empty list turns them off and no clientReminders keeps the current ones
+         * Description: Update appointment settings. The working schedule and day offs belong to the business and are updated through the business endpoint. clientReminders sets when clients with an account are reminded of their scheduled appointments, at most two different offsets, an empty list turns them off and no clientReminders keeps the current ones. onlineBookingPaused true stops clients from sending booking requests and looking up free slots (422 ONLINE_BOOKING_PAUSED) until it is set to false again, while staff keep booking, editing and approving as usual and pending requests stay pending; leaving it out keeps the current value
          * Tag: appointment
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentSettingsUpdate]
