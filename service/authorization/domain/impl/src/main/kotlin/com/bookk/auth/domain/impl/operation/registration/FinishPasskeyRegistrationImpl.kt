@@ -87,7 +87,11 @@ internal class FinishPasskeyRegistrationImpl(
         credDescriptor = CredentialDescriptor(
             id = keyId.id.bytes,
             type = keyId.type.id,
-            transports = keyId.transports.getOrNull()?.map { it.id }.orEmpty().toSet(),
+            transports = keyId.transports
+                .getOrNull()
+                ?.map { it.id }
+                .orEmpty()
+                .toSet(),
         ),
         publicKey = publicKeyCose.base64,
         signatureCount = signatureCount,

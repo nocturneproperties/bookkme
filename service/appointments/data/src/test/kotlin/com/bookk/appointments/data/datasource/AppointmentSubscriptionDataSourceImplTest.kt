@@ -6,6 +6,7 @@ import com.bookk.appointments.data.orm.table.AppointmentRequestTable
 import com.bookk.appointments.data.orm.table.AppointmentServicesTable
 import com.bookk.appointments.data.orm.table.AppointmentTable
 import com.bookk.appointments.data.orm.table.DayOffsTable
+import com.bookk.appointments.data.orm.table.ExtraWorkDaysTable
 import com.bookk.appointments.data.orm.table.PriceAdjustmentServicesTable
 import com.bookk.appointments.data.orm.table.PriceAdjustmentTable
 import com.bookk.appointments.data.orm.table.SettingsTable
@@ -24,6 +25,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
@@ -44,6 +46,7 @@ internal class AppointmentSubscriptionDataSourceImplTest {
             AppointmentBusinessTable,
             WorkingHoursTable,
             DayOffsTable,
+            ExtraWorkDaysTable,
             SettingsTable,
             AppointmentTable,
             AppointmentServicesTable,
@@ -77,6 +80,8 @@ internal class AppointmentSubscriptionDataSourceImplTest {
     )
 
     private val futureDayOff = DayOffRange(LocalDate(2099, 12, 30), LocalDate(2099, 12, 31))
+    private val morning = WorkHour(LocalTime(9, 0), LocalTime(12, 0))
+    private val afternoon = WorkHour(LocalTime(13, 0), LocalTime(17, 0))
 
     @Test
     fun `should attach business and retrieve snapshot`() = runUnitTest {
@@ -112,6 +117,43 @@ internal class AppointmentSubscriptionDataSourceImplTest {
             found.schedule[DayOfWeek.SATURDAY].workingTime,
         )
         assertEquals(listOf(futureDayOff), found.schedule.dayOffs)
+    }
+
+    @Test
+    fun `should attach business with its extra working days`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val extraWorkDays = listOf(
+            ExtraWorkDay(LocalDate(2099, 12, 27), listOf(WorkHour(LocalTime(9, 0), LocalTime(12, 0)))),
+            ExtraWorkDay(LocalDate(2099, 12, 29), listOf(morning, afternoon)),
+        )
+        val snapshot = BusinessSnapshot.stub(schedule = saturdaySchedule().copy(extraWorkDays = extraWorkDays))
+
+        whenn()
+        suspendTransaction { fixture.sut.attachBusiness(snapshot) }
+        val found = suspendTransaction { fixture.sut.getBusinessSnapshot(snapshot.id) }
+
+        then()
+        assertTrue(found!!.schedule.sameAs(snapshot.schedule))
+        assertEquals(extraWorkDays.map { it.date }, found.schedule.extraWorkDays.map { it.date }.sorted())
+    }
+
+    @Test
+    fun `should replace extra working days with an update`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val oldDay = ExtraWorkDay(LocalDate(2099, 12, 27), listOf(morning))
+        val newDay = ExtraWorkDay(LocalDate(2099, 12, 28), listOf(afternoon))
+        val snapshot = BusinessSnapshot.stub(schedule = saturdaySchedule().copy(extraWorkDays = listOf(oldDay)))
+        suspendTransaction { fixture.sut.attachBusiness(snapshot) }
+        val modified = snapshot.copy(schedule = snapshot.schedule.copy(extraWorkDays = listOf(newDay)))
+
+        whenn()
+        suspendTransaction { fixture.sut.updateBusiness(modified, Instant.fromEpochMilliseconds(1000)) }
+        val updated = suspendTransaction { fixture.sut.getBusinessSnapshot(snapshot.id) }
+
+        then()
+        assertEquals(listOf(newDay), updated!!.schedule.extraWorkDays)
     }
 
     @Test

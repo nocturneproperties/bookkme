@@ -37,4 +37,5 @@ interface EmployeeDataSource {
     suspend fun setLeavesAt(ids: Collection<Uuid>, leavesAt: Instant?)
     suspend fun deleteEmployeesByUserId(userId: Uuid)
     suspend fun getOwnedBusinessMemberUserIds(ownerUserId: Uuid): List<Uuid>
+    suspend fun deletePastScheduleDays()
 }

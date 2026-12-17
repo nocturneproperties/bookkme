@@ -14,7 +14,7 @@ interface AppointmentReminderDataSource {
         startingIn: ClosedRange<Instant>,
     ): List<ReminderCandidate>
     suspend fun getEmployeeReminderCandidates(startingIn: ClosedRange<Instant>): List<ReminderCandidate>
-    suspend fun getBusinessSchedules(dayOffsEndingFrom: LocalDate): List<BusinessSchedule>
+    suspend fun getBusinessSchedules(datesFrom: LocalDate, notSummarizedAt: Instant): List<BusinessSchedule>
     suspend fun getEmployeeDays(
         businessIds: Collection<Uuid>,
         day: LocalDate,
@@ -22,5 +22,6 @@ interface AppointmentReminderDataSource {
     ): List<EmployeeDay>
     suspend fun claimReminder(appointmentId: Uuid, kind: ReminderKind, startsAt: Instant): Boolean
     suspend fun claimDaySummary(employeeUserId: Uuid, businessId: Uuid, day: LocalDate): Boolean
+    suspend fun markDaySummarized(businessIds: Collection<Uuid>, day: LocalDate, dayStartsAt: Instant)
     suspend fun deleteSentBefore(cutoff: Instant)
 }

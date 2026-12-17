@@ -172,7 +172,10 @@ internal class AppointmentRequestDataSourceImpl(
     }
 
     override suspend fun countPendingByUser(userId: Uuid, businessId: Uuid): Long = dbQuery {
-        AppointmentRequestTable.selectAll().where { pendingOfUser(userId, businessId) }.count()
+        AppointmentRequestTable
+            .selectAll()
+            .where { pendingOfUser(userId, businessId) }
+            .count()
     }
 
     override suspend fun create(request: AppointmentRequest): AppointmentRequest = dbQuery {
@@ -332,7 +335,10 @@ internal class AppointmentRequestDataSourceImpl(
         employeeId: Uuid,
         startingAfter: Instant,
     ): Long = dbQuery {
-        AppointmentRequestTable.selectAll().where { pendingOfEmployee(businessId, employeeId, startingAfter) }.count()
+        AppointmentRequestTable
+            .selectAll()
+            .where { pendingOfEmployee(businessId, employeeId, startingAfter) }
+            .count()
     }
 
     override suspend fun getAllByIds(ids: Collection<Uuid>): List<AppointmentRequest> {
@@ -403,7 +409,10 @@ internal class AppointmentRequestDataSourceImpl(
     ): List<AppointmentRequestEntity> {
         val ofClients = (AppointmentRequestTable.businessId eq businessId) and
             (AppointmentRequestTable.clientId inList clientIds)
-        return AppointmentRequestEntity.find { ofClients }.forUpdate().toList()
+        return AppointmentRequestEntity
+            .find { ofClients }
+            .forUpdate()
+            .toList()
     }
 
     private fun newestContactOf(businessId: Uuid, clientId: Uuid): StoredClientContact? {
@@ -476,7 +485,11 @@ internal class AppointmentRequestDataSourceImpl(
     }
 
     private fun isUpToDate(outdated: Op<Boolean>): Boolean {
-        return AppointmentRequestTable.select(AppointmentRequestTable.id).where(outdated).forUpdate().empty()
+        return AppointmentRequestTable
+            .select(AppointmentRequestTable.id)
+            .where(outdated)
+            .forUpdate()
+            .empty()
     }
 
     private fun writeContact(outdated: Op<Boolean>, encrypted: EncryptedClientContact, updatedAt: Instant) {

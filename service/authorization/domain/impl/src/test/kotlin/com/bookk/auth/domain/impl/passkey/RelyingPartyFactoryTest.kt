@@ -60,7 +60,12 @@ internal class RelyingPartyFactoryTest {
         }
 
         fun signUp(origin: String) {
-            val user = UserIdentity.builder().name("web").displayName("Web").id(YubicoByteArray(userHandle)).build()
+            val user = UserIdentity
+                .builder()
+                .name("web")
+                .displayName("Web")
+                .id(YubicoByteArray(userHandle))
+                .build()
             val request = sut.startRegistration(StartRegistrationOptions.builder().user(user).build())
             val registration = authenticator.registration(request.challenge.base64Url, origin = origin)
             val options = FinishRegistrationOptions.builder()

@@ -15,7 +15,10 @@ internal class LogbackClasspathTest {
         val classLoader = requireNotNull(Thread.currentThread().contextClassLoader)
 
         whenn()
-        val configurations = classLoader.getResources("logback.xml").toList().map { it.toString() }
+        val configurations = classLoader
+            .getResources("logback.xml")
+            .toList()
+            .map { it.toString() }
 
         then()
         assertEquals(1, configurations.size, configurations.joinToString())

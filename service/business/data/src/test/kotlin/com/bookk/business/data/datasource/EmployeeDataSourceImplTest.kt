@@ -2,11 +2,13 @@ package com.bookk.business.data.datasource
 
 import com.bookk.business.data.orm.table.BusinessDashboardTable
 import com.bookk.business.data.orm.table.BusinessDayOffTable
+import com.bookk.business.data.orm.table.BusinessExtraWorkDayTable
 import com.bookk.business.data.orm.table.BusinessPermissionGrantsTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.BusinessWorkingHoursTable
 import com.bookk.business.data.orm.table.EmployeeCanProvideServiceTable
 import com.bookk.business.data.orm.table.EmployeeDayOffTable
+import com.bookk.business.data.orm.table.EmployeeExtraWorkDayTable
 import com.bookk.business.data.orm.table.EmployeeTable
 import com.bookk.business.data.orm.table.EmployeeWorkingHoursTable
 import com.bookk.business.data.orm.table.ServiceGroupTable
@@ -29,6 +31,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import library.permissions.ResourcePermission
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.jetbrains.exposed.v1.core.eq
@@ -53,12 +56,14 @@ internal class EmployeeDataSourceImplTest {
             BusinessPermissionGrantsTable,
             BusinessWorkingHoursTable,
             BusinessDayOffTable,
+            BusinessExtraWorkDayTable,
             ServiceGroupTable,
             ServiceTable,
             EmployeeTable,
             EmployeeCanProvideServiceTable,
             EmployeeWorkingHoursTable,
             EmployeeDayOffTable,
+            EmployeeExtraWorkDayTable,
         )
         val contactCipher = testContactCipher()
         val sut = EmployeeDataSourceImpl(contactCipher)
@@ -93,10 +98,13 @@ internal class EmployeeDataSourceImplTest {
                 val daysOff = EmployeeDayOffTable.selectAll()
                     .where { EmployeeDayOffTable.employeeId eq employeeId }
                     .count()
+                val extraWorkDays = EmployeeExtraWorkDayTable.selectAll()
+                    .where { EmployeeExtraWorkDayTable.employeeId eq employeeId }
+                    .count()
                 val grants = BusinessPermissionGrantsTable.selectAll()
                     .where { BusinessPermissionGrantsTable.employeeId eq employeeId }
                     .count()
-                services + workingHours + daysOff + grants
+                services + workingHours + daysOff + extraWorkDays + grants
             }
         }
     }
@@ -450,7 +458,11 @@ internal class EmployeeDataSourceImplTest {
         assertEquals(1, employees.size)
         assertEquals(
             setOf(first.id, second.id),
-            employees.first().services.map { it.id }.toSet(),
+            employees
+                .first()
+                .services
+                .map { it.id }
+                .toSet(),
         )
     }
 
@@ -822,6 +834,79 @@ internal class EmployeeDataSourceImplTest {
             listOf(WorkHour(LocalTime(9, 0), LocalTime(13, 0))),
             found.schedule.workingHours()[DayOfWeek.MONDAY],
         )
+    }
+
+    @Test
+    fun `should persist explicitly assigned extra working days`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val extraWorkDay = ExtraWorkDay(LocalDate(2099, 12, 27), listOf(WorkHour.NINE_TO_FIVE))
+        val schedule =
+            Schedule(workingDays = emptyList(), workingHours = emptyMap(), extraWorkDays = listOf(extraWorkDay))
+        val employee = Employee.stub(businessId = fixture.businessId, schedule = schedule)
+
+        whenn()
+        val created = suspendTransaction { fixture.sut.createEmployee(employee) }
+        val found = suspendTransaction { fixture.sut.getEmployee(fixture.businessId, created.id) }
+
+        then()
+        assertEquals(listOf(extraWorkDay), created.schedule.extraWorkDays)
+        assertEquals(listOf(extraWorkDay), found!!.schedule.extraWorkDays)
+    }
+
+    @Test
+    fun `should replace the extra working days of an employee with an update`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val old = ExtraWorkDay(LocalDate(2099, 12, 27), listOf(WorkHour.NINE_TO_FIVE))
+        val new = ExtraWorkDay(LocalDate(2099, 12, 28), listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0))))
+        val employee = Employee.stub(
+            businessId = fixture.businessId,
+            schedule = Schedule().copy(extraWorkDays = listOf(old)),
+        )
+        val created = suspendTransaction { fixture.sut.createEmployee(employee) }
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.updateEmployee(
+                updateModel(created).copy(schedule = created.schedule.copy(extraWorkDays = listOf(new))),
+            )
+        }
+        val found = suspendTransaction { fixture.sut.getEmployee(fixture.businessId, created.id) }
+
+        then()
+        assertEquals(listOf(new), found!!.schedule.extraWorkDays)
+    }
+
+    @Test
+    fun `should delete the day offs and extra working days of employees in the past`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val future = DayOffRange(LocalDate(2099, 12, 30), LocalDate(2099, 12, 31))
+        val futureExtraWorkDay = ExtraWorkDay(LocalDate(2099, 12, 27), listOf(WorkHour.NINE_TO_FIVE))
+        val schedule = Schedule(
+            workingDays = emptyList(),
+            workingHours = emptyMap(),
+            dayOffs = listOf(DayOffRange(LocalDate(2020, 1, 1), LocalDate(2020, 1, 2)), future),
+            extraWorkDays = listOf(
+                ExtraWorkDay(LocalDate(2020, 1, 5), listOf(WorkHour.NINE_TO_FIVE)),
+                futureExtraWorkDay,
+            ),
+        )
+        val created = suspendTransaction {
+            fixture.sut.createEmployee(Employee.stub(businessId = fixture.businessId, schedule = schedule))
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.deletePastScheduleDays() }
+        val found = suspendTransaction { fixture.sut.getEmployee(fixture.businessId, created.id) }
+
+        then()
+        assertEquals(listOf(future), found!!.schedule.dayOffs)
+        assertEquals(listOf(futureExtraWorkDay), found.schedule.extraWorkDays)
     }
 
     @Test

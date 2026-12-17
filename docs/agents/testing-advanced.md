@@ -57,9 +57,9 @@ A DAO insert (`XEntity.new { }`) is flushed as a JDBC **batch**, so the driver r
 
 `markCompleted(before: Instant)` and `cancelOutdated(before: Instant)` update rows where `dateEnd < before`. Test the happy path by creating entities at `Instant.fromEpochMilliseconds(0)` (epoch → well in the past) and calling with `Clock.System.now()`. Test the boundary by creating entities at `Clock.System.now() + 24.hours` and verifying they are NOT affected.
 
-### Cleanup methods (deleteDayOffsInThePast)
+### Cleanup methods (deletePastScheduleDays)
 
-Insert `DayOffRange(LocalDate(2020,1,1), LocalDate(2020,1,2))` for a past day-off and `DayOffRange(LocalDate(2099,12,30), LocalDate(2099,12,31))` for a future one. After calling `deleteDayOffsInThePast()` re-read via `sut.get(businessId)` and assert counts.
+Insert `DayOffRange(LocalDate(2020,1,1), LocalDate(2020,1,2))` for a past day-off and `DayOffRange(LocalDate(2099,12,30), LocalDate(2099,12,31))` for a future one, and the same for an `ExtraWorkDay`. After calling `deletePastScheduleDays()` re-read via `sut.get(businessId)` and assert counts.
 
 ### Never use `advanceUntilIdle()` to drive work running on `backgroundScope` — use `advanceTimeBy` + `runCurrent`
 

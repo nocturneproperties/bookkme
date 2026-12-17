@@ -175,10 +175,13 @@ internal class SubjectKeysMariaDbTest {
         val results = withContext(Dispatchers.IO) {
             val first = async {
                 fixture.transactionManager.transaction {
-                    fixture.liveEncryptor().encrypt("first").also {
-                        firstEncrypted.complete(Unit)
-                        commitFirst.await()
-                    }
+                    fixture
+                        .liveEncryptor()
+                        .encrypt("first")
+                        .also {
+                            firstEncrypted.complete(Unit)
+                            commitFirst.await()
+                        }
                 }
             }
             firstEncrypted.await()

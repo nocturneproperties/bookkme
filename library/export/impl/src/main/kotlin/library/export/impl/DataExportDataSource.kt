@@ -28,11 +28,20 @@ import kotlin.uuid.Uuid
 internal class DataExportDataSource : DataSource() {
 
     suspend fun get(ownerId: Uuid): DataExportRecord? = dbQuery {
-        DataExportTable.selectAll().where { DataExportTable.ownerId eq ownerId }.singleOrNull()?.toRecord()
+        DataExportTable
+            .selectAll()
+            .where { DataExportTable.ownerId eq ownerId }
+            .singleOrNull()
+            ?.toRecord()
     }
 
     suspend fun getForUpdate(ownerId: Uuid): DataExportRecord? = dbQuery {
-        DataExportTable.selectAll().where { DataExportTable.ownerId eq ownerId }.forUpdate().singleOrNull()?.toRecord()
+        DataExportTable
+            .selectAll()
+            .where { DataExportTable.ownerId eq ownerId }
+            .forUpdate()
+            .singleOrNull()
+            ?.toRecord()
     }
 
     suspend fun insert(ownerId: Uuid, requestedAt: Instant) = dbQuery<Unit> {

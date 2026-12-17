@@ -43,6 +43,7 @@ import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 import library.schedule.DayOfWeekSchedule
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -75,6 +76,9 @@ internal class BusinessCrudTest {
 
     private val userId = Uuid.random()
     private val businessId = Uuid.random()
+
+    private val extraSunday =
+        ExtraWorkDay(LocalDate(2099, 12, 27), listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0))))
 
     private fun updateModel(
         id: Uuid = businessId,
@@ -748,6 +752,161 @@ internal class BusinessCrudTest {
             BusinessErrorCodes.BUSINESS_INVALID_DAY_OFF_RANGE,
             response.body<SimpleServerError>().errorCode,
         )
+    }
+
+    @Test
+    fun `should return unprocessable entity when an extra working day has no work hours`() = routeTest {
+        given()
+        val useCase: UpdateBusiness = mockk()
+        coEvery { useCase.invoke(userId, any()) } returns
+            Result.failure(UpdateBusiness.Error.ExtraWorkDayWithoutWorkHours())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { businessCrud() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(BusinessRouting.Api.Business.Id(id = businessId)) {
+            setBody(updateModel(schedule = Schedule().copy(extraWorkDays = listOf(extraSunday))))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_EXTRA_WORK_DAY_WITHOUT_WORK_HOURS,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should return unprocessable entity when an extra working day is in the past`() = routeTest {
+        given()
+        val useCase: UpdateBusiness = mockk()
+        coEvery { useCase.invoke(userId, any()) } returns Result.failure(UpdateBusiness.Error.ExtraWorkDayInPast())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { businessCrud() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(BusinessRouting.Api.Business.Id(id = businessId)) {
+            setBody(updateModel(schedule = Schedule().copy(extraWorkDays = listOf(extraSunday))))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(BusinessErrorCodes.BUSINESS_EXTRA_WORK_DAY_IN_PAST, response.body<SimpleServerError>().errorCode)
+    }
+
+    @Test
+    fun `should return unprocessable entity when two extra working days fall on one date`() = routeTest {
+        given()
+        val useCase: UpdateBusiness = mockk()
+        coEvery { useCase.invoke(userId, any()) } returns Result.failure(UpdateBusiness.Error.DuplicateExtraWorkDay())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { businessCrud() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(BusinessRouting.Api.Business.Id(id = businessId)) {
+            setBody(updateModel(schedule = Schedule().copy(extraWorkDays = listOf(extraSunday))))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(BusinessErrorCodes.BUSINESS_DUPLICATE_EXTRA_WORK_DAY, response.body<SimpleServerError>().errorCode)
+    }
+
+    @Test
+    fun `should return unprocessable entity when there are too many extra working days`() = routeTest {
+        given()
+        val useCase: UpdateBusiness = mockk()
+        coEvery { useCase.invoke(userId, any()) } returns
+            Result.failure(UpdateBusiness.Error.ExtraWorkDaysLimitReached())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { businessCrud() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(BusinessRouting.Api.Business.Id(id = businessId)) {
+            setBody(updateModel(schedule = Schedule().copy(extraWorkDays = listOf(extraSunday))))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_EXTRA_WORK_DAYS_LIMIT_REACHED,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should pass the extra working days of the sent schedule to the update`() = routeTest {
+        given()
+        val useCase: UpdateBusiness = mockk()
+        val schedule = Schedule().copy(extraWorkDays = listOf(extraSunday))
+        coEvery { useCase.invoke(userId, match { it.schedule?.extraWorkDays == listOf(extraSunday) }) } returns
+            Result.success(Unit)
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { businessCrud() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(BusinessRouting.Api.Business.Id(id = businessId)) {
+            setBody(updateModel(schedule = schedule))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.NoContent, response.status)
+        coVerify(exactly = 1) { useCase.invoke(userId, match { it.schedule?.extraWorkDays == listOf(extraSunday) }) }
     }
 
     @Test

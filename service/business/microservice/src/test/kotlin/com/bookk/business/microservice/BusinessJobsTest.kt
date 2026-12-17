@@ -1,6 +1,6 @@
 package com.bookk.business.microservice
 
-import com.bookk.business.domain.api.business.operation.DeleteDayOffsInThePast
+import com.bookk.business.domain.api.business.operation.DeletePastScheduleDays
 import com.bookk.business.domain.api.business.operation.DeleteReleasedBusinessLinks
 import com.bookk.business.domain.api.business.operation.ReportOnboardingStages
 import com.bookk.business.domain.api.client.operation.DeleteInactiveClients
@@ -36,7 +36,7 @@ internal class BusinessJobsTest {
 
     private class SutFixture {
         val rotateSigningKeys = mockk<RotateSigningKeys>()
-        val deleteDayOffsInThePast = mockk<DeleteDayOffsInThePast>()
+        val deletePastScheduleDays = mockk<DeletePastScheduleDays>()
         val expireEmployeeInvitations = mockk<ExpireEmployeeInvitations>()
         val deleteProcessedEmployeeInvitations = mockk<DeleteProcessedEmployeeInvitations>()
         val deleteInactiveClients = mockk<DeleteInactiveClients>()
@@ -51,7 +51,7 @@ internal class BusinessJobsTest {
         suspend fun registerJobs(builder: ApplicationTestBuilder) {
             val application = builder.startScopedApplication(BusinessScope) {
                 scoped { rotateSigningKeys }
-                scoped { deleteDayOffsInThePast }
+                scoped { deletePastScheduleDays }
                 scoped { expireEmployeeInvitations }
                 scoped { deleteProcessedEmployeeInvitations }
                 scoped { deleteInactiveClients }
@@ -78,7 +78,7 @@ internal class BusinessJobsTest {
         assertEquals(
             mapOf(
                 "business-rotateSigningKeys" to 7.days,
-                "business-deleteDayOffsInThePast" to 1.days,
+                "business-deletePastScheduleDays" to 1.days,
                 "business-expireEmployeeInvitations" to 1.days,
                 "business-deleteProcessedEmployeeInvitations" to 1.days,
                 "business-deleteInactiveClients" to 1.days,
@@ -138,14 +138,14 @@ internal class BusinessJobsTest {
     fun `should delete day offs in the past`() = routeTest {
         given()
         val fixture = SutFixture()
-        coEvery { fixture.deleteDayOffsInThePast.invoke() } returns Result.success(Unit)
+        coEvery { fixture.deletePastScheduleDays.invoke() } returns Result.success(Unit)
         fixture.registerJobs(this)
 
         whenn()
-        fixture.scheduler.runJob("business-deleteDayOffsInThePast")
+        fixture.scheduler.runJob("business-deletePastScheduleDays")
 
         then()
-        coVerify(exactly = 1) { fixture.deleteDayOffsInThePast.invoke() }
+        coVerify(exactly = 1) { fixture.deletePastScheduleDays.invoke() }
     }
 
     @Test
@@ -153,11 +153,11 @@ internal class BusinessJobsTest {
         given()
         val fixture = SutFixture()
         val error = RuntimeException("cleanup failed")
-        coEvery { fixture.deleteDayOffsInThePast.invoke() } returns Result.failure(error)
+        coEvery { fixture.deletePastScheduleDays.invoke() } returns Result.failure(error)
         fixture.registerJobs(this)
 
         whenn()
-        val result = runCatching { fixture.scheduler.runJob("business-deleteDayOffsInThePast") }
+        val result = runCatching { fixture.scheduler.runJob("business-deletePastScheduleDays") }
 
         then()
         assertSame(error, result.exceptionOrNull())

@@ -7,6 +7,7 @@ import com.bookk.business.domain.api.business.entity.LogoImage
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.export.BusinessClientExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.DayOffExport
+import com.bookk.business.domain.api.export.BusinessUserDataExport.ExtraWorkDayExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.PermissionExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.WorkingHoursExport
 import com.bookk.business.domain.api.export.PendingInvitationExport
@@ -37,6 +38,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.Json
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.joda.money.Money
@@ -73,6 +75,9 @@ internal class BusinessDataExportAssemblerTest {
             workingDays = listOf(DayOfWeek.MONDAY),
             workingHours = mapOf(DayOfWeek.MONDAY to listOf(WorkHour(LocalTime(9, 0), LocalTime(18, 0)))),
             dayOffs = listOf(DayOffRange(LocalDate(2026, 12, 31), LocalDate(2027, 1, 1))),
+            extraWorkDays = listOf(
+                ExtraWorkDay(LocalDate(2026, 12, 27), listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0)))),
+            ),
         )
         val business = Business.stub(
             name = "Studio",
@@ -142,6 +147,7 @@ internal class BusinessDataExportAssemblerTest {
                 contacts = listOf(BusinessDataExport.ContactExport("INSTAGRAM", "@studio")),
                 workingHours = listOf(WorkingHoursExport("MONDAY", LocalTime(9, 0), LocalTime(18, 0))),
                 daysOff = listOf(DayOffExport(LocalDate(2026, 12, 31), LocalDate(2027, 1, 1))),
+                extraWorkDays = listOf(ExtraWorkDayExport(LocalDate(2026, 12, 27), LocalTime(10, 0), LocalTime(14, 0))),
                 clientDataRetentionMonths = 24,
                 logo = null,
             ),
@@ -250,6 +256,7 @@ internal class BusinessDataExportAssemblerTest {
                 serviceIds = listOf(fixture.haircut.id),
                 workingHours = listOf(WorkingHoursExport("MONDAY", LocalTime(9, 0), LocalTime(18, 0))),
                 daysOff = listOf(DayOffExport(LocalDate(2026, 12, 31), LocalDate(2027, 1, 1))),
+                extraWorkDays = listOf(ExtraWorkDayExport(LocalDate(2026, 12, 27), LocalTime(10, 0), LocalTime(14, 0))),
                 permissions = exported.permissions,
             ),
             exported,

@@ -459,7 +459,10 @@ internal class AppointmentDataSourceImpl(
         employeeId: Uuid,
         startingAfter: Instant,
     ): Long = dbQuery {
-        AppointmentTable.selectAll().where { upcomingOfEmployee(businessId, employeeId, startingAfter) }.count()
+        AppointmentTable
+            .selectAll()
+            .where { upcomingOfEmployee(businessId, employeeId, startingAfter) }
+            .count()
     }
 
     override suspend fun moveToEmployee(businessId: Uuid, ids: Collection<Uuid>, employee: EmployeeSnapshot) {
@@ -574,7 +577,11 @@ internal class AppointmentDataSourceImpl(
     }
 
     private fun isUpToDate(outdated: Op<Boolean>): Boolean {
-        return AppointmentTable.select(AppointmentTable.id).where(outdated).forUpdate().empty()
+        return AppointmentTable
+            .select(AppointmentTable.id)
+            .where(outdated)
+            .forUpdate()
+            .empty()
     }
 
     private fun writeContact(outdated: Op<Boolean>, encrypted: EncryptedClientContact, updatedAt: Instant) {

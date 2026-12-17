@@ -7,6 +7,7 @@ import com.bookk.business.domain.api.business.entity.LogoImage
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.export.BusinessClientExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.DayOffExport
+import com.bookk.business.domain.api.export.BusinessUserDataExport.ExtraWorkDayExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.PermissionExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.WorkingHoursExport
 import com.bookk.business.domain.api.export.PendingInvitationExport
@@ -114,6 +115,7 @@ internal class BusinessDataExportAssembler(
             },
             workingHours = schedule.workingHoursExport(),
             daysOff = schedule.daysOffExport(),
+            extraWorkDays = ExtraWorkDayExport.of(schedule),
             clientDataRetentionMonths = clientDataRetentionMonths,
             logo = logo?.toExport(),
         )
@@ -145,6 +147,7 @@ internal class BusinessDataExportAssembler(
         serviceIds = services.map { it.id },
         workingHours = schedule.workingHoursExport(),
         daysOff = schedule.daysOffExport(),
+        extraWorkDays = ExtraWorkDayExport.of(schedule),
         permissions = permissions.export(),
     )
 

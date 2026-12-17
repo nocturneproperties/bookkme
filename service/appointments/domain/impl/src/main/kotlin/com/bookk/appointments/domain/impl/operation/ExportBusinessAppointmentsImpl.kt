@@ -33,8 +33,14 @@ internal class ExportBusinessAppointmentsImpl(
     ): Result<AppointmentsBusinessDataExport> = transactionManager.transaction {
         AppointmentsBusinessDataExport(
             settings = settingsDataSource.get(businessId)?.toExport(),
-            appointments = appointmentDataSource.getAll(businessId).sortedBy { it.date }.map { it.toExport() },
-            pendingRequests = requestDataSource.getPending(businessId).sortedBy { it.date }.map { it.toExport() },
+            appointments = appointmentDataSource
+                .getAll(businessId)
+                .sortedBy { it.date }
+                .map { it.toExport() },
+            pendingRequests = requestDataSource
+                .getPending(businessId)
+                .sortedBy { it.date }
+                .map { it.toExport() },
         )
     }
 

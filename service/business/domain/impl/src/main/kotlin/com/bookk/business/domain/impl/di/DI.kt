@@ -8,7 +8,7 @@ import com.bookk.business.domain.api.appointment.operation.GetStaffBookingContex
 import com.bookk.business.domain.api.business.operation.CreateBusiness
 import com.bookk.business.domain.api.business.operation.DeleteBusiness
 import com.bookk.business.domain.api.business.operation.DeleteBusinessLogo
-import com.bookk.business.domain.api.business.operation.DeleteDayOffsInThePast
+import com.bookk.business.domain.api.business.operation.DeletePastScheduleDays
 import com.bookk.business.domain.api.business.operation.DeleteReleasedBusinessLinks
 import com.bookk.business.domain.api.business.operation.EndBusinessDemo
 import com.bookk.business.domain.api.business.operation.GetBusinessById
@@ -77,7 +77,7 @@ import com.bookk.business.domain.impl.operation.business.BusinessFounder
 import com.bookk.business.domain.impl.operation.business.CreateBusinessImpl
 import com.bookk.business.domain.impl.operation.business.DeleteBusinessImpl
 import com.bookk.business.domain.impl.operation.business.DeleteBusinessLogoImpl
-import com.bookk.business.domain.impl.operation.business.DeleteDayOffsInThePastImpl
+import com.bookk.business.domain.impl.operation.business.DeletePastScheduleDaysImpl
 import com.bookk.business.domain.impl.operation.business.DeleteReleasedBusinessLinksImpl
 import com.bookk.business.domain.impl.operation.business.EndBusinessDemoImpl
 import com.bookk.business.domain.impl.operation.business.GetBusinessByIdImpl
@@ -170,9 +170,9 @@ fun businessDomainModule() = module {
         scopedOf(::GetBusinessPermissionImpl) bind GetBusinessPermission::class
         scopedOf(::GetDashboardBusinessImpl) bind GetDashboardBusiness::class
         scopedOf(::SetDashboardBusinessImpl) bind SetDashboardBusiness::class
-        scopedOf(::UpdateBusinessImpl) bind UpdateBusiness::class
+        scoped<UpdateBusiness> { UpdateBusinessImpl(get(), get(), get(), get(), get(), get(), Clock.System) }
         scopedOf(::GetUserBusinessesImpl) bind GetUserBusinesses::class
-        scopedOf(::DeleteDayOffsInThePastImpl) bind DeleteDayOffsInThePast::class
+        scopedOf(::DeletePastScheduleDaysImpl) bind DeletePastScheduleDays::class
         scoped<SetBusinessLink> { SetBusinessLinkImpl(get(), get(), get(), Clock.System) }
         scopedOf(::GetBusinessLinkImpl) bind GetBusinessLink::class
         scopedOf(::SetBusinessLogoImpl) bind SetBusinessLogo::class
@@ -221,7 +221,7 @@ fun businessDomainModule() = module {
         scopedOf(::GetEmployeeImpl) bind GetEmployee::class
         scopedOf(::GetEmployeesImpl) bind GetEmployees::class
         scopedOf(::GetBookableEmployeesImpl) bind GetBookableEmployees::class
-        scopedOf(::UpdateEmployeeImpl) bind UpdateEmployee::class
+        scoped<UpdateEmployee> { UpdateEmployeeImpl(get(), get(), get(), get(), Clock.System) }
         scopedOf(::SetEmployeePermissionsImpl) bind SetEmployeePermissions::class
         scopedOf(::SetEmployeeSuspensionImpl) bind SetEmployeeSuspension::class
         scopedOf(::UpdateEmployeeDepartureImpl) bind UpdateEmployeeDeparture::class

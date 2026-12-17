@@ -13,9 +13,11 @@ import com.bookk.business.domain.datasource.ServiceDataSource
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
+import com.bookk.core.domain.entity.BusinessError
 import com.bookk.core.domain.entity.Error
 import com.bookk.server.business.client.api.BusinessDTO
 import com.bookk.server.business.client.api.event.BusinessEvent
+import kotlinx.datetime.toLocalDateTime
 import library.permissions.PermissionAction
 import library.permissions.assert
 import library.schedule.Schedule
@@ -30,43 +32,71 @@ internal class UpdateBusinessImpl(
     private val businessPermissionDataSource: BusinessPermissionDataSource,
     private val transactionManager: TransactionManager,
     private val eventProducer: StandardEventProducer,
+    private val clock: Clock,
 ) : UpdateBusiness {
     override suspend fun invoke(
         requestUserId: Uuid,
         businessUpdateModel: BusinessUpdateModel,
-    ): Result<Unit> = transactionManager.transaction {
-        val locked = lockBusiness(businessUpdateModel.id)
-        businessPermissionDataSource.getPermission(requestUserId, businessUpdateModel.id, BusinessResource.BUSINESS)
-            .assert(PermissionAction.UPDATE)
-        requireValidSchedule(businessUpdateModel.schedule)
-        requireValidRetention(businessUpdateModel.clientDataRetentionMonths)
-        currencyChangeOf(businessUpdateModel, locked)?.let {
-            requireCurrencyChangeAllowed(businessUpdateModel.id, it)
-        }
+    ): Result<Unit> {
+        val inputError = businessUpdateModel.inputError()
+        if (inputError != null) return Result.failure(inputError)
 
-        val updatedAt = Clock.System.now()
-        val business = businessDataSource.updateBusiness(truncated(businessUpdateModel), updatedAt)
-        giveWorkingWeekToFollowers(businessUpdateModel)
-        eventProducer.send(BusinessEvent.Updated(business = BusinessDTO.from(business), updatedAt = updatedAt))
+        return transactionManager.transaction {
+            val locked = lockBusiness(businessUpdateModel.id)
+            businessPermissionDataSource.getPermission(requestUserId, businessUpdateModel.id, BusinessResource.BUSINESS)
+                .assert(PermissionAction.UPDATE)
+            requireExtraWorkDaysAhead(businessUpdateModel, locked)
+            currencyChangeOf(businessUpdateModel, locked)?.let {
+                requireCurrencyChangeAllowed(businessUpdateModel.id, it)
+            }
+
+            val updatedAt = clock.now()
+            val business = businessDataSource.updateBusiness(truncated(businessUpdateModel), updatedAt)
+            giveWorkingWeekToFollowers(businessUpdateModel)
+            eventProducer.send(BusinessEvent.Updated(business = BusinessDTO.from(business), updatedAt = updatedAt))
+        }
+    }
+
+    private fun BusinessUpdateModel.inputError(): BusinessError? {
+        return scheduleError(schedule) ?: retentionError(clientDataRetentionMonths)
+    }
+
+    private fun scheduleError(schedule: Schedule?): BusinessError? {
+        if (schedule == null) return null
+        return when {
+            schedule.days.values.any { it.isActive && it.workingTime.isEmpty() } ->
+                UpdateBusiness.Error.ActiveDayWithoutWorkHours()
+
+            schedule.hasEmptyWorkHour() -> UpdateBusiness.Error.EmptyWorkHourRange()
+
+            schedule.dayOffs.any { it.start > it.end } -> UpdateBusiness.Error.InvalidDayOffRange()
+
+            schedule.hasExtraWorkDayWithoutHours() -> UpdateBusiness.Error.ExtraWorkDayWithoutWorkHours()
+
+            schedule.hasDuplicateExtraWorkDay() -> UpdateBusiness.Error.DuplicateExtraWorkDay()
+
+            schedule.hasTooManyExtraWorkDays() -> UpdateBusiness.Error.ExtraWorkDaysLimitReached()
+
+            else -> null
+        }
+    }
+
+    private fun retentionError(months: Int?): BusinessError? {
+        if (months == null || months in Business.CLIENT_DATA_RETENTION_MONTHS_RANGE) return null
+        return UpdateBusiness.Error.ClientDataRetentionOutOfRange()
     }
 
     private suspend fun lockBusiness(businessId: Uuid): LockedBusiness {
         return businessDataSource.lockBusiness(businessId, RowLock.EXCLUSIVE) ?: throw Error.NotFound()
     }
 
-    private fun requireValidSchedule(schedule: Schedule?) {
-        if (schedule == null) return
-        if (schedule.days.values.any { it.isActive && it.workingTime.isEmpty() }) {
-            throw UpdateBusiness.Error.ActiveDayWithoutWorkHours()
-        }
-        if (schedule.hasEmptyWorkHour()) throw UpdateBusiness.Error.EmptyWorkHourRange()
-        if (schedule.dayOffs.any { it.start > it.end }) throw UpdateBusiness.Error.InvalidDayOffRange()
-    }
-
-    private fun requireValidRetention(months: Int?) {
-        if (months == null) return
-        if (months !in Business.CLIENT_DATA_RETENTION_MONTHS_RANGE) {
-            throw UpdateBusiness.Error.ClientDataRetentionOutOfRange()
+    private suspend fun requireExtraWorkDaysAhead(model: BusinessUpdateModel, locked: LockedBusiness) {
+        val today = clock.now().toLocalDateTime(model.timeZone ?: locked.timeZone).date
+        val pastDates = model.schedule?.extraWorkDatesBefore(today).orEmpty()
+        if (pastDates.isEmpty()) return
+        val stored = businessDataSource.getBusinessById(model.id) ?: throw Error.NotFound()
+        if (!stored.schedule.extraWorkDatesBefore(today).containsAll(pastDates)) {
+            throw UpdateBusiness.Error.ExtraWorkDayInPast()
         }
     }
 

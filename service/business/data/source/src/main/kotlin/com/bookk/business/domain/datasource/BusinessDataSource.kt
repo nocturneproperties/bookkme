@@ -28,7 +28,7 @@ interface BusinessDataSource {
     suspend fun getDashboardBusiness(userId: Uuid): Business?
     suspend fun setDashboardBusiness(userId: Uuid, businessId: Uuid)
     suspend fun getUserBusinesses(userId: Uuid): UserBusinesses
-    suspend fun deleteDayOffsInThePast()
+    suspend fun deletePastScheduleDays()
     suspend fun getClientDataRetentionMonths(): Map<Uuid, Int>
     suspend fun setLogo(businessId: Uuid, logo: LogoImage)
     suspend fun deleteLogo(businessId: Uuid)

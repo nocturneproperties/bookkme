@@ -35,8 +35,13 @@ import io.ktor.server.auth.bearer
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import library.permissions.EmployeeAccessSuspended
 import library.permissions.ResourcePermission
+import library.schedule.ExtraWorkDay
+import library.schedule.Schedule
+import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -50,6 +55,9 @@ internal class EmployeeCrudTest {
     private val userId = Uuid.random()
 
     private fun createTestEmployee() = Employee.stub(businessId = businessId)
+
+    private val extraSunday =
+        ExtraWorkDay(LocalDate(2099, 12, 27), listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0))))
 
     private fun jwtAuthentication(): Application.() -> Unit = {
         install(Authentication) {
@@ -340,6 +348,106 @@ internal class EmployeeCrudTest {
         assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
         assertEquals(
             BusinessErrorCodes.BUSINESS_EMPLOYEE_INVALID_DAY_OFF_RANGE,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should return unprocessable entity when an extra working day has no work hours of the employee`() = routeTest {
+        given()
+        val useCase: UpdateEmployee = mockk()
+        val employee = createTestEmployee().copy(schedule = Schedule().copy(extraWorkDays = listOf(extraSunday)))
+        coEvery { useCase.invoke(userId, updateModel(employee)) } returns
+            Result.failure(UpdateEmployee.Error.ExtraWorkDayWithoutWorkHours())
+        authenticatedApplication(useCase)
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(
+            BusinessRouting.Api.Employee.Id(BusinessRouting.Api.Employee(businessId = businessId), employee.id),
+        ) {
+            setBody(updateModel(employee))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_EMPLOYEE_EXTRA_WORK_DAY_WITHOUT_WORK_HOURS,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should return unprocessable entity when an extra working day is in the past of the employee`() = routeTest {
+        given()
+        val useCase: UpdateEmployee = mockk()
+        val employee = createTestEmployee().copy(schedule = Schedule().copy(extraWorkDays = listOf(extraSunday)))
+        coEvery { useCase.invoke(userId, updateModel(employee)) } returns
+            Result.failure(UpdateEmployee.Error.ExtraWorkDayInPast())
+        authenticatedApplication(useCase)
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(
+            BusinessRouting.Api.Employee.Id(BusinessRouting.Api.Employee(businessId = businessId), employee.id),
+        ) {
+            setBody(updateModel(employee))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_EMPLOYEE_EXTRA_WORK_DAY_IN_PAST,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should return unprocessable entity when two extra working days fall on one date of the employee`() = routeTest {
+        given()
+        val useCase: UpdateEmployee = mockk()
+        val employee = createTestEmployee().copy(schedule = Schedule().copy(extraWorkDays = listOf(extraSunday)))
+        coEvery { useCase.invoke(userId, updateModel(employee)) } returns
+            Result.failure(UpdateEmployee.Error.DuplicateExtraWorkDay())
+        authenticatedApplication(useCase)
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(
+            BusinessRouting.Api.Employee.Id(BusinessRouting.Api.Employee(businessId = businessId), employee.id),
+        ) {
+            setBody(updateModel(employee))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_EMPLOYEE_DUPLICATE_EXTRA_WORK_DAY,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
+
+    @Test
+    fun `should return unprocessable entity when there are too many extra working days of the employee`() = routeTest {
+        given()
+        val useCase: UpdateEmployee = mockk()
+        val employee = createTestEmployee().copy(schedule = Schedule().copy(extraWorkDays = listOf(extraSunday)))
+        coEvery { useCase.invoke(userId, updateModel(employee)) } returns
+            Result.failure(UpdateEmployee.Error.ExtraWorkDaysLimitReached())
+        authenticatedApplication(useCase)
+
+        whenn()
+        val client = createTestClient()
+        val response = client.put(
+            BusinessRouting.Api.Employee.Id(BusinessRouting.Api.Employee(businessId = businessId), employee.id),
+        ) {
+            setBody(updateModel(employee))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            BusinessErrorCodes.BUSINESS_EMPLOYEE_EXTRA_WORK_DAYS_LIMIT_REACHED,
             response.body<SimpleServerError>().errorCode,
         )
     }

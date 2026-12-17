@@ -2,7 +2,7 @@ package com.bookk.business.microservice
 
 import com.bookk.business.data.di.businessDataModule
 import com.bookk.business.domain.api.BUSINESS_SERVICE_NAME
-import com.bookk.business.domain.api.business.operation.DeleteDayOffsInThePast
+import com.bookk.business.domain.api.business.operation.DeletePastScheduleDays
 import com.bookk.business.domain.api.business.operation.DeleteReleasedBusinessLinks
 import com.bookk.business.domain.api.business.operation.ReportOnboardingStages
 import com.bookk.business.domain.api.client.operation.DeleteInactiveClients
@@ -82,8 +82,8 @@ fun Application.registerBusinessJobs(scheduler: SchedulerConfiguration) {
     scheduler.job("$BUSINESS_SERVICE_NAME-rotateSigningKeys", interval = 7.days) {
         scope.get<RotateSigningKeys>().invoke(retireInterval = 7.days).getOrThrow()
     }
-    scheduler.job("$BUSINESS_SERVICE_NAME-deleteDayOffsInThePast", interval = 1.days) {
-        scope.get<DeleteDayOffsInThePast>().invoke().getOrThrow()
+    scheduler.job("$BUSINESS_SERVICE_NAME-deletePastScheduleDays", interval = 1.days) {
+        scope.get<DeletePastScheduleDays>().invoke().getOrThrow()
     }
     scheduler.job("$BUSINESS_SERVICE_NAME-expireEmployeeInvitations", interval = 1.days) {
         scope.get<ExpireEmployeeInvitations>().invoke().getOrThrow()

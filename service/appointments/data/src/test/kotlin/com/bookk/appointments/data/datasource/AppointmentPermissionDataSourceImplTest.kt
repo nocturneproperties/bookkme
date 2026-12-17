@@ -3,6 +3,7 @@ package com.bookk.appointments.data.datasource
 import com.bookk.appointments.data.orm.table.AppointmentBusinessTable
 import com.bookk.appointments.data.orm.table.AppointmentPermissionGrantsTable
 import com.bookk.appointments.data.orm.table.DayOffsTable
+import com.bookk.appointments.data.orm.table.ExtraWorkDaysTable
 import com.bookk.appointments.data.orm.table.WorkingHoursTable
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.core.data.test.createTestDatabase
@@ -27,6 +28,7 @@ internal class AppointmentPermissionDataSourceImplTest {
                 AppointmentBusinessTable,
                 WorkingHoursTable,
                 DayOffsTable,
+                ExtraWorkDaysTable,
                 AppointmentPermissionGrantsTable,
             )
         val sut = AppointmentPermissionDataSourceImpl()

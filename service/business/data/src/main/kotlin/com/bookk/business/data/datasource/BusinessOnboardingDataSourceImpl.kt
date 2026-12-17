@@ -34,6 +34,9 @@ internal class BusinessOnboardingDataSourceImpl : DataSource(), BusinessOnboardi
     }
 
     private fun countRealBusinesses(stageReached: Op<Boolean>): Long {
-        return BusinessTable.selectAll().where { (BusinessTable.demo eq false) and stageReached }.count()
+        return BusinessTable
+            .selectAll()
+            .where { (BusinessTable.demo eq false) and stageReached }
+            .count()
     }
 }

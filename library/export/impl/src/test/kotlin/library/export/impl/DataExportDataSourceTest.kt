@@ -50,7 +50,10 @@ internal class DataExportDataSourceTest {
         }
 
         suspend fun keyId(ownerId: Uuid = this.ownerId): Uuid? = suspendTransaction {
-            DataExportTable.selectAll().where { DataExportTable.ownerId eq ownerId }.single()[DataExportTable.keyId]
+            DataExportTable
+                .selectAll()
+                .where { DataExportTable.ownerId eq ownerId }
+                .single()[DataExportTable.keyId]
         }
 
         suspend fun ready(

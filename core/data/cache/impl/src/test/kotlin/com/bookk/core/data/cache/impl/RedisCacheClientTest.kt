@@ -50,7 +50,12 @@ internal class RedisCacheClientTest {
                 "info",
                 "clients",
             ).stdout
-            return info.lineSequence().first { it.startsWith("connected_clients:") }.substringAfter(':').trim().toInt()
+            return info
+                .lineSequence()
+                .first { it.startsWith("connected_clients:") }
+                .substringAfter(':')
+                .trim()
+                .toInt()
         }
 
         private fun remainingMillis(key: String): Long = container.execInContainer(

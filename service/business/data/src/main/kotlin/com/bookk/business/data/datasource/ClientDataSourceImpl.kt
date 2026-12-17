@@ -91,7 +91,10 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
     }
 
     override suspend fun countClients(businessId: Uuid): Long = dbQuery {
-        ClientTable.selectAll().where { ClientTable.businessId eq businessId }.count()
+        ClientTable
+            .selectAll()
+            .where { ClientTable.businessId eq businessId }
+            .count()
     }
 
     override suspend fun getClientAnalytics(
@@ -266,7 +269,10 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
 
     private fun getIntegratedClientsOlderThan(userId: Uuid, updatedAt: Instant): List<ClientEntity> {
         val isOutdated = ClientTable.sourceUpdatedAt.isNull() or (ClientTable.sourceUpdatedAt less updatedAt)
-        return ClientEntity.find { (ClientTable.userId eq userId) and isOutdated }.forUpdate().toList()
+        return ClientEntity
+            .find { (ClientTable.userId eq userId) and isOutdated }
+            .forUpdate()
+            .toList()
     }
 
     private suspend fun ClientEntity.sync(read: ReadContact, sync: ProfileSync): ClientDetailsChange? {

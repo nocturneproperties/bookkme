@@ -32,7 +32,10 @@ internal class SavedBusinessDataSourceImpl : DataSource(), SavedBusinessDataSour
     }
 
     override suspend fun count(userId: Uuid): Long = dbQuery {
-        SavedBusinessTable.selectAll().where { SavedBusinessTable.userId eq userId }.count()
+        SavedBusinessTable
+            .selectAll()
+            .where { SavedBusinessTable.userId eq userId }
+            .count()
     }
 
     override suspend fun save(userId: Uuid, businessId: Uuid, savedAt: Instant) = dbQuery<Unit> {

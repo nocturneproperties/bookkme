@@ -14,8 +14,7 @@ data class BusinessSchedule(
     val schedule: Schedule,
 ) {
     fun daySummaryTime(date: LocalDate): LocalTime {
-        if (!schedule.isWorkday(date)) return SUMMARY_WITHOUT_SHIFT
-        val shift = schedule[date.dayOfWeek].workingTime.filterNot { it.isEmpty }
+        val shift = schedule.workingTimeOn(date).filterNot { it.isEmpty }
         if (shift.isEmpty()) return SUMMARY_WITHOUT_SHIFT
         if (shift.any { it.endsNextDay }) return LATEST_SUMMARY
         val closing = shift.maxOf { it.to }

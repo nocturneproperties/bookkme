@@ -5,13 +5,19 @@ import com.bookk.business.data.orm.entity.EmployeeEntity
 import com.bookk.business.data.orm.entity.EncryptedContact
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.EmployeeCanProvideServiceTable
+import com.bookk.business.data.orm.table.EmployeeDayOffTable
+import com.bookk.business.data.orm.table.EmployeeExtraWorkDayTable
 import com.bookk.business.data.orm.table.EmployeeTable
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
 import com.bookk.business.domain.datasource.EmployeeDataSource
 import com.bookk.core.data.DataSource
 import com.bookk.core.domain.entity.Error
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import library.schedule.Schedule
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -44,7 +50,10 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
     }
 
     override suspend fun updateEmployee(model: EmployeeUpdateModel): Employee = dbQuery {
-        val entity = EmployeeEntity.find { EmployeeTable.id eq model.id }.forUpdate().singleOrNull()
+        val entity = EmployeeEntity
+            .find { EmployeeTable.id eq model.id }
+            .forUpdate()
+            .singleOrNull()
             ?: throw Error.NotFound()
         val contact = Contact(
             name = model.name.trim(),
@@ -150,7 +159,10 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
     }
 
     override suspend fun getEmployeesOfUserForUpdate(userId: Uuid): List<Employee> = dbQuery {
-        EmployeeEntity.find { EmployeeTable.userId eq userId }.forUpdate().withRelations()
+        EmployeeEntity
+            .find { EmployeeTable.userId eq userId }
+            .forUpdate()
+            .withRelations()
     }
 
     override suspend fun setLeavesAt(ids: Collection<Uuid>, leavesAt: Instant?) {
@@ -207,6 +219,17 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
             .map { it[EmployeeTable.userId] }
     }
 
+    override suspend fun deletePastScheduleDays() = dbQuery<Unit> {
+        val now = Clock.System.now()
+        BusinessTable
+            .select(BusinessTable.timezone)
+            .withDistinct()
+            .map { it[BusinessTable.timezone] }
+            .forEach {
+                deleteScheduleDaysBefore(now.toLocalDateTime(TimeZone.of(it)).date, it)
+            }
+    }
+
     private suspend fun encryptExisting(userId: Uuid, contact: Contact): EncryptedContact {
         return checkNotNull(contactCipher.encrypt(userId, contact)) { "The employee user $userId has a shredded key" }
     }
@@ -221,6 +244,7 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
                 EmployeeEntity::services,
                 EmployeeEntity::workingHours,
                 EmployeeEntity::dayOffs,
+                EmployeeEntity::extraWorkDays,
                 EmployeeEntity::grants,
             )
             .domains()
@@ -229,6 +253,20 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
     private suspend fun List<EmployeeEntity>.domains(): List<Employee> {
         val contacts = contactCipher.decryptAll(map { it.storedContact() }, SOURCE)
         return zip(contacts) { entity, contact -> entity.toDomain(contact) }
+    }
+
+    private fun deleteScheduleDaysBefore(today: LocalDate, timeZone: String) {
+        val employeesInTimeZone = EmployeeTable
+            .join(BusinessTable, JoinType.INNER, EmployeeTable.businessId, BusinessTable.id)
+            .select(EmployeeTable.id)
+            .where { BusinessTable.timezone eq timeZone }
+        EmployeeDayOffTable.deleteWhere {
+            (EmployeeDayOffTable.employeeId inSubQuery employeesInTimeZone) and (EmployeeDayOffTable.endDate less today)
+        }
+        EmployeeExtraWorkDayTable.deleteWhere {
+            (EmployeeExtraWorkDayTable.employeeId inSubQuery employeesInTimeZone) and
+                (EmployeeExtraWorkDayTable.date less today)
+        }
     }
 
     private companion object {

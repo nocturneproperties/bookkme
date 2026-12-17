@@ -4,6 +4,7 @@ import com.bookk.appointments.data.orm.table.AppointmentBusinessTable
 import com.bookk.appointments.data.orm.table.AppointmentServicesTable
 import com.bookk.appointments.data.orm.table.AppointmentTable
 import com.bookk.appointments.data.orm.table.DayOffsTable
+import com.bookk.appointments.data.orm.table.ExtraWorkDaysTable
 import com.bookk.appointments.data.orm.table.PriceAdjustmentServicesTable
 import com.bookk.appointments.data.orm.table.PriceAdjustmentTable
 import com.bookk.appointments.data.orm.table.SettingsTable
@@ -36,6 +37,7 @@ internal class AppointmentDataSourceImplPriceTest {
             AppointmentBusinessTable,
             WorkingHoursTable,
             DayOffsTable,
+            ExtraWorkDaysTable,
             SettingsTable,
             AppointmentTable,
             AppointmentServicesTable,
@@ -58,7 +60,10 @@ internal class AppointmentDataSourceImplPriceTest {
         }
 
         suspend fun storedPrice(id: Uuid): StoredPrice = suspendTransaction {
-            val row = AppointmentTable.selectAll().where { AppointmentTable.id eq id }.single()
+            val row = AppointmentTable
+                .selectAll()
+                .where { AppointmentTable.id eq id }
+                .single()
             StoredPrice(
                 currency = row[AppointmentTable.priceCurrency],
                 scale = row[AppointmentTable.priceScale],

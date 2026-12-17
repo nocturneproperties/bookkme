@@ -4,6 +4,7 @@ import com.bookk.business.data.orm.table.BusinessPermissionGrantsTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.EmployeeCanProvideServiceTable
 import com.bookk.business.data.orm.table.EmployeeDayOffTable
+import com.bookk.business.data.orm.table.EmployeeExtraWorkDayTable
 import com.bookk.business.data.orm.table.EmployeeTable
 import com.bookk.business.data.orm.table.EmployeeWorkingHoursTable
 import com.bookk.business.domain.api.business.entity.BusinessPermissions
@@ -48,6 +49,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     val services by ServiceEntity via EmployeeCanProvideServiceTable
     val workingHours by EmployeeWorkingHourEntity referrersOn EmployeeWorkingHoursTable.employeeId
     val dayOffs by EmployeeDayOffEntity referrersOn EmployeeDayOffTable.employeeId
+    val extraWorkDays by EmployeeExtraWorkDayEntity referrersOn EmployeeExtraWorkDayTable.employeeId
     val grants by BusinessPermissionGrantEntity referrersOn BusinessPermissionGrantsTable.employeeId
 
     fun storedContact(): StoredContact {
@@ -91,6 +93,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 workingDays = workingDays.toWorkingDays(),
                 workingHours = workingHours.toWorkingHours(),
                 dayOffs = dayOffs.map { it.domain() },
+                extraWorkDays = extraWorkDays.toExtraWorkDays(),
             ),
             createdAt = createdAt,
             permissions = BusinessPermissions.from(grants.associate { it.resource to it.permission() }),
@@ -105,6 +108,7 @@ internal class EmployeeEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         workingDays = schedule.activeDays().toWorkingDaysMask()
         EmployeeWorkingHourEntity.batchReplace(id.value, schedule.workingHours())
         EmployeeDayOffEntity.batchReplace(id.value, schedule.dayOffs)
+        EmployeeExtraWorkDayEntity.batchReplace(id.value, schedule.extraWorkDays)
     }
 
     private fun writePermissions(permissions: BusinessPermissions) {
