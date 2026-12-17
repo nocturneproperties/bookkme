@@ -12,6 +12,7 @@ import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Erro
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.DateInThePastNotAllowed
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.DemoRestricted
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.InvalidServiceSelection
+import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.OnlineBookingPaused
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.PendingRequestsLimitReached
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
@@ -104,6 +105,7 @@ internal class CreateAppointmentRequestImpl(
             throw Error.OperationNotAllowed()
         }
         val settings = settingsDataSource.getForUpdate(request.businessId) ?: throw AppointmentsNotEnabled()
+        if (settings.onlineBookingPaused) throw OnlineBookingPaused()
 
         if (settings.automaticApproval) {
             return@transaction createAppointment.createBypassingPermissions(request, employeeSchedule)

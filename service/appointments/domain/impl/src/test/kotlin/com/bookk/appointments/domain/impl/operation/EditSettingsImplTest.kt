@@ -154,4 +154,48 @@ internal class EditSettingsImplTest {
         then()
         assertEquals(reminders, result.getOrNull()?.clientReminders)
     }
+
+    @Test
+    fun `should pause online booking for a caller who may update the settings`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = businessId, onlineBookingPaused = true)
+        val paused = AppointmentSettings.stub(businessId = businessId, onlineBookingPaused = true)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { permissionsSource.getPermission(userId, businessId) } returns
+                ResourcePermission(view = true, update = true, delete = false)
+            coEvery { settingsSource.update(update) } returns paused
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, update)
+
+        then()
+        assertEquals(true, result.getOrThrow().onlineBookingPaused)
+        coVerify(exactly = 1) { fixture.settingsSource.update(update) }
+    }
+
+    @Test
+    fun `should not let a caller who may only view the settings pause online booking`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = businessId, onlineBookingPaused = true)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { permissionsSource.getPermission(userId, businessId) } returns
+                ResourcePermission(view = true, update = false, delete = true)
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, update)
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+        coVerify(exactly = 0) { fixture.settingsSource.update(any()) }
+    }
 }

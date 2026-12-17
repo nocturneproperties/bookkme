@@ -16,6 +16,10 @@ internal class GetBookingInfoImpl(
     override suspend fun invoke(businessId: Uuid): Result<BookingInfo> = transactionManager.transaction {
         if (!subscriptionDataSource.isBusinessEnabled(businessId)) throw Error.NotFound()
         val settings = settingsDataSource.get(businessId) ?: throw Error.NotFound()
-        BookingInfo(businessId = businessId, appointmentNote = settings.appointmentNote)
+        BookingInfo(
+            businessId = businessId,
+            appointmentNote = settings.appointmentNote,
+            onlineBookingPaused = settings.onlineBookingPaused,
+        )
     }
 }

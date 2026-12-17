@@ -758,4 +758,36 @@ internal class CreateAppointmentRequestTest {
         assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
         assertEquals(AppointmentErrorCodes.EMPLOYEE_BUSY, response.body<SimpleServerError>().errorCode)
     }
+
+    @Test
+    fun `should answer ONLINE_BOOKING_PAUSED while the business has paused online booking`() = routeTest {
+        given()
+        val useCase: CreateAppointmentRequest = mockk()
+        val userId = Uuid.random()
+        coEvery { useCase.invoke(userId, any(), false) } returns
+            Result.failure(CreateAppointmentRequest.Error.OnlineBookingPaused())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { requests() },
+        )
+
+        whenn()
+        val response = createTestClient().post(Api.Appointment.Request()) {
+            setBody(AppointmentRequestDraft.stub())
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(AppointmentErrorCodes.ONLINE_BOOKING_PAUSED, response.body<SimpleServerError>().errorCode)
+    }
 }

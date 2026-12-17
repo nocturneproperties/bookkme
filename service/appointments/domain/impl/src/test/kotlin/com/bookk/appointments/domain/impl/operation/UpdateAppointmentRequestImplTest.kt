@@ -782,4 +782,20 @@ internal class UpdateAppointmentRequestImplTest {
         coVerify(exactly = 0) { fixture.requestDataSource.update(any()) }
         assertTrue(fixture.sentEvents.isEmpty())
     }
+
+    @Test
+    fun `should let staff edit a pending request while online booking is paused`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = pending()
+        fixture.givenValidUpdate(userId, stored)
+        every { fixture.settings.onlineBookingPaused } returns true
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        assertEquals(laterDate, result.getOrThrow().date)
+    }
 }

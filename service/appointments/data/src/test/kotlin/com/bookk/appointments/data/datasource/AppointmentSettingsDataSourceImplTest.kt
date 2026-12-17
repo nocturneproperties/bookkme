@@ -125,6 +125,7 @@ internal class AppointmentSettingsDataSourceImplTest {
                     automaticApproval = true,
                     automaticCompletion = null,
                     clientReminders = null,
+                    onlineBookingPaused = null,
                 ),
             )
         }
@@ -387,5 +388,57 @@ internal class AppointmentSettingsDataSourceImplTest {
 
         then()
         assertEquals(ClientReminders(listOf(ReminderOffset.ONE_HOUR, ReminderOffset.ONE_DAY)), updated.clientReminders)
+    }
+
+    @Test
+    fun `should take online bookings in new settings`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+
+        whenn()
+        suspendTransaction { fixture.sut.create(AppointmentSettings.stub(fixture.businessId)) }
+
+        then()
+        assertEquals(false, suspendTransaction { fixture.sut.get(fixture.businessId) }?.onlineBookingPaused)
+    }
+
+    @Test
+    fun `should pause online booking and resume it`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        suspendTransaction { fixture.sut.create(AppointmentSettings.stub(fixture.businessId)) }
+        val pause = AppointmentSettingsUpdate.stub(businessId = fixture.businessId, onlineBookingPaused = true)
+        val resume = AppointmentSettingsUpdate.stub(businessId = fixture.businessId, onlineBookingPaused = false)
+
+        whenn()
+        val paused = suspendTransaction { fixture.sut.update(pause) }
+        val storedWhilePaused = suspendTransaction { fixture.sut.getForUpdate(fixture.businessId) }
+        val resumed = suspendTransaction { fixture.sut.update(resume) }
+
+        then()
+        assertEquals(true, paused.onlineBookingPaused)
+        assertEquals(true, storedWhilePaused?.onlineBookingPaused)
+        assertEquals(false, resumed.onlineBookingPaused)
+    }
+
+    @Test
+    fun `should keep online booking paused when the update leaves it out`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        suspendTransaction { fixture.sut.create(AppointmentSettings.stub(fixture.businessId)) }
+        suspendTransaction {
+            fixture.sut.update(AppointmentSettingsUpdate.stub(fixture.businessId, onlineBookingPaused = true))
+        }
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.update(AppointmentSettingsUpdate.stub(fixture.businessId, appointmentNote = "New note"))
+        }
+
+        then()
+        assertEquals(true, updated.onlineBookingPaused)
     }
 }

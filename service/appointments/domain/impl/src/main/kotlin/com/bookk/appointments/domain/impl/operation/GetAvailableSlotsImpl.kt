@@ -56,6 +56,7 @@ internal class GetAvailableSlotsImpl(
                 if (!subscriptionDataSource.isBusinessEnabled(businessId)) throw Error.AppointmentsNotEnabled()
                 settingsDataSource.get(businessId) ?: throw Error.AppointmentsNotEnabled()
             }
+            if (settings.onlineBookingPaused) throw Error.OnlineBookingPaused()
             val context = businessClient
                 .getAppointmentRescheduleContext(businessId, employeeId, services.map { it.serviceId }, false)
                 .getOrThrow()

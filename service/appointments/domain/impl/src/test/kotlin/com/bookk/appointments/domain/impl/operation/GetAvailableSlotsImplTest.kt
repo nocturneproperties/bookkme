@@ -612,4 +612,37 @@ internal class GetAvailableSlotsImplTest {
         then()
         assertEquals(listOf(DaySlots(monday, emptyList())), result.getOrThrow())
     }
+
+    @Test
+    fun `should refuse to give slots while the business has paused online booking`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val hours = mapOf(DayOfWeek.MONDAY to hours(9, 18))
+        fixture.givenBusiness(settings(schedule(hours)).copy(onlineBookingPaused = true))
+
+        whenn()
+        val result = fixture.slots(monday)
+
+        then()
+        assertTrue(result.exceptionOrNull() is GetAvailableSlots.Error.OnlineBookingPaused)
+        coVerify(exactly = 0) { fixture.businessClient.getAppointmentRescheduleContext(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `should give slots again once online booking is resumed`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val open = settings(schedule(mapOf(DayOfWeek.MONDAY to hours(9, 18))))
+        fixture.givenBusiness(open)
+        coEvery { fixture.settingsDataSource.get(fixture.businessId) } returnsMany
+            listOf(open.copy(onlineBookingPaused = true), open)
+
+        whenn()
+        val whilePaused = fixture.slots(monday)
+        val afterResuming = fixture.slots(monday)
+
+        then()
+        assertTrue(whilePaused.exceptionOrNull() is GetAvailableSlots.Error.OnlineBookingPaused)
+        assertTrue(afterResuming.getOrThrow().single().slots.isNotEmpty())
+    }
 }

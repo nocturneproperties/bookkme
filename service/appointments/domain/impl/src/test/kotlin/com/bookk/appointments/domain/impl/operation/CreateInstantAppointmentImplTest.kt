@@ -706,4 +706,17 @@ internal class CreateInstantAppointmentImplTest {
             fixture.statsDataSource.record(AppointmentStatusChange.created(appointment))
         }
     }
+
+    @Test
+    fun `should let staff book instantly while online booking is paused`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.settings.onlineBookingPaused } returns true
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, fixture.draft)
+
+        then()
+        assertEquals(listOf(result.getOrThrow()), fixture.stored)
+    }
 }
