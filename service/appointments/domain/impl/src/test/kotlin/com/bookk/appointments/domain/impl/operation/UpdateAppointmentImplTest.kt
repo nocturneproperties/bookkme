@@ -16,6 +16,7 @@ import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
 import com.bookk.appointments.domain.api.entity.RequestedService
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
+import com.bookk.appointments.domain.api.entity.TimeSlot
 import com.bookk.appointments.domain.api.operation.UpdateAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
@@ -674,7 +675,8 @@ internal class UpdateAppointmentImplTest {
         val stored = Appointment.stub(date = futureDate)
         with(fixture) {
             givenValidUpdate(userId, stored)
-            every { settings.requireBookable(any(), any(), any()) } throws BookingScheduleError.BusinessTimeNotAllowed()
+            every { settings.requireBookable(any(), any(), any()) } throws
+                BookingScheduleError.BusinessTimeNotAllowed(emptyList())
         }
 
         whenn()
@@ -860,7 +862,8 @@ internal class UpdateAppointmentImplTest {
         val result = fixture.sut(userId, update)
 
         then()
-        assertTrue(result.exceptionOrNull() is BookingConflictError.EmployeeBusy)
+        val busy = result.exceptionOrNull() as BookingConflictError.EmployeeBusy
+        assertEquals(listOf(TimeSlot(stored.dateEnd, stored.dateEnd + 30.minutes)), busy.conflicts)
     }
 
     @Test
@@ -871,7 +874,7 @@ internal class UpdateAppointmentImplTest {
         val stored = Appointment.stub(date = futureDate)
         fixture.givenValidUpdate(userId, stored)
         every { fixture.settings.requireBookable(any(), any(), employeeSchedule) } throws
-            BookingScheduleError.EmployeeTimeNotAllowed()
+            BookingScheduleError.EmployeeTimeNotAllowed(emptyList())
 
         whenn()
         val result = fixture.sut(userId, keepingEverything(stored))

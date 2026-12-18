@@ -296,7 +296,7 @@ internal class ReassignEmployeeBookingsImplTest {
         with(fixture) {
             givenUpcoming(userId, appointments = listOf(fits, outside))
             every { settings.requireBookable(outside.date, any(), toEmployee.schedule) } throws
-                BookingScheduleError.EmployeeTimeNotAllowed()
+                BookingScheduleError.EmployeeTimeNotAllowed(emptyList())
         }
 
         whenn()

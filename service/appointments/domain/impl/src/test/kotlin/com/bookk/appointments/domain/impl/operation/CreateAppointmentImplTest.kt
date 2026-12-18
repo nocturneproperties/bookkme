@@ -11,6 +11,7 @@ import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
+import com.bookk.appointments.domain.api.entity.TimeSlot
 import com.bookk.appointments.domain.api.operation.CreateAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
@@ -225,7 +226,7 @@ internal class CreateAppointmentImplTest {
 
         with(sutFixture) {
             every { settings.requireBookable(request.date, request.dateEnd, any()) } throws
-                BookingScheduleError.BusinessTimeNotAllowed()
+                BookingScheduleError.BusinessTimeNotAllowed(emptyList())
             coEvery { settingsDataSource.getForUpdate(request.businessId) } returns settings
             coEvery { appointmentDataSource.create(request) } returns appointment
             coEvery { requestDataSource.approve(request) } returns Unit
@@ -883,7 +884,7 @@ internal class CreateAppointmentImplTest {
             with(fixture) {
                 coEvery { settingsDataSource.getForUpdate(request.businessId) } returns settings
                 every { settings.requireBookable(request.date, request.dateEnd, employeeSchedule) } throws
-                    BookingScheduleError.EmployeeTimeNotAllowed()
+                    BookingScheduleError.EmployeeTimeNotAllowed(emptyList())
                 transactionManager.mockTransaction()
             }
 
@@ -1073,7 +1074,8 @@ internal class CreateAppointmentImplTest {
         val result = fixture.sut.invoke(userId, request.id)
 
         then()
-        assertTrue(result.exceptionOrNull() is BookingConflictError.EmployeeBusy)
+        val busy = result.exceptionOrNull() as BookingConflictError.EmployeeBusy
+        assertEquals(listOf(TimeSlot(request.date, request.dateEnd)), busy.conflicts)
         coVerify(exactly = 0) { fixture.appointmentDataSource.create(any<AppointmentRequest>()) }
         coVerify(exactly = 0) { fixture.requestDataSource.approve(any()) }
     }

@@ -4,10 +4,11 @@ import com.bookk.appointments.domain.api.entity.AppointmentErrorCodes
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatusError
 import com.bookk.appointments.domain.api.entity.AppointmentRequestUpdate
-import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
 import com.bookk.appointments.domain.api.operation.UpdateAppointmentRequest
 import com.bookk.appointments.microservice.route.AppointmentsRouting.Api
+import com.bookk.appointments.microservice.route.api.BookingErrorFixtures.assertBusyWithConflicts
+import com.bookk.appointments.microservice.route.api.BookingErrorFixtures.assertOutsideWorkingHours
 import com.bookk.core.domain.entity.BusinessError
 import com.bookk.core.domain.entity.CoreErrorCodes
 import com.bookk.core.domain.entity.Error
@@ -243,11 +244,10 @@ internal class UpdateAppointmentRequestTest {
         given()
 
         whenn()
-        val response = answerFor(BookingScheduleError.BusinessTimeNotAllowed())
+        val response = answerFor(BookingErrorFixtures.businessTimeNotAllowed())
 
         then()
-        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
-        assertEquals(AppointmentErrorCodes.BUSINESS_TIME_NOT_ALLOWED, response.body<SimpleServerError>().errorCode)
+        response.assertOutsideWorkingHours(AppointmentErrorCodes.BUSINESS_TIME_NOT_ALLOWED)
     }
 
     @Test
@@ -267,11 +267,10 @@ internal class UpdateAppointmentRequestTest {
         given()
 
         whenn()
-        val response = answerFor(BookingScheduleError.EmployeeTimeNotAllowed())
+        val response = answerFor(BookingErrorFixtures.employeeTimeNotAllowed())
 
         then()
-        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
-        assertEquals(AppointmentErrorCodes.EMPLOYEE_TIME_NOT_ALLOWED, response.body<SimpleServerError>().errorCode)
+        response.assertOutsideWorkingHours(AppointmentErrorCodes.EMPLOYEE_TIME_NOT_ALLOWED)
     }
 
     @Test
@@ -279,11 +278,10 @@ internal class UpdateAppointmentRequestTest {
         given()
 
         whenn()
-        val response = answerFor(BookingConflictError.EmployeeBusy())
+        val response = answerFor(BookingErrorFixtures.employeeBusy())
 
         then()
-        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
-        assertEquals(AppointmentErrorCodes.EMPLOYEE_BUSY, response.body<SimpleServerError>().errorCode)
+        response.assertBusyWithConflicts()
     }
 
     @Test

@@ -550,7 +550,8 @@ internal class CreateAppointmentRequestImplTest {
             coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
             coEvery { settings.automaticApproval } returns false
             every { settings.maxPendingRequestsPerClient } returns 10
-            every { settings.requireBookable(any(), any(), any()) } throws BookingScheduleError.BusinessTimeNotAllowed()
+            every { settings.requireBookable(any(), any(), any()) } throws
+                BookingScheduleError.BusinessTimeNotAllowed(emptyList())
             mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
             transactionManager.mockTransaction()
         }
@@ -1522,7 +1523,7 @@ internal class CreateAppointmentRequestImplTest {
             coEvery { settings.automaticApproval } returns false
             every { settings.maxPendingRequestsPerClient } returns 10
             every { settings.requireBookable(draft.date, any(), employeeSchedule) } throws
-                BookingScheduleError.EmployeeTimeNotAllowed()
+                BookingScheduleError.EmployeeTimeNotAllowed(emptyList())
             mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
             transactionManager.mockTransaction()
         }
@@ -1652,7 +1653,7 @@ internal class CreateAppointmentRequestImplTest {
             coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
             coEvery { settings.automaticApproval } returns true
             coEvery { createAppointment.createBypassingPermissions(any(), any()) } returns
-                Result.failure(BookingConflictError.EmployeeBusy())
+                Result.failure(BookingConflictError.EmployeeBusy(emptyList(), Duration.ZERO))
             mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
             transactionManager.mockTransaction()
         }

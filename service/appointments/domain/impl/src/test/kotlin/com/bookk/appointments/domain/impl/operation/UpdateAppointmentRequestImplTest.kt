@@ -12,6 +12,7 @@ import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.RequestedService
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
+import com.bookk.appointments.domain.api.entity.TimeSlot
 import com.bookk.appointments.domain.api.operation.UpdateAppointmentRequest
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
@@ -515,7 +516,7 @@ internal class UpdateAppointmentRequestImplTest {
         with(fixture) {
             givenValidUpdate(userId, stored)
             every { settings.requireBookable(any(), any(), employeeSchedule) } throws
-                BookingScheduleError.EmployeeTimeNotAllowed()
+                BookingScheduleError.EmployeeTimeNotAllowed(emptyList())
         }
 
         whenn()
@@ -542,7 +543,8 @@ internal class UpdateAppointmentRequestImplTest {
         val result = fixture.sut(userId, keepingEverything(stored))
 
         then()
-        assertTrue(result.exceptionOrNull() is BookingConflictError.EmployeeBusy)
+        val busy = result.exceptionOrNull() as BookingConflictError.EmployeeBusy
+        assertEquals(listOf(TimeSlot(laterDate, laterDate + 30.minutes)), busy.conflicts)
         coVerify(exactly = 0) { fixture.requestDataSource.update(any()) }
     }
 

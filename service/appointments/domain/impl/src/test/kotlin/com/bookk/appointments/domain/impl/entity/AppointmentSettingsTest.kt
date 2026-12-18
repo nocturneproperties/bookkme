@@ -15,6 +15,7 @@ import library.schedule.DayOffRange
 import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -461,5 +462,56 @@ internal class AppointmentSettingsTest {
 
         then()
         assertNull(error)
+    }
+
+    @Test
+    fun `should list the business working hours of the requested date in the business time error`() = runUnitTest {
+        given()
+        val ranges = listOf(WorkHour(LocalTime(9, 0), LocalTime(12, 0)), WorkHour(LocalTime(13, 0), LocalTime(17, 0)))
+        val settings = settingsWith(mondaySchedule(ranges))
+
+        whenn()
+        val error = settings.rejectionOf(settings.at(monday, 11), settings.at(monday, 14), null)
+
+        then()
+        assertEquals(ranges, (error as BookingScheduleError.BusinessTimeNotAllowed).workingHours)
+    }
+
+    @Test
+    fun `should list the hours of an extra working day in the business time error`() = runUnitTest {
+        given()
+        val settings = settingsWith(weekdaySchedule(extraWorkDays = listOf(sundayShift)))
+
+        whenn()
+        val error = settings.rejectionOf(settings.at(sunday, 13), settings.at(sunday, 15), null)
+
+        then()
+        assertEquals(sundayShift.workingTime, (error as BookingScheduleError.BusinessTimeNotAllowed).workingHours)
+    }
+
+    @Test
+    fun `should list no hours in the business time error when the business has no hours that day`() = runUnitTest {
+        given()
+        val settings = settingsWith(mondaySchedule(emptyList()))
+
+        whenn()
+        val error = settings.rejectionOf(settings.at(monday, 10), settings.at(monday, 11), null)
+
+        then()
+        assertEquals(emptyList<WorkHour>(), (error as BookingScheduleError.BusinessTimeNotAllowed).workingHours)
+    }
+
+    @Test
+    fun `should list the employee working hours of the requested date in the employee time error`() = runUnitTest {
+        given()
+        val settings = settingsWith(mondaySchedule(listOf(WorkHour.NINE_TO_FIVE)))
+        val employeeHours = listOf(WorkHour(LocalTime(12, 0), LocalTime(17, 0)))
+        val employeeSchedule = mondaySchedule(employeeHours)
+
+        whenn()
+        val error = settings.rejectionOf(settings.at(monday, 10), settings.at(monday, 11), employeeSchedule)
+
+        then()
+        assertEquals(employeeHours, (error as BookingScheduleError.EmployeeTimeNotAllowed).workingHours)
     }
 }
