@@ -5,6 +5,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
+import com.bookk.appointments.domain.api.entity.TimeSlot
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -14,6 +15,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import library.schedule.Schedule
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -52,7 +54,7 @@ internal class EmployeeTimetableTest {
         val booking = Appointment.stub(date = fixture.nine)
         every {
             fixture.settings.requireBookable(booking.date, booking.dateEnd, fixture.employeeSchedule)
-        } throws BookingScheduleError.EmployeeTimeNotAllowed()
+        } throws BookingScheduleError.EmployeeTimeNotAllowed(emptyList())
 
         whenn()
         val error = runCatching { fixture.sut.requireFits(booking) }.exceptionOrNull()
@@ -65,14 +67,17 @@ internal class EmployeeTimetableTest {
     fun `should not fit a booking within the break of an existing one`() = runUnitTest {
         given()
         val nine = Instant.parse("2030-06-03T09:00:00Z")
-        val fixture = SutFixture(listOf(BookedRange.stub(start = nine - 30.minutes, end = nine - 5.minutes)))
+        val other = BookedRange.stub(start = nine - 30.minutes, end = nine - 5.minutes)
+        val fixture = SutFixture(listOf(other))
         val booking = Appointment.stub(date = nine)
 
         whenn()
         val error = runCatching { fixture.sut.requireFits(booking) }.exceptionOrNull()
 
         then()
-        assertTrue(error is BookingConflictError.EmployeeBusy)
+        val busy = error as BookingConflictError.EmployeeBusy
+        assertEquals(listOf(TimeSlot(other.start, other.end)), busy.conflicts)
+        assertEquals(10.minutes, busy.gap)
     }
 
     @Test

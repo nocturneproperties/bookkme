@@ -41,6 +41,14 @@ Events, in the booking transaction:
   another order are no change), unless the client made the edit: the request's services, business, new and
   previous time, and whether the services and the employee changed. An edit that changes nothing tells nobody.
 
+A booking that does not fit answers 422 with a `BookingServerError` body: `errorCode` and `message` keep
+fields 1 and 2 of `SimpleServerError`, so older apps still decode it. `EMPLOYEE_BUSY` adds `conflicts`, the start
+and end of every booking `requireFree` found, ordered by start, and `breakMinutes`, the break it kept around
+them, so the app can tell an overlap from a break that is too short. `BUSINESS_TIME_NOT_ALLOWED` and
+`EMPLOYEE_TIME_NOT_ALLOWED` add `workingHours`, the business's or the employee's working ranges on the
+booking's start date (`Schedule.workingTimeOn`), as times of day in the business time zone. Only times are
+sent, never the client, services or id of another booking.
+
 ```mermaid
 flowchart TD
     Start([PUT /api/appointments/request/id]) --> PathCheck{path id == body.id?}
@@ -83,12 +91,12 @@ flowchart TD
     Leaving -- Yes --> R422lv([422 EMPLOYEE_LEAVING 300042])
     Leaving -- No --> Bookable{settings.requireBookable date dateEnd employee schedule if resolved}
     Bookable -- business date --> R422bd([422 BUSINESS_DATE_NOT_ALLOWED 300003])
-    Bookable -- business time --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002])
+    Bookable -- business time --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002 + business workingHours of the date])
     Bookable -- employee date --> R422ed([422 EMPLOYEE_DATE_NOT_ALLOWED 300027])
-    Bookable -- employee time --> R422et([422 EMPLOYEE_TIME_NOT_ALLOWED 300028])
+    Bookable -- employee time --> R422et([422 EMPLOYEE_TIME_NOT_ALLOWED 300028 + employee workingHours of the date])
     Bookable -- fits --> SlotMoved{employee, date or dateEnd differ from the locked request?}
     SlotMoved -- Yes --> Busy{"EmployeeBookings.requireFree - any SCHEDULED appointment of the employee around the slot, break included?"}
-    Busy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
+    Busy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032 + conflicts and breakMinutes])
     Busy -- No --> Biz
     SlotMoved -- No --> Biz[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId - plain read after the locks]
     Biz -- missing --> R404bz([404 Error.NotFound])
