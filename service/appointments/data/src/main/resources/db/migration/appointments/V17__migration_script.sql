@@ -10,11 +10,11 @@ CREATE TABLE IF NOT EXISTS appointment_extra_work_day (id BINARY(16) PRIMARY KEY
 CREATE TABLE IF NOT EXISTS business_day_summary_done (business_id BINARY(16) NOT NULL, `day` DATE NOT NULL, day_starts_at TIMESTAMP(6) NOT NULL, PRIMARY KEY (business_id, `day`), INDEX business_day_summary_done_day (`day`), CONSTRAINT fk_business_day_summary_done_business_id__id FOREIGN KEY (business_id) REFERENCES business_has_appointments(id) ON DELETE CASCADE ON UPDATE RESTRICT);
 CREATE TABLE IF NOT EXISTS appointment_reference_backfill_key (business_id BINARY(16) PRIMARY KEY, multiplier INT NOT NULL, addend INT NOT NULL);
 INSERT IGNORE INTO appointment_reference_backfill_key (business_id, multiplier, addend)
-    SELECT id, 30 * FLOOR(RAND() * 30000) + ELT(1 + FLOOR(RAND() * 8), 1, 7, 11, 13, 17, 19, 23, 29), FLOOR(RAND() * 900000)
+    SELECT id, 30 * FLOOR(RAND() * 300000) + ELT(1 + FLOOR(RAND() * 8), 1, 7, 11, 13, 17, 19, 23, 29), FLOOR(RAND() * 9000000)
     FROM business_has_appointments;
 CREATE TABLE IF NOT EXISTS appointment_reference_backfill (id BINARY(16) PRIMARY KEY, reference INT NOT NULL);
 INSERT IGNORE INTO appointment_reference_backfill (id, reference)
-    SELECT numbered.id, 100000 + MOD((numbered.booking_number - 1) * backfill_key.multiplier + backfill_key.addend, 900000)
+    SELECT numbered.id, 1000000 + MOD((numbered.booking_number - 1) * backfill_key.multiplier + backfill_key.addend, 9000000)
     FROM (
         SELECT booking.id, booking.business_id,
             ROW_NUMBER() OVER (PARTITION BY booking.business_id ORDER BY RAND()) AS booking_number

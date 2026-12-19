@@ -1,6 +1,5 @@
 package com.bookk.appointments.domain.impl.operation
 
-import com.bookk.appointments.domain.api.entity.BookingReference
 import com.bookk.appointments.domain.datasource.BookingReferenceDataSource
 import com.bookk.core.domain.entity.runSuspendCatching
 import com.bookk.core.test.given
@@ -24,7 +23,7 @@ internal class BookingReferencesTest {
     }
 
     @Test
-    fun `should draw a six digit reference when none of the candidates is taken`() = runUnitTest {
+    fun `should draw a seven digit reference when none of the candidates is taken`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val businessId = Uuid.random()
@@ -34,7 +33,7 @@ internal class BookingReferencesTest {
         val reference = fixture.sut.draw(businessId)
 
         then()
-        assertTrue(BookingReference.isValid(reference))
+        assertTrue(reference in 1_000_000..9_999_999)
     }
 
     @Test
@@ -97,7 +96,7 @@ internal class BookingReferencesTest {
     }
 
     @Test
-    fun `should offer only six digit candidates`() = runUnitTest {
+    fun `should offer only seven digit candidates`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val businessId = Uuid.random()
@@ -113,6 +112,6 @@ internal class BookingReferencesTest {
 
         then()
         assertTrue(offered.isNotEmpty())
-        assertTrue(offered.all { BookingReference.isValid(it) })
+        assertTrue(offered.all { it in 1_000_000..9_999_999 })
     }
 }

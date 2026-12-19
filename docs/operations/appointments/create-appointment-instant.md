@@ -62,7 +62,7 @@ them, so the app can tell an overlap from a break that is too short. `BUSINESS_T
 booking's start date (`Schedule.workingTimeOn`), as times of day in the business time zone. Only times are
 sent, never the client, services or id of another booking.
 
-Every booking gets a booking reference, six digits from 100000 to 999999, that the
+Every booking gets a booking reference, seven digits from 1000000 to 9999999, that the
 client and the business quote on the phone or in a dispute and that staff look up with
 `GET /api/appointments/reference/{businessId}/{reference}`. `BookingReferences.draw`
 picks random candidates and keeps the first that no appointment or request of the
@@ -118,7 +118,7 @@ flowchart TD
     EmpTime -- No --> R422et([422 EMPLOYEE_TIME_NOT_ALLOWED 300028 + employee workingHours of the date])
     EmpTime -- Yes --> EmployeeBusy{"EmployeeBookings.requireFree - AppointmentDataSource.getEmployeeBookings businessId employee.id date - break until dateEnd + break: any SCHEDULED appointment of the employee, whoever booked it, other than this booking?"}
     EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032 + conflicts and breakMinutes])
-    EmployeeBusy -- No --> Reference["BookingReferences.draw businessId - random six-digit candidates, BookingReferenceDataSource.getTaken across appointment and appointment_request of the business, first free one"]
+    EmployeeBusy -- No --> Reference["BookingReferences.draw businessId - random seven-digit candidates, BookingReferenceDataSource.getTaken across appointment and appointment_request of the business, first free one"]
     Reference --> Store[AppointmentDataSource.create appointment - with the drawn reference - createdAt = now, requestedAt null, base and final price = sum of the services]
     Store --> Count["ClientAppointmentStatsDataSource.record created - adds one to the client's client_appointment_stats appointment_count, creating the row"]
     Count --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id dateEnd]

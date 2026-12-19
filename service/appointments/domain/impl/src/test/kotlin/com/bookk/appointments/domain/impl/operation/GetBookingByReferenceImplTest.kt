@@ -45,7 +45,7 @@ internal class GetBookingByReferenceImplTest {
         val fixture = SutFixture()
         val userId = Uuid.random()
         val businessId = Uuid.random()
-        val reference = 482_913
+        val reference = 4_829_137
         val appointment = Appointment.stub(businessId = businessId, reference = reference)
         val request = AppointmentRequest.stub(businessId = businessId, reference = reference)
             .copy(status = AppointmentRequestStatus.APPROVED)
@@ -69,7 +69,7 @@ internal class GetBookingByReferenceImplTest {
         val fixture = SutFixture()
         val userId = Uuid.random()
         val businessId = Uuid.random()
-        val reference = 482_913
+        val reference = 4_829_137
         val appointment = Appointment.stub(businessId = businessId, reference = reference)
         with(fixture) {
             transactionManager.mockTransaction()
@@ -91,7 +91,7 @@ internal class GetBookingByReferenceImplTest {
         val fixture = SutFixture()
         val userId = Uuid.random()
         val businessId = Uuid.random()
-        val reference = 482_913
+        val reference = 4_829_137
         val request = AppointmentRequest.stub(businessId = businessId, reference = reference)
             .copy(status = AppointmentRequestStatus.DECLINED)
         with(fixture) {
@@ -114,7 +114,7 @@ internal class GetBookingByReferenceImplTest {
         val fixture = SutFixture()
         val userId = Uuid.random()
         val businessId = Uuid.random()
-        val reference = 482_913
+        val reference = 4_829_137
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { appointmentPermissionDataSource.getPermission(userId, businessId) } returns VIEW
@@ -130,12 +130,12 @@ internal class GetBookingByReferenceImplTest {
     }
 
     @Test
-    fun `should return not found for a reference outside six digits without opening a transaction`() = runUnitTest {
+    fun `should return not found for a reference outside seven digits without opening a transaction`() = runUnitTest {
         given()
         val fixture = SutFixture()
 
         whenn()
-        val result = fixture.sut(Uuid.random(), Uuid.random(), 99_999)
+        val result = fixture.sut(Uuid.random(), Uuid.random(), 999_999)
 
         then()
         assertTrue(result.exceptionOrNull() is Error.NotFound)
@@ -155,7 +155,7 @@ internal class GetBookingByReferenceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, businessId, 482_913)
+        val result = fixture.sut(userId, businessId, 4_829_137)
 
         then()
         assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
@@ -176,7 +176,7 @@ internal class GetBookingByReferenceImplTest {
         }
 
         whenn()
-        val result = fixture.sut(userId, businessId, 482_913)
+        val result = fixture.sut(userId, businessId, 4_829_137)
 
         then()
         assertTrue(result.exceptionOrNull() is EmployeeAccessSuspended)

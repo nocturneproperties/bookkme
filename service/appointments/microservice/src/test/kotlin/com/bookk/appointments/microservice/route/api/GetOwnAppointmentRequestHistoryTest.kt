@@ -100,7 +100,7 @@ internal class GetOwnAppointmentRequestHistoryTest {
         val filter = OwnAppointmentRequestFilter(
             period = BookingPeriod.PAST,
             statuses = statuses.toSet(),
-            reference = 482_913,
+            reference = 4_829_137,
         )
         coEvery { useCase.invoke(userId, filter, null, null) } returns
             Result.success(AppointmentRequestPage(emptyList(), nextCursor = null))
@@ -108,7 +108,7 @@ internal class GetOwnAppointmentRequestHistoryTest {
 
         whenn()
         val response = createTestClient().get(
-            Api.Appointment.OwnRequestHistory(period = BookingPeriod.PAST, status = statuses, reference = 482_913),
+            Api.Appointment.OwnRequestHistory(period = BookingPeriod.PAST, status = statuses, reference = 4_829_137),
         )
 
         then()

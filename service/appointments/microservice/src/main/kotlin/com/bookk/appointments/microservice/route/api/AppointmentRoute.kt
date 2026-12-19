@@ -152,7 +152,7 @@ fun Routing.appointment() {
          * Get appointments history
          *
          * Summary: Get appointments history
-         * Description: Get one page of the business's appointments history, optionally filtered by a query matching the client's whole name (ignoring case) or part of a service name. Filter by clientId (the business's client id), employeeId, reference (the appointment's six-digit booking reference), one or more status (repeat the parameter), and from and to (inclusive dates in the business time zone, compared with the appointment's start). Pass order NEWEST_FIRST (default) or SOONEST_FIRST, limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor
+         * Description: Get one page of the business's appointments history, optionally filtered by a query matching the client's whole name (ignoring case) or part of a service name. Filter by clientId (the business's client id), employeeId, reference (the appointment's seven-digit booking reference), one or more status (repeat the parameter), and from and to (inclusive dates in the business time zone, compared with the appointment's start). Pass order NEWEST_FIRST (default) or SOONEST_FIRST, limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentPage] Page of appointments
@@ -187,7 +187,7 @@ fun Routing.appointment() {
          * Get booking by reference
          *
          * Summary: Get booking by reference
-         * Description: Find the business's booking with a six-digit reference (100000 to 999999), as the client or the business quotes it on the phone or in a dispute. Every appointment and request gets a reference unique within its business when it is booked, and an appointment approved from a request keeps the request's reference. In any status, appointments holds the appointment with the reference and requests the request with it, each list empty or with one item; both have one when the appointment was approved from that request. Needs the appointments view grant for the business
+         * Description: Find the business's booking with a seven-digit reference (1000000 to 9999999), as the client or the business quotes it on the phone or in a dispute. Every appointment and request gets a reference unique within its business when it is booked, and an appointment approved from a request keeps the request's reference. In any status, appointments holds the appointment with the reference and requests the request with it, each list empty or with one item; both have one when the appointment was approved from that request. Needs the appointments view grant for the business
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.BookingByReference] The appointment and the request with this reference

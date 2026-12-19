@@ -130,15 +130,15 @@ internal class AppointmentDataSourceImplTest {
         given()
         val fixture = SutFixture()
         fixture.setup()
-        val request = fixture.buildRequest().copy(reference = 482_913)
+        val request = fixture.buildRequest().copy(reference = 4_829_137)
 
         whenn()
         val created = suspendTransaction { fixture.sut.create(request) }
         val found = suspendTransaction { fixture.sut.get(created.id) }
 
         then()
-        assertEquals(482_913, created.reference)
-        assertEquals(482_913, found.reference)
+        assertEquals(4_829_137, created.reference)
+        assertEquals(4_829_137, found.reference)
     }
 
     @Test
@@ -146,15 +146,15 @@ internal class AppointmentDataSourceImplTest {
         given()
         val fixture = SutFixture()
         fixture.setup()
-        val appointment = Appointment.stub(businessId = fixture.businessId, reference = 482_913)
+        val appointment = Appointment.stub(businessId = fixture.businessId, reference = 4_829_137)
 
         whenn()
         val created = suspendTransaction { fixture.sut.create(appointment) }
         val found = suspendTransaction { fixture.sut.get(created.id) }
 
         then()
-        assertEquals(482_913, created.reference)
-        assertEquals(482_913, found.reference)
+        assertEquals(4_829_137, created.reference)
+        assertEquals(4_829_137, found.reference)
     }
 
     @Test
@@ -193,11 +193,11 @@ internal class AppointmentDataSourceImplTest {
         given()
         val fixture = SutFixture()
         fixture.setup()
-        suspendTransaction { fixture.sut.create(fixture.buildRequest().copy(reference = 482_913)) }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest().copy(reference = 4_829_137)) }
 
         whenn()
         val result = runSuspendCatching {
-            suspendTransaction { fixture.sut.create(fixture.buildRequest().copy(reference = 482_913)) }
+            suspendTransaction { fixture.sut.create(fixture.buildRequest().copy(reference = 4_829_137)) }
         }
 
         then()

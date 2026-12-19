@@ -114,7 +114,7 @@ that is wrong anyway reports that error. The client frees a place by
 withdrawing a request ([Withdraw appointment
 request](withdraw-appointment-request.md)).
 
-Every request gets a six-digit booking reference (100000 to 999999), drawn at random
+Every request gets a seven-digit booking reference (1000000 to 9999999), drawn at random
 after the settings lock so that no appointment or request of the business has it, as
 described in [Create instant appointment](create-appointment-instant.md). It is drawn
 before `automaticApproval`, so an automatically approved booking keeps it as the
@@ -195,7 +195,7 @@ flowchart TD
     Paused -- Yes --> R422paused([422 ONLINE_BOOKING_PAUSED 300043])
     Paused -- No --> Window{"request.date on or before today + maxBookingDaysAhead?"}
     Window -- No --> R422far([422 BOOKING_TOO_FAR_AHEAD 300044])
-    Window -- Yes --> Reference["BookingReferences.draw businessId - random six-digit reference no appointment or request of the business has, after the settings lock"]
+    Window -- Yes --> Reference["BookingReferences.draw businessId - random seven-digit reference no appointment or request of the business has, after the settings lock"]
     Reference --> AutoApproval{settings.automaticApproval?}
     AutoApproval -- Yes --> Delegate[CreateAppointment.createBypassingPermissions request context.employee.schedule - request.createdAt = clock now becomes requestedAt]
     Delegate --> DelegateFlow[[See create-appointment-from-request.md verify and persist flow]]

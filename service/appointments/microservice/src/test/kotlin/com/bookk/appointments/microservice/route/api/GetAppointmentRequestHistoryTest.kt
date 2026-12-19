@@ -201,7 +201,7 @@ internal class GetAppointmentRequestHistoryTest {
             employeeId = Uuid.random(),
             statuses = setOf(AppointmentRequestStatus.PENDING, AppointmentRequestStatus.DECLINED),
             dates = HistoryDates(from = LocalDate(2027, 3, 1), to = LocalDate(2027, 3, 31)),
-            reference = 482_913,
+            reference = 4_829_137,
             order = HistoryOrder.SOONEST_FIRST,
         )
         coEvery { useCase.invoke(userId, businessId, filter, null, null) } returns
@@ -218,7 +218,7 @@ internal class GetAppointmentRequestHistoryTest {
                 from = LocalDate(2027, 3, 1),
                 to = LocalDate(2027, 3, 31),
                 order = HistoryOrder.SOONEST_FIRST,
-                reference = 482_913,
+                reference = 4_829_137,
             ),
         )
 

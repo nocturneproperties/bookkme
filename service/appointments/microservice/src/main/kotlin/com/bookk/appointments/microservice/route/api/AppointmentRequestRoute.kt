@@ -36,7 +36,7 @@ fun Routing.requests() {
          * Get appointment request history
          *
          * Summary: Get appointment request history
-         * Description: Get one page of the business's appointment requests in any status. Filter by clientId (the business's client id), employeeId, reference (the request's six-digit booking reference), one or more status (repeat the parameter), and from and to (inclusive dates in the business time zone, compared with the request's start). Pass order NEWEST_FIRST (default) or SOONEST_FIRST, limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. An employee lists the requests assigned to them with their own employeeId, status PENDING and order SOONEST_FIRST
+         * Description: Get one page of the business's appointment requests in any status. Filter by clientId (the business's client id), employeeId, reference (the request's seven-digit booking reference), one or more status (repeat the parameter), and from and to (inclusive dates in the business time zone, compared with the request's start). Pass order NEWEST_FIRST (default) or SOONEST_FIRST, limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. An employee lists the requests assigned to them with their own employeeId, status PENDING and order SOONEST_FIRST
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentRequestPage] Page of appointment requests
