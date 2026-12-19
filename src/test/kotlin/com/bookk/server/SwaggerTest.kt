@@ -314,6 +314,7 @@ internal class SwaggerTest {
                 document,
                 operations.getValue("get /api/appointments/analytics/{businessId}/visits"),
             )
+            assertBookingErrors(document, operations)
         }
         if (Service.NOTIFICATIONS in services) {
             val update = operations.getValue("put /api/notifications/settings")
@@ -389,6 +390,46 @@ internal class SwaggerTest {
             val cancel = operations.getValue("delete /api/auth/account/deletion")
             assertTrue("204" in cancel.getValue("responses").jsonObject)
         }
+    }
+
+    private fun assertBookingErrors(document: JsonObject, operations: Map<String, JsonObject>) {
+        val bookingRoutes = listOf(
+            "post /api/appointments",
+            "post /api/appointments/request",
+            "post /api/appointments/instant",
+            "put /api/appointments/{id}",
+            "put /api/appointments/request/{id}",
+        )
+        bookingRoutes.forEach { operation ->
+            val schema = unprocessableSchemaOf(operations.getValue(operation))
+            assertEquals("#/components/schemas/BookingServerError", schema.getValue("\$ref").jsonPrimitive.content)
+            assertEquals(
+                mapOf(
+                    "errorCode" to "Protobuf field 1",
+                    "message" to "Protobuf field 2",
+                    "conflicts" to "Protobuf field 3",
+                    "breakMinutes" to "Protobuf field 4",
+                    "workingHours" to "Protobuf field 5",
+                ),
+                resolveSchema(document, schema).getValue("properties").jsonObject
+                    .descriptionsOf("errorCode", "message", "conflicts", "breakMinutes", "workingHours"),
+                operation,
+            )
+        }
+    }
+
+    private fun unprocessableSchemaOf(operation: JsonObject): JsonObject {
+        return operation
+            .getValue("responses")
+            .jsonObject
+            .getValue("422")
+            .jsonObject
+            .getValue("content")
+            .jsonObject
+            .getValue("application/x-protobuf")
+            .jsonObject
+            .getValue("schema")
+            .jsonObject
     }
 
     private fun assertAnalyticsDays(document: JsonObject, operation: JsonObject) {

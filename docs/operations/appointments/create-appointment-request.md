@@ -138,6 +138,11 @@ past a newly lowered limit stay pending.
 
 The employee can hold only one appointment at a time. `EmployeeBookings.requireFree` reads the employee's `SCHEDULED` appointments in the business, whoever booked them, around the slot widened by `inBetweenBreakInMinutes` on both sides, and rejects the booking with 422 `EMPLOYEE_BUSY` (300032) when one other than the booking itself is found. It runs after the settings lock, which serializes every booking of the business, so two bookings can't both take the same employee's time. Pending requests don't block anyone: several clients may request the same time, and once staff approve one, approving another answers `EMPLOYEE_BUSY`. The client's own other bookings are not checked: a client may take two services with two employees at once. `POST /api/appointments/slots` offers only starts that pass the same check.
 
+This route answers `EMPLOYEE_BUSY`, `BUSINESS_TIME_NOT_ALLOWED` and `EMPLOYEE_TIME_NOT_ALLOWED` with a
+`BookingServerError`, like the staff routes: the times of the bookings in the way (times only, nothing else about
+them), the break, or that date's working hours (see [Create appointment from a pending
+request](create-appointment-from-request.md)).
+
 ```mermaid
 flowchart TD
     Start([POST /api/appointments/request]) --> Auth{JWT valid?}

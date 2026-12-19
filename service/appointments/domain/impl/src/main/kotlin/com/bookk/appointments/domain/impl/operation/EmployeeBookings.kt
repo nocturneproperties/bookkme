@@ -4,7 +4,9 @@ import com.bookk.appointments.domain.api.entity.AppointmentRepresentation
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingConflictError
+import com.bookk.appointments.domain.api.entity.TimeSlot
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
+import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -17,8 +19,15 @@ internal class EmployeeBookings(
 
     suspend fun requireFree(booking: AppointmentRepresentation, settings: AppointmentSettings) {
         val gap = settings.bookingGap()
+        val conflicts = conflictsOf(booking, gap)
+        if (conflicts.isNotEmpty()) throw BookingConflictError.EmployeeBusy(conflicts, gap)
+    }
+
+    private suspend fun conflictsOf(booking: AppointmentRepresentation, gap: Duration): List<TimeSlot> {
         val searched = booking.date - gap..<booking.dateEnd + gap
-        val others = overlapping(booking.businessId, booking.employee.id, searched).filter { it.id != booking.id }
-        if (others.isNotEmpty()) throw BookingConflictError.EmployeeBusy()
+        return overlapping(booking.businessId, booking.employee.id, searched)
+            .filter { it.id != booking.id }
+            .sortedBy { it.start }
+            .map { it.slot() }
     }
 }

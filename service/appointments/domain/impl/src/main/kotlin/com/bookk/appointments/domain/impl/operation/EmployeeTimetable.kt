@@ -4,6 +4,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentRepresentation
 import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingConflictError
+import com.bookk.appointments.domain.api.entity.TimeSlot
 import library.schedule.Schedule
 
 internal class EmployeeTimetable(
@@ -16,14 +17,18 @@ internal class EmployeeTimetable(
 
     fun requireFits(booking: AppointmentRepresentation) {
         settings.requireBookable(booking.date, booking.dateEnd, schedule)
-        if (isBusyAt(booking)) throw BookingConflictError.EmployeeBusy()
+        val conflicts = conflictsOf(booking)
+        if (conflicts.isNotEmpty()) throw BookingConflictError.EmployeeBusy(conflicts, gap)
     }
 
     fun add(booking: AppointmentRepresentation) {
         bookings += BookedRange(booking.id, booking.date, booking.dateEnd)
     }
 
-    private fun isBusyAt(booking: AppointmentRepresentation): Boolean {
-        return bookings.any { it.id != booking.id && it.blocks(booking.date, booking.dateEnd, gap) }
+    private fun conflictsOf(booking: AppointmentRepresentation): List<TimeSlot> {
+        return bookings
+            .filter { it.id != booking.id && it.blocks(booking.date, booking.dateEnd, gap) }
+            .sortedBy { it.start }
+            .map { it.slot() }
     }
 }
