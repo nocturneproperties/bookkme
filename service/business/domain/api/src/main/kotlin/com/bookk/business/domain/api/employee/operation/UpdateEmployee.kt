@@ -80,7 +80,7 @@ interface UpdateEmployee {
             BusinessError(
                 statusCode = HttpStatusCode.UnprocessableEntity.value,
                 code = BusinessErrorCodes.BUSINESS_EMPLOYEE_SCHEDULE_FOLLOWS_BUSINESS,
-                message = "The employee follows the business hours, so their own hours can't be set",
+                message = "The employee follows the business schedule, so the followed part can't be changed",
             ),
             Error
     }

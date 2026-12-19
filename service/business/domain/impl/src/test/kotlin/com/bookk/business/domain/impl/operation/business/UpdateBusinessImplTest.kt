@@ -468,7 +468,7 @@ internal class UpdateBusinessImplTest {
     }
 
     @Test
-    fun `should give the followers the working week without the extra working days`() = runUnitTest {
+    fun `should give the followers the sent schedule with its extra working days`() = runUnitTest {
         given()
         val fixture = SutFixture()
         fixture.transactionManager.mockTransaction()
@@ -480,7 +480,7 @@ internal class UpdateBusinessImplTest {
 
         then()
         coVerify(exactly = 1) {
-            fixture.employeeDataSource.replaceWorkingWeekOfFollowers(businessId, scheduleOf(DayOfWeek.MONDAY))
+            fixture.employeeDataSource.replaceScheduleOfFollowers(businessId, schedule)
         }
     }
 
@@ -957,7 +957,7 @@ internal class UpdateBusinessImplTest {
     }
 
     @Test
-    fun `should give the working week of a sent schedule to the employees who follow it`() = runUnitTest {
+    fun `should give a sent schedule with its days off to the employees who follow it`() = runUnitTest {
         given()
         val fixture = SutFixture()
         fixture.transactionManager.mockTransaction()
@@ -971,15 +971,15 @@ internal class UpdateBusinessImplTest {
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) {
-            fixture.employeeDataSource.replaceWorkingWeekOfFollowers(
+            fixture.employeeDataSource.replaceScheduleOfFollowers(
                 businessId,
-                match { it.activeDays() == listOf(DayOfWeek.SUNDAY) && it.dayOffs.isEmpty() },
+                match { it.activeDays() == listOf(DayOfWeek.SUNDAY) && it.dayOffs == dayOffs },
             )
         }
     }
 
     @Test
-    fun `should give the followers the working week after the lock and the permission and before the event`() =
+    fun `should give the followers the schedule after the lock and the permission and before the event`() =
         runUnitTest {
             given()
             val fixture = SutFixture()
@@ -998,7 +998,7 @@ internal class UpdateBusinessImplTest {
                 fixture.businessDataSource.lockBusiness(businessId, RowLock.EXCLUSIVE)
                 fixture.businessPermissionDataSource.getPermission(requestUserId, businessId, BusinessResource.BUSINESS)
                 fixture.businessDataSource.updateBusiness(any(), any())
-                fixture.employeeDataSource.replaceWorkingWeekOfFollowers(businessId, any())
+                fixture.employeeDataSource.replaceScheduleOfFollowers(businessId, any())
                 fixture.eventProducer.send(any(BusinessEvent.Updated::class), any())
             }
         }
@@ -1014,7 +1014,7 @@ internal class UpdateBusinessImplTest {
 
         then()
         assertTrue(result.isSuccess)
-        coVerify(exactly = 0) { fixture.employeeDataSource.replaceWorkingWeekOfFollowers(any(), any()) }
+        coVerify(exactly = 0) { fixture.employeeDataSource.replaceScheduleOfFollowers(any(), any()) }
     }
 
     @Test
@@ -1029,16 +1029,16 @@ internal class UpdateBusinessImplTest {
 
         then()
         assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
-        coVerify(exactly = 0) { fixture.employeeDataSource.replaceWorkingWeekOfFollowers(any(), any()) }
+        coVerify(exactly = 0) { fixture.employeeDataSource.replaceScheduleOfFollowers(any(), any()) }
     }
 
     @Test
-    fun `should save nothing when giving the followers the working week fails`() = runUnitTest {
+    fun `should save nothing when giving the followers the schedule fails`() = runUnitTest {
         given()
         var rolledBack = false
         val fixture = SutFixture()
         fixture.transactionManager.mockTransaction(onRollback = { rolledBack = true })
-        coEvery { fixture.employeeDataSource.replaceWorkingWeekOfFollowers(any(), any()) } throws Error.NotFound()
+        coEvery { fixture.employeeDataSource.replaceScheduleOfFollowers(any(), any()) } throws Error.NotFound()
 
         whenn()
         val result = fixture.sut(requestUserId, updateModel(schedule = scheduleOf(DayOfWeek.SUNDAY)))
@@ -1063,6 +1063,6 @@ internal class UpdateBusinessImplTest {
         then()
         assertTrue(result.isFailure)
         assertTrue(rolledBack)
-        coVerify(exactly = 0) { fixture.employeeDataSource.replaceWorkingWeekOfFollowers(any(), any()) }
+        coVerify(exactly = 0) { fixture.employeeDataSource.replaceScheduleOfFollowers(any(), any()) }
     }
 }

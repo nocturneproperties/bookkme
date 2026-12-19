@@ -5,7 +5,7 @@ import com.bookk.core.data.DecoratorUuidEntityClass
 import library.schedule.ExtraWorkDay
 import library.schedule.WorkHour
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
-import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -23,9 +23,16 @@ internal class EmployeeExtraWorkDayEntity(id: EntityID<Uuid>) : UuidEntity(id) {
 
     companion object : DecoratorUuidEntityClass<EmployeeExtraWorkDayEntity>(EmployeeExtraWorkDayTable) {
         fun batchReplace(employeeId: Uuid, days: List<ExtraWorkDay>) {
-            EmployeeExtraWorkDayTable.deleteWhere { EmployeeExtraWorkDayTable.employeeId eq employeeId }
-            val rows = days.flatMap { day -> day.workingTime.map { day.date to it } }
-            EmployeeExtraWorkDayTable.batchInsert(rows) { (date, workHour) ->
+            batchReplace(listOf(employeeId), days)
+        }
+
+        fun batchReplace(employeeIds: List<Uuid>, days: List<ExtraWorkDay>) {
+            EmployeeExtraWorkDayTable.deleteWhere { EmployeeExtraWorkDayTable.employeeId inList employeeIds }
+            val dayHours = days.flatMap { day -> day.workingTime.map { day.date to it } }
+            val rows = employeeIds.flatMap { employeeId ->
+                dayHours.map { (date, workHour) -> Triple(employeeId, date, workHour) }
+            }
+            EmployeeExtraWorkDayTable.batchInsert(rows) { (employeeId, date, workHour) ->
                 this[EmployeeExtraWorkDayTable.employeeId] = employeeId
                 this[EmployeeExtraWorkDayTable.date] = date
                 this[EmployeeExtraWorkDayTable.startTime] = workHour.from

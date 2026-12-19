@@ -66,8 +66,8 @@ internal class EmployeeDataSourceImpl(private val contactCipher: ContactCipher) 
         entity.toDomain(contact)
     }
 
-    override suspend fun replaceWorkingWeekOfFollowers(businessId: Uuid, workingWeek: Schedule) = dbQuery<Unit> {
-        EmployeeEntity.replaceWorkingWeekOfFollowers(businessId, workingWeek)
+    override suspend fun replaceScheduleOfFollowers(businessId: Uuid, schedule: Schedule) = dbQuery<Unit> {
+        EmployeeEntity.replaceScheduleOfFollowers(businessId, schedule)
     }
 
     override suspend fun setSuspendedAt(id: Uuid, suspendedAt: Instant?): Employee = dbQuery {

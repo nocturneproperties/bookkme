@@ -3,6 +3,7 @@ package com.bookk.business.domain.impl.operation.business
 import com.bookk.business.domain.api.business.entity.Business
 import com.bookk.business.domain.api.business.entity.BusinessPermissions
 import com.bookk.business.domain.api.employee.entity.Employee
+import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.BusinessLinkDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
@@ -17,7 +18,10 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import library.schedule.DayOffRange
+import library.schedule.Schedule
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -30,7 +34,11 @@ internal class BusinessFounderTest {
         val businessLinkDataSource = mockk<BusinessLinkDataSource>(relaxUnitFun = true)
         val sut = BusinessFounder(businessDataSource, employeeDataSource, businessLinkDataSource)
         val owner = UserSnapshot.stub(name = "Ann", lastName = "Lee")
-        val business = Business.stub(ownerId = owner.id, demo = true)
+        val business = Business.stub(
+            ownerId = owner.id,
+            demo = true,
+            schedule = Schedule().copy(dayOffs = listOf(DayOffRange(LocalDate(2027, 1, 1), LocalDate(2027, 1, 2)))),
+        )
         val employee = slot<Employee>()
         val plan = BusinessPlan("Sample Studio", "EUR", TimeZone.UTC, demo = true)
 
@@ -42,7 +50,7 @@ internal class BusinessFounderTest {
     }
 
     @Test
-    fun `should make the owner the business's first employee with every permission`() = runUnitTest {
+    fun `should make the owner the first employee with every permission and the full schedule`() = runUnitTest {
         given()
         val fixture = SutFixture()
         coEvery { fixture.businessLinkDataSource.getLinkByNameForUpdate(any()) } returns null
@@ -54,7 +62,8 @@ internal class BusinessFounderTest {
         assertEquals(fixture.owner.id, fixture.employee.captured.userId)
         assertEquals("Ann", fixture.employee.captured.name)
         assertEquals(BusinessPermissions.FULL, fixture.employee.captured.permissions)
-        assertTrue(fixture.employee.captured.followsBusinessSchedule)
+        assertEquals(ScheduleFollowing.FULL, fixture.employee.captured.scheduleFollowing)
+        assertTrue(fixture.employee.captured.schedule.sameAs(fixture.business.schedule))
         assertEquals(fixture.employee.captured.id, founded.employeeId)
         assertEquals(BusinessPermissions.FULL, founded.permissions)
     }

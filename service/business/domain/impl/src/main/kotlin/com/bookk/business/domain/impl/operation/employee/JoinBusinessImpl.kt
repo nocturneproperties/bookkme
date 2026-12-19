@@ -4,6 +4,7 @@ import com.bookk.business.domain.api.business.entity.BusinessPermissions
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.EmployeeInvitation
 import com.bookk.business.domain.api.employee.entity.EmployeeInvitationStatus
+import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
 import com.bookk.business.domain.api.employee.operation.JoinBusiness
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
@@ -88,7 +89,7 @@ internal class JoinBusinessImpl(
                 suspendedAt = null,
                 label = null,
                 leavesAt = null,
-                followsBusinessSchedule = false,
+                scheduleFollowing = ScheduleFollowing.OWN,
             ),
         )
         eventProducer.send(

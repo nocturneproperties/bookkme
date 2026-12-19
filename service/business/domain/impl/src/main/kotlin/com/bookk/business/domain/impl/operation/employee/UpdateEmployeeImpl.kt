@@ -3,6 +3,7 @@ package com.bookk.business.domain.impl.operation.employee
 import com.bookk.business.domain.api.business.entity.BusinessResource
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
+import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
 import com.bookk.business.domain.api.employee.operation.UpdateEmployee
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.BusinessPermissionDataSource
@@ -41,12 +42,12 @@ internal class UpdateEmployeeImpl(
                 .assert(PermissionAction.UPDATE)
             val stored = employeeDataSource.getEmployee(normalized.businessId, normalized.id) ?: throw Error.NotFound()
             requireExtraWorkDaysAhead(normalized.schedule, stored.schedule, business.timeZone)
-            val follows = normalized.followsBusinessSchedule ?: stored.followsBusinessSchedule
-            val businessWeek = if (follows) businessWorkingWeek(normalized.businessId) else null
-            if (stored.followsBusinessSchedule && businessWeek != null) requireBusinessHours(normalized, businessWeek)
+            val following = normalized.scheduleFollowing ?: stored.scheduleFollowing
+            val schedule = scheduleToSave(normalized, following)
+            val changesFollowedSchedule = following == stored.scheduleFollowing && !schedule.sameAs(normalized.schedule)
+            if (changesFollowedSchedule) throw UpdateEmployee.Error.ScheduleFollowsBusiness()
 
-            val schedule = scheduleToSave(normalized.schedule, businessWeek)
-            employeeDataSource.updateEmployee(normalized.copy(schedule = schedule, followsBusinessSchedule = follows))
+            employeeDataSource.updateEmployee(normalized.copy(schedule = schedule, scheduleFollowing = following))
         }
     }
 
@@ -84,17 +85,9 @@ internal class UpdateEmployeeImpl(
         }
     }
 
-    private suspend fun businessWorkingWeek(businessId: Uuid): Schedule {
-        val business = businessDataSource.getBusinessById(businessId) ?: throw Error.NotFound()
-        return business.schedule.workingWeek()
-    }
-
-    private fun requireBusinessHours(employee: EmployeeUpdateModel, businessWeek: Schedule) {
-        if (!employee.schedule.workingWeek().sameAs(businessWeek)) throw UpdateEmployee.Error.ScheduleFollowsBusiness()
-    }
-
-    private fun scheduleToSave(sent: Schedule, businessWeek: Schedule?): Schedule {
-        if (businessWeek == null) return sent
-        return businessWeek.copy(dayOffs = sent.dayOffs, extraWorkDays = sent.extraWorkDays)
+    private suspend fun scheduleToSave(employee: EmployeeUpdateModel, following: ScheduleFollowing): Schedule {
+        if (following == ScheduleFollowing.OWN) return employee.schedule
+        val business = businessDataSource.getBusinessById(employee.businessId) ?: throw Error.NotFound()
+        return following.scheduleFor(own = employee.schedule, business = business.schedule)
     }
 }

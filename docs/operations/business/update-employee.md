@@ -21,18 +21,23 @@ takes at most 100 characters. Like every other field it is replaced: a body
 without a label clears it. An employee without `EMPLOYEES.update` can't
 change their own label, since the whole route needs that permission.
 
-`followsBusinessSchedule` says whether the employee follows the business
+`scheduleFollowing` says what the employee takes from the business
 schedule; a body without it (`null`, older apps) keeps the stored value.
-While it is on, the employee's weekly hours are the business's: turning it
-on stores the business working week (`Schedule.workingWeek()`) with the
-employee's own days off and extra working days from the body, whatever
-hours the body carries, and
-every later [Update business](update-business.md) schedule replaces them. An
-employee who already follows and stays following must send the business
-weekly hours (`Schedule.sameAs`, order of ranges ignored), or the route
-answers 422 `BUSINESS_EMPLOYEE_SCHEDULE_FOLLOWS_BUSINESS` (200070); days off
-and extra working days can always change. Turning it off keeps the current hours as the employee's
-own, and a body that turns it off may set other hours at once. The business
+`ScheduleFollowing.scheduleFor` builds the schedule to store from the body
+and the business schedule: `OWN` stores the body's schedule, `WORKING_WEEK`
+stores the business working week (`Schedule.workingWeek()`) with the
+employee's own days off and extra working days from the body, and `FULL`
+stores an exact copy of the business schedule, days off and extra working
+days included, whatever the body carries. Every later
+[Update business](update-business.md) schedule replaces the followed part
+again. An employee who keeps the same mode must send a schedule that already
+equals what would be stored (`Schedule.sameAs`, order of ranges ignored), or
+the route answers 422 `BUSINESS_EMPLOYEE_SCHEDULE_FOLLOWS_BUSINESS` (200070):
+a `WORKING_WEEK` employee may change only their days off and extra working
+days, a `FULL` employee nothing, so one who needs a vacation switches to
+`WORKING_WEEK` first. A body that changes the mode is never refused for its
+schedule: switching to a following mode replaces the followed part, and
+switching to `OWN` keeps the body's schedule as the employee's own. The business
 row is locked (`lockBusiness(businessId, RowLock.EXCLUSIVE)`) as the
 transaction's first statement, so the business hours read here can't predate
 a concurrent business update.
@@ -85,14 +90,11 @@ flowchart TD
     Found -- No --> R404b([404 Error.NotFound])
     Found -- Yes --> ExtraPast{body extraWorkDatesBefore today in the business time zone all among the stored employee's?}
     ExtraPast -- No --> R422x2([422 BUSINESS_EMPLOYEE_EXTRA_WORK_DAY_IN_PAST 200076])
-    ExtraPast -- Yes --> Follows{body.followsBusinessSchedule, or the stored value when null, is true?}
-    Follows -- No --> Update[EmployeeDataSource.updateEmployee model with body schedule]
-    Follows -- Yes --> Week[BusinessDataSource.getBusinessById businessId - schedule.workingWeek]
-    Week --> Already{stored employee already follows?}
-    Already -- No --> Take
-    Already -- Yes --> Same{body weekly hours sameAs business working week?}
-    Same -- No --> R422f([422 BUSINESS_EMPLOYEE_SCHEDULE_FOLLOWS_BUSINESS 200070])
-    Same -- Yes --> Take[schedule = business working week with the body's days off and extra working days]
-    Take --> Update
-    Update --> R200([200 Updated Employee with its permissions, via EmployeeEntity.grants, and followsBusinessSchedule])
+    ExtraPast -- Yes --> Follows{body.scheduleFollowing, or the stored value when null, is OWN?}
+    Follows -- Yes --> Update[EmployeeDataSource.updateEmployee model with the schedule to store]
+    Follows -- No --> Business[BusinessDataSource.getBusinessById businessId - schedule = scheduleFollowing.scheduleFor body schedule, business schedule]
+    Business --> Same{mode unchanged and body schedule not sameAs the schedule to store?}
+    Same -- Yes --> R422f([422 BUSINESS_EMPLOYEE_SCHEDULE_FOLLOWS_BUSINESS 200070])
+    Same -- No --> Update
+    Update --> R200([200 Updated Employee with its permissions, via EmployeeEntity.grants, and scheduleFollowing])
 ```

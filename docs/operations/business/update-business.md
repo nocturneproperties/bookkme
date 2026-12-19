@@ -16,8 +16,8 @@ and always allowed, so clients that send the full model keep working.
 Every update runs `lockBusiness(id, RowLock.EXCLUSIVE)`
 (`SELECT … FOR UPDATE`) first, waiting for every
 `CreateService`/`UpdateService` holding `RowLock.SHARED` on the same row, and
-for an [Update employee](update-employee.md) that turns
-`followsBusinessSchedule` on and reads the business hours under the same
+for an [Update employee](update-employee.md) that follows the business
+schedule (`scheduleFollowing` other than `OWN`) and reads it under the same
 lock.
 Lock first: the business row lock is the transaction's first statement,
 before the permission lookup. InnoDB fixes a REPEATABLE READ snapshot at the
@@ -38,19 +38,21 @@ keeping the default week on purpose counts as setting it. A request without
 `schedule` leaves the flag as it is, and nothing ever clears it, so the app
 can tell hours the owner chose from the default nobody looked at.
 
-A sent schedule also gives its working week (`Schedule.workingWeek()`, the
-weekdays and their hours) to every employee of the business who follows the
-business schedule (`Employee.followsBusinessSchedule`), in the same
-transaction, through `EmployeeDataSource.replaceWorkingWeekOfFollowers`.
-Their own days off and extra working days stay: business days off already
-block every booking, and a business's extra working day opens a date only for
-the employees who open it too. It
+A sent schedule is also copied to every employee of the business who follows
+it (`Employee.scheduleFollowing`), in the same transaction, through
+`EmployeeDataSource.replaceScheduleOfFollowers`, which locks the followers'
+rows first. `WORKING_WEEK` followers get its working week (the weekdays and
+their hours) and keep their own days off and extra working days. `FULL`
+followers get an exact copy: the working week, the business days off and its
+extra working days, so a working Sunday opened on the business opens for them
+too (business days off already block every booking, but an extra working day
+opens a date only for the employees who open it as well). It
 never changes the schedule of an employee who doesn't follow it, not even one
 with no working days: an owner may leave an employee without working days on
 purpose so they can't be booked. Copying needs no event, since appointments
 reads an employee's schedule from business when it books. The owner follows
-from [Create business](create-business.md) on; an employee who
-[joins](join-business.md) doesn't, and gets the business's working week once.
+fully (`FULL`) from [Create business](create-business.md) on; an employee who
+[joins](join-business.md) doesn't (`OWN`), and gets the business's working week once.
 A working range whose start equals its
 end is rejected; it would cover no time, since only an end before the start
 runs past midnight.
@@ -128,7 +130,7 @@ flowchart TD
     Truncate[Truncate name/description/address/socials to max length]
     Truncate --> Update[BusinessDataSource.updateBusiness updatedModel updatedAt - replaces the schedule and sets schedule_set = true when body.schedule is present]
     Update --> ScheduleSent{body.schedule present?}
-    ScheduleSent -- Yes --> Followers[EmployeeDataSource.replaceWorkingWeekOfFollowers id, schedule.workingWeek - working days and hours of every employee with follows_business_schedule, their days off and extra working days kept]
+    ScheduleSent -- Yes --> Followers[EmployeeDataSource.replaceScheduleOfFollowers id, schedule - locks the followers, working days and hours of every WORKING_WEEK and FULL follower, days off and extra working days of FULL followers only]
     Followers --> Event
     ScheduleSent -- No --> Event[eventProducer.send BusinessEvent.Updated]
     Event --> R204([204 No Content])

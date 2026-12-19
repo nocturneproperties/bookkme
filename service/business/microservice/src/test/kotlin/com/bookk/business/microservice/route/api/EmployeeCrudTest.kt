@@ -5,6 +5,7 @@ import com.bookk.business.domain.api.business.entity.BusinessResource
 import com.bookk.business.domain.api.employee.entity.BookableEmployee
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
+import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
 import com.bookk.business.domain.api.employee.operation.GetBookableEmployees
 import com.bookk.business.domain.api.employee.operation.GetEmployees
 import com.bookk.business.domain.api.employee.operation.SetEmployeePermissions
@@ -43,7 +44,6 @@ import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.dsl.module
 import kotlin.time.Instant
@@ -129,7 +129,7 @@ internal class EmployeeCrudTest {
     fun `should return whether the updated employee follows the business schedule`() = routeTest {
         given()
         val useCase: UpdateEmployee = mockk()
-        val employee = createTestEmployee().copy(followsBusinessSchedule = true)
+        val employee = createTestEmployee().copy(scheduleFollowing = ScheduleFollowing.WORKING_WEEK)
         coEvery { useCase.invoke(userId, updateModel(employee)) } returns Result.success(employee)
         authenticatedApplication(useCase)
 
@@ -143,7 +143,7 @@ internal class EmployeeCrudTest {
 
         then()
         assertEquals(HttpStatusCode.OK, response.status)
-        assertTrue(response.body<Employee>().followsBusinessSchedule)
+        assertEquals(ScheduleFollowing.WORKING_WEEK, response.body<Employee>().scheduleFollowing)
     }
 
     @Test
@@ -151,7 +151,7 @@ internal class EmployeeCrudTest {
         given()
         val useCase: UpdateEmployee = mockk()
         val employee = createTestEmployee()
-        coEvery { useCase.invoke(userId, match { it.followsBusinessSchedule == null }) } returns
+        coEvery { useCase.invoke(userId, match { it.scheduleFollowing == null }) } returns
             Result.success(employee)
         authenticatedApplication(useCase)
 
@@ -160,7 +160,7 @@ internal class EmployeeCrudTest {
         val response = client.put(
             BusinessRouting.Api.Employee.Id(BusinessRouting.Api.Employee(businessId = businessId), employee.id),
         ) {
-            setBody(updateModel(employee).copy(followsBusinessSchedule = null))
+            setBody(updateModel(employee).copy(scheduleFollowing = null))
         }
 
         then()
@@ -1015,7 +1015,7 @@ internal class EmployeeCrudTest {
         services = employee.services,
         schedule = employee.schedule,
         label = employee.label,
-        followsBusinessSchedule = employee.followsBusinessSchedule,
+        scheduleFollowing = employee.scheduleFollowing,
     )
 
     private fun permissionsRequest(

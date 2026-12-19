@@ -24,7 +24,7 @@ data class Employee(
     @ProtoNumber(12) val suspendedAt: Instant?,
     @ProtoNumber(13) val label: String?,
     @ProtoNumber(14) val leavesAt: Instant?,
-    @ProtoNumber(15) val followsBusinessSchedule: Boolean = false,
+    @ProtoNumber(15) val scheduleFollowing: ScheduleFollowing = ScheduleFollowing.OWN,
 ) {
     val isSuspended: Boolean get() = suspendedAt != null
     val isLeaving: Boolean get() = leavesAt != null
@@ -50,7 +50,7 @@ data class Employee(
             suspendedAt: Instant? = null,
             label: String? = null,
             leavesAt: Instant? = null,
-            followsBusinessSchedule: Boolean = false,
+            scheduleFollowing: ScheduleFollowing = ScheduleFollowing.OWN,
         ): Employee {
             return Employee(
                 id = id,
@@ -67,7 +67,7 @@ data class Employee(
                 suspendedAt = suspendedAt,
                 label = label,
                 leavesAt = leavesAt,
-                followsBusinessSchedule = followsBusinessSchedule,
+                scheduleFollowing = scheduleFollowing,
             )
         }
 

@@ -6,6 +6,7 @@ import com.bookk.business.domain.api.business.entity.BusinessPermissions
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.EmployeeInvitation
 import com.bookk.business.domain.api.employee.entity.EmployeeInvitationStatus
+import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
 import com.bookk.business.domain.api.employee.operation.JoinBusiness
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
@@ -38,7 +39,6 @@ import library.schedule.DayOffRange
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Instant
@@ -135,7 +135,7 @@ internal class JoinBusinessImplTest {
         assertEquals("+10000000000", createdEmployee.captured.phone)
         assertEquals(requestUserId, createdEmployee.captured.userId)
         assertEquals(invitation.businessId, createdEmployee.captured.businessId)
-        assertFalse(createdEmployee.captured.followsBusinessSchedule)
+        assertEquals(ScheduleFollowing.OWN, createdEmployee.captured.scheduleFollowing)
         coVerify(exactly = 1) { fixture.invitationDataSource.redeemInvitation(invitation.id) }
     }
 

@@ -1,5 +1,6 @@
 package com.bookk.business.data.orm.table
 
+import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
 import com.bookk.core.data.database.BaseUUIDTable
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.datetime.timestamp
@@ -16,7 +17,8 @@ object EmployeeTable : BaseUUIDTable("employee") {
     val suspendedAt = timestamp("suspended_at").nullable()
     val labelEncrypted = binary("label_encrypted", 429).nullable()
     val leavesAt = timestamp("leaves_at").nullable()
-    val followsBusinessSchedule = bool("follows_business_schedule").default(false)
+    val scheduleFollowing = enumerationByName("schedule_following", 16, ScheduleFollowing::class)
+        .default(ScheduleFollowing.OWN)
 
     init {
         uniqueIndex(businessId, userId)

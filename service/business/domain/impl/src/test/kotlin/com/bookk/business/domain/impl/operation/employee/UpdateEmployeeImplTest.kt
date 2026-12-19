@@ -4,6 +4,7 @@ import com.bookk.business.domain.api.business.entity.Business
 import com.bookk.business.domain.api.business.entity.BusinessResource
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
+import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
 import com.bookk.business.domain.api.employee.operation.UpdateEmployee
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.BusinessPermissionDataSource
@@ -502,14 +503,18 @@ internal class UpdateEmployeeImplTest {
         coEvery { fixture.employeeDataSource.updateEmployee(any()) } returns employee
 
         whenn()
-        val result = fixture.sut(requestUserId, updateModel(employee).copy(followsBusinessSchedule = true))
+        val result = fixture.sut(
+            requestUserId,
+            updateModel(employee).copy(scheduleFollowing = ScheduleFollowing.WORKING_WEEK),
+        )
 
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) {
             fixture.employeeDataSource.updateEmployee(
                 match {
-                    it.followsBusinessSchedule == true && it.schedule.sameAs(Schedule().copy(dayOffs = vacation))
+                    it.scheduleFollowing == ScheduleFollowing.WORKING_WEEK &&
+                        it.schedule.sameAs(Schedule().copy(dayOffs = vacation))
                 },
             )
         }
@@ -522,17 +527,17 @@ internal class UpdateEmployeeImplTest {
         fixture.transactionManager.mockTransaction()
         val employee = Employee.stub(schedule = sundaySchedule())
         coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns
-            employee.copy(schedule = Schedule(), followsBusinessSchedule = true)
+            employee.copy(schedule = Schedule(), scheduleFollowing = ScheduleFollowing.WORKING_WEEK)
         coEvery { fixture.employeeDataSource.updateEmployee(any()) } returns employee
 
         whenn()
-        val result = fixture.sut(requestUserId, updateModel(employee).copy(followsBusinessSchedule = false))
+        val result = fixture.sut(requestUserId, updateModel(employee).copy(scheduleFollowing = ScheduleFollowing.OWN))
 
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) {
             fixture.employeeDataSource.updateEmployee(
-                match { it.followsBusinessSchedule == false && it.schedule.sameAs(sundaySchedule()) },
+                match { it.scheduleFollowing == ScheduleFollowing.OWN && it.schedule.sameAs(sundaySchedule()) },
             )
         }
     }
@@ -544,10 +549,10 @@ internal class UpdateEmployeeImplTest {
         fixture.transactionManager.mockTransaction()
         val employee = Employee.stub(schedule = sundaySchedule())
         coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns
-            employee.copy(schedule = Schedule(), followsBusinessSchedule = true)
+            employee.copy(schedule = Schedule(), scheduleFollowing = ScheduleFollowing.WORKING_WEEK)
 
         whenn()
-        val result = fixture.sut(requestUserId, updateModel(employee).copy(followsBusinessSchedule = null))
+        val result = fixture.sut(requestUserId, updateModel(employee).copy(scheduleFollowing = null))
 
         then()
         assertTrue(result.exceptionOrNull() is UpdateEmployee.Error.ScheduleFollowsBusiness)
@@ -560,19 +565,176 @@ internal class UpdateEmployeeImplTest {
         val fixture = SutFixture()
         fixture.transactionManager.mockTransaction()
         val vacation = listOf(DayOffRange(LocalDate(2027, 7, 1), LocalDate(2027, 7, 14)))
-        val employee = Employee.stub(schedule = Schedule().copy(dayOffs = vacation), followsBusinessSchedule = true)
+        val employee = Employee.stub(
+            schedule = Schedule().copy(dayOffs = vacation),
+            scheduleFollowing = ScheduleFollowing.WORKING_WEEK,
+        )
         coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns
             employee.copy(schedule = Schedule())
         coEvery { fixture.employeeDataSource.updateEmployee(any()) } returns employee
 
         whenn()
-        val result = fixture.sut(requestUserId, updateModel(employee).copy(followsBusinessSchedule = null))
+        val result = fixture.sut(requestUserId, updateModel(employee).copy(scheduleFollowing = null))
 
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) {
             fixture.employeeDataSource.updateEmployee(
-                match { it.followsBusinessSchedule == true && it.schedule.dayOffs == vacation },
+                match { it.scheduleFollowing == ScheduleFollowing.WORKING_WEEK && it.schedule.dayOffs == vacation },
+            )
+        }
+    }
+
+    @Test
+    fun `should give an employee who starts following the full business schedule an exact copy of it`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.transactionManager.mockTransaction()
+            val businessSchedule = fullBusinessSchedule()
+            coEvery { fixture.businessDataSource.getBusinessById(any()) } returns
+                Business.stub(schedule = businessSchedule)
+            val vacation = listOf(DayOffRange(LocalDate(2027, 7, 1), LocalDate(2027, 7, 14)))
+            val employee = Employee.stub(schedule = sundaySchedule().copy(dayOffs = vacation))
+            coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns employee
+            coEvery { fixture.employeeDataSource.updateEmployee(any()) } returns employee
+
+            whenn()
+            val result = fixture.sut(
+                requestUserId,
+                updateModel(employee).copy(scheduleFollowing = ScheduleFollowing.FULL),
+            )
+
+            then()
+            assertTrue(result.isSuccess)
+            coVerify(exactly = 1) {
+                fixture.employeeDataSource.updateEmployee(
+                    match { it.scheduleFollowing == ScheduleFollowing.FULL && it.schedule.sameAs(businessSchedule) },
+                )
+            }
+        }
+
+    @Test
+    fun `should save an employee who keeps following the full business schedule and sends it unchanged`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.transactionManager.mockTransaction()
+            val businessSchedule = fullBusinessSchedule()
+            coEvery { fixture.businessDataSource.getBusinessById(any()) } returns
+                Business.stub(schedule = businessSchedule)
+            val employee = Employee.stub(schedule = businessSchedule, scheduleFollowing = ScheduleFollowing.FULL)
+            coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns employee
+            coEvery { fixture.employeeDataSource.updateEmployee(any()) } returns employee
+
+            whenn()
+            val result = fixture.sut(requestUserId, updateModel(employee).copy(scheduleFollowing = null))
+
+            then()
+            assertTrue(result.isSuccess)
+            coVerify(exactly = 1) {
+                fixture.employeeDataSource.updateEmployee(
+                    match { it.scheduleFollowing == ScheduleFollowing.FULL && it.schedule.sameAs(businessSchedule) },
+                )
+            }
+        }
+
+    @Test
+    fun `should return failure when an employee who follows the full business schedule sends own days off`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.transactionManager.mockTransaction()
+            val businessSchedule = fullBusinessSchedule()
+            coEvery { fixture.businessDataSource.getBusinessById(any()) } returns
+                Business.stub(schedule = businessSchedule)
+            val vacation = listOf(DayOffRange(LocalDate(2027, 7, 1), LocalDate(2027, 7, 14)))
+            val employee = Employee.stub(schedule = businessSchedule, scheduleFollowing = ScheduleFollowing.FULL)
+            coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns employee
+            val sent = updateModel(employee).copy(schedule = businessSchedule.copy(dayOffs = vacation))
+
+            whenn()
+            val result = fixture.sut(requestUserId, sent)
+
+            then()
+            assertTrue(result.exceptionOrNull() is UpdateEmployee.Error.ScheduleFollowsBusiness)
+            coVerify(exactly = 0) { fixture.employeeDataSource.updateEmployee(any()) }
+        }
+
+    @Test
+    fun `should return failure when an employee who follows the full business schedule sends own extra days`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.transactionManager.mockTransaction()
+            val businessSchedule = fullBusinessSchedule()
+            coEvery { fixture.businessDataSource.getBusinessById(any()) } returns
+                Business.stub(schedule = businessSchedule)
+            val employee = Employee.stub(schedule = businessSchedule, scheduleFollowing = ScheduleFollowing.FULL)
+            coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns employee
+            val ownExtraDay = ExtraWorkDay(today.plus(DatePeriod(days = 3)), shift)
+            val sent = updateModel(employee).copy(
+                schedule = businessSchedule.copy(extraWorkDays = businessSchedule.extraWorkDays + ownExtraDay),
+            )
+
+            whenn()
+            val result = fixture.sut(requestUserId, sent)
+
+            then()
+            assertTrue(result.exceptionOrNull() is UpdateEmployee.Error.ScheduleFollowsBusiness)
+            coVerify(exactly = 0) { fixture.employeeDataSource.updateEmployee(any()) }
+        }
+
+    @Test
+    fun `should keep the sent days off of an employee who switches from the full schedule to the working week`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            fixture.transactionManager.mockTransaction()
+            val businessSchedule = fullBusinessSchedule()
+            coEvery { fixture.businessDataSource.getBusinessById(any()) } returns
+                Business.stub(schedule = businessSchedule)
+            val vacation = listOf(DayOffRange(LocalDate(2027, 7, 1), LocalDate(2027, 7, 14)))
+            val employee = Employee.stub(schedule = businessSchedule, scheduleFollowing = ScheduleFollowing.FULL)
+            coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns employee
+            coEvery { fixture.employeeDataSource.updateEmployee(any()) } returns employee
+            val sent = updateModel(employee).copy(
+                schedule = businessSchedule.copy(dayOffs = vacation),
+                scheduleFollowing = ScheduleFollowing.WORKING_WEEK,
+            )
+
+            whenn()
+            val result = fixture.sut(requestUserId, sent)
+
+            then()
+            assertTrue(result.isSuccess)
+            val expected = businessSchedule.copy(dayOffs = vacation)
+            coVerify(exactly = 1) {
+                fixture.employeeDataSource.updateEmployee(
+                    match { it.scheduleFollowing == ScheduleFollowing.WORKING_WEEK && it.schedule.sameAs(expected) },
+                )
+            }
+        }
+
+    @Test
+    fun `should keep the schedule of an employee who stops following the full business schedule`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.transactionManager.mockTransaction()
+        val employee = Employee.stub(schedule = sundaySchedule())
+        coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns
+            employee.copy(schedule = fullBusinessSchedule(), scheduleFollowing = ScheduleFollowing.FULL)
+        coEvery { fixture.employeeDataSource.updateEmployee(any()) } returns employee
+
+        whenn()
+        val result = fixture.sut(requestUserId, updateModel(employee).copy(scheduleFollowing = ScheduleFollowing.OWN))
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) { fixture.businessDataSource.getBusinessById(any()) }
+        coVerify(exactly = 1) {
+            fixture.employeeDataSource.updateEmployee(
+                match { it.scheduleFollowing == ScheduleFollowing.OWN && it.schedule.sameAs(sundaySchedule()) },
             )
         }
     }
@@ -746,7 +908,7 @@ internal class UpdateEmployeeImplTest {
         val extraWorkDays = listOf(ExtraWorkDay(today, shift))
         val employee = Employee.stub(
             schedule = Schedule().copy(extraWorkDays = extraWorkDays),
-            followsBusinessSchedule = true,
+            scheduleFollowing = ScheduleFollowing.WORKING_WEEK,
         )
         coEvery { fixture.employeeDataSource.getEmployee(employee.businessId, employee.id) } returns
             employee.copy(schedule = Schedule())
@@ -767,6 +929,13 @@ internal class UpdateEmployeeImplTest {
         workingHours = mapOf(DayOfWeek.SUNDAY to listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0)))),
     )
 
+    private fun fullBusinessSchedule(): Schedule {
+        return Schedule().copy(
+            dayOffs = listOf(DayOffRange(LocalDate(2027, 12, 24), LocalDate(2027, 12, 26))),
+            extraWorkDays = listOf(ExtraWorkDay(LocalDate(2027, 3, 14), shift)),
+        )
+    }
+
     private fun updateModel(employee: Employee) = EmployeeUpdateModel(
         id = employee.id,
         businessId = employee.businessId,
@@ -777,6 +946,6 @@ internal class UpdateEmployeeImplTest {
         services = employee.services,
         schedule = employee.schedule,
         label = employee.label,
-        followsBusinessSchedule = employee.followsBusinessSchedule,
+        scheduleFollowing = employee.scheduleFollowing,
     )
 }

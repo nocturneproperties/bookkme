@@ -9,7 +9,7 @@ import kotlin.uuid.Uuid
 interface EmployeeDataSource {
     suspend fun createEmployee(employee: Employee): Employee
     suspend fun updateEmployee(model: EmployeeUpdateModel): Employee
-    suspend fun replaceWorkingWeekOfFollowers(businessId: Uuid, workingWeek: Schedule)
+    suspend fun replaceScheduleOfFollowers(businessId: Uuid, schedule: Schedule)
     suspend fun getEmployees(businessId: Uuid): List<Employee>
     suspend fun getActiveEmployees(businessId: Uuid): List<Employee>
     suspend fun countActiveEmployees(businessId: Uuid): Long
