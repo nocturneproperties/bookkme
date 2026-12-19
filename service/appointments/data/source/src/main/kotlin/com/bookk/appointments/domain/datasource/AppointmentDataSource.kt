@@ -21,6 +21,7 @@ interface AppointmentDataSource {
     suspend fun create(appointment: Appointment): Appointment
     suspend fun get(id: Uuid): Appointment
     suspend fun getForUpdate(id: Uuid): Appointment
+    suspend fun getByReference(businessId: Uuid, reference: Int): Appointment?
     suspend fun getAll(businessId: Uuid): List<Appointment>
     suspend fun getAllByIds(ids: Collection<Uuid>): List<Appointment>
     suspend fun getUpcomingOfClientUser(clientUserId: Uuid, endingAfter: Instant, limit: Int): List<Appointment>

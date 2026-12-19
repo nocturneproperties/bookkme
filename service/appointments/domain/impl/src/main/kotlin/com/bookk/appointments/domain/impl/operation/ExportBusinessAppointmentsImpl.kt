@@ -78,6 +78,7 @@ internal class ExportBusinessAppointmentsImpl(
         createdAt = createdAt,
         requestedAt = requestedAt,
         resolvedAt = resolvedAt,
+        reference = reference,
     )
 
     private fun AppointmentRequest.toExport(): RequestExport {
@@ -91,6 +92,7 @@ internal class ExportBusinessAppointmentsImpl(
             note = note.ifBlank { null },
             createdAt = createdAt,
             editedAt = editedAt,
+            reference = reference,
         )
     }
 

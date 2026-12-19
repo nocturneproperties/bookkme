@@ -20,6 +20,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - A limit on how many days ahead clients can book online, two years at most
 - A list of pending requests that an appointment already blocks, so staff can move or decline them
 - Appointment history with completion and no-show tracking
+- A six-digit reference on every booking, to quote on the phone or in a dispute and to search by
 - Analytics per day and staff member, and client visit patterns, sent to the app without client names
 - Reminders for clients at times the business picks, and an evening summary and 15-minute reminders for staff
 - A 14-day demo with a sample business, started with one tap

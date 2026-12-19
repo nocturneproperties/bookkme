@@ -77,6 +77,13 @@ internal class AppointmentDataSourceImpl(
             ?.decrypted() ?: throw Error.NotFound()
     }
 
+    override suspend fun getByReference(businessId: Uuid, reference: Int): Appointment? = dbQuery {
+        AppointmentEntity
+            .find { (AppointmentTable.businessId eq businessId) and (AppointmentTable.reference eq reference) }
+            .singleOrNull()
+            ?.decrypted()
+    }
+
     override suspend fun getAll(businessId: Uuid): List<Appointment> = dbQuery {
         AppointmentEntity
             .find { AppointmentTable.businessId eq businessId }
@@ -123,6 +130,7 @@ internal class AppointmentDataSourceImpl(
         val conditions = listOfNotNull(
             AppointmentTable.clientUserId eq clientUserId,
             filter.statuses.takeIf { it.isNotEmpty() }?.let { AppointmentTable.status inList it },
+            filter.reference?.let { AppointmentTable.reference eq it },
             when (filter.period) {
                 BookingPeriod.UPCOMING -> AppointmentTable.dateEnd greater now
                 BookingPeriod.PAST -> AppointmentTable.dateEnd lessEq now
@@ -163,6 +171,7 @@ internal class AppointmentDataSourceImpl(
             filter.clientId?.let { AppointmentTable.clientId eq it },
             filter.employeeId?.let { AppointmentTable.employeeId eq it },
             filter.statuses.takeIf { it.isNotEmpty() }?.let { AppointmentTable.status inList it },
+            filter.reference?.let { AppointmentTable.reference eq it },
             starts.from?.let { AppointmentTable.dateStart greaterEq it },
             starts.until?.let { AppointmentTable.dateStart less it },
             query?.let { matching(businessId, it) },

@@ -7,5 +7,6 @@ data class AppointmentRequestHistoryFilter(
     val employeeId: Uuid? = null,
     val statuses: Set<AppointmentRequestStatus> = emptySet(),
     val dates: HistoryDates = HistoryDates(),
+    val reference: Int? = null,
     val order: HistoryOrder = HistoryOrder.NEWEST_FIRST,
 )

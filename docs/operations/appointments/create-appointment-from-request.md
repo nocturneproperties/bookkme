@@ -82,7 +82,7 @@ flowchart TD
     EmpTime -- No --> R422et([422 EMPLOYEE_TIME_NOT_ALLOWED 300028 + employee workingHours of the date])
     EmpTime -- Yes --> EmployeeBusy{"EmployeeBookings.requireFree - AppointmentDataSource.getEmployeeBookings businessId employee.id date - break until dateEnd + break: any SCHEDULED appointment of the employee, whoever booked it, other than this booking?"}
     EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032 + conflicts and breakMinutes])
-    EmployeeBusy -- No --> Create["AppointmentDataSource.create from request - the request's note becomes both note and clientNote, each encrypted under the client's key; the request's createdAt becomes requestedAt; base and final price = sum of the services"]
+    EmployeeBusy -- No --> Create["AppointmentDataSource.create from request - the request's note becomes both note and clientNote, each encrypted under the client's key; the request's createdAt becomes requestedAt; the request's reference becomes the appointment's, so client and business keep quoting the same number; base and final price = sum of the services"]
     Create --> Count["ClientAppointmentStatsDataSource.record created - adds one to the client's client_appointment_stats appointment_count, creating the row"]
     Count --> Approve[AppointmentRequestDataSource.approve request - APPROVED, resolvedAt = now]
     Approve --> Snapshot[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId]

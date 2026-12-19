@@ -14,6 +14,7 @@ import com.bookk.appointments.domain.api.operation.CreateInstantAppointment
 import com.bookk.appointments.domain.api.operation.GetAppointment
 import com.bookk.appointments.domain.api.operation.GetAppointmentHistory
 import com.bookk.appointments.domain.api.operation.GetAppointmentsForDate
+import com.bookk.appointments.domain.api.operation.GetBookingByReference
 import com.bookk.appointments.domain.api.operation.GetClientAppointmentStats
 import com.bookk.appointments.domain.api.operation.MarkAppointmentNoShow
 import com.bookk.appointments.domain.api.operation.ReassignEmployeeBookings
@@ -151,7 +152,7 @@ fun Routing.appointment() {
          * Get appointments history
          *
          * Summary: Get appointments history
-         * Description: Get one page of the business's appointments history, optionally filtered by a query matching the client's whole name (ignoring case) or part of a service name. Filter by clientId (the business's client id), employeeId, one or more status (repeat the parameter), and from and to (inclusive dates in the business time zone, compared with the appointment's start). Pass order NEWEST_FIRST (default) or SOONEST_FIRST, limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor
+         * Description: Get one page of the business's appointments history, optionally filtered by a query matching the client's whole name (ignoring case) or part of a service name. Filter by clientId (the business's client id), employeeId, reference (the appointment's six-digit booking reference), one or more status (repeat the parameter), and from and to (inclusive dates in the business time zone, compared with the appointment's start). Pass order NEWEST_FIRST (default) or SOONEST_FIRST, limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentPage] Page of appointments
@@ -173,12 +174,32 @@ fun Routing.appointment() {
                         statuses = it.status.toSet(),
                         dates = HistoryDates(from = it.from, to = it.to),
                         query = it.query,
+                        reference = it.reference,
                         order = it.order ?: HistoryOrder.NEWEST_FIRST,
                     ),
                     limit = it.limit,
                     cursor = it.cursor,
                 ),
             )
+        }
+
+        /**
+         * Get booking by reference
+         *
+         * Summary: Get booking by reference
+         * Description: Find the business's booking with a six-digit reference (100000 to 999999), as the client or the business quotes it on the phone or in a dispute. Every appointment and request gets a reference unique within its business when it is booked, and an appointment approved from a request keeps the request's reference. In any status, appointments holds the appointment with the reference and requests the request with it, each list empty or with one item; both have one when the appointment was approved from that request. Needs the appointments view grant for the business
+         * Tag: appointment
+         * Security: jwt
+         * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.BookingByReference] The appointment and the request with this reference
+         * Response: 401 application/x-protobuf Authentication required
+         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
+         * Response: 404 text/plain No booking of the business has this reference, or the caller lacks the appointments view grant for the business
+         */
+        get<Api.Appointment.Reference> {
+            val principal = requireNotNull(call.principal<AppPrincipal>())
+            val getBooking by application.injectScoped<GetBookingByReference>(AppointmentsScope)
+
+            call.respondWith(getBooking(principal.userId, it.businessId, it.reference))
         }
 
         /**

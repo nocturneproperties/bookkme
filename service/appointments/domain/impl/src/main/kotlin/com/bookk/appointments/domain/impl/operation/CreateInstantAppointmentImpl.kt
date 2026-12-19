@@ -11,6 +11,7 @@ import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
+import com.bookk.appointments.domain.datasource.BookingReferenceDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
@@ -40,6 +41,7 @@ internal class CreateInstantAppointmentImpl(
     private val appointmentDataSource: AppointmentDataSource,
     private val statsDataSource: ClientAppointmentStatsDataSource,
     private val settingsDataSource: AppointmentSettingsDataSource,
+    referenceDataSource: BookingReferenceDataSource,
     private val transactionManager: TransactionManager,
     tokenValidatorFactory: TokenValidatorFactory,
     private val businessClient: BusinessClient,
@@ -50,6 +52,7 @@ internal class CreateInstantAppointmentImpl(
 
     private val quoteVerifier = BookingQuoteVerifier(tokenValidatorFactory)
     private val employeeBookings = EmployeeBookings(appointmentDataSource)
+    private val bookingReferences = BookingReferences(referenceDataSource)
 
     override suspend fun invoke(userId: Uuid, draft: InstantAppointmentDraft): Result<Appointment> {
         if (!draft.services.isValidSelection()) {
@@ -101,7 +104,8 @@ internal class CreateInstantAppointmentImpl(
                 throw Error.OperationNotAllowed()
             }
             requireBookable(appointment, context.employee)
-            appointmentDataSource.create(appointment).also {
+            val numbered = appointment.copy(reference = bookingReferences.draw(appointment.businessId))
+            appointmentDataSource.create(numbered).also {
                 statsDataSource.record(AppointmentStatusChange.created(it))
                 eventProducer.send(AppointmentEvent.ClientVisitBooked(it.businessId, it.client.id, it.dateEnd))
             }

@@ -35,11 +35,13 @@ object AppointmentTable : BaseUUIDTable("appointment") {
     val basePriceUnscaled = long("base_price_unscaled")
     val finalPriceUnscaled = long("final_price_unscaled")
     val employeeRemovedAt = timestamp("employee_removed_at").nullable()
+    val reference = integer("reference")
 
     init {
         index(false, initiatorUserId, businessId, dateStart)
         index(false, employeeId, dateEnd)
         index("appointment_business_client_name_index", false, businessId, clientNameIndex)
+        index("appointment_business_reference", true, businessId, reference)
         index("appointment_business_id_date_start", false, businessId, dateStart)
         index("appointment_employee_id_date_start", false, employeeId, dateStart)
         index("appointment_client_id_date_start", false, clientId, dateStart)

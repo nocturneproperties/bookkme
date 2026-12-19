@@ -71,6 +71,7 @@ internal class ExportUserAppointmentsImpl(
             createdAt = createdAt,
             requestedAt = requestedAt,
             resolvedAt = resolvedAt,
+            reference = reference,
         )
     }
 
@@ -93,6 +94,7 @@ internal class ExportUserAppointmentsImpl(
             createdAt = createdAt,
             resolvedAt = resolvedAt,
             editedAt = editedAt,
+            reference = reference,
         )
     }
 

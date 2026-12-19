@@ -8,6 +8,7 @@ import com.bookk.appointments.data.datasource.AppointmentRequestDataSourceImpl
 import com.bookk.appointments.data.datasource.AppointmentSettingsDataSourceImpl
 import com.bookk.appointments.data.datasource.AppointmentSubscriptionDataSourceImpl
 import com.bookk.appointments.data.datasource.AppointmentsOnboardingDataSourceImpl
+import com.bookk.appointments.data.datasource.BookingReferenceDataSourceImpl
 import com.bookk.appointments.data.datasource.ClientAppointmentStatsDataSourceImpl
 import com.bookk.appointments.data.datasource.DeletedClientDataSourceImpl
 import com.bookk.appointments.data.datasource.DeletedUserDataSourceImpl
@@ -24,6 +25,7 @@ import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentsOnboardingDataSource
+import com.bookk.appointments.domain.datasource.BookingReferenceDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
@@ -49,6 +51,7 @@ fun appointmentsDataModule(environment: (String) -> String? = System::getenv) = 
         scopedOf(::AppointmentDataSourceImpl) bind AppointmentDataSource::class
         scopedOf(::UserDataExportDataSourceImpl) bind UserDataExportDataSource::class
         scopedOf(::AppointmentRequestDataSourceImpl) bind AppointmentRequestDataSource::class
+        scopedOf(::BookingReferenceDataSourceImpl) bind BookingReferenceDataSource::class
         scopedOf(::AppointmentSettingsDataSourceImpl) bind AppointmentSettingsDataSource::class
         scopedOf(::AppointmentSubscriptionDataSourceImpl) bind AppointmentSubscriptionDataSource::class
         scopedOf(::AppointmentsOnboardingDataSourceImpl) bind AppointmentsOnboardingDataSource::class

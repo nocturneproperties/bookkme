@@ -25,6 +25,7 @@ import com.bookk.appointments.domain.api.operation.GetAppointmentRequestHistory
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequests
 import com.bookk.appointments.domain.api.operation.GetAppointmentsForDate
 import com.bookk.appointments.domain.api.operation.GetAvailableSlots
+import com.bookk.appointments.domain.api.operation.GetBookingByReference
 import com.bookk.appointments.domain.api.operation.GetBookingConflicts
 import com.bookk.appointments.domain.api.operation.GetBookingInfo
 import com.bookk.appointments.domain.api.operation.GetClientAppointmentStats
@@ -73,6 +74,7 @@ import com.bookk.appointments.domain.impl.operation.GetAppointmentRequestImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentRequestsImpl
 import com.bookk.appointments.domain.impl.operation.GetAppointmentsForDateImpl
 import com.bookk.appointments.domain.impl.operation.GetAvailableSlotsImpl
+import com.bookk.appointments.domain.impl.operation.GetBookingByReferenceImpl
 import com.bookk.appointments.domain.impl.operation.GetBookingConflictsImpl
 import com.bookk.appointments.domain.impl.operation.GetBookingInfoImpl
 import com.bookk.appointments.domain.impl.operation.GetClientAppointmentStatsImpl
@@ -134,6 +136,7 @@ fun appointmentsDomainModule() = module {
                 get(),
                 get(),
                 get(),
+                get(),
                 Clock.System,
             )
         }
@@ -142,6 +145,7 @@ fun appointmentsDomainModule() = module {
         scopedOf(::GetAppointmentRequestHistoryImpl) bind GetAppointmentRequestHistory::class
         scopedOf(::GetAppointmentImpl) bind GetAppointment::class
         scopedOf(::GetAppointmentRequestImpl) bind GetAppointmentRequest::class
+        scopedOf(::GetBookingByReferenceImpl) bind GetBookingByReference::class
         scopedOf(::GetAppointmentsForDateImpl) bind GetAppointmentsForDate::class
         scopedOf(::GetAppointmentHistoryImpl) bind GetAppointmentHistory::class
         scopedOf(::GetClientAppointmentStatsImpl) bind GetClientAppointmentStats::class

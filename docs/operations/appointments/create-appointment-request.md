@@ -114,6 +114,12 @@ that is wrong anyway reports that error. The client frees a place by
 withdrawing a request ([Withdraw appointment
 request](withdraw-appointment-request.md)).
 
+Every request gets a six-digit booking reference (100000 to 999999), drawn at random
+after the settings lock so that no appointment or request of the business has it, as
+described in [Create instant appointment](create-appointment-instant.md). It is drawn
+before `automaticApproval`, so an automatically approved booking keeps it as the
+appointment's reference, and an approved request passes it to its appointment.
+
 A business can pause online booking (`AppointmentSettings.onlineBookingPaused`,
 set through [Edit appointment settings](edit-appointment-settings.md)). While it
 is paused every booking request answers 422 `ONLINE_BOOKING_PAUSED`, checked
@@ -189,7 +195,8 @@ flowchart TD
     Paused -- Yes --> R422paused([422 ONLINE_BOOKING_PAUSED 300043])
     Paused -- No --> Window{"request.date on or before today + maxBookingDaysAhead?"}
     Window -- No --> R422far([422 BOOKING_TOO_FAR_AHEAD 300044])
-    Window -- Yes --> AutoApproval{settings.automaticApproval?}
+    Window -- Yes --> Reference["BookingReferences.draw businessId - random six-digit reference no appointment or request of the business has, after the settings lock"]
+    Reference --> AutoApproval{settings.automaticApproval?}
     AutoApproval -- Yes --> Delegate[CreateAppointment.createBypassingPermissions request context.employee.schedule - request.createdAt = clock now becomes requestedAt]
     Delegate --> DelegateFlow[[See create-appointment-from-request.md verify and persist flow]]
     DelegateFlow --> Commit
@@ -207,7 +214,7 @@ flowchart TD
     EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
     EmployeeBusy -- No --> Pending{AppointmentRequestDataSource.countPendingByUser userId businessId >= settings.maxPendingRequestsPerClient?}
     Pending -- Yes --> R422p([422 PENDING_REQUESTS_LIMIT_REACHED 300029])
-    Pending -- No --> Create[AppointmentRequestDataSource.create request - createdAt = now]
+    Pending -- No --> Create[AppointmentRequestDataSource.create request - createdAt = now, with the drawn reference]
     Create --> Snapshot[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId]
     Snapshot -- missing --> R404d([404 Error.NotFound - logged as data inconsistency])
     Snapshot -- found --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id dateEnd]
