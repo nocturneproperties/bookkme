@@ -24,6 +24,7 @@ data class AppointmentRequest(
     @ProtoNumber(12) val createdAt: Instant,
     @ProtoNumber(13) val resolvedAt: Instant?,
     @ProtoNumber(14) val editedAt: Instant?,
+    @ProtoNumber(15) val reference: Int = 0,
 ) : AppointmentRepresentation {
 
     @Transient
@@ -75,6 +76,7 @@ data class AppointmentRequest(
             createdAt: Instant = Instant.fromEpochMilliseconds(0),
             resolvedAt: Instant? = null,
             editedAt: Instant? = null,
+            reference: Int = BookingReference.stub(),
         ): AppointmentRequest {
             return AppointmentRequest(
                 id = id,
@@ -91,6 +93,7 @@ data class AppointmentRequest(
                 createdAt = createdAt,
                 resolvedAt = resolvedAt,
                 editedAt = editedAt,
+                reference = reference,
             )
         }
     }

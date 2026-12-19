@@ -11,6 +11,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingQuoteError
+import com.bookk.appointments.domain.api.entity.BookingReference
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
 import com.bookk.appointments.domain.api.entity.ClientSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
@@ -23,6 +24,7 @@ import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
+import com.bookk.appointments.domain.datasource.BookingReferenceDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
@@ -69,6 +71,7 @@ internal class CreateInstantAppointmentImplTest {
         val appointmentDataSource = mockk<AppointmentDataSource>()
         val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
         val settingsDataSource = mockk<AppointmentSettingsDataSource>()
+        val referenceDataSource = mockk<BookingReferenceDataSource>()
         val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val transactionManager = mockk<TransactionManager>()
         val tokenValidatorFactory = mockk<TokenValidatorFactory>()
@@ -104,6 +107,7 @@ internal class CreateInstantAppointmentImplTest {
             appointmentDataSource,
             statsDataSource,
             settingsDataSource,
+            referenceDataSource,
             transactionManager,
             tokenValidatorFactory,
             businessClient,
@@ -124,6 +128,7 @@ internal class CreateInstantAppointmentImplTest {
             coEvery { deletedClientDataSource.isDeletedForShare(any(), any()) } returns false
             coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
             every { settings.requireBookable(any(), any(), any()) } just Runs
+            coEvery { referenceDataSource.getTaken(businessId, any()) } returns emptySet()
             coEvery { appointmentDataSource.getEmployeeBookings(any(), any(), any()) } returns emptyList()
             coEvery { appointmentDataSource.create(any<Appointment>()) } coAnswers {
                 stored += firstArg<Appointment>()
@@ -674,6 +679,43 @@ internal class CreateInstantAppointmentImplTest {
         assertEquals(fixture.context.client.id, visit.clientId)
         assertEquals(appointment.dateEnd, visit.visitEnd)
         assertEquals(listOf(true), fixture.sentInTransaction)
+    }
+
+    @Test
+    fun `should number the appointment with a reference no other booking of the business has`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val offered = mutableListOf<Int>()
+        coEvery { fixture.referenceDataSource.getTaken(fixture.businessId, any()) } answers {
+            val candidates = secondArg<Collection<Int>>()
+            offered += candidates
+            setOf(candidates.first())
+        }
+
+        whenn()
+        val appointment = fixture.sut(fixture.callerId, fixture.draft).getOrThrow()
+
+        then()
+        val reference = fixture.stored.single().reference
+        assertTrue(BookingReference.isValid(reference))
+        assertTrue(reference in offered && reference != offered.first())
+        assertEquals(reference, appointment.reference)
+    }
+
+    @Test
+    fun `should draw the reference after locking the business settings`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        fixture.sut(fixture.callerId, fixture.draft).getOrThrow()
+
+        then()
+        coVerifyOrder {
+            fixture.settingsDataSource.getForUpdate(fixture.businessId)
+            fixture.referenceDataSource.getTaken(fixture.businessId, any())
+            fixture.appointmentDataSource.create(any<Appointment>())
+        }
     }
 
     @Test

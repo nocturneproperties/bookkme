@@ -30,6 +30,7 @@ import com.bookk.core.data.test.createTestDatabase
 import com.bookk.core.domain.entity.Page
 import com.bookk.core.domain.entity.PageCursor
 import com.bookk.core.domain.entity.pageRequest
+import com.bookk.core.domain.entity.runSuspendCatching
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -363,6 +364,86 @@ internal class AppointmentRequestDataSourceImplTest {
         then()
         assertEquals(listOf(ofEmployee.id), byEmployee.items.map { it.id })
         assertEquals(listOf(other.id), byClient.items.map { it.id })
+    }
+
+    @Test
+    fun `should filter the request history by reference`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val wanted = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+
+        whenn()
+        val byReference = fixture.history(AppointmentRequestHistoryFilter(reference = wanted.reference))
+
+        then()
+        assertEquals(listOf(wanted.id), byReference.items.map { it.id })
+    }
+
+    @Test
+    fun `should keep the reference a request was created with`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val request = fixture.buildRequest().copy(reference = 4_829_137)
+
+        whenn()
+        val created = suspendTransaction { fixture.sut.create(request) }
+        val found = suspendTransaction { fixture.sut.get(created.id) }
+
+        then()
+        assertEquals(4_829_137, created.reference)
+        assertEquals(4_829_137, found?.reference)
+    }
+
+    @Test
+    fun `should find a request of the business by its reference in any status`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val request = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        suspendTransaction { fixture.sut.decline(request.id, "Fully booked") }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.getByReference(fixture.businessId, request.reference) }
+
+        then()
+        assertEquals(request.id, found?.id)
+        assertEquals(AppointmentRequestStatus.DECLINED, found?.status)
+    }
+
+    @Test
+    fun `should not find a request of another business by its reference`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val request = suspendTransaction { fixture.sut.create(fixture.buildRequest()) }
+        val otherBusiness = BusinessSnapshot.stub()
+        suspendTransaction { fixture.subscriptionSut.attachBusiness(otherBusiness) }
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.getByReference(otherBusiness.id, request.reference) }
+
+        then()
+        assertNull(found)
+    }
+
+    @Test
+    fun `should refuse a second request of the business with the same reference`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        suspendTransaction { fixture.sut.create(fixture.buildRequest().copy(reference = 4_829_137)) }
+
+        whenn()
+        val result = runSuspendCatching {
+            suspendTransaction { fixture.sut.create(fixture.buildRequest().copy(reference = 4_829_137)) }
+        }
+
+        then()
+        assertTrue(result.isFailure)
     }
 
     @Test
@@ -1162,6 +1243,24 @@ internal class AppointmentRequestDataSourceImplTest {
 
         then()
         assertEquals(listOf(declined.id, pending.id), page.items.map { it.id })
+    }
+
+    @Test
+    fun `should page only the user's requests with the given reference`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val userId = Uuid.random()
+        val now = Clock.System.now()
+        val wanted = suspendTransaction { fixture.sut.create(fixture.buildRequest(userId, now + 1.hours)) }
+        suspendTransaction { fixture.sut.create(fixture.buildRequest(userId, now + 2.hours)) }
+        val filter = OwnAppointmentRequestFilter(reference = wanted.reference)
+
+        whenn()
+        val page = suspendTransaction { fixture.sut.getPageOfInitiator(userId, filter, now, pageRequest(limit = 10)) }
+
+        then()
+        assertEquals(listOf(wanted.id), page.items.map { it.id })
     }
 
     @Test

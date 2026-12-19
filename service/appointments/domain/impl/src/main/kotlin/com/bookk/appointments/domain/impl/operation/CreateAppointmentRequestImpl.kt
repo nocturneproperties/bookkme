@@ -19,6 +19,7 @@ import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.BookingReferenceDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
@@ -43,6 +44,7 @@ internal class CreateAppointmentRequestImpl(
     private val requestDataSource: AppointmentRequestDataSource,
     private val appointmentDataSource: AppointmentDataSource,
     private val settingsDataSource: AppointmentSettingsDataSource,
+    referenceDataSource: BookingReferenceDataSource,
     private val subscriptionDataSource: AppointmentSubscriptionDataSource,
     private val eventProducer: StandardEventProducer,
     private val createAppointment: CreateAppointment,
@@ -56,6 +58,7 @@ internal class CreateAppointmentRequestImpl(
 
     private val quoteVerifier = BookingQuoteVerifier(tokenValidatorFactory)
     private val employeeBookings = EmployeeBookings(appointmentDataSource)
+    private val bookingReferences = BookingReferences(referenceDataSource)
 
     override suspend fun invoke(userId: Uuid, draft: AppointmentRequestDraft, isDemo: Boolean): Result<Unit> {
         if (isDemo) return Result.failure(DemoRestricted())
@@ -109,16 +112,17 @@ internal class CreateAppointmentRequestImpl(
         if (settings.onlineBookingPaused) throw OnlineBookingPaused()
         if (!settings.isWithinBookingWindow(request.date, clock.now())) throw BookingTooFarAhead()
 
+        val numbered = request.copy(reference = bookingReferences.draw(request.businessId))
         if (settings.automaticApproval) {
-            return@transaction createAppointment.createBypassingPermissions(request, employeeSchedule)
+            return@transaction createAppointment.createBypassingPermissions(numbered, employeeSchedule)
                 .map { Unit }
                 .getOrThrow()
         }
 
-        assertRequestIsSchedulable(request, settings, employeeSchedule)
-        assertPendingRequestsBelowLimit(userId, request.businessId, settings)
+        assertRequestIsSchedulable(numbered, settings, employeeSchedule)
+        assertPendingRequestsBelowLimit(userId, numbered.businessId, settings)
 
-        requestDataSource.create(request).also {
+        requestDataSource.create(numbered).also {
             eventProducer.send(
                 AppointmentEvent.ClientVisitBooked(request.businessId, request.client.id, request.dateEnd),
             )

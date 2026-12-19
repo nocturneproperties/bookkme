@@ -1,6 +1,8 @@
 package com.bookk.business.data.datasource
 
+import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
 import com.bookk.business.domain.api.employee.entity.Employee
+import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
 import com.bookk.core.data.database.createDatabase
 import com.bookk.core.test.given
 import com.bookk.core.test.runIntegrationTest
@@ -11,12 +13,13 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
-import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
@@ -24,6 +27,7 @@ import org.junit.jupiter.api.Test
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.utility.DockerImageName
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class FollowBusinessScheduleMigrationMariaDbTest {
@@ -68,13 +72,40 @@ internal class FollowBusinessScheduleMigrationMariaDbTest {
             workingHours = mapOf(DayOfWeek.SUNDAY to listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0)))),
             dayOffs = vacation,
         )
+        val fullSchedule = Schedule().copy(
+            dayOffs = listOf(DayOffRange(LocalDate(2027, 12, 24), LocalDate(2027, 12, 26))),
+            extraWorkDays = listOf(
+                ExtraWorkDay(LocalDate(2027, 3, 13), listOf(WorkHour(LocalTime(10, 0), LocalTime(16, 0)))),
+            ),
+        )
 
         suspend fun createBusiness(ownerId: Uuid): Uuid = suspendTransaction(db = database) {
-            businesses.createBusiness(ownerId, "Salon", "USD", TimeZone.UTC).id
+            val id = businesses.createBusiness(ownerId, "Salon", "USD", TimeZone.UTC).id
+            businesses.updateBusiness(scheduleUpdate(id), Instant.parse("2027-01-01T00:00:00Z"))
+            id
         }
 
-        suspend fun createEmployee(businessId: Uuid, userId: Uuid): Employee = suspendTransaction(db = database) {
-            employees.createEmployee(Employee.stub(businessId = businessId, userId = userId, schedule = ownHours))
+        private fun scheduleUpdate(id: Uuid): BusinessUpdateModel {
+            return BusinessUpdateModel(
+                id = id,
+                name = null,
+                description = null,
+                address = null,
+                location = null,
+                currencyCode = null,
+                timeZone = null,
+                socials = null,
+                schedule = fullSchedule,
+                clientDataRetentionMonths = null,
+            )
+        }
+
+        suspend fun createEmployee(
+            businessId: Uuid,
+            userId: Uuid,
+            schedule: Schedule = ownHours,
+        ): Employee = suspendTransaction(db = database) {
+            employees.createEmployee(Employee.stub(businessId = businessId, userId = userId, schedule = schedule))
         }
 
         suspend fun businessSchedule(businessId: Uuid): Schedule = suspendTransaction(db = database) {
@@ -95,7 +126,25 @@ internal class FollowBusinessScheduleMigrationMariaDbTest {
     }
 
     @Test
-    fun `should make an owner who is the only employee follow the business hours and keep their days off`() =
+    fun `should make an owner who is the only employee follow an exact copy of the full business schedule`() =
+        runIntegrationTest {
+            given()
+            val fixture = SutFixture()
+            val ownerId = Uuid.random()
+            val businessId = fixture.createBusiness(ownerId)
+            val owner = fixture.createEmployee(businessId, ownerId, fixture.ownHours.copy(dayOffs = emptyList()))
+
+            whenn()
+            fixture.runMigrationAgain()
+            val migrated = fixture.employee(businessId, owner.id)
+
+            then()
+            assertEquals(ScheduleFollowing.FULL, migrated.scheduleFollowing)
+            assertTrue(migrated.schedule.sameAs(fixture.businessSchedule(businessId)))
+        }
+
+    @Test
+    fun `should make an only owner with own days off follow the business working week and keep the days off`() =
         runIntegrationTest {
             given()
             val fixture = SutFixture()
@@ -109,7 +158,7 @@ internal class FollowBusinessScheduleMigrationMariaDbTest {
 
             then()
             val businessWeek = fixture.businessSchedule(businessId).workingWeek()
-            assertTrue(migrated.followsBusinessSchedule)
+            assertEquals(ScheduleFollowing.WORKING_WEEK, migrated.scheduleFollowing)
             assertTrue(migrated.schedule.sameAs(businessWeek.copy(dayOffs = fixture.vacation)))
         }
 
@@ -127,7 +176,7 @@ internal class FollowBusinessScheduleMigrationMariaDbTest {
         val migrated = fixture.employee(businessId, owner.id)
 
         then()
-        assertFalse(migrated.followsBusinessSchedule)
+        assertEquals(ScheduleFollowing.OWN, migrated.scheduleFollowing)
         assertTrue(migrated.schedule.sameAs(fixture.ownHours))
     }
 
@@ -143,7 +192,7 @@ internal class FollowBusinessScheduleMigrationMariaDbTest {
         val migrated = fixture.employee(businessId, employee.id)
 
         then()
-        assertFalse(migrated.followsBusinessSchedule)
+        assertEquals(ScheduleFollowing.OWN, migrated.scheduleFollowing)
         assertTrue(migrated.schedule.sameAs(fixture.ownHours))
     }
 }

@@ -5,6 +5,7 @@ import com.bookk.business.domain.api.business.entity.BusinessCreateRequest
 import com.bookk.business.domain.api.business.entity.BusinessPermissions
 import com.bookk.business.domain.api.business.operation.CreateBusiness
 import com.bookk.business.domain.api.employee.entity.Employee
+import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
 import com.bookk.business.domain.api.user.entity.UserLimits
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.BusinessLinkDataSource
@@ -184,7 +185,7 @@ internal class CreateBusinessImplTest {
     }
 
     @Test
-    fun `should give the owner the working week of the new business`() = runUnitTest {
+    fun `should give the owner an exact copy of the new business schedule`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
@@ -202,7 +203,12 @@ internal class CreateBusinessImplTest {
 
         then()
         coVerify(exactly = 1) {
-            fixture.employeeDataSource.createEmployee(match { it.schedule == business.schedule.workingWeek() })
+            fixture.employeeDataSource.createEmployee(
+                match {
+                    it.schedule == business.schedule &&
+                        it.scheduleFollowing == ScheduleFollowing.FULL
+                },
+            )
         }
     }
 

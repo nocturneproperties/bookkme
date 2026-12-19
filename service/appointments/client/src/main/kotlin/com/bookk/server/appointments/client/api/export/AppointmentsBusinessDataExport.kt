@@ -56,6 +56,7 @@ data class AppointmentsBusinessDataExport(
         @ProtoNumber(13) val createdAt: Instant,
         @ProtoNumber(14) val requestedAt: Instant?,
         @ProtoNumber(15) val resolvedAt: Instant?,
+        @ProtoNumber(16) val reference: Int = 0,
     )
 
     @Serializable
@@ -69,6 +70,7 @@ data class AppointmentsBusinessDataExport(
         @ProtoNumber(7) val note: String?,
         @ProtoNumber(8) val createdAt: Instant,
         @ProtoNumber(9) val editedAt: Instant?,
+        @ProtoNumber(10) val reference: Int = 0,
     )
 
     companion object {

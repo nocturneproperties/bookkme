@@ -119,9 +119,9 @@ internal class SeedDemoBusinessImpl(
             phone = owner.phone,
             email = owner.email,
             services = services,
-            schedule = business.schedule.workingWeek(),
+            schedule = business.schedule,
             label = null,
-            followsBusinessSchedule = null,
+            scheduleFollowing = null,
         )
     }
 

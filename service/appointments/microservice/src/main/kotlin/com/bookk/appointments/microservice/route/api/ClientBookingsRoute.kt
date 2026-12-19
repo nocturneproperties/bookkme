@@ -82,7 +82,7 @@ fun Routing.clientBookings() {
          * Get own appointment history
          *
          * Summary: Get own appointment history
-         * Description: One page of the appointments whose client is the caller's account, across every business. Pass period UPCOMING for appointments that have not ended yet, soonest first, or PAST for those that have ended, newest first; without a period every appointment comes newest first. Filter by one or more status (repeat the parameter). Pass limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. The business's own note is left empty and the client's note from the request is in clientNote
+         * Description: One page of the appointments whose client is the caller's account, across every business. Pass period UPCOMING for appointments that have not ended yet, soonest first, or PAST for those that have ended, newest first; without a period every appointment comes newest first. Filter by one or more status (repeat the parameter) and by reference, the seven-digit booking reference, which is unique only within one business. Pass limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. The business's own note is left empty and the client's note from the request is in clientNote
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentPage] Page of the caller's appointments
@@ -91,7 +91,11 @@ fun Routing.clientBookings() {
         get<Api.Appointment.OwnHistory> {
             val principal = requireNotNull(call.principal<AppPrincipal>())
             val getOwnHistory by application.injectScoped<GetOwnAppointmentHistory>(AppointmentsScope)
-            val filter = OwnAppointmentFilter(period = it.period, statuses = it.status.toSet())
+            val filter = OwnAppointmentFilter(
+                period = it.period,
+                statuses = it.status.toSet(),
+                reference = it.reference,
+            )
 
             call.respondWith(getOwnHistory(principal.userId, filter, it.limit, it.cursor))
         }
@@ -100,7 +104,7 @@ fun Routing.clientBookings() {
          * Get own appointment request history
          *
          * Summary: Get own appointment request history
-         * Description: One page of the appointment requests the caller sent, across every business. Pass period UPCOMING for requests that have not started yet, soonest first, or PAST for those that have started, newest first; without a period every request comes newest first. Filter by one or more status (repeat the parameter). Pass limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. An approved request is also listed by the own appointment history as the appointment it became
+         * Description: One page of the appointment requests the caller sent, across every business. Pass period UPCOMING for requests that have not started yet, soonest first, or PAST for those that have started, newest first; without a period every request comes newest first. Filter by one or more status (repeat the parameter) and by reference, the seven-digit booking reference, which is unique only within one business. Pass limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. An approved request is also listed by the own appointment history as the appointment it became
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentRequestPage] Page of the caller's appointment requests
@@ -109,7 +113,11 @@ fun Routing.clientBookings() {
         get<Api.Appointment.OwnRequestHistory> {
             val principal = requireNotNull(call.principal<AppPrincipal>())
             val getOwnRequestHistory by application.injectScoped<GetOwnAppointmentRequestHistory>(AppointmentsScope)
-            val filter = OwnAppointmentRequestFilter(period = it.period, statuses = it.status.toSet())
+            val filter = OwnAppointmentRequestFilter(
+                period = it.period,
+                statuses = it.status.toSet(),
+                reference = it.reference,
+            )
 
             call.respondWith(getOwnRequestHistory(principal.userId, filter, it.limit, it.cursor))
         }

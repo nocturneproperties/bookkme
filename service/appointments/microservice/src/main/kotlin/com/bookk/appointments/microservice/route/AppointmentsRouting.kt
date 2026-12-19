@@ -45,6 +45,7 @@ object AppointmentsRouting {
                 val cursor: String? = null,
                 val period: BookingPeriod? = null,
                 val status: List<AppointmentStatus> = emptyList(),
+                val reference: Int? = null,
             )
 
             @Resource("/request/mine")
@@ -54,6 +55,7 @@ object AppointmentsRouting {
                 val cursor: String? = null,
                 val period: BookingPeriod? = null,
                 val status: List<AppointmentRequestStatus> = emptyList(),
+                val reference: Int? = null,
             )
 
             @Resource("/reassign/{businessId}")
@@ -85,6 +87,9 @@ object AppointmentsRouting {
                 val businessId: Uuid,
                 val since: String? = null,
             )
+
+            @Resource("/reference/{businessId}/{reference}")
+            class Reference(val parent: Appointment = Appointment(), val businessId: Uuid, val reference: Int)
 
             @Resource("/client-stats/{businessId}/{clientId}")
             class ClientStats(val parent: Appointment = Appointment(), val businessId: Uuid, val clientId: Uuid)
@@ -128,6 +133,7 @@ object AppointmentsRouting {
                 val from: LocalDate? = null,
                 val to: LocalDate? = null,
                 val order: HistoryOrder? = null,
+                val reference: Int? = null,
             )
 
             @Resource("/request/conflicts/{businessId}")
@@ -167,6 +173,7 @@ object AppointmentsRouting {
             val from: LocalDate? = null,
             val to: LocalDate? = null,
             val order: HistoryOrder? = null,
+            val reference: Int? = null,
         )
     }
 }

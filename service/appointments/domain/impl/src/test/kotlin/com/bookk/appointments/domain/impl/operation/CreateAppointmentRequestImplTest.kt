@@ -9,6 +9,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingQuoteError
+import com.bookk.appointments.domain.api.entity.BookingReference
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.entity.RequestedService
@@ -18,6 +19,7 @@ import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.BookingReferenceDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
@@ -90,6 +92,9 @@ internal class CreateAppointmentRequestImplTest {
             coEvery { getEmployeeBookings(any(), any(), any()) } returns emptyList()
         }
         val settingsDataSource = mockk<AppointmentSettingsDataSource>()
+        val referenceDataSource = mockk<BookingReferenceDataSource> {
+            coEvery { getTaken(any(), any()) } returns emptySet()
+        }
         val createAppointment = mockk<CreateAppointment>()
         val transactionManager = mockk<TransactionManager>()
         val subscriptionDataSource = mockk<AppointmentSubscriptionDataSource>()
@@ -108,6 +113,7 @@ internal class CreateAppointmentRequestImplTest {
             requestDataSource,
             appointmentDataSource,
             settingsDataSource,
+            referenceDataSource,
             subscriptionDataSource,
             eventProducer,
             createAppointment,
@@ -411,6 +417,93 @@ internal class CreateAppointmentRequestImplTest {
         assertEquals(fixture.clock.now, approved.captured.createdAt)
         assertNull(approved.captured.resolvedAt)
     }
+
+    @Test
+    fun `should number the request with a reference no other booking of the business has`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+        val draft = draftFor(context, businessId, futureDate)
+        val settings = openSettings()
+        val created = slot<AppointmentRequest>()
+        val offered = mutableListOf<Int>()
+
+        with(fixture) {
+            coEvery {
+                businessClient.getAppointmentBookingContext(businessId, draft.employeeId, userId, distinctIds(draft))
+            } returns Result.success(context)
+            coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
+            coEvery { settings.automaticApproval } returns false
+            every { settings.maxPendingRequestsPerClient } returns 10
+            every { settings.requireBookable(any(), any(), any()) } just Runs
+            coEvery { referenceDataSource.getTaken(businessId, any()) } answers {
+                val candidates = secondArg<Collection<Int>>()
+                offered += candidates
+                setOf(candidates.first())
+            }
+            coEvery { requestDataSource.create(capture(created)) } answers { created.captured }
+            coEvery { subscriptionDataSource.getBusinessSnapshot(any()) } returns BusinessSnapshot.stub()
+            coEvery { eventProducer.send(any(), any()) } returns Unit
+            mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        fixture.sut.invoke(userId, draft, isDemo = false).getOrThrow()
+
+        then()
+        val reference = created.captured.reference
+        assertTrue(BookingReference.isValid(reference))
+        assertTrue(reference in offered && reference != offered.first())
+        coVerifyOrder {
+            fixture.settingsDataSource.getForUpdate(businessId)
+            fixture.referenceDataSource.getTaken(businessId, any())
+            fixture.requestDataSource.create(any())
+        }
+    }
+
+    @Test
+    fun `should pass the drawn reference on to the appointment when the business approves automatically`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val userId = Uuid.random()
+            val businessId = Uuid.random()
+            val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+            val draft = draftFor(context, businessId, futureDate)
+            val settings = openSettings()
+            val approved = slot<AppointmentRequest>()
+
+            with(fixture) {
+                coEvery {
+                    businessClient.getAppointmentBookingContext(
+                        businessId,
+                        draft.employeeId,
+                        userId,
+                        distinctIds(draft),
+                    )
+                } returns Result.success(context)
+                coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
+                coEvery { settings.automaticApproval } returns true
+                coEvery { createAppointment.createBypassingPermissions(capture(approved), any()) } returns
+                    Result.success(mockk())
+                mockValidToken(draft, totalOf(expand(context, draft)), durationOf(expand(context, draft)))
+                transactionManager.mockTransaction()
+            }
+
+            whenn()
+            fixture.sut.invoke(userId, draft, isDemo = false).getOrThrow()
+
+            then()
+            assertTrue(BookingReference.isValid(approved.captured.reference))
+            coVerifyOrder {
+                fixture.settingsDataSource.getForUpdate(businessId)
+                fixture.referenceDataSource.getTaken(businessId, any())
+                fixture.createAppointment.createBypassingPermissions(any(), any())
+            }
+        }
 
     @Test
     fun `should create request successfully when valid request provided with automatic approval`() = runUnitTest {

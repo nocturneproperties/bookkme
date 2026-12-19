@@ -18,6 +18,7 @@ interface AppointmentRequestDataSource {
 
     suspend fun get(id: Uuid): AppointmentRequest?
     suspend fun getForUpdate(id: Uuid): AppointmentRequest?
+    suspend fun getByReference(businessId: Uuid, reference: Int): AppointmentRequest?
     suspend fun getPending(businessId: Uuid): List<AppointmentRequest>
     suspend fun getPendingByUser(userId: Uuid, businessId: Uuid): List<AppointmentRequest>
     suspend fun getHistoryPage(

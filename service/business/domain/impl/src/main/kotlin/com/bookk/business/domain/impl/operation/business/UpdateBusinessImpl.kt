@@ -124,7 +124,7 @@ internal class UpdateBusinessImpl(
 
     private suspend fun giveWorkingWeekToFollowers(model: BusinessUpdateModel) {
         val schedule = model.schedule ?: return
-        employeeDataSource.replaceWorkingWeekOfFollowers(model.id, schedule.workingWeek())
+        employeeDataSource.replaceScheduleOfFollowers(model.id, schedule)
     }
 }
 

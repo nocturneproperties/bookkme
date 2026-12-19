@@ -13,13 +13,14 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - Staff accounts joined by invite code, with separate view, edit and delete permissions per area
 - Handing a staff member's upcoming bookings to someone else in one step, when they leave or are away
 - A notice when a staff member asks to delete their account, who then can't be booked by clients
-- Working hours, days off and extra working days for the business and for each staff member; a booking must fit both, and staff can follow the business hours
+- Working hours, days off and extra working days for the business and for each staff member; a booking must fit both, and staff can follow the business weekly hours or its whole schedule
 - A client list with import, notes, search and automatic matching to client accounts
 - Booking requests you approve, decline or edit, or instant booking, and a booking link such as `bookkme.com/my-salon`; a booking that doesn't fit says which booking or working hours are in the way
 - Pausing online booking for a while, without stopping staff from booking
 - A limit on how many days ahead clients can book online, two years at most
 - A list of pending requests that an appointment already blocks, so staff can move or decline them
 - Appointment history with completion and no-show tracking
+- A seven-digit reference on every booking, to quote on the phone or in a dispute and to search by
 - Analytics per day and staff member, and client visit patterns, sent to the app without client names
 - Reminders for clients at times the business picks, and an evening summary and 15-minute reminders for staff
 - A 14-day demo with a sample business, started with one tap

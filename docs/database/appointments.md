@@ -62,6 +62,16 @@ clients with an erased appointment (`client_name_encrypted` NULL). Erasing a
 client or deleting their account deletes the row (account deletion by
 `client_id`, indexed), and a status change never creates one, so an erased
 client gets no counts back.
+`APPOINTMENT.reference` and `APPOINTMENT_REQUEST.reference` hold the booking
+reference, a random seven-digit number unique within the business across both
+tables: every booking draws it after the settings lock, checking both tables,
+and an approved request passes its number to the appointment. Each table has a
+unique index on `(business_id, reference)`, which also serves the lookup and the
+history filters. V17 numbered the existing rows per business in random order
+through a random permutation of 100000-999999 (temporary tables
+`appointment_reference_backfill_key` and `appointment_reference_backfill`,
+dropped at the end), giving an appointment the number of the approved request
+whose `createdAt` equals its `requested_at`.
 
 ```mermaid
 erDiagram
@@ -125,6 +135,7 @@ erDiagram
         int price_scale "scale of both prices below"
         long base_price_unscaled "sum of the booked services (APPOINTMENT_SERVICES), rewritten whenever they change"
         long final_price_unscaled "the price adjustment's price when there is one, else base_price_unscaled; the analytics amounts"
+        int reference "booking reference, seven digits 1000000-9999999, random; unique with business_id (appointment_business_reference) and never used by another appointment or request of the business when drawn; an appointment approved from a request keeps the request's reference; rows before 0.24.0 numbered by the V17 backfill"
         timestamp employee_removed_at "nullable; set when the employee's account is erased while the appointment is upcoming and SCHEDULED in a business they don't own, cleared when an update gives it another employee; such rows are never completed automatically and get no employee reminders"
         timestamp createdAt "insert time, exposed as Appointment.createdAt; kept by rescheduling"
         timestamp updatedAt
@@ -194,6 +205,7 @@ erDiagram
         boolean expired "true only when appointments-deleteOutdatedRequests cancelled the request because its slot passed unanswered; withdrawn ones stay false; rows before 0.23.0 backfilled as cancelled with resolved_at after date_end"
         timestamp employee_removed_at "nullable; set when the employee's account is erased while the request is PENDING for another client in a business they don't own, cleared when an update gives it another employee"
         timestamp edited_at "nullable; set when staff change the request's date, employee or services, by an edit or a bulk reassignment"
+        int reference "booking reference, seven digits 1000000-9999999, random; unique with business_id (appointment_request_business_reference); passed to the appointment the request is approved into; rows before 0.24.0 numbered by the V17 backfill"
         timestamp createdAt "insert time, exposed as AppointmentRequest.createdAt"
         timestamp updatedAt
     }

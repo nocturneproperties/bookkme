@@ -29,6 +29,7 @@ data class Appointment(
     @ProtoNumber(15) val createdAt: Instant,
     @ProtoNumber(16) val requestedAt: Instant?,
     @ProtoNumber(17) val resolvedAt: Instant?,
+    @ProtoNumber(18) val reference: Int = 0,
 ) : AppointmentRepresentation {
     @Transient
     override val dateEnd = date + services.fold(0.minutes) { acc, service ->
@@ -94,6 +95,7 @@ data class Appointment(
             createdAt: Instant = Instant.fromEpochMilliseconds(0),
             requestedAt: Instant? = null,
             resolvedAt: Instant? = null,
+            reference: Int = BookingReference.stub(),
         ): Appointment {
             return Appointment(
                 id = id,
@@ -113,6 +115,7 @@ data class Appointment(
                 createdAt = createdAt,
                 requestedAt = requestedAt,
                 resolvedAt = resolvedAt,
+                reference = reference,
             )
         }
     }

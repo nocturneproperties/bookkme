@@ -72,6 +72,15 @@ internal class AppointmentRequestDataSourceImpl(
             ?.decrypted()
     }
 
+    override suspend fun getByReference(businessId: Uuid, reference: Int): AppointmentRequest? = dbQuery {
+        AppointmentRequestEntity
+            .find {
+                (AppointmentRequestTable.businessId eq businessId) and (AppointmentRequestTable.reference eq reference)
+            }
+            .singleOrNull()
+            ?.decrypted()
+    }
+
     override suspend fun getPending(businessId: Uuid): List<AppointmentRequest> = dbQuery {
         AppointmentRequestEntity
             .find {
@@ -101,6 +110,7 @@ internal class AppointmentRequestDataSourceImpl(
             filter.clientId?.let { AppointmentRequestTable.clientId eq it },
             filter.employeeId?.let { AppointmentRequestTable.employeeId eq it },
             filter.statuses.takeIf { it.isNotEmpty() }?.let { AppointmentRequestTable.status inList it },
+            filter.reference?.let { AppointmentRequestTable.reference eq it },
             starts.from?.let { AppointmentRequestTable.dateStart greaterEq it },
             starts.until?.let { AppointmentRequestTable.dateStart less it },
         )
@@ -144,6 +154,7 @@ internal class AppointmentRequestDataSourceImpl(
         val conditions = listOfNotNull(
             AppointmentRequestTable.initiatorUserId eq initiatorUserId,
             filter.statuses.takeIf { it.isNotEmpty() }?.let { AppointmentRequestTable.status inList it },
+            filter.reference?.let { AppointmentRequestTable.reference eq it },
             when (filter.period) {
                 BookingPeriod.UPCOMING -> AppointmentRequestTable.dateStart greater now
                 BookingPeriod.PAST -> AppointmentRequestTable.dateStart lessEq now

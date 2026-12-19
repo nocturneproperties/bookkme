@@ -130,7 +130,7 @@ internal class SeedDemoBusinessImplTest {
             fixture.serviceDataSource.createServiceGroup(any<ServiceGroup>())
         }
         assertEquals(fixture.createdServices, fixture.updatedEmployee.captured.services)
-        assertEquals(fixture.business.schedule.workingWeek(), fixture.updatedEmployee.captured.schedule)
+        assertEquals(fixture.business.schedule, fixture.updatedEmployee.captured.schedule)
     }
 
     @Test

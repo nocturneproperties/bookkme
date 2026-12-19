@@ -90,7 +90,7 @@ internal class EmployeeDataSourceImplEncryptionTest {
             services = emptyList(),
             schedule = Schedule.empty(),
             label = label,
-            followsBusinessSchedule = null,
+            scheduleFollowing = null,
         )
     }
 
