@@ -58,6 +58,8 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - New route `GET /api/appointments/reference/{businessId}/{reference}` (appointments view grant) returns `BookingByReference` with the appointment in `appointments` (field 1) and the request in `requests` (field 2), each empty or with one item, both filled when the appointment was approved from that request; 404 when no booking of the business has the reference.
 - The history routes `GET /api/appointments/history/{businessId}`, `GET /api/appointments/request/history/{businessId}`, `GET /api/appointments/mine` and `GET /api/appointments/request/mine` take a `reference` filter.
 - The personal data export carries `reference` on appointments (field 18) and requests (field 15), the business data export on appointments (field 16) and pending requests (field 10).
+- `POST /api/auth/demo` takes the new `businessKind` `EMPTY` (5), which creates the demo business ("My Business" in the device language) with appointments turned on but without services, clients or bookings.
+- An `Accept-Language` starting with `ru` now counts as Ukrainian instead of English, for the demo's sample business (priced in UAH), notifications and emails; a device already registered switches at its next sign-in.
 
 ### Services
 

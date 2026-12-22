@@ -16,6 +16,11 @@ it is unknown. Like any business a demo account creates
 `demo-` link. Sample employees other than the owner are left out, since an
 employee needs a real account.
 
+The kind `EMPTY` creates the same business without sample data: it is named
+"My Business" in the device language and has no service groups, services or
+clients. `BusinessEvent.DemoBusinessSeeded` is still sent, with empty id lists,
+so appointments are turned on for it.
+
 The handler may run more than once, so it locks the owner's `user_limits` row
 first and seeds nothing when they already own a business: a redelivery, or a
 demo user who created a business before the event arrived, changes nothing.
@@ -36,9 +41,9 @@ flowchart TD
     Lock --> Owns{BusinessDataSource.countBusinessesOwnedBy userId > 0?}
     Owns -- Yes --> Done([Commit - already seeded])
     Owns -- No --> Found[BusinessFounder.found - createBusiness sample name by kind and language, currency by language, time zone, demo = email still a placeholder; owner employee with FULL permissions; random demo- link]
-    Found --> Services[ServiceDataSource.createServiceGroup x2, createService x4]
+    Found --> Services[ServiceDataSource.createServiceGroup x2, createService x4 - none for EMPTY]
     Services --> Employee[EmployeeDataSource.updateEmployee - the owner provides every sample service]
-    Employee --> Clients[ClientDataSource.createDetachedClients - 10 sample clients]
+    Employee --> Clients[ClientDataSource.createDetachedClients - 10 sample clients, none for EMPTY]
     Clients --> Event[eventProducer.send BusinessEvent.DemoBusinessSeeded businessId ownerUserId employeeId serviceIds clientIds]
     Event --> Commit([Commit])
 ```

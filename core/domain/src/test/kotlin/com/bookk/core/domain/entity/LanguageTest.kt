@@ -34,4 +34,16 @@ internal class LanguageTest {
     fun `should fall back to EN when header names an unsupported language`() {
         assertEquals(Language.EN, Language.fromAcceptLanguage("fr-FR,fr;q=0.9"))
     }
+
+    @Test
+    fun `should fall back to UK when header names Russian first`() {
+        listOf("ru", "ru-RU,ru;q=0.9,en;q=0.8", "ru-PL", "ru_PL", "RU-ua").forEach { header ->
+            assertEquals(Language.UK, Language.fromAcceptLanguage(header)) { header }
+        }
+    }
+
+    @Test
+    fun `should keep the first language when Russian comes later in the header`() {
+        assertEquals(Language.EN, Language.fromAcceptLanguage("en-US,ru;q=0.9"))
+    }
 }

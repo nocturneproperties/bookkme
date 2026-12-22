@@ -60,20 +60,30 @@ internal class SeedDemoAppointmentsImpl(
         serviceIds: List<Uuid>,
         clientIds: List<Uuid>,
     ): Result<Unit> = runSuspendCatching {
-        if (serviceIds.isEmpty() || clientIds.isEmpty()) return@runSuspendCatching
         val business = businessClient.getBusinessById(businessId).getOrElse { failure ->
             if (failure.isGone()) return@runSuspendCatching
             throw failure
         }
-        val contexts = clientIds.map { clientId ->
-            businessClient.getStaffBookingContext(businessId, employeeId, clientId, serviceIds).getOrThrow()
-        }
+        val contexts = getBookingContexts(businessId, employeeId, serviceIds, clientIds)
         transactionManager.transactionOrThrow {
             if (deletedUserDataSource.isDeletedForShare(ownerUserId)) return@transactionOrThrow
             if (settingsDataSource.get(businessId) != null) return@transactionOrThrow
             enableAppointments(business)
+            if (contexts.isEmpty()) return@transactionOrThrow
             val settings = requireNotNull(settingsDataSource.getForUpdate(businessId))
             seed(DemoSeed(business, settings, contexts), Clock.System.now())
+        }
+    }
+
+    private suspend fun getBookingContexts(
+        businessId: Uuid,
+        employeeId: Uuid,
+        serviceIds: List<Uuid>,
+        clientIds: List<Uuid>,
+    ): List<AppointmentBookingContext> {
+        if (serviceIds.isEmpty()) return emptyList()
+        return clientIds.map { clientId ->
+            businessClient.getStaffBookingContext(businessId, employeeId, clientId, serviceIds).getOrThrow()
         }
     }
 
