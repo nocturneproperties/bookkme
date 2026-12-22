@@ -172,6 +172,24 @@ internal class StartDemoImplTest {
     }
 
     @Test
+    fun `should announce an empty demo when the device asked for one`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sut.invoke(fixture.request.copy(businessKind = DemoBusinessKind.EMPTY), Language.EN)
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 1) {
+            fixture.eventProducer.send(
+                match<AuthEvent.DemoAccountCreated> { it.businessKind == DemoBusinessKind.EMPTY },
+                any(),
+            )
+        }
+    }
+
+    @Test
     fun `should announce the general sample business when the device chose no kind`() = runUnitTest {
         given()
         val fixture = SutFixture()

@@ -284,6 +284,46 @@ internal class SeedDemoBusinessImplTest {
     }
 
     @Test
+    fun `should found a business without services or clients for the empty kind`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sut(fixture.owner.id, "Europe/Kyiv", Language.UK, DemoBusinessKind.EMPTY)
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 1) {
+            fixture.businessDataSource.createBusiness(
+                fixture.owner.id,
+                "Мій бізнес",
+                "UAH",
+                TimeZone.of("Europe/Kyiv"),
+                true,
+            )
+        }
+        coVerify(exactly = 1) { fixture.businessLinkDataSource.createLink(fixture.business.id, any()) }
+        coVerify(exactly = 0) { fixture.serviceDataSource.createServiceGroup(any()) }
+        coVerify(exactly = 0) { fixture.serviceDataSource.createService(any()) }
+        assertTrue(fixture.createdClients.captured.isEmpty())
+    }
+
+    @Test
+    fun `should announce the empty business so appointments are turned on for it`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        fixture.sut(fixture.owner.id, "UTC", Language.EN, DemoBusinessKind.EMPTY)
+
+        then()
+        val event = fixture.sent.captured
+        assertEquals(fixture.business.id, event.businessId)
+        assertTrue(event.serviceIds.isEmpty())
+        assertTrue(event.clientIds.isEmpty())
+    }
+
+    @Test
     fun `should fall back to UTC for a time zone it does not know`() = runUnitTest {
         given()
         val fixture = SutFixture()

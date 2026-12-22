@@ -23,7 +23,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - A seven-digit reference on every booking, to quote on the phone or in a dispute and to search by
 - Analytics per day and staff member, and client visit patterns, sent to the app without client names
 - Reminders for clients at times the business picks, and an evening summary and 15-minute reminders for staff
-- A 14-day demo with a sample business, started with one tap
+- A 14-day demo, with a sample business or an empty one, started with one tap
 
 **For clients**
 

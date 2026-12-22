@@ -307,16 +307,26 @@ internal class SeedDemoAppointmentsImplTest {
     }
 
     @Test
-    fun `should do nothing for a seed without services or clients`() = runUnitTest {
+    fun `should only enable appointments for a demo business without services or clients`() = runUnitTest {
         given()
         val fixture = SutFixture()
 
         whenn()
-        val result = fixture.sut(fixture.business.id, Uuid.random(), Uuid.random(), emptyList(), emptyList())
+        val result = fixture.sut(
+            fixture.business.id,
+            fixture.business.ownerUserId,
+            fixture.employee.id,
+            emptyList(),
+            emptyList(),
+        )
 
         then()
         assertTrue(result.isSuccess) { result.toString() }
-        coVerify(exactly = 0) { fixture.businessClient.getBusinessById(any()) }
+        coVerify(exactly = 1) { fixture.subscriptionDataSource.attachBusiness(match { it.id == fixture.business.id }) }
+        coVerify(exactly = 1) { fixture.settingsDataSource.create(match { it.businessId == fixture.business.id }) }
+        coVerify(exactly = 0) { fixture.businessClient.getStaffBookingContext(any(), any(), any(), any()) }
+        assertTrue(fixture.createdAppointments.isEmpty())
+        assertTrue(fixture.createdRequests.isEmpty())
     }
 
     @Test

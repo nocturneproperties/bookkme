@@ -86,4 +86,19 @@ internal class DemoBusinessSampleTest {
             assertTrue(emails.all(plainEmail::matches)) { "$language $emails" }
         }
     }
+
+    @Test
+    fun `should give the empty kind a name and a currency but no services or clients in every language`() =
+        runUnitTest {
+            given()
+            val languages = Language.entries
+
+            whenn()
+            val samples = languages.map { DemoBusinessSample.of(DemoBusinessKind.EMPTY, it) }
+
+            then()
+            assertEquals(listOf("My Business", "Мій бізнес", "Moja firma"), samples.map { it.name })
+            assertEquals(listOf("EUR", "UAH", "PLN"), samples.map { it.currency.unit.code })
+            assertTrue(samples.all { it.groups.isEmpty() && it.clients().isEmpty() })
+        }
 }
