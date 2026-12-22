@@ -1,5 +1,6 @@
 package com.bookk.business.domain.impl.event
 
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.operation.DeleteBusiness
 import com.bookk.business.domain.api.business.operation.EndBusinessDemo
 import com.bookk.business.domain.api.business.operation.SeedDemoBusiness
@@ -151,7 +152,8 @@ internal class BusinessEventHandlerImplEventTest {
         val fixture = SutFixture()
         val userId = Uuid.random()
         val arrived = CountDownLatch(1)
-        coEvery { fixture.seedDemoBusiness(userId, "Europe/Kyiv", Language.UK, DemoBusinessKind.FITNESS) } answers {
+        val demo = BusinessDemo.stub(kind = DemoBusinessKind.FITNESS)
+        coEvery { fixture.seedDemoBusiness(userId, "Europe/Kyiv", Language.UK, demo) } answers {
             arrived.countDown()
             Result.success(Unit)
         }
@@ -162,10 +164,11 @@ internal class BusinessEventHandlerImplEventTest {
             producer().send(
                 AuthEvent.DemoAccountCreated(
                     userId = userId,
-                    expiresAt = Instant.fromEpochMilliseconds(1_700_000_000_000),
+                    expiresAt = demo.expiresAt,
                     timeZoneId = "Europe/Kyiv",
                     language = Language.UK,
-                    businessKind = DemoBusinessKind.FITNESS,
+                    businessKind = demo.kind,
+                    startedAt = demo.startedAt,
                 ),
             )
             arrived.await(20, TimeUnit.SECONDS)
@@ -173,7 +176,7 @@ internal class BusinessEventHandlerImplEventTest {
         fixture.stop()
 
         then()
-        coVerify(exactly = 1) { fixture.seedDemoBusiness(userId, "Europe/Kyiv", Language.UK, DemoBusinessKind.FITNESS) }
+        coVerify(exactly = 1) { fixture.seedDemoBusiness(userId, "Europe/Kyiv", Language.UK, demo) }
     }
 
     @Test

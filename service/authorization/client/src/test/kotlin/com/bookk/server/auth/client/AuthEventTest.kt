@@ -12,6 +12,7 @@ import kotlinx.serialization.protobuf.ProtoNumber
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -169,6 +170,7 @@ internal class AuthEventTest {
             timeZoneId = "Europe/Warsaw",
             language = Language.PL,
             businessKind = DemoBusinessKind.HEALTH,
+            startedAt = Instant.fromEpochMilliseconds(1_699_000_000_123),
         )
         val protoBuf = ProtoBuf { encodeDefaults = true }
 
@@ -180,6 +182,21 @@ internal class AuthEventTest {
         assertEquals(event, decoded)
         assertEquals(AuthEvent.DemoAccountCreated.TOPIC, decoded.topic)
         assertEquals(userId.toString(), event.partitionKey)
+    }
+
+    @Test
+    fun `should start a demo announced without its start 14 days before its end`() = runUnitTest {
+        given()
+        val expiresAt = Instant.fromEpochMilliseconds(1_700_000_000_123)
+        val older = DemoAccountCreatedWithoutStart(Uuid.random(), expiresAt, "UTC", Language.EN, "key")
+        val protoBuf = ProtoBuf { encodeDefaults = true }
+
+        whenn()
+        val bytes = protoBuf.encodeToByteArray(DemoAccountCreatedWithoutStart.serializer(), older)
+        val decoded = protoBuf.decodeFromByteArray(AuthEvent.DemoAccountCreated.serializer(), bytes)
+
+        then()
+        assertEquals(expiresAt - 14.days, decoded.startedAt)
     }
 
     @Test
@@ -198,4 +215,13 @@ internal class AuthEventTest {
         assertEquals(AuthEvent.DemoUpgraded.TOPIC, decoded.topic)
         assertEquals(userId.toString(), event.partitionKey)
     }
+
+    @Serializable
+    private class DemoAccountCreatedWithoutStart(
+        @ProtoNumber(1) val userId: Uuid,
+        @ProtoNumber(2) val expiresAt: Instant,
+        @ProtoNumber(3) val timeZoneId: String,
+        @ProtoNumber(4) val language: Language,
+        @ProtoNumber(5) val idempotencyKey: String,
+    )
 }

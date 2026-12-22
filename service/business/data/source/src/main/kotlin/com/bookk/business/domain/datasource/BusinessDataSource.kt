@@ -1,6 +1,7 @@
 package com.bookk.business.domain.datasource
 
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
 import com.bookk.business.domain.api.business.entity.LogoImage
 import com.bookk.business.domain.api.business.entity.UserBusinesses
@@ -15,7 +16,9 @@ interface BusinessDataSource {
         currencyCode: String,
         timeZone: TimeZone,
         demo: Boolean = false,
+        demoDetails: BusinessDemo? = null,
     ): Business
+    suspend fun setMissingDemoDetails(ownerId: Uuid, details: BusinessDemo)
     suspend fun endDemoOfBusinessesOwnedBy(userId: Uuid)
     suspend fun updateBusiness(model: BusinessUpdateModel, updatedAt: Instant): Business
     suspend fun getBusinessById(id: Uuid): Business?

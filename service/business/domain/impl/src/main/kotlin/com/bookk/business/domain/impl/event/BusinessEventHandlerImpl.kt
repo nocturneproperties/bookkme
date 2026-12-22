@@ -1,5 +1,6 @@
 package com.bookk.business.domain.impl.event
 
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.operation.DeleteBusiness
 import com.bookk.business.domain.api.business.operation.EndBusinessDemo
 import com.bookk.business.domain.api.business.operation.SeedDemoBusiness
@@ -42,7 +43,8 @@ internal class BusinessEventHandlerImpl(
                 updateEmployeeDeparture(event.userId)
             }
             .registerResultReceiver(AuthEvent.DemoAccountCreated.TOPIC) { event: AuthEvent.DemoAccountCreated ->
-                seedDemoBusiness(event.userId, event.timeZoneId, event.language, event.businessKind)
+                val demo = BusinessDemo(event.startedAt, event.expiresAt, event.businessKind)
+                seedDemoBusiness(event.userId, event.timeZoneId, event.language, demo)
             }
             .registerResultReceiver(AuthEvent.DemoUpgraded.TOPIC) { event: AuthEvent.DemoUpgraded ->
                 endBusinessDemo(event.userId)

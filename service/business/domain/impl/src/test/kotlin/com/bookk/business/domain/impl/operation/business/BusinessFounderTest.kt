@@ -1,6 +1,7 @@
 package com.bookk.business.domain.impl.operation.business
 
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.entity.BusinessPermissions
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
@@ -40,11 +41,13 @@ internal class BusinessFounderTest {
             schedule = Schedule().copy(dayOffs = listOf(DayOffRange(LocalDate(2027, 1, 1), LocalDate(2027, 1, 2)))),
         )
         val employee = slot<Employee>()
-        val plan = BusinessPlan("Sample Studio", "EUR", TimeZone.UTC, demo = true)
+        val demoDetails = BusinessDemo.stub()
+        val plan = BusinessPlan("Sample Studio", "EUR", TimeZone.UTC, demo = true, demoDetails = demoDetails)
 
         init {
-            coEvery { businessDataSource.createBusiness(owner.id, "Sample Studio", "EUR", TimeZone.UTC, true) } returns
-                business
+            coEvery {
+                businessDataSource.createBusiness(owner.id, "Sample Studio", "EUR", TimeZone.UTC, true, demoDetails)
+            } returns business
             coEvery { employeeDataSource.createEmployee(capture(employee)) } answers { firstArg() }
         }
     }

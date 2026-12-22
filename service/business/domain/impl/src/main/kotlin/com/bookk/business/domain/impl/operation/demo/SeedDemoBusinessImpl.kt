@@ -1,6 +1,7 @@
 package com.bookk.business.domain.impl.operation.demo
 
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.operation.SeedDemoBusiness
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
 import com.bookk.business.domain.api.service.entity.Service
@@ -17,7 +18,6 @@ import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.transactionOrThrow
 import com.bookk.core.domain.entity.BusinessError
-import com.bookk.core.domain.entity.DemoBusinessKind
 import com.bookk.core.domain.entity.Language
 import com.bookk.core.domain.entity.runSuspendCatching
 import com.bookk.server.business.client.api.event.BusinessEvent
@@ -45,23 +45,28 @@ internal class SeedDemoBusinessImpl(
         ownerUserId: Uuid,
         timeZoneId: String,
         language: Language,
-        businessKind: DemoBusinessKind,
+        demo: BusinessDemo,
     ): Result<Unit> = runSuspendCatching {
         val owner = userClient.getUserById(ownerUserId).getOrElse { failure ->
             if (failure.isUserGone()) return@runSuspendCatching
             throw failure
         }
-        val sample = DemoBusinessSample.of(businessKind, language)
+        val sample = DemoBusinessSample.of(demo.kind, language)
+        val isDemo = owner.isStillDemo()
         val plan = BusinessPlan(
             name = sample.name,
             currencyCode = sample.currency.unit.code,
             timeZone = timeZoneOrUtc(timeZoneId),
-            demo = owner.isStillDemo(),
+            demo = isDemo,
+            demoDetails = demo.takeIf { isDemo },
         )
         transactionManager.transactionOrThrow {
             userLimitsDataSource.lockForUser(ownerUserId)
-            if (businessDataSource.countBusinessesOwnedBy(ownerUserId) > 0) return@transactionOrThrow
-            seed(owner, plan, sample)
+            if (businessDataSource.countBusinessesOwnedBy(ownerUserId) > 0) {
+                businessDataSource.setMissingDemoDetails(ownerUserId, demo)
+            } else {
+                seed(owner, plan, sample)
+            }
         }
     }
 

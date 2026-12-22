@@ -1,6 +1,6 @@
 package com.bookk.business.domain.api.business.operation
 
-import com.bookk.core.domain.entity.DemoBusinessKind
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.core.domain.entity.Language
 import kotlin.uuid.Uuid
 
@@ -9,6 +9,6 @@ interface SeedDemoBusiness {
         ownerUserId: Uuid,
         timeZoneId: String,
         language: Language,
-        businessKind: DemoBusinessKind,
+        demo: BusinessDemo,
     ): Result<Unit>
 }

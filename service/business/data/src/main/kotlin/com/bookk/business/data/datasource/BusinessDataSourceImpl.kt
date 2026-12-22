@@ -9,6 +9,7 @@ import com.bookk.business.data.orm.table.BusinessLogoTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.EmployeeTable
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.entity.BusinessLimits
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
 import com.bookk.business.domain.api.business.entity.LogoImage
@@ -44,13 +45,18 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
         currencyCode: String,
         timeZone: TimeZone,
         demo: Boolean,
+        demoDetails: BusinessDemo?,
     ): Business = dbQuery {
-        val entity = BusinessEntity.new(userId, name, currencyCode, timeZone, demo)
+        val entity = BusinessEntity.new(userId, name, currencyCode, timeZone, demo, demoDetails)
         BusinessDashboardTable.upsert {
             it[this.userId] = userId
             it[businessId] = entity.id
         }
         entity.toDomain()
+    }
+
+    override suspend fun setMissingDemoDetails(ownerId: Uuid, details: BusinessDemo) = dbQuery<Unit> {
+        BusinessEntity.setMissingDemoDetails(ownerId, details, Clock.System.now())
     }
 
     override suspend fun endDemoOfBusinessesOwnedBy(userId: Uuid) = dbQuery<Unit> {

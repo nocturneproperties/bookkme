@@ -46,6 +46,9 @@ erDiagram
         int max_services "nullable; operator override of the service limit, NULL means 300"
         int max_service_groups "nullable; operator override of the service group limit, NULL means 50"
         boolean demo "default false; set when a demo account creates the business (or business seeds the sample one), cleared on AuthEvent.DemoUpgraded; exposed as Business.demo for a Demo badge"
+        timestamp demo_started_at "nullable; when the demo account was started, copied from AuthEvent.DemoAccountCreated with demo_expires_at and demo_kind and cleared with demo; exposed together as Business.demoDetails"
+        timestamp demo_expires_at "nullable; copy of authentication.demo_expires_at at the demo's start, not kept in step with later manual changes there"
+        string demo_kind "nullable; DemoBusinessKind the demo was started with (GENERAL, BEAUTY, FITNESS, TUTORING, HEALTH or EMPTY)"
         boolean schedule_set "default false; set when PUT /api/business/{id} carries a schedule, never cleared; exposed as Business.scheduleSet"
         string logo_version "nullable; first 16 hex digits of the stored logo's SHA-256, written with business_logo; exposed as Business.logo"
         string instagram

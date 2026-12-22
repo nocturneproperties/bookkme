@@ -5,6 +5,7 @@ import com.bookk.core.domain.entity.DemoBusinessKind
 import com.bookk.core.domain.entity.Language
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -78,6 +79,7 @@ interface AuthEvent : EventStreaming.Event<String> {
         @ProtoNumber(4) val language: Language,
         @ProtoNumber(5) override val idempotencyKey: String = Uuid.random().toString(),
         @ProtoNumber(7) val businessKind: DemoBusinessKind = DemoBusinessKind.GENERAL,
+        @ProtoNumber(8) val startedAt: Instant = expiresAt - LENGTH_WHEN_START_IS_MISSING,
     ) : AuthEvent {
         @ProtoNumber(6)
         override val topic: String = TOPIC
@@ -85,6 +87,7 @@ interface AuthEvent : EventStreaming.Event<String> {
 
         companion object {
             const val TOPIC = "auth.demo_account_created"
+            private val LENGTH_WHEN_START_IS_MISSING = 14.days
         }
     }
 
