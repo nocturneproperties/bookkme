@@ -109,7 +109,7 @@ fun Route.businessCrud() {
          * Get business by id
          *
          * Summary: Get business by id
-         * Description: Get business info with the caller's permissions, employee id and client id in it. Employee id is empty while the caller's employee access is suspended. scheduleSet is false until the business's work hours are saved with an update that carries a schedule
+         * Description: Get business info with the caller's permissions, employee id and client id in it. Employee id is empty while the caller's employee access is suspended. scheduleSet is false until the business's work hours are saved with an update that carries a schedule. demoDetails says when a demo business's demo started and ends and which kind was chosen, and is empty for a regular business or when it is not known yet
          * Tag: business
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.business.domain.api.business.entity.Business] Business info

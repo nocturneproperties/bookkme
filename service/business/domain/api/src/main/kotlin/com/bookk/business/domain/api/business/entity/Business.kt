@@ -25,6 +25,7 @@ data class Business(
     @ProtoNumber(15) val demo: Boolean = false,
     @ProtoNumber(16) val scheduleSet: Boolean = false,
     @ProtoNumber(17) val logo: BusinessLogo?,
+    @ProtoNumber(18) val demoDetails: BusinessDemo?,
 ) {
     fun viewedBy(viewer: BusinessViewer): Business = copy(
         permissions = viewer.permissions,
@@ -78,6 +79,7 @@ data class Business(
             demo: Boolean = false,
             scheduleSet: Boolean = false,
             logo: BusinessLogo? = null,
+            demoDetails: BusinessDemo? = null,
         ): Business = Business(
             id = id,
             name = name,
@@ -96,6 +98,7 @@ data class Business(
             demo = demo,
             scheduleSet = scheduleSet,
             logo = logo,
+            demoDetails = demoDetails,
         )
     }
 }

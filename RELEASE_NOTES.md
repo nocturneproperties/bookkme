@@ -59,6 +59,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - The history routes `GET /api/appointments/history/{businessId}`, `GET /api/appointments/request/history/{businessId}`, `GET /api/appointments/mine` and `GET /api/appointments/request/mine` take a `reference` filter.
 - The personal data export carries `reference` on appointments (field 18) and requests (field 15), the business data export on appointments (field 16) and pending requests (field 10).
 - `POST /api/auth/demo` takes the new `businessKind` `EMPTY` (5), which creates the demo business ("My Business" in the device language) with appointments turned on but without services, clients or bookings.
+- `Business` has `demoDetails` (field 18, `BusinessDemo` with `startedAt` 1, `expiresAt` 2 and `kind` 3), so the app can show when a demo ends; it is null for a regular business and for demos started before this release, and `demo` (field 15) is unchanged.
 - An `Accept-Language` starting with `ru` now counts as Ukrainian instead of English, for the demo's sample business (priced in UAH), notifications and emails; a device already registered switches at its next sign-in.
 
 ### Services
@@ -74,6 +75,8 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - New events `business.employee_leaving` and `business.employee_staying`, sent by business and consumed by notifications; business now also consumes `auth.account_deletion_scheduled` and `auth.account_deletion_cancelled`.
 - Business migration `V25` adds `employee.leaves_at`, `business.logo_version` and the table `business_logo` (each logo up to about 260 KB, deleted with its business), which is not on NocoDB yet.
 - `V25` also adds `employee.schedule_following` and gives every owner who is their business's only employee the business schedule: `FULL` when all their days off and extra working days are also the business's, otherwise `WORKING_WEEK` with their own days kept; this can open bookable hours they had closed only in their own schedule.
+- `V25` also adds `business.demo_started_at`, `business.demo_expires_at` and `business.demo_kind`, left empty for demos already running, which are gone at most 21 days after the deploy.
+- `auth.demo_account_created` carries `startedAt` (field 8); in the microservice stack, deploy business before authorization, or demos started in between have no `demoDetails`.
 - Business migration `V25` adds the tables `business_extra_work_day` and `employee_extra_work_day`, and appointments migration `V17` adds `appointment_extra_work_day`; NocoDB reads all three once the database restarts.
 - The MariaDB users-init secret is now `monolith-mariadb-users-init-v8`, so the deploy restarts the database once (a few seconds without database).
 - The daily job `business-deleteDayOffsInThePast` is renamed `business-deletePastScheduleDays`; only its log lines change.

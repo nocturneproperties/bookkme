@@ -2,6 +2,7 @@ package com.bookk.business.microservice.route.api
 
 import com.bookk.business.domain.api.business.entity.Business
 import com.bookk.business.domain.api.business.entity.BusinessCreateRequest
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
 import com.bookk.business.domain.api.business.entity.UserBusinesses
 import com.bookk.business.domain.api.business.operation.CreateBusiness
@@ -341,7 +342,7 @@ internal class BusinessCrudTest {
         given()
         val useCase: CreateBusiness = mockk()
         val request = BusinessCreateRequest("Name", "USD", TimeZone.UTC)
-        val business = Business.stub(demo = true)
+        val business = Business.stub(demo = true, demoDetails = BusinessDemo.stub())
         coEvery { useCase.invoke(userId, request, true) } returns Result.success(business)
 
         setupApplication(
@@ -361,7 +362,9 @@ internal class BusinessCrudTest {
 
         then()
         assertEquals(HttpStatusCode.OK, response.status)
-        assertEquals(true, response.body<Business>().demo)
+        val created = response.body<Business>()
+        assertTrue(created.demo)
+        assertEquals(business.demoDetails, created.demoDetails)
     }
 
     @Test

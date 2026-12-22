@@ -14,6 +14,7 @@ import com.bookk.business.data.orm.table.EmployeeExtraWorkDayTable
 import com.bookk.business.data.orm.table.EmployeeTable
 import com.bookk.business.data.orm.table.EmployeeWorkingHoursTable
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.entity.BusinessLimits
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
 import com.bookk.business.domain.api.client.entity.Client
@@ -22,6 +23,7 @@ import com.bookk.business.domain.datasource.LockedBusiness
 import com.bookk.business.domain.datasource.RowLock
 import com.bookk.core.data.test.countStatements
 import com.bookk.core.data.test.createTestDatabase
+import com.bookk.core.domain.entity.DemoBusinessKind
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -105,6 +107,51 @@ internal class BusinessDataSourceImplTest {
         then()
         assertEquals(true, suspendTransaction { fixture.sut.getBusinessById(demo.id) }?.demo)
         assertEquals(false, suspendTransaction { fixture.sut.getBusinessById(regular.id) }?.demo)
+    }
+
+    @Test
+    fun `should store the demo details of a business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val details = BusinessDemo.stub(kind = DemoBusinessKind.EMPTY)
+
+        whenn()
+        val demo = suspendTransaction {
+            fixture.sut.createBusiness(Uuid.random(), "Demo", "EUR", TimeZone.UTC, demo = true, demoDetails = details)
+        }
+        val regular = suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Salon", "EUR", TimeZone.UTC) }
+
+        then()
+        assertEquals(details, suspendTransaction { fixture.sut.getBusinessById(demo.id) }?.demoDetails)
+        assertNull(suspendTransaction { fixture.sut.getBusinessById(regular.id) }!!.demoDetails)
+    }
+
+    @Test
+    fun `should complete the demo details only of the owner's demo businesses without them`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val ownerId = Uuid.random()
+        val stored = BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY)
+        val missing = BusinessDemo.stub(kind = DemoBusinessKind.HEALTH)
+        val complete = suspendTransaction {
+            fixture.sut.createBusiness(ownerId, "Complete", "EUR", TimeZone.UTC, demo = true, demoDetails = stored)
+        }
+        val incomplete = suspendTransaction {
+            fixture.sut.createBusiness(ownerId, "Incomplete", "EUR", TimeZone.UTC, demo = true)
+        }
+        val regular = suspendTransaction { fixture.sut.createBusiness(ownerId, "Salon", "EUR", TimeZone.UTC) }
+        val other = suspendTransaction {
+            fixture.sut.createBusiness(Uuid.random(), "Other demo", "EUR", TimeZone.UTC, demo = true)
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.setMissingDemoDetails(ownerId, missing) }
+
+        then()
+        assertEquals(missing, suspendTransaction { fixture.sut.getBusinessById(incomplete.id) }?.demoDetails)
+        assertEquals(stored, suspendTransaction { fixture.sut.getBusinessById(complete.id) }?.demoDetails)
+        assertNull(suspendTransaction { fixture.sut.getBusinessById(regular.id) }!!.demoDetails)
+        assertNull(suspendTransaction { fixture.sut.getBusinessById(other.id) }!!.demoDetails)
     }
 
     @Test
@@ -197,7 +244,10 @@ internal class BusinessDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val ownerId = Uuid.random()
-        val owned = suspendTransaction { fixture.sut.createBusiness(ownerId, "Demo", "EUR", TimeZone.UTC, demo = true) }
+        val details = BusinessDemo.stub()
+        val owned = suspendTransaction {
+            fixture.sut.createBusiness(ownerId, "Demo", "EUR", TimeZone.UTC, demo = true, demoDetails = details)
+        }
         val other = suspendTransaction {
             fixture.sut.createBusiness(Uuid.random(), "Other demo", "EUR", TimeZone.UTC, demo = true)
         }
@@ -206,7 +256,9 @@ internal class BusinessDataSourceImplTest {
         suspendTransaction { fixture.sut.endDemoOfBusinessesOwnedBy(ownerId) }
 
         then()
-        assertEquals(false, suspendTransaction { fixture.sut.getBusinessById(owned.id) }?.demo)
+        val ended = suspendTransaction { fixture.sut.getBusinessById(owned.id) }!!
+        assertFalse(ended.demo)
+        assertNull(ended.demoDetails)
         assertEquals(true, suspendTransaction { fixture.sut.getBusinessById(other.id) }?.demo)
     }
 

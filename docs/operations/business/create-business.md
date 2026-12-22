@@ -42,7 +42,9 @@ grow a footprint the demo erasure then has to remove. Its business is stored
 with `business.demo` set and gets a link named `demo-` plus 8 random letters
 and digits (`BusinessFounder`, a name already in `business_link` is skipped),
 so prospects can share it right away while nobody can walk through demo
-pages. After the [upgrade](../authorization/demo-upgrade.md) the regular limit
+pages. `Business.demoDetails` stays null until
+[the demo account's event](on-demo-account-created.md) brings the demo's start,
+end and kind. After the [upgrade](../authorization/demo-upgrade.md) the regular limit
 applies again and [the demo flag is cleared](on-demo-upgraded.md). Validation
 runs before the transaction.
 

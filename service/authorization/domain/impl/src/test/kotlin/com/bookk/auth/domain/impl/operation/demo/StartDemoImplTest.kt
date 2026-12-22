@@ -147,7 +147,8 @@ internal class StartDemoImplTest {
                     it.userId == fixture.userId &&
                         it.timeZoneId == fixture.request.timeZone &&
                         it.language == Language.PL &&
-                        it.expiresAt == fixture.createdAccount.captured.demoExpiresAt
+                        it.expiresAt == fixture.createdAccount.captured.demoExpiresAt &&
+                        it.startedAt == it.expiresAt - DemoAccountPolicy.LENGTH
                 },
                 any(),
             )

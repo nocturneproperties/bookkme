@@ -6,6 +6,7 @@ import com.bookk.business.data.orm.table.BusinessLogoTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.BusinessWorkingHoursTable
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.entity.BusinessLogo
 import com.bookk.business.domain.api.business.entity.BusinessPermissions
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
@@ -18,6 +19,7 @@ import library.schedule.toWorkingDaysMask
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.statements.api.ExposedBlob
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.dao.with
@@ -45,6 +47,9 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var updatedAt by BusinessTable.updatedAt
     var workingDays by BusinessTable.workingDays
     var demo by BusinessTable.demo
+    var demoStartedAt by BusinessTable.demoStartedAt
+    var demoExpiresAt by BusinessTable.demoExpiresAt
+    var demoKind by BusinessTable.demoKind
     var scheduleSet by BusinessTable.scheduleSet
     var logoVersion by BusinessTable.logoVersion
     val workingHours by BusinessWorkingHourEntity referrersOn BusinessWorkingHoursTable.businessId
@@ -84,7 +89,16 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         demo = demo,
         scheduleSet = scheduleSet,
         logo = logoVersion?.let { BusinessLogo.of(id.value, it) },
+        demoDetails = demoDetails(),
     )
+
+    private fun demoDetails(): BusinessDemo? {
+        return BusinessDemo(
+            startedAt = demoStartedAt ?: return null,
+            expiresAt = demoExpiresAt ?: return null,
+            kind = demoKind ?: return null,
+        )
+    }
 
     private fun replaceSchedule(schedule: Schedule) {
         workingDays = schedule.activeDays().toWorkingDaysMask()
@@ -113,9 +127,11 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             currencyCode: String,
             timeZone: TimeZone,
             demo: Boolean,
+            demoDetails: BusinessDemo?,
         ): BusinessEntity = new {
             this.userId = userId
             this.demo = demo
+            writeDemoDetails(this, demoDetails)
             scheduleSet = false
             this.name = name
             currency = currencyCode
@@ -124,11 +140,22 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             timezone = timeZone.id
         }.apply { replaceSchedule(Schedule()) }
 
+        fun setMissingDemoDetails(ownerId: Uuid, details: BusinessDemo, updatedAt: Instant) {
+            val hasNoDetails = BusinessTable.demoExpiresAt.isNull()
+            find { (BusinessTable.userId eq ownerId) and (BusinessTable.demo eq true) and hasNoDetails }
+                .forUpdate()
+                .forEach {
+                    writeDemoDetails(it, details)
+                    it.updatedAt = updatedAt
+                }
+        }
+
         fun endDemoOfBusinessesOwnedBy(ownerId: Uuid, updatedAt: Instant) {
             find { (BusinessTable.userId eq ownerId) and (BusinessTable.demo eq true) }
                 .forUpdate()
                 .forEach {
                     it.demo = false
+                    writeDemoDetails(it, null)
                     it.updatedAt = updatedAt
                 }
         }
@@ -155,6 +182,12 @@ internal class BusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         fun findByIdAndSetLogo(businessId: Uuid, logo: LogoImage?): BusinessEntity? = findByIdAndUpdate(businessId) {
             it.logoVersion = logo?.version()
             writeLogo(businessId, logo)
+        }
+
+        private fun writeDemoDetails(business: BusinessEntity, details: BusinessDemo?) {
+            business.demoStartedAt = details?.startedAt
+            business.demoExpiresAt = details?.expiresAt
+            business.demoKind = details?.kind
         }
 
         private fun writeLogo(businessId: Uuid, logo: LogoImage?) {
