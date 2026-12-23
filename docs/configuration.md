@@ -55,7 +55,7 @@ The server accepts a passkey from an Android app only when the app is signed wit
 
 1. Turn your signing certificate's SHA-256 fingerprint into a hash: `echo <fingerprint> | tr -d ':' | xxd -r -p | base64 | tr '+/' '-_' | tr -d '='`.
 2. Replace the `android:apk-key-hash:` entries in `service/authorization/domain/impl/src/main/kotlin/com/bookk/auth/domain/impl/passkey/RelyingPartyFactory.kt` with `android:apk-key-hash:<your hash>`.
-3. Build the image (`./gradlew publishImageToLocalRegistry`, see [Building from source](../README.md#building-from-source)) and run that image instead of the published one.
+3. Build the image (`./gradlew :publishImageToLocalRegistry`, see [Building from source](../README.md#building-from-source)) and run that image instead of the published one.
 4. List the same fingerprint in the Digital Asset Links file your domain serves at `/.well-known/assetlinks.json`.
 
 The iOS app and web pages need no change to the server: they are accepted by domain.
