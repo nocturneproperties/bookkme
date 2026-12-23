@@ -20,6 +20,7 @@ jobs](scheduled-jobs.md).
 - [Appointments service](#appointments-service)
 - [Authorization service](#authorization-service)
 - [Business service](#business-service)
+- [Debug service (dev only)](#debug-service-dev-only)
 - [Notifications service](#notifications-service)
 - [User service](#user-service)
 - [Cross-service event map](#cross-service-event-map)
@@ -133,6 +134,12 @@ Reactions to cross-service events:
 | `AuthEvent.DemoUpgraded` | [React to a demo upgrade](business/on-demo-upgraded.md) |
 | `UserEvent.Updated` | [React to user profile update](business/on-user-updated.md) |
 | `AppointmentEvent.ClientVisitBooked` | [React to a booked client visit](business/on-client-visit-booked.md) |
+
+## Debug service (dev only)
+
+| Route | Diagram |
+|---|---|
+| `POST /api/debug/sign_in` | [Sign in without a passkey](debug/sign-in.md) |
 
 ## Notifications service
 

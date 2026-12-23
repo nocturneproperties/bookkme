@@ -24,7 +24,7 @@ cd deployment/dev
 sh rollout.sh
 ```
 
-The script starts MariaDB, Valkey, Kafka (with Kafka UI on `http://localhost:8080`) and nginx, builds an image for each service and starts them. nginx on `http://localhost` routes `/api/auth`, `/api/user`, `/api/business`, `/api/appointments` and `/api/notifications` to the matching service, and each service serves its own Swagger UI, for example `http://localhost/api/appointments/internal/swagger`. Ports `8000`–`8004` are Java debugger ports, one per service, so you can attach your IDE.
+The script starts MariaDB, Valkey, Kafka (with Kafka UI on `http://localhost:8080`) and nginx, builds an image for each service and starts them. nginx on `http://localhost` routes `/api/auth`, `/api/user`, `/api/business`, `/api/appointments` and `/api/notifications` to the matching service, and each service serves its own Swagger UI, for example `http://localhost/api/appointments/internal/swagger`. Ports `8000`–`8004` are Java debugger ports, one per service, so you can attach your IDE. The script also starts a debug service at `/api/debug`, which signs anyone in by email alone, so keep this setup on your own machine.
 
 ## Configuration
 

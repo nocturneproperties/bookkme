@@ -14,6 +14,7 @@ service/<svc>/
   data/                  datasource impls, orm tables/entities, migration, di
   microservice/          route/<Svc>Routing.kt (typed Resources), route/api/*Route.kt, <Svc>Microservice.kt main, route tests
   client/                cross-service events/API
+service/debug/microservice/  dev-only container for debug routes, nothing depends on it (docs/agents/build-and-ci.md)
 ```
 
 New gradle modules must be registered in `settings.gradle.kts` (one `include` per submodule, grouped per service). Convention plugins (`libs.plugins.bookk.microservice`, `bookk.domain.impl`, `bookk.domain.api`, `bookk.data`, …) already add Ktor/Koin/MockK/kotlin-test deps and JUnit platform — do not re-add them, and declare each dependency once per build file (details in `docs/agents/build-and-ci.md`).

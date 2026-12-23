@@ -59,6 +59,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - The history routes `GET /api/appointments/history/{businessId}`, `GET /api/appointments/request/history/{businessId}`, `GET /api/appointments/mine` and `GET /api/appointments/request/mine` take a `reference` filter.
 - The personal data export carries `reference` on appointments (field 18) and requests (field 15), the business data export on appointments (field 16) and pending requests (field 10).
 - `POST /api/auth/demo` takes the new `businessKind` `EMPTY` (5), which creates the demo business ("My Business" in the device language) with appointments turned on but without services, clients or bookings.
+- Development only: the dev setup starts a separate debug service with `POST /api/debug/sign_in` (body `SignInWithoutPasskeyRequest`), which signs in to the account with an email or creates it without a passkey; no published image contains it.
 - `Business` has `demoDetails` (field 18, `BusinessDemo` with `startedAt` 1, `expiresAt` 2 and `kind` 3), so the app can show when a demo ends; it is null for a regular business and for demos started before this release, and `demo` (field 15) is unchanged.
 - An `Accept-Language` starting with `ru` now counts as Ukrainian instead of English, for the demo's sample business (priced in UAH), notifications and emails; a device already registered switches at its next sign-in.
 

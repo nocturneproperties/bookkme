@@ -19,6 +19,7 @@ start_service "user"
 start_service "business"
 start_service "appointments"
 start_service "notifications"
+./gradlew :service:debug:microservice:publishImageToLocalRegistry --no-configuration-cache -Djib.from.platforms="$IMAGE_PLATFORM" || exit
 
 cd deployment/dev || exit
 docker compose -f microservices-compose.yml up -d

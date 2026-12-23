@@ -57,6 +57,8 @@ The script starts MariaDB, Valkey and nginx, builds the server image and starts 
 - the API answers on `http://localhost:8085/api/`
 - Swagger UI with every route is at `http://localhost:8085/api/monolith/internal/swagger`
 
+Keep this setup on your own machine: it also starts a debug service, where `POST http://localhost/api/debug/sign_in` signs anyone in to any account by email alone. Neither the published images nor the self-hosting setup contain it.
+
 This setup does not send email. It writes every message to the server log instead, verification codes included (`docker logs dev-monolith-1`), so you can sign up without a mail provider. Telegram notifications need your bot's token as `APPLICATION_TELEGRAM_BOT_TOKEN=<token>` in `deployment/dev/.env`, which git ignores.
 
 To stop everything:
@@ -162,7 +164,7 @@ The published image is built for x86-64. For an ARM server, build it yourself (s
 ./gradlew build                                   # compile and test everything
 ./gradlew :service:appointments:domain:impl:test  # test one module
 ./gradlew spotlessApply                           # format the code
-./gradlew publishImageToLocalRegistry             # build the image bookkme-server:<version> into local Docker
+./gradlew :publishImageToLocalRegistry            # build the image bookkme-server:<version> into local Docker
 ```
 
 Some tests start MariaDB, Valkey and Kafka with Testcontainers, so the tests need Docker running. The image is built for x86-64 unless you add `-Djib.from.platforms=linux/arm64`.
@@ -171,7 +173,7 @@ The server is written in Kotlin with Ktor, Koin, Exposed and Flyway, and speaks 
 
 ```
 src/            the single-server entry point that runs every service in one process
-service/        authorization, user, business, appointments, notifications
+service/        authorization, user, business, appointments, notifications, and a debug service for development only
 core/           shared server, database, event and cache code
 library/        money, permissions, validation, email, scheduling and other building blocks
 build-src/      Gradle convention plugins

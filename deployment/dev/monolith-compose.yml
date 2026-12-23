@@ -25,3 +25,18 @@ services:
       resources:
         limits:
           memory: 1024M
+
+  debug:
+    image: bookkme-debug:latest
+    hostname: debug.service
+    env_file:
+      - service/monolith.env
+    environment:
+      APPLICATION_SERVICE_NAME: debug
+      TZ: "UTC"
+    secrets:
+      - signing_key_encryption_key
+    deploy:
+      resources:
+        limits:
+          memory: 512M
