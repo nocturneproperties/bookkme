@@ -2,12 +2,14 @@ package com.bookk.business.domain.datasource
 
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
+import library.schedule.Schedule
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 interface EmployeeDataSource {
     suspend fun createEmployee(employee: Employee): Employee
     suspend fun updateEmployee(model: EmployeeUpdateModel): Employee
+    suspend fun replaceScheduleOfFollowers(businessId: Uuid, schedule: Schedule)
     suspend fun getEmployees(businessId: Uuid): List<Employee>
     suspend fun getActiveEmployees(businessId: Uuid): List<Employee>
     suspend fun countActiveEmployees(businessId: Uuid): Long
@@ -31,6 +33,9 @@ interface EmployeeDataSource {
     suspend fun assignService(businessId: Uuid, serviceId: Uuid, employeeIds: Set<Uuid>)
     suspend fun unassignService(businessId: Uuid, serviceId: Uuid, employeeIds: Set<Uuid>)
     suspend fun getBusinessIdsOfUserForUpdate(userId: Uuid): List<Uuid>
+    suspend fun getEmployeesOfUserForUpdate(userId: Uuid): List<Employee>
+    suspend fun setLeavesAt(ids: Collection<Uuid>, leavesAt: Instant?)
     suspend fun deleteEmployeesByUserId(userId: Uuid)
     suspend fun getOwnedBusinessMemberUserIds(ownerUserId: Uuid): List<Uuid>
+    suspend fun deletePastScheduleDays()
 }

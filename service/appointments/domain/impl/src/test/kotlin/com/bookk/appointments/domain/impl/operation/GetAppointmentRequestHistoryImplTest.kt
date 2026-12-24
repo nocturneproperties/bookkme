@@ -1,5 +1,6 @@
 package com.bookk.appointments.domain.impl.operation
 
+import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
@@ -41,11 +42,15 @@ internal class GetAppointmentRequestHistoryImplTest {
         val dataSource = mockk<AppointmentRequestDataSource>()
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
         val settingsDataSource = mockk<AppointmentSettingsDataSource>()
+        val requestConflicts = mockk<RequestConflicts> {
+            coEvery { attachTo(any(), any()) } answers { secondArg() }
+        }
         val transactionManager = mockk<TransactionManager>()
         val sut = GetAppointmentRequestHistoryImpl(
             dataSource,
             appointmentPermissionDataSource,
             settingsDataSource,
+            requestConflicts,
             transactionManager,
         )
         val userId = Uuid.random()
@@ -78,6 +83,26 @@ internal class GetAppointmentRequestHistoryImplTest {
         assertEquals(listOf(request), page.data)
         assertEquals(next.encode(), page.nextCursor)
         coVerify(exactly = 0) { fixture.settingsDataSource.get(any()) }
+    }
+
+    @Test
+    fun `should return the page's requests with the appointments blocking them`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val requests = List(2) { AppointmentRequest.stub(businessId = fixture.businessId) }
+        val withConflicts = listOf(requests[0].copy(conflicts = listOf(Appointment.stub())), requests[1])
+        with(fixture) {
+            allowView()
+            coEvery { dataSource.getHistoryPage(businessId, any(), StartBounds.OPEN, any()) } returns
+                Page(requests, next = null)
+            coEvery { requestConflicts.attachTo(businessId, requests) } returns withConflicts
+        }
+
+        whenn()
+        val result = fixture.sut(fixture.userId, fixture.businessId, AppointmentRequestHistoryFilter(), null, null)
+
+        then()
+        assertEquals(withConflicts, result.getOrThrow().data)
     }
 
     @Test

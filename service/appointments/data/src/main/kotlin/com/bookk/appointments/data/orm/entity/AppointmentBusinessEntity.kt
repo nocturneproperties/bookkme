@@ -2,6 +2,7 @@ package com.bookk.appointments.data.orm.entity
 
 import com.bookk.appointments.data.orm.table.AppointmentBusinessTable
 import com.bookk.appointments.data.orm.table.DayOffsTable
+import com.bookk.appointments.data.orm.table.ExtraWorkDaysTable
 import com.bookk.appointments.data.orm.table.WorkingHoursTable
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.core.data.DecoratorUuidEntityClass
@@ -28,11 +29,13 @@ internal class AppointmentBusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var updatedAt by AppointmentBusinessTable.updatedAt
     val workingHours by WorkingHourEntity referrersOn WorkingHoursTable.businessId
     val dayOffs by DayOffEntity referrersOn DayOffsTable.businessId
+    val extraWorkDays by ExtraWorkDayEntity referrersOn ExtraWorkDaysTable.businessId
 
     fun schedule(): Schedule = Schedule(
         workingDays = workingDays.toWorkingDays(),
         workingHours = workingHours.toWorkingHours(),
         dayOffs = dayOffs.map { it.domain() },
+        extraWorkDays = extraWorkDays.toExtraWorkDays(),
     )
 
     fun domain(): BusinessSnapshot {
@@ -52,6 +55,7 @@ internal class AppointmentBusinessEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     private fun replaceSchedule(snapshot: BusinessSnapshot) {
         WorkingHourEntity.batchReplace(id.value, snapshot.schedule.workingHours())
         DayOffEntity.batchReplace(id.value, snapshot.schedule.dayOffs)
+        ExtraWorkDayEntity.batchReplace(id.value, snapshot.schedule.extraWorkDays)
     }
 
     companion object : DecoratorUuidEntityClass<AppointmentBusinessEntity>(AppointmentBusinessTable) {

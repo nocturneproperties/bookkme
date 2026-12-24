@@ -33,8 +33,14 @@ internal class ExportBusinessAppointmentsImpl(
     ): Result<AppointmentsBusinessDataExport> = transactionManager.transaction {
         AppointmentsBusinessDataExport(
             settings = settingsDataSource.get(businessId)?.toExport(),
-            appointments = appointmentDataSource.getAll(businessId).sortedBy { it.date }.map { it.toExport() },
-            pendingRequests = requestDataSource.getPending(businessId).sortedBy { it.date }.map { it.toExport() },
+            appointments = appointmentDataSource
+                .getAll(businessId)
+                .sortedBy { it.date }
+                .map { it.toExport() },
+            pendingRequests = requestDataSource
+                .getPending(businessId)
+                .sortedBy { it.date }
+                .map { it.toExport() },
         )
     }
 
@@ -72,18 +78,23 @@ internal class ExportBusinessAppointmentsImpl(
         createdAt = createdAt,
         requestedAt = requestedAt,
         resolvedAt = resolvedAt,
+        reference = reference,
     )
 
-    private fun AppointmentRequest.toExport() = RequestExport(
-        id = id,
-        start = date,
-        end = dateEnd,
-        services = services.map { it.toExport() },
-        employee = employee.toExport(),
-        client = client.toClientSnapshot().toExport(),
-        note = note.ifBlank { null },
-        createdAt = createdAt,
-    )
+    private fun AppointmentRequest.toExport(): RequestExport {
+        return RequestExport(
+            id = id,
+            start = date,
+            end = dateEnd,
+            services = services.map { it.toExport() },
+            employee = employee.toExport(),
+            client = client.toClientSnapshot().toExport(),
+            note = note.ifBlank { null },
+            createdAt = createdAt,
+            editedAt = editedAt,
+            reference = reference,
+        )
+    }
 
     private fun EmployeeSnapshot.toExport(): EmployeeExport {
         return EmployeeExport(id = id, name = fullName, erased = erased)

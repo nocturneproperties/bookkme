@@ -1,9 +1,11 @@
 package com.bookk.business.domain.impl.event
 
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.operation.DeleteBusiness
 import com.bookk.business.domain.api.business.operation.EndBusinessDemo
 import com.bookk.business.domain.api.business.operation.SeedDemoBusiness
 import com.bookk.business.domain.api.client.operation.RecordClientVisit
+import com.bookk.business.domain.api.employee.operation.UpdateEmployeeDeparture
 import com.bookk.business.domain.api.user.operation.DeleteUserBusinessData
 import com.bookk.business.domain.api.user.operation.SyncUserProfile
 import com.bookk.core.data.eventstreaming.EventHandler
@@ -22,6 +24,7 @@ internal class BusinessEventHandlerImpl(
     private val recordClientVisit: RecordClientVisit,
     private val endBusinessDemo: EndBusinessDemo,
     private val seedDemoBusiness: SeedDemoBusiness,
+    private val updateEmployeeDeparture: UpdateEmployeeDeparture,
 ) : EventHandler {
     override fun start(scope: CoroutineScope) {
         consumer
@@ -29,8 +32,19 @@ internal class BusinessEventHandlerImpl(
                 deleteBusiness(event.userId).getOrThrow()
                 deleteUserBusinessData(event.userId)
             }
+            .registerResultReceiver(
+                AuthEvent.AccountDeletionScheduled.TOPIC,
+            ) { event: AuthEvent.AccountDeletionScheduled ->
+                updateEmployeeDeparture(event.userId)
+            }
+            .registerResultReceiver(
+                AuthEvent.AccountDeletionCancelled.TOPIC,
+            ) { event: AuthEvent.AccountDeletionCancelled ->
+                updateEmployeeDeparture(event.userId)
+            }
             .registerResultReceiver(AuthEvent.DemoAccountCreated.TOPIC) { event: AuthEvent.DemoAccountCreated ->
-                seedDemoBusiness(event.userId, event.timeZoneId, event.language, event.businessKind)
+                val demo = BusinessDemo(event.startedAt, event.expiresAt, event.businessKind)
+                seedDemoBusiness(event.userId, event.timeZoneId, event.language, demo)
             }
             .registerResultReceiver(AuthEvent.DemoUpgraded.TOPIC) { event: AuthEvent.DemoUpgraded ->
                 endBusinessDemo(event.userId)

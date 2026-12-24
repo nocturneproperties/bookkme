@@ -38,6 +38,9 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     val createdAt by AppointmentRequestTable.createdAt
     var updatedAt by AppointmentRequestTable.updatedAt
     var resolvedAt by AppointmentRequestTable.resolvedAt
+    var employeeRemovedAt by AppointmentRequestTable.employeeRemovedAt
+    var editedAt by AppointmentRequestTable.editedAt
+    var reference by AppointmentRequestTable.reference
 
     fun domain(snapshot: DecryptedSnapshot): AppointmentRequest {
         val client = snapshot.client
@@ -68,6 +71,8 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             businessName = business.name,
             createdAt = createdAt,
             resolvedAt = resolvedAt,
+            editedAt = editedAt,
+            reference = reference,
         )
     }
 
@@ -104,6 +109,7 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             writeSnapshot(encrypted)
             status = AppointmentRequestStatus.PENDING
             declineReason = request.declineReason
+            reference = request.reference
         }
 
         fun findByIdAndUpdate(
@@ -112,6 +118,7 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         ) = findByIdAndUpdate(request.id) {
             it.initiatorUserId = request.initiatorUserId
             it.businessId = EntityID(request.businessId, table = AppointmentBusinessTable)
+            if (it.employeeId != request.employee.id) it.employeeRemovedAt = null
             it.employeeId = request.employee.id
             it.employeeUserId = request.employee.userId
             it.clientId = request.client.id
@@ -121,6 +128,7 @@ internal class AppointmentRequestEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             it.writeSnapshot(encrypted)
             it.status = request.status
             it.declineReason = request.declineReason
+            it.editedAt = request.editedAt
             it.updatedAt = Clock.System.now()
         }
 

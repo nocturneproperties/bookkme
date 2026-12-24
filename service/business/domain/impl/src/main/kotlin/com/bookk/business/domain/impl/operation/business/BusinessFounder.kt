@@ -1,8 +1,10 @@
 package com.bookk.business.domain.impl.operation.business
 
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.entity.BusinessPermissions
 import com.bookk.business.domain.api.employee.entity.Employee
+import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.BusinessLinkDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
@@ -23,6 +25,7 @@ internal class BusinessFounder(
             currencyCode = plan.currencyCode,
             timeZone = plan.timeZone,
             demo = plan.demo,
+            demoDetails = plan.demoDetails,
         )
         val ownerEmployee = employeeDataSource.createEmployee(ownerEmployeeOf(business, owner))
         if (plan.demo) assignDemoLink(business.id)
@@ -39,11 +42,13 @@ internal class BusinessFounder(
             email = owner.email,
             userId = owner.id,
             services = emptyList(),
-            schedule = business.schedule.workingWeek(),
+            schedule = business.schedule,
             createdAt = Clock.System.now(),
             permissions = BusinessPermissions.FULL,
             suspendedAt = null,
             label = null,
+            leavesAt = null,
+            scheduleFollowing = ScheduleFollowing.FULL,
         )
     }
 
@@ -67,4 +72,5 @@ internal class BusinessPlan(
     val currencyCode: String,
     val timeZone: TimeZone,
     val demo: Boolean,
+    val demoDetails: BusinessDemo?,
 )

@@ -19,7 +19,7 @@ secrets:
   firebase_key:
     external: true
   mariadb_users_init:
-    name: monolith-mariadb-users-init-v7
+    name: monolith-mariadb-users-init-v8
     file: ./db/users-init.sql
 
 configs:

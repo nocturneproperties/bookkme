@@ -54,6 +54,23 @@ employee booked for them.
 
 The employee can hold only one appointment at a time. `EmployeeBookings.requireFree` reads the employee's `SCHEDULED` appointments in the business, whoever booked them, around the slot widened by `inBetweenBreakInMinutes` on both sides, and rejects the booking with 422 `EMPLOYEE_BUSY` (300032) when one other than the booking itself is found. It runs after the settings lock, which serializes every booking of the business, so two bookings can't both take the same employee's time. Pending requests don't block anyone: several clients may request the same time, and once staff approve one, approving another answers `EMPLOYEE_BUSY`. The client's own other bookings are not checked: a client may take two services with two employees at once. `POST /api/appointments/slots` offers only starts that pass the same check.
 
+A booking that does not fit answers 422 with a `BookingServerError` body: `errorCode` and `message` keep
+fields 1 and 2 of `SimpleServerError`, so older apps still decode it. `EMPLOYEE_BUSY` adds `conflicts`, the start
+and end of every booking `requireFree` found, ordered by start, and `breakMinutes`, the break it kept around
+them, so the app can tell an overlap from a break that is too short. `BUSINESS_TIME_NOT_ALLOWED` and
+`EMPLOYEE_TIME_NOT_ALLOWED` add `workingHours`, the business's or the employee's working ranges on the
+booking's start date (`Schedule.workingTimeOn`), as times of day in the business time zone. Only times are
+sent, never the client, services or id of another booking.
+
+Every booking gets a booking reference, seven digits from 1000000 to 9999999, that the
+client and the business quote on the phone or in a dispute and that staff look up with
+`GET /api/appointments/reference/{businessId}/{reference}`. `BookingReferences.draw`
+picks random candidates and keeps the first that no appointment or request of the
+business has (`BookingReferenceDataSource.getTaken`, one query a round). It runs after
+the settings lock, which serializes every booking of the business, so two bookings
+can't take the same number; the unique indexes on `(business_id, reference)` back it
+up. The reference shows nothing about how many bookings the business has.
+
 ```mermaid
 flowchart TD
     Start([POST /api/appointments/instant body InstantAppointmentDraft]) --> Auth{JWT valid?}
@@ -89,17 +106,20 @@ flowchart TD
     Settings -- not found --> R404a([404 Error.NotFound])
     Settings -- found --> PastCheck{appointment.date < now?}
     PastCheck -- Yes --> R422b([422 DATE_IN_PAST 300012])
-    PastCheck -- No --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
+    PastCheck -- No --> Leaving{"context.employee.isGoneBy dateEnd - leavesAt set and before the end?"}
+    Leaving -- Yes --> R422lv([422 EMPLOYEE_LEAVING 300042])
+    Leaving -- No --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
     BizDay -- No --> R422bd([422 BUSINESS_DATE_NOT_ALLOWED 300003])
     BizDay -- Yes --> BizTime{business ranges cover date to dateEnd, past midnight joined?}
-    BizTime -- No --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002])
+    BizTime -- No --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002 + business workingHours of the date])
     BizTime -- Yes --> EmpDay{context.employee.schedule works on date, or inside its range running past midnight?}
     EmpDay -- No --> R422ed([422 EMPLOYEE_DATE_NOT_ALLOWED 300027])
     EmpDay -- Yes --> EmpTime{context.employee.schedule ranges cover date to dateEnd?}
-    EmpTime -- No --> R422et([422 EMPLOYEE_TIME_NOT_ALLOWED 300028])
+    EmpTime -- No --> R422et([422 EMPLOYEE_TIME_NOT_ALLOWED 300028 + employee workingHours of the date])
     EmpTime -- Yes --> EmployeeBusy{"EmployeeBookings.requireFree - AppointmentDataSource.getEmployeeBookings businessId employee.id date - break until dateEnd + break: any SCHEDULED appointment of the employee, whoever booked it, other than this booking?"}
-    EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
-    EmployeeBusy -- No --> Store[AppointmentDataSource.create appointment - createdAt = now, requestedAt null, base and final price = sum of the services]
+    EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032 + conflicts and breakMinutes])
+    EmployeeBusy -- No --> Reference["BookingReferences.draw businessId - random seven-digit candidates, BookingReferenceDataSource.getTaken across appointment and appointment_request of the business, first free one"]
+    Reference --> Store[AppointmentDataSource.create appointment - with the drawn reference - createdAt = now, requestedAt null, base and final price = sum of the services]
     Store --> Count["ClientAppointmentStatsDataSource.record created - adds one to the client's client_appointment_stats appointment_count, creating the row"]
     Count --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id dateEnd]
     Visit --> R200([200 Created Appointment - token stays spent])

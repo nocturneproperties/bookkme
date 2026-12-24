@@ -17,6 +17,7 @@ import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.BookingReferenceDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
@@ -39,6 +40,7 @@ internal class SeedDemoAppointmentsImpl(
     private val businessClient: BusinessClient,
     private val subscriptionDataSource: AppointmentSubscriptionDataSource,
     private val settingsDataSource: AppointmentSettingsDataSource,
+    referenceDataSource: BookingReferenceDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
     private val appointmentDataSource: AppointmentDataSource,
     private val statsDataSource: ClientAppointmentStatsDataSource,
@@ -49,6 +51,7 @@ internal class SeedDemoAppointmentsImpl(
 ) : SeedDemoAppointments {
 
     private val employeeBookings = EmployeeBookings(appointmentDataSource)
+    private val bookingReferences = BookingReferences(referenceDataSource)
 
     override suspend fun invoke(
         businessId: Uuid,
@@ -57,20 +60,30 @@ internal class SeedDemoAppointmentsImpl(
         serviceIds: List<Uuid>,
         clientIds: List<Uuid>,
     ): Result<Unit> = runSuspendCatching {
-        if (serviceIds.isEmpty() || clientIds.isEmpty()) return@runSuspendCatching
         val business = businessClient.getBusinessById(businessId).getOrElse { failure ->
             if (failure.isGone()) return@runSuspendCatching
             throw failure
         }
-        val contexts = clientIds.map { clientId ->
-            businessClient.getStaffBookingContext(businessId, employeeId, clientId, serviceIds).getOrThrow()
-        }
+        val contexts = getBookingContexts(businessId, employeeId, serviceIds, clientIds)
         transactionManager.transactionOrThrow {
             if (deletedUserDataSource.isDeletedForShare(ownerUserId)) return@transactionOrThrow
             if (settingsDataSource.get(businessId) != null) return@transactionOrThrow
             enableAppointments(business)
+            if (contexts.isEmpty()) return@transactionOrThrow
             val settings = requireNotNull(settingsDataSource.getForUpdate(businessId))
             seed(DemoSeed(business, settings, contexts), Clock.System.now())
+        }
+    }
+
+    private suspend fun getBookingContexts(
+        businessId: Uuid,
+        employeeId: Uuid,
+        serviceIds: List<Uuid>,
+        clientIds: List<Uuid>,
+    ): List<AppointmentBookingContext> {
+        if (serviceIds.isEmpty()) return emptyList()
+        return clientIds.map { clientId ->
+            businessClient.getStaffBookingContext(businessId, employeeId, clientId, serviceIds).getOrThrow()
         }
     }
 
@@ -101,7 +114,8 @@ internal class SeedDemoAppointmentsImpl(
         DemoBookingPlan.appointmentStarts(now, seed.timeZone).forEachIndexed { index, start ->
             val appointment = seed.appointment(index, start, now)
             if (isBookable(appointment, seed)) {
-                val created = appointmentDataSource.create(appointment)
+                val reference = bookingReferences.draw(appointment.businessId)
+                val created = appointmentDataSource.create(appointment.copy(reference = reference))
                 statsDataSource.record(AppointmentStatusChange.created(created))
                 eventProducer.send(
                     AppointmentEvent.ClientVisitBooked(
@@ -116,7 +130,7 @@ internal class SeedDemoAppointmentsImpl(
             .map { start -> seed.request(start, now) }
             .filter { isBookable(it, seed) }
             .take(SAMPLE_REQUESTS)
-            .forEach { requestDataSource.create(it) }
+            .forEach { requestDataSource.create(it.copy(reference = bookingReferences.draw(it.businessId))) }
     }
 
     private suspend fun isBookable(booking: AppointmentRepresentation, seed: DemoSeed): Boolean {
@@ -176,6 +190,7 @@ internal class SeedDemoAppointmentsImpl(
                 declineReason = "",
                 createdAt = now,
                 resolvedAt = null,
+                editedAt = null,
             )
         }
     }

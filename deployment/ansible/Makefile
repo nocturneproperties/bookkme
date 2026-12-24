@@ -5,7 +5,7 @@ ANSIBLE_PYTHON := $(shell head -1 "$$(command -v ansible)" | sed 's/^\#!//')
 TAGS_ARG := $(if $(tags),--tags $(tags))
 BACKUPS := backups
 
-.PHONY: check bootstrap infra deploy deploy-check deploy-site deploy-site-check deploy-webapp deploy-webapp-check fetch-backups restore-drill migration-rehearsal vault-import vault-update vault-edit vault-view syntax lint
+.PHONY: check bootstrap infra deploy deploy-check deploy-site deploy-site-check deploy-webapp deploy-webapp-check fetch-backups restore-drill migration-rehearsal vault-import vault-update vault-edit vault-view account-recovery announce-recovery announce-recovery-check syntax lint
 
 check:
 	ansible-playbook playbooks/site.yml --check --diff $(TAGS_ARG)
@@ -63,12 +63,22 @@ vault-edit:
 vault-view:
 	ansible-vault view $(VAULT)
 
+account-recovery:
+	@ansible-vault view $(VAULT) | $(ANSIBLE_PYTHON) scripts/account-recovery-sql.py $(if $(hours),--hours $(hours))
+
+announce-recovery:
+	ansible-playbook playbooks/announce-recovery.yml
+
+announce-recovery-check:
+	ansible-playbook playbooks/announce-recovery.yml --check
+
 syntax:
 	ansible-playbook playbooks/site.yml --syntax-check
 	ansible-playbook playbooks/deploy.yml --syntax-check
 	ansible-playbook playbooks/deploy-site.yml --syntax-check
 	ansible-playbook playbooks/deploy-webapp.yml --syntax-check
 	ansible-playbook playbooks/fetch-backups.yml --syntax-check
+	ansible-playbook playbooks/announce-recovery.yml --syntax-check
 
 lint:
 	ansible-lint playbooks roles

@@ -149,7 +149,7 @@ internal class SnapshotCipher(
         return encryptEmployeeName(employee)
     }
 
-    private suspend fun encryptEmployeeName(employee: EmployeeSnapshot): ByteArray? {
+    suspend fun encryptEmployeeName(employee: EmployeeSnapshot): ByteArray? {
         if (employee.userId == Uuid.NIL) return null
         return subjectKeys.encryptor(employee.userId)?.encryptText(employee.fullName)
     }

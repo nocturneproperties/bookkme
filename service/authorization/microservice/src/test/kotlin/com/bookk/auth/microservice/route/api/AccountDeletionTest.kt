@@ -1,8 +1,6 @@
 package com.bookk.auth.microservice.route.api
 
-import com.bookk.auth.domain.api.delete_account.entity.AccountDeletionStatus
 import com.bookk.auth.domain.api.delete_account.operation.CancelAccountDeletion
-import com.bookk.auth.domain.api.delete_account.operation.GetAccountDeletion
 import com.bookk.auth.microservice.route.AuthRouting
 import com.bookk.core.service.test.createTestClient
 import com.bookk.core.service.test.routeTest
@@ -11,6 +9,8 @@ import com.bookk.core.test.given
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import com.bookk.server.auth.client.AppPrincipal
+import com.bookk.server.auth.client.deletion.AccountDeletionStatus
+import com.bookk.server.auth.client.deletion.GetAccountDeletion
 import io.ktor.client.call.body
 import io.ktor.client.plugins.resources.delete
 import io.ktor.client.plugins.resources.get

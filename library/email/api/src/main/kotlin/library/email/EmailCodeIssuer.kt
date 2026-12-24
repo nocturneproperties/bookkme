@@ -9,4 +9,6 @@ interface EmailCodeIssuer {
         ownerId: Uuid,
         render: (code: String) -> EmailContent,
     ): Result<EmailVerificationStarted>
+
+    suspend fun prepare(email: String, purpose: String): Result<PreparedEmailCode>
 }

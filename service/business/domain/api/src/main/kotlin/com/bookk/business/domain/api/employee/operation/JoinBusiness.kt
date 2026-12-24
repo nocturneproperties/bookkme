@@ -41,5 +41,13 @@ interface JoinBusiness {
                 message = "Business already has the maximum number of employees",
             ),
             Error
+
+        class AccountDeletionScheduled :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_JOIN_ACCOUNT_DELETION_SCHEDULED,
+                message = "Cannot join a business while the account is scheduled for deletion",
+            ),
+            Error
     }
 }

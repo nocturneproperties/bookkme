@@ -60,11 +60,17 @@ internal class ServiceDataSourceImpl : DataSource(), ServiceDataSource {
     }
 
     override suspend fun countServices(businessId: Uuid): Long = dbQuery {
-        ServiceTable.selectAll().where { ServiceTable.businessId eq businessId }.count()
+        ServiceTable
+            .selectAll()
+            .where { ServiceTable.businessId eq businessId }
+            .count()
     }
 
     override suspend fun countServiceGroups(businessId: Uuid): Long = dbQuery {
-        ServiceGroupTable.selectAll().where { ServiceGroupTable.businessId eq businessId }.count()
+        ServiceGroupTable
+            .selectAll()
+            .where { ServiceGroupTable.businessId eq businessId }
+            .count()
     }
 
     override suspend fun hasServices(businessId: Uuid): Boolean = dbQuery {

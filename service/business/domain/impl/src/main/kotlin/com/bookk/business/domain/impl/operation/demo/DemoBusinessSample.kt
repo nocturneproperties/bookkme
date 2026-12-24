@@ -22,7 +22,7 @@ internal object DemoBusinessSample {
                     services = group.services.map { SampleService(it.name.of(language), it.duration, it.priceInEuro) },
                 )
             },
-            clients = clientsOf(language),
+            clients = if (kind == DemoBusinessKind.EMPTY) emptyList() else clientsOf(language),
         )
     }
 
@@ -33,6 +33,7 @@ internal object DemoBusinessSample {
             DemoBusinessKind.FITNESS -> fitness
             DemoBusinessKind.TUTORING -> tutoring
             DemoBusinessKind.HEALTH -> health
+            DemoBusinessKind.EMPTY -> empty
         }
     }
 
@@ -51,6 +52,11 @@ internal object DemoBusinessSample {
             Language.PL -> polishClients
         }
     }
+
+    private val empty = KindTemplate(
+        name = Text("My Business", uk = "Мій бізнес", pl = "Moja firma"),
+        groups = emptyList(),
+    )
 
     private val general = KindTemplate(
         name = Text("Sample Studio", uk = "Зразкова студія", pl = "Przykładowe Studio"),

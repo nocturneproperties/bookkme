@@ -74,6 +74,12 @@ internal class NotificationEventHandler(
             ) { event: AuthEvent.AccountDeletionCancelled ->
                 sendNotification(event.userId, event.notification)
             }
+            .registerResultReceiver(AuthEvent.AccountRecoveryOpened.TOPIC) { event: AuthEvent.AccountRecoveryOpened ->
+                sendNotification(event.userId, event.notification)
+            }
+            .registerResultReceiver(AuthEvent.AccountRecovered.TOPIC) { event: AuthEvent.AccountRecovered ->
+                sendNotification(event.userId, event.notification)
+            }
             .registerResultReceiver(UserEvent.DataExportReady.TOPIC) { event: UserEvent.DataExportReady ->
                 sendNotification(event.userId, event.notification)
             }
@@ -95,6 +101,9 @@ internal class NotificationEventHandler(
             .registerResultReceiver(AppointmentEvent.RequestRejected.TOPIC) { event: AppointmentEvent.RequestRejected ->
                 notifyClient(event.clientUserId, event.notification)
             }
+            .registerResultReceiver(AppointmentEvent.RequestUpdated.TOPIC) { event: AppointmentEvent.RequestUpdated ->
+                sendNotification(event.clientUserId, event.notification)
+            }
             .registerResultReceiver(AppointmentEvent.Cancelled.TOPIC) { event: AppointmentEvent.Cancelled ->
                 notifyClient(event.clientUserId, event.notification)
             }
@@ -102,6 +111,17 @@ internal class NotificationEventHandler(
                 AppointmentEvent.CancelledForDeletedClient.TOPIC,
             ) { event: AppointmentEvent.CancelledForDeletedClient ->
                 sendNotification(event.employeeUserId, event.notification)
+            }
+            .registerResultReceiver(
+                AppointmentEvent.LeftWithoutEmployee.TOPIC,
+            ) { event: AppointmentEvent.LeftWithoutEmployee ->
+                sendNotification(event.recipientUserId, event.notification)
+            }
+            .registerResultReceiver(AppointmentEvent.Reassigned.TOPIC) { event: AppointmentEvent.Reassigned ->
+                sendNotification(event.recipientUserId, event.notification)
+            }
+            .registerResultReceiver(AppointmentEvent.Changed.TOPIC) { event: AppointmentEvent.Changed ->
+                sendNotification(event.clientUserId, event.notification)
             }
             .registerResultReceiver(AppointmentEvent.Reminder.TOPIC) { event: AppointmentEvent.Reminder ->
                 sendNotification(event.clientUserId, event.notification)
@@ -121,6 +141,12 @@ internal class NotificationEventHandler(
             ) { event: BusinessEvent.EmployeeInvitationRedeemed ->
                 sendNotification(event.inviterUserId, event.notification)
             }
+            .registerResultReceiver(BusinessEvent.EmployeeLeaving.TOPIC) { event: BusinessEvent.EmployeeLeaving ->
+                sendNotification(event.recipientUserId, event.notification)
+            }
+            .registerResultReceiver(BusinessEvent.EmployeeStaying.TOPIC) { event: BusinessEvent.EmployeeStaying ->
+                sendNotification(event.recipientUserId, event.notification)
+            }
             .start(scope)
     }
 
@@ -128,6 +154,7 @@ internal class NotificationEventHandler(
         return listOfNotNull(Target.Email(email), telegramUserId?.let(Target::Telegram))
     }
 
-    private suspend fun notifyClient(clientUserId: Uuid?, notification: NotificationParameters): Result<Unit> =
-        clientUserId?.let { sendNotification(it, notification) } ?: Result.success(Unit)
+    private suspend fun notifyClient(clientUserId: Uuid?, notification: NotificationParameters): Result<Unit> {
+        return clientUserId?.let { sendNotification(it, notification) } ?: Result.success(Unit)
+    }
 }

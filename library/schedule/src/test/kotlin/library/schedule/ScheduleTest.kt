@@ -5,6 +5,7 @@ import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -94,5 +95,56 @@ internal class ScheduleTest {
 
         then()
         assertEquals(activeDays, restored)
+    }
+
+    @Test
+    fun `should be the same schedule when only the order of work hours and day offs differs`() = runUnitTest {
+        given()
+        val morning = WorkHour(LocalTime(9, 0), LocalTime(12, 0))
+        val evening = WorkHour(LocalTime(14, 0), LocalTime(18, 0))
+        val newYear = DayOffRange(LocalDate(2027, 1, 1), LocalDate(2027, 1, 2))
+        val summer = DayOffRange(LocalDate(2027, 7, 1), LocalDate(2027, 7, 14))
+        val stored = Schedule(
+            workingDays = listOf(DayOfWeek.MONDAY),
+            workingHours = mapOf(DayOfWeek.MONDAY to listOf(morning, evening)),
+            dayOffs = listOf(newYear, summer),
+        )
+        val requested = Schedule(
+            workingDays = listOf(DayOfWeek.MONDAY),
+            workingHours = mapOf(DayOfWeek.MONDAY to listOf(evening, morning)),
+            dayOffs = listOf(summer, newYear),
+        )
+
+        whenn()
+        val same = stored.sameAs(requested)
+
+        then()
+        assertTrue(same)
+    }
+
+    @Test
+    fun `should not be the same schedule when a day off differs`() = runUnitTest {
+        given()
+        val stored = Schedule().copy(dayOffs = listOf(DayOffRange(LocalDate(2027, 1, 1), LocalDate(2027, 1, 2))))
+        val requested = stored.copy(dayOffs = listOf(DayOffRange(LocalDate(2027, 1, 1), LocalDate(2027, 1, 3))))
+
+        whenn()
+        val same = stored.sameAs(requested)
+
+        then()
+        assertFalse(same)
+    }
+
+    @Test
+    fun `should not be the same schedule when a day is active in one only`() = runUnitTest {
+        given()
+        val stored = Schedule()
+        val requested = Schedule(days = stored.days + (DayOfWeek.SUNDAY to DayOfWeekSchedule.default(DayOfWeek.MONDAY)))
+
+        whenn()
+        val same = stored.sameAs(requested)
+
+        then()
+        assertFalse(same)
     }
 }

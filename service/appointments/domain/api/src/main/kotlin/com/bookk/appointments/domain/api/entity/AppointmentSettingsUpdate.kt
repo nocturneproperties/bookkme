@@ -12,6 +12,8 @@ data class AppointmentSettingsUpdate(
     @ProtoNumber(4) val appointmentNote: String,
     @ProtoNumber(5) val automaticCompletion: Boolean?,
     @ProtoNumber(6) val clientReminders: ClientReminders?,
+    @ProtoNumber(7) val onlineBookingPaused: Boolean?,
+    @ProtoNumber(8) val maxBookingDaysAhead: Int?,
 ) {
     companion object {
         fun stub(
@@ -21,6 +23,8 @@ data class AppointmentSettingsUpdate(
             appointmentNote: String = "",
             automaticCompletion: Boolean? = null,
             clientReminders: ClientReminders? = null,
+            onlineBookingPaused: Boolean? = null,
+            maxBookingDaysAhead: Int? = null,
         ): AppointmentSettingsUpdate {
             return AppointmentSettingsUpdate(
                 businessId = businessId,
@@ -29,7 +33,14 @@ data class AppointmentSettingsUpdate(
                 appointmentNote = appointmentNote,
                 automaticCompletion = automaticCompletion,
                 clientReminders = clientReminders,
+                onlineBookingPaused = onlineBookingPaused,
+                maxBookingDaysAhead = maxBookingDaysAhead,
             )
         }
+    }
+
+    fun isMaxBookingDaysAheadValid(): Boolean {
+        val limit = maxBookingDaysAhead ?: return true
+        return limit in AppointmentSettings.MIN_BOOKING_DAYS_AHEAD..AppointmentSettings.MAX_BOOKING_DAYS_AHEAD
     }
 }

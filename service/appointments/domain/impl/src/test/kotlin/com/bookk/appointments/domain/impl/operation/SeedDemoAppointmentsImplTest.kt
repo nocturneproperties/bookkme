@@ -7,12 +7,14 @@ import com.bookk.appointments.domain.api.entity.AppointmentSettings
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
+import com.bookk.appointments.domain.api.entity.BookingReference
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.BookingReferenceDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
@@ -52,6 +54,7 @@ internal class SeedDemoAppointmentsImplTest {
         val businessClient = mockk<BusinessClient>()
         val subscriptionDataSource = mockk<AppointmentSubscriptionDataSource>(relaxUnitFun = true)
         val settingsDataSource = mockk<AppointmentSettingsDataSource>()
+        val referenceDataSource = mockk<BookingReferenceDataSource>()
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>(relaxUnitFun = true)
         val appointmentDataSource = mockk<AppointmentDataSource>()
         val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
@@ -63,6 +66,7 @@ internal class SeedDemoAppointmentsImplTest {
             businessClient,
             subscriptionDataSource,
             settingsDataSource,
+            referenceDataSource,
             appointmentPermissionDataSource,
             appointmentDataSource,
             statsDataSource,
@@ -99,6 +103,13 @@ internal class SeedDemoAppointmentsImplTest {
             coEvery { appointmentDataSource.getEmployeeBookings(any(), any(), any()) } returns emptyList()
             coEvery { appointmentDataSource.create(any<Appointment>()) } answers { recordAppointment(firstArg()) }
             coEvery { requestDataSource.create(any()) } answers { recordRequest(firstArg()) }
+            coEvery { referenceDataSource.getTaken(business.id, any()) } answers {
+                secondArg<Collection<Int>>().filter { it in storedReferences() }.toSet()
+            }
+        }
+
+        fun storedReferences(): Set<Int> {
+            return (createdAppointments.map { it.reference } + createdRequests.map { it.reference }).toSet()
         }
 
         fun recordAppointment(appointment: Appointment): Appointment {
@@ -159,6 +170,21 @@ internal class SeedDemoAppointmentsImplTest {
         assertTrue(days.none { it == DayOfWeek.SATURDAY || it == DayOfWeek.SUNDAY }) { days.toString() }
         assertTrue(fixture.createdAppointments.all { it.status == AppointmentStatus.SCHEDULED })
         assertTrue(fixture.createdAppointments.all { it.employee.id == fixture.employee.id })
+    }
+
+    @Test
+    fun `should number every sample appointment and request with its own reference`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        fixture.seed()
+
+        then()
+        val references = fixture.createdAppointments.map { it.reference } + fixture.createdRequests.map { it.reference }
+        assertTrue(fixture.createdRequests.isNotEmpty())
+        assertTrue(references.all { BookingReference.isValid(it) }) { references.toString() }
+        assertEquals(references.size, references.toSet().size)
     }
 
     @Test
@@ -281,16 +307,26 @@ internal class SeedDemoAppointmentsImplTest {
     }
 
     @Test
-    fun `should do nothing for a seed without services or clients`() = runUnitTest {
+    fun `should only enable appointments for a demo business without services or clients`() = runUnitTest {
         given()
         val fixture = SutFixture()
 
         whenn()
-        val result = fixture.sut(fixture.business.id, Uuid.random(), Uuid.random(), emptyList(), emptyList())
+        val result = fixture.sut(
+            fixture.business.id,
+            fixture.business.ownerUserId,
+            fixture.employee.id,
+            emptyList(),
+            emptyList(),
+        )
 
         then()
         assertTrue(result.isSuccess) { result.toString() }
-        coVerify(exactly = 0) { fixture.businessClient.getBusinessById(any()) }
+        coVerify(exactly = 1) { fixture.subscriptionDataSource.attachBusiness(match { it.id == fixture.business.id }) }
+        coVerify(exactly = 1) { fixture.settingsDataSource.create(match { it.businessId == fixture.business.id }) }
+        coVerify(exactly = 0) { fixture.businessClient.getStaffBookingContext(any(), any(), any(), any()) }
+        assertTrue(fixture.createdAppointments.isEmpty())
+        assertTrue(fixture.createdRequests.isEmpty())
     }
 
     @Test

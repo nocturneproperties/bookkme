@@ -5,6 +5,7 @@ import com.bookk.core.domain.entity.DemoBusinessKind
 import com.bookk.core.domain.entity.Language
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -71,6 +72,35 @@ interface AuthEvent : EventStreaming.Event<String> {
     }
 
     @Serializable
+    data class AccountRecovered(
+        @ProtoNumber(1) val userId: Uuid,
+        @ProtoNumber(2) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AuthEvent {
+        @ProtoNumber(3)
+        override val topic: String = TOPIC
+        override val partitionKey: String get() = userId.toString()
+
+        companion object {
+            const val TOPIC = "auth.account_recovered"
+        }
+    }
+
+    @Serializable
+    data class AccountRecoveryOpened(
+        @ProtoNumber(1) val userId: Uuid,
+        @ProtoNumber(2) val allowedUntil: Instant,
+        @ProtoNumber(3) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AuthEvent {
+        @ProtoNumber(4)
+        override val topic: String = TOPIC
+        override val partitionKey: String get() = userId.toString()
+
+        companion object {
+            const val TOPIC = "auth.account_recovery_opened"
+        }
+    }
+
+    @Serializable
     data class DemoAccountCreated(
         @ProtoNumber(1) val userId: Uuid,
         @ProtoNumber(2) val expiresAt: Instant,
@@ -78,6 +108,7 @@ interface AuthEvent : EventStreaming.Event<String> {
         @ProtoNumber(4) val language: Language,
         @ProtoNumber(5) override val idempotencyKey: String = Uuid.random().toString(),
         @ProtoNumber(7) val businessKind: DemoBusinessKind = DemoBusinessKind.GENERAL,
+        @ProtoNumber(8) val startedAt: Instant = expiresAt - LENGTH_WHEN_START_IS_MISSING,
     ) : AuthEvent {
         @ProtoNumber(6)
         override val topic: String = TOPIC
@@ -85,6 +116,7 @@ interface AuthEvent : EventStreaming.Event<String> {
 
         companion object {
             const val TOPIC = "auth.demo_account_created"
+            private val LENGTH_WHEN_START_IS_MISSING = 14.days
         }
     }
 

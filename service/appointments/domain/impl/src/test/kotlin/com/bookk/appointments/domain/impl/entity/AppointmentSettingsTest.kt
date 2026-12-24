@@ -12,8 +12,10 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -23,8 +25,13 @@ import kotlin.time.Instant
 internal class AppointmentSettingsTest {
 
     private val monday = LocalDate(2026, 6, 22)
+    private val sunday = LocalDate(2026, 6, 28)
+    private val sundayShift = ExtraWorkDay(sunday, listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0))))
 
-    private fun weekdaySchedule(dayOffs: List<DayOffRange> = emptyList()): Schedule {
+    private fun weekdaySchedule(
+        dayOffs: List<DayOffRange> = emptyList(),
+        extraWorkDays: List<ExtraWorkDay> = emptyList(),
+    ): Schedule {
         val weekdays = listOf(
             DayOfWeek.MONDAY,
             DayOfWeek.TUESDAY,
@@ -36,6 +43,7 @@ internal class AppointmentSettingsTest {
             workingDays = weekdays,
             workingHours = weekdays.associateWith { listOf(WorkHour.NINE_TO_FIVE) },
             dayOffs = dayOffs,
+            extraWorkDays = extraWorkDays,
         )
     }
 
@@ -68,6 +76,57 @@ internal class AppointmentSettingsTest {
 
         then()
         assertTrue(bookable)
+    }
+
+    @Test
+    fun `should accept a slot on an extra working day of both the business and the employee`() = runUnitTest {
+        given()
+        val settings = settingsWith(weekdaySchedule(extraWorkDays = listOf(sundayShift)))
+        val employeeSchedule = weekdaySchedule(extraWorkDays = listOf(sundayShift))
+
+        whenn()
+        val rejection = settings.rejectionOf(settings.at(sunday, 10), settings.at(sunday, 11), employeeSchedule)
+
+        then()
+        assertNull(rejection)
+    }
+
+    @Test
+    fun `should reject with employee date error on an extra working day of the business only`() = runUnitTest {
+        given()
+        val settings = settingsWith(weekdaySchedule(extraWorkDays = listOf(sundayShift)))
+
+        whenn()
+        val rejection = settings.rejectionOf(settings.at(sunday, 10), settings.at(sunday, 11), weekdaySchedule())
+
+        then()
+        assertTrue(rejection is BookingScheduleError.EmployeeDateNotAllowed)
+    }
+
+    @Test
+    fun `should reject with business date error on an extra working day of the employee only`() = runUnitTest {
+        given()
+        val settings = settingsWith(weekdaySchedule())
+        val employeeSchedule = weekdaySchedule(extraWorkDays = listOf(sundayShift))
+
+        whenn()
+        val rejection = settings.rejectionOf(settings.at(sunday, 10), settings.at(sunday, 11), employeeSchedule)
+
+        then()
+        assertTrue(rejection is BookingScheduleError.BusinessDateNotAllowed)
+    }
+
+    @Test
+    fun `should reject with business time error outside the hours of an extra working day`() = runUnitTest {
+        given()
+        val settings = settingsWith(weekdaySchedule(extraWorkDays = listOf(sundayShift)))
+        val employeeSchedule = weekdaySchedule(extraWorkDays = listOf(sundayShift))
+
+        whenn()
+        val rejection = settings.rejectionOf(settings.at(sunday, 13), settings.at(sunday, 15), employeeSchedule)
+
+        then()
+        assertTrue(rejection is BookingScheduleError.BusinessTimeNotAllowed)
     }
 
     @Test
@@ -403,5 +462,56 @@ internal class AppointmentSettingsTest {
 
         then()
         assertNull(error)
+    }
+
+    @Test
+    fun `should list the business working hours of the requested date in the business time error`() = runUnitTest {
+        given()
+        val ranges = listOf(WorkHour(LocalTime(9, 0), LocalTime(12, 0)), WorkHour(LocalTime(13, 0), LocalTime(17, 0)))
+        val settings = settingsWith(mondaySchedule(ranges))
+
+        whenn()
+        val error = settings.rejectionOf(settings.at(monday, 11), settings.at(monday, 14), null)
+
+        then()
+        assertEquals(ranges, (error as BookingScheduleError.BusinessTimeNotAllowed).workingHours)
+    }
+
+    @Test
+    fun `should list the hours of an extra working day in the business time error`() = runUnitTest {
+        given()
+        val settings = settingsWith(weekdaySchedule(extraWorkDays = listOf(sundayShift)))
+
+        whenn()
+        val error = settings.rejectionOf(settings.at(sunday, 13), settings.at(sunday, 15), null)
+
+        then()
+        assertEquals(sundayShift.workingTime, (error as BookingScheduleError.BusinessTimeNotAllowed).workingHours)
+    }
+
+    @Test
+    fun `should list no hours in the business time error when the business has no hours that day`() = runUnitTest {
+        given()
+        val settings = settingsWith(mondaySchedule(emptyList()))
+
+        whenn()
+        val error = settings.rejectionOf(settings.at(monday, 10), settings.at(monday, 11), null)
+
+        then()
+        assertEquals(emptyList<WorkHour>(), (error as BookingScheduleError.BusinessTimeNotAllowed).workingHours)
+    }
+
+    @Test
+    fun `should list the employee working hours of the requested date in the employee time error`() = runUnitTest {
+        given()
+        val settings = settingsWith(mondaySchedule(listOf(WorkHour.NINE_TO_FIVE)))
+        val employeeHours = listOf(WorkHour(LocalTime(12, 0), LocalTime(17, 0)))
+        val employeeSchedule = mondaySchedule(employeeHours)
+
+        whenn()
+        val error = settings.rejectionOf(settings.at(monday, 10), settings.at(monday, 11), employeeSchedule)
+
+        then()
+        assertEquals(employeeHours, (error as BookingScheduleError.EmployeeTimeNotAllowed).workingHours)
     }
 }

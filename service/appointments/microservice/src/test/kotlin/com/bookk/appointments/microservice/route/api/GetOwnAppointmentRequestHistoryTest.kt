@@ -92,19 +92,23 @@ internal class GetOwnAppointmentRequestHistoryTest {
     }
 
     @Test
-    fun `should pass the period and statuses from the query string`() = routeTest {
+    fun `should pass the period, statuses and reference from the query string`() = routeTest {
         given()
         val useCase: GetOwnAppointmentRequestHistory = mockk()
         val userId = Uuid.random()
         val statuses = listOf(AppointmentRequestStatus.DECLINED, AppointmentRequestStatus.CANCELLED)
-        val filter = OwnAppointmentRequestFilter(period = BookingPeriod.PAST, statuses = statuses.toSet())
+        val filter = OwnAppointmentRequestFilter(
+            period = BookingPeriod.PAST,
+            statuses = statuses.toSet(),
+            reference = 4_829_137,
+        )
         coEvery { useCase.invoke(userId, filter, null, null) } returns
             Result.success(AppointmentRequestPage(emptyList(), nextCursor = null))
         serve(useCase, userId)
 
         whenn()
         val response = createTestClient().get(
-            Api.Appointment.OwnRequestHistory(period = BookingPeriod.PAST, status = statuses),
+            Api.Appointment.OwnRequestHistory(period = BookingPeriod.PAST, status = statuses, reference = 4_829_137),
         )
 
         then()

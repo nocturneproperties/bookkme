@@ -209,4 +209,22 @@ internal class GetAvailableSlotsTest {
             response.body<SimpleServerError>().errorCode,
         )
     }
+
+    @Test
+    fun `should answer ONLINE_BOOKING_PAUSED while the business has paused online booking`() = routeTest {
+        given()
+        val useCase = respondingWith(Result.failure(GetAvailableSlots.Error.OnlineBookingPaused()))
+        setupApplication(
+            extension = authenticated,
+            diModule = module { single { useCase } },
+            routeUnderTest = { clientBookings() },
+        )
+
+        whenn()
+        val response = createTestClient().post(Api.Appointment.Slots()) { setBody(request) }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(AppointmentErrorCodes.ONLINE_BOOKING_PAUSED, response.body<SimpleServerError>().errorCode)
+    }
 }

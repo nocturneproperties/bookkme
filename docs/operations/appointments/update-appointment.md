@@ -43,6 +43,26 @@ date is in the past. A changed time or employee must use a future date. Other st
 no-show](mark-appointment-no-show.md), or the `MarkAppointmentsCompleted`
 job. The response is the stored appointment, not an echo of the body.
 
+Giving the appointment to another employee clears its `employee_removed_at` mark (set when the previous
+employee's account was erased), so it is completed automatically and reminded about again, and tells the
+people it concerns with one `AppointmentEvent.Reassigned` each (`recipientUserId`, `role`): the client, when they have an account, that
+another specialist now has it, the new employee that they have a new appointment, and the previous
+employee, unless their account was erased, that it went to someone else. Whoever made the change is not
+told, so an employee who takes an appointment themselves gets no notice. When nobody is left
+to tell, no event is sent.
+
+An edit that keeps the employee but gives an upcoming appointment (`Appointment.isUpcoming`: still
+`SCHEDULED` and not started) a new start or other services (`Appointment.servicesDifferFrom`, the
+same services in another order are no change) tells the client with one `AppointmentEvent.Changed`:
+the new start and end, the previous start, whether the services changed, and the service names. It is
+sent only when the client has an account and did not make the change themselves. A note-only edit,
+and any edit of a started, completed or no-show appointment, tells nobody. When the employee changes
+too, the client's `Reassigned` already carries the new time, so no `Changed` is sent and the client
+gets one notice. Reminders need nothing: a sent reminder is recorded for the start it was sent for,
+so a moved appointment is reminded about again for its new start.
+
+The business name and time zone come from `AppointmentSubscriptionDataSource.getBusinessSnapshot`, a plain read after both locks, done only when one of these events is sent; a business that is no longer known answers 404 and nothing is written.
+
 It runs in two transactions, so that no lock is held during the call to
 business and the booking transaction still takes its locks before its first
 plain read:
@@ -87,6 +107,14 @@ validation has passed.
 
 The employee can hold only one appointment at a time. `EmployeeBookings.requireFree` reads the employee's `SCHEDULED` appointments in the business, whoever booked them, around the slot widened by `inBetweenBreakInMinutes` on both sides, and rejects the booking with 422 `EMPLOYEE_BUSY` (300032) when one other than the booking itself is found. It runs after the settings lock, which serializes every booking of the business, so two bookings can't both take the same employee's time. Pending requests don't block anyone: several clients may request the same time, and once staff approve one, approving another answers `EMPLOYEE_BUSY`. The client's own other bookings are not checked: a client may take two services with two employees at once. `POST /api/appointments/slots` offers only starts that pass the same check. The check runs only when the employee, start or end changes, so editing the note of an appointment next to another one still works.
 
+A booking that does not fit answers 422 with a `BookingServerError` body: `errorCode` and `message` keep
+fields 1 and 2 of `SimpleServerError`, so older apps still decode it. `EMPLOYEE_BUSY` adds `conflicts`, the start
+and end of every booking `requireFree` found, ordered by start, and `breakMinutes`, the break it kept around
+them, so the app can tell an overlap from a break that is too short. `BUSINESS_TIME_NOT_ALLOWED` and
+`EMPLOYEE_TIME_NOT_ALLOWED` add `workingHours`, the business's or the employee's working ranges on the
+booking's start date (`Schedule.workingTimeOn`), as times of day in the business time zone. Only times are
+sent, never the client, services or id of another booking.
+
 ```mermaid
 flowchart TD
     Start([PUT /api/appointments/id]) --> PathCheck{path id == body.id?}
@@ -128,29 +156,43 @@ flowchart TD
     Same -- Yes, check again --> Check
     Past -- No, in transaction 2 --> Booking{update.reschedules locked or locked status SCHEDULED?}
     Booking -- No --> Reopen
-    Booking -- Yes --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
+    Booking -- Yes --> Leaving{"resolved employee.isGoneBy dateEnd - leavesAt set and before the end?"}
+    Leaving -- Yes --> R422lv([422 EMPLOYEE_LEAVING 300042])
+    Leaving -- No --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
     BizDay -- No --> R422bd([422 BUSINESS_DATE_NOT_ALLOWED 300003])
     BizDay -- Yes --> BizTime{business ranges cover date to dateEnd, past midnight joined?}
-    BizTime -- No --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002])
+    BizTime -- No --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002 + business workingHours of the date])
     BizTime -- Yes --> EmpKnown{employee schedule resolved - the slot moves and the employee still exists?}
     EmpKnown -- No --> SlotMoved
     EmpKnown -- Yes --> EmpDay{employee.schedule works on date, or inside its range running past midnight?}
     EmpDay -- No --> R422ed([422 EMPLOYEE_DATE_NOT_ALLOWED 300027])
     EmpDay -- Yes --> EmpTime{employee.schedule ranges cover date to dateEnd?}
-    EmpTime -- No --> R422et([422 EMPLOYEE_TIME_NOT_ALLOWED 300028])
+    EmpTime -- No --> R422et([422 EMPLOYEE_TIME_NOT_ALLOWED 300028 + employee workingHours of the date])
     EmpTime -- Yes --> SlotMoved{employee, date or dateEnd differ from the locked appointment?}
     SlotMoved -- No --> Reopen
     SlotMoved -- Yes --> EmployeeBusy{"EmployeeBookings.requireFree - AppointmentDataSource.getEmployeeBookings businessId employee.id date - break until dateEnd + break: any SCHEDULED appointment of the employee, whoever booked it, other than this booking?"}
-    EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
+    EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032 + conflicts and breakMinutes])
     EmployeeBusy -- No --> Reopen{update.reschedules locked?}
     Reopen -- Yes --> Reopened[AppointmentDataSource.reopen id - SCHEDULED, completedBy and resolvedAt null, checkout adjustment deleted, final_price_unscaled back to base_price_unscaled]
-    Reopened --> Rewrite[AppointmentDataSource.update rescheduled - replaces services and base_price_unscaled, final price stays the adjusted one if any, never status, checkout, createdAt or requestedAt]
+    Reopened --> Rewrite[AppointmentDataSource.update rescheduled - replaces services and base_price_unscaled, final price stays the adjusted one if any, employee_removed_at cleared when the employee changes, never status, checkout, createdAt or requestedAt]
     Rewrite --> Count["ClientAppointmentStatsDataSource.record locked status to SCHEDULED - a no-show taken off the client's client_appointment_stats"]
     Count --> Visit
-    Reopen -- No --> Write[AppointmentDataSource.update rescheduled - replaces services and base_price_unscaled, final price stays the adjusted one if any, never status, checkout, createdAt or requestedAt]
+    Reopen -- No --> Write[AppointmentDataSource.update rescheduled - replaces services and base_price_unscaled, final price stays the adjusted one if any, employee_removed_at cleared when the employee changes, never status, checkout, createdAt or requestedAt]
     Write --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id rescheduled dateEnd]
-    Visit --> R200([200 Stored Appointment])
+    Visit --> Moved{stored employee.id differs from the locked one?}
+    Moved -- No --> ClientTold{"date or services changed - service ids counted, order ignored - and stored appointment SCHEDULED and not started, and client.userId set and not the caller?"}
+    ClientTold -- No --> R200([200 Stored Appointment])
+    ClientTold -- Yes --> BizC[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId - plain read after the locks]
+    BizC -- missing --> R404b3([404 Error.NotFound - rolled back])
+    BizC -- found --> Changed["eventProducer.send AppointmentEvent.Changed clientUserId appointmentId businessId from to previousFrom servicesChanged timeZone businessName serviceNames"]
+    Changed --> R200
+    Moved -- Yes --> Biz[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId - plain read after the locks]
+    Biz -- missing --> R404b2([404 Error.NotFound - rolled back])
+    Biz -- found --> Reassigned["Per recipient - CLIENT client.userId, EMPLOYEE new employee.userId, PREVIOUS_EMPLOYEE the previous one unless erased - when set and not the caller: eventProducer.send AppointmentEvent.Reassigned recipientUserId role appointmentId businessId from to timeZone businessName serviceNames"]
+    Reassigned --> R200
 ```
 
 **Consumed by:** `AppointmentEvent.ClientVisitBooked` → [business: record the client's
-visit](../business/on-client-visit-booked.md).
+visit](../business/on-client-visit-booked.md). `AppointmentEvent.Reassigned` →
+[notifications: tell the client and both employees](../notifications/on-appointment-reassigned.md). `AppointmentEvent.Changed` →
+[notifications: tell the client](../notifications/on-appointment-changed.md).

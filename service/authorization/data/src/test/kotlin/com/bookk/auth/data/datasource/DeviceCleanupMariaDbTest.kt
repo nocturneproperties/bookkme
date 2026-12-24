@@ -2,6 +2,7 @@ package com.bookk.auth.data.datasource
 
 import com.bookk.auth.data.orm.table.AuthDeviceTable
 import com.bookk.auth.domain.api.authentication.entity.Authentication
+import com.bookk.auth.domain.api.cachekey.entity.CacheKey
 import com.bookk.auth.domain.api.identification.entity.DeviceIdentity
 import com.bookk.core.data.database.createDatabase
 import com.bookk.core.domain.entity.Language
@@ -9,6 +10,7 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runIntegrationTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import library.encryption.test.MaskingKeyWrapper
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
@@ -54,6 +56,7 @@ internal class DeviceCleanupMariaDbTest {
     private class SutFixture {
         val sut = DeviceDataSourceImpl()
         val accounts = AccountDataSourceImpl()
+        val cacheKeys = CacheKeyDataSourceImpl(MaskingKeyWrapper())
     }
 
     @Test
@@ -121,5 +124,27 @@ internal class DeviceCleanupMariaDbTest {
                 fixture.sut.getDeviceByAuthIdAndUUIDForUpdate(demo.id, deviceUuid)
             },
         )
+    }
+
+    @Test
+    fun `should delete the cache key of a deleted inactive device`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val account = suspendTransaction(db = database) { fixture.accounts.createAuthorization(Authentication.stub()) }
+        val deviceId = suspendTransaction(db = database) {
+            val id = requireNotNull(fixture.sut.insertDevice(account.id, Uuid.random(), "Browser", Language.EN))
+            AuthDeviceTable.update({ AuthDeviceTable.id eq id }) {
+                it[lastLogInAt] =
+                    Instant.parse("2000-01-01T00:00:00Z")
+            }
+            fixture.cacheKeys.create(id, ByteArray(CacheKey.SIZE_BYTES) { 7 })
+            id
+        }
+
+        whenn()
+        suspendTransaction(db = database) { fixture.sut.deleteInactiveDevices(Instant.parse("2020-01-01T00:00:00Z")) }
+
+        then()
+        assertNull(suspendTransaction(db = database) { fixture.cacheKeys.get(deviceId) })
     }
 }

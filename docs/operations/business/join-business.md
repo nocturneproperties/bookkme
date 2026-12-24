@@ -11,7 +11,9 @@ afterward by an owner via [Set employee
 permissions](set-employee-permissions.md). The new employee starts on the
 business's working days and hours (`Schedule.workingWeek()`, without the
 business day offs), so they can be booked right away; they change it later
-through [Update employee](update-employee.md). The schedule is copied in a
+through [Update employee](update-employee.md). They don't follow the business
+schedule (`scheduleFollowing = OWN`), so later business schedule
+changes leave their hours alone until someone picks `WORKING_WEEK` or `FULL`. The schedule is copied in a
 second transaction that first takes an exclusive lock on the business row
 (`lockBusiness … EXCLUSIVE`), found through the invitation read in a first
 short transaction: a concurrent [Update business](update-business.md) holds
@@ -24,7 +26,16 @@ The limit is checked before the invitation is redeemed, so a refused join
 leaves the code usable. Joining has no per-person limit: `max_businesses`
 counts only the businesses a person owns. The joiner's profile
 is fetched from the user service before the second transaction, so no
-cross-service call runs while the business row is locked. `JoinBusinessImpl` (not the
+cross-service call runs while the business row is locked. Before that, auth
+is asked whether the joiner's account deletion is scheduled
+(`GetAccountDeletion`, `GET /api/internal/account-deletion/{userId}`); if it
+is, the join is refused with 422 `BUSINESS_JOIN_ACCOUNT_DELETION_SCHEDULED`
+and the invitation stays usable, so a person who is leaving never gets an
+employee row that the departure notices missed. A deletion asked for in the
+instant between that answer and the commit is not caught here: the next
+deletion reminder marks the new row as leaving and tells the business, as
+[React to a scheduled account deletion](on-account-deletion-scheduled.md) does for every
+row of the user. `JoinBusinessImpl` (not the
 datasource — see below) hashes the
 submitted plaintext code (SHA-256, `EmployeeInvitationCode.hash`) and
 looks it up via `EmployeeInvitationDataSource.getInvitationByCodeHash` —
@@ -60,7 +71,10 @@ flowchart TD
     HashCode --> Tx1[[Transaction 1]]
     Tx1 --> FindInvite[EmployeeInvitationDataSource.getInvitationByCodeHash code_hash - businessId only]
     FindInvite -- not found or hash already cleared --> R404a([404 Error.NotFound])
-    FindInvite -- found --> GetUser[UserClient.getUserById requestUserId - outside any transaction]
+    FindInvite -- found --> Deletion[GetAccountDeletion requestUserId - auth internal route, outside any transaction]
+    Deletion -- error --> RErrAuth([Propagate auth error])
+    Deletion -- deletesAt set --> R422d([422 BUSINESS_JOIN_ACCOUNT_DELETION_SCHEDULED 200064])
+    Deletion -- none scheduled --> GetUser[UserClient.getUserById requestUserId - outside any transaction]
     GetUser -- error --> RErr([Propagate user-service error])
     GetUser -- ok --> Tx2[[Transaction 2]]
     Tx2 --> LockBiz[BusinessDataSource.lockBusiness businessId EXCLUSIVE - first statement, gives LockedBusiness.limits]
@@ -77,7 +91,7 @@ flowchart TD
     Redeem -- race lost, already processed --> R422a
     Redeem -- ok --> GetBiz[BusinessDataSource.getBusinessById businessId]
     GetBiz -- not found --> R404b([404 Error.NotFound])
-    GetBiz -- found --> CreateEmployee[EmployeeDataSource.createEmployee from requestUser, schedule = business.schedule.workingWeek, permissions = BusinessPermissions.VIEW_ONLY - also upserts the five business_permission_grants rows]
+    GetBiz -- found --> CreateEmployee[EmployeeDataSource.createEmployee from requestUser, schedule = business.schedule.workingWeek, scheduleFollowing = OWN, permissions = BusinessPermissions.VIEW_ONLY - also upserts the five business_permission_grants rows]
     CreateEmployee -- employee_business_id_user_id_unique violated, concurrent join --> R422b
     CreateEmployee -- ok --> Event[eventProducer.send BusinessEvent.EmployeeInvitationRedeemed]
     Event --> PermEvent[eventProducer.send BusinessEvent.EmployeePermissionsChanged employee.permissions]

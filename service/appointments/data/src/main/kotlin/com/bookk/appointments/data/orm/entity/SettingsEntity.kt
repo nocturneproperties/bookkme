@@ -24,6 +24,8 @@ internal class SettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var updatedAt by SettingsTable.updatedAt
     val maxPendingRequestsPerClient by SettingsTable.maxPendingRequestsPerClient
     var clientReminders by SettingsTable.clientReminders
+    var onlineBookingPaused by SettingsTable.onlineBookingPaused
+    var maxBookingDaysAhead by SettingsTable.maxBookingDaysAhead
 
     fun domain(): AppointmentSettings {
         return AppointmentSettings(
@@ -39,6 +41,8 @@ internal class SettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             maxPendingRequestsPerClient = maxPendingRequestsPerClient
                 ?: AppointmentSettings.DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT,
             clientReminders = ClientReminders(ReminderOffsetBits.offsets(clientReminders)),
+            onlineBookingPaused = onlineBookingPaused,
+            maxBookingDaysAhead = maxBookingDaysAhead,
         )
     }
 
@@ -50,17 +54,20 @@ internal class SettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             automaticApproval = settings.automaticApproval
             automaticCompletion = settings.automaticCompletion
             clientReminders = ReminderOffsetBits.of(settings.clientReminders.offsets)
+            onlineBookingPaused = settings.onlineBookingPaused
+            maxBookingDaysAhead = settings.maxBookingDaysAhead
         }
 
         fun findByBusinessIdAndUpdate(update: AppointmentSettingsUpdate): SettingsEntity? = findSingleByAndUpdate(
-            op =
-            SettingsTable.businessId eq update.businessId,
+            op = SettingsTable.businessId eq update.businessId,
         ) {
             it.inBetweenBreakInMinutes = update.inBetweenBreakInMinutes
             it.appointmentNote = update.appointmentNote
             it.automaticApproval = update.automaticApproval
             update.automaticCompletion?.let { automaticCompletion -> it.automaticCompletion = automaticCompletion }
             update.clientReminders?.let { reminders -> it.clientReminders = ReminderOffsetBits.of(reminders.offsets) }
+            update.onlineBookingPaused?.let { paused -> it.onlineBookingPaused = paused }
+            update.maxBookingDaysAhead?.let { days -> it.maxBookingDaysAhead = days }
             it.updatedAt = Clock.System.now()
         }
     }

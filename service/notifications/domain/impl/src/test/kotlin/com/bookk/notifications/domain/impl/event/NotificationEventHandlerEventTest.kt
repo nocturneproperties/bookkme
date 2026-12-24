@@ -24,6 +24,7 @@ import com.bookk.notifications.domain.impl.notification.SendDataPush
 import com.bookk.notifications.domain.impl.notification.SendNotification
 import com.bookk.notifications.domain.impl.telegram.TelegramConfirmationChat
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
+import com.bookk.server.appointments.client.api.event.ReassignmentRole
 import com.bookk.server.auth.client.AuthEvent
 import com.bookk.server.business.client.api.event.BusinessEvent
 import com.bookk.server.user.client.api.event.UserEvent
@@ -63,6 +64,10 @@ internal class NotificationEventHandlerEventTest {
             KafkaTestBroker.createTopic(AppointmentEvent.RequestRejected.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.Cancelled.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.CancelledForDeletedClient.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AppointmentEvent.LeftWithoutEmployee.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AppointmentEvent.Reassigned.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AppointmentEvent.Changed.TOPIC, partitions = 3)
+            KafkaTestBroker.createTopic(AppointmentEvent.RequestUpdated.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(BusinessEvent.EmployeeInvitationRedeemed.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.Reminder.TOPIC, partitions = 3)
             KafkaTestBroker.createTopic(AppointmentEvent.EmployeeReminder.TOPIC, partitions = 3)
@@ -445,6 +450,114 @@ internal class NotificationEventHandlerEventTest {
 
         then()
         coVerify(exactly = 1) { fixture.sendNotification(employeeUserId, any()) }
+    }
+
+    @Test
+    fun `should notify the recipient when appointments are left without employee`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val recipientUserId = Uuid.random()
+        val arrived = fixture.awaitNotificationTo(recipientUserId)
+
+        whenn()
+        publishAndAwait(
+            fixture,
+            arrived,
+            AppointmentEvent.LeftWithoutEmployee(
+                recipientUserId = recipientUserId,
+                businessId = Uuid.random(),
+                businessName = "Salon",
+                employeeId = Uuid.random(),
+                appointmentCount = 2,
+                requestCount = 1,
+            ),
+            typeOf<AppointmentEvent.LeftWithoutEmployee>(),
+        )
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification(recipientUserId, any()) }
+    }
+
+    @Test
+    fun `should notify the recipient a reassigned appointment event names`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val recipientUserId = Uuid.random()
+        val arrived = fixture.awaitNotificationTo(recipientUserId)
+        val event = AppointmentEvent.Reassigned(
+            recipientUserId = recipientUserId,
+            role = ReassignmentRole.PREVIOUS_EMPLOYEE,
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = from,
+            to = to,
+            timeZone = TimeZone.UTC,
+            businessName = "Salon",
+            serviceNames = listOf("Haircut"),
+        )
+
+        whenn()
+        publishAndAwait(fixture, arrived, event, typeOf<AppointmentEvent.Reassigned>())
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification(recipientUserId, any()) }
+    }
+
+    @Test
+    fun `should notify the client when the business changes their appointment`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val clientUserId = Uuid.random()
+        val arrived = fixture.awaitNotificationTo(clientUserId)
+        val event = AppointmentEvent.Changed(
+            clientUserId = clientUserId,
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
+            from = from,
+            to = to,
+            previousFrom = from,
+            servicesChanged = true,
+            timeZone = TimeZone.UTC,
+            businessName = "Salon",
+            serviceNames = listOf("Haircut"),
+        )
+
+        whenn()
+        publishAndAwait(fixture, arrived, event, typeOf<AppointmentEvent.Changed>())
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification(clientUserId, any()) }
+    }
+
+    @Test
+    fun `should notify the client when their appointment request is edited`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val clientUserId = Uuid.random()
+        val arrived = fixture.awaitNotificationTo(clientUserId)
+
+        whenn()
+        publishAndAwait(
+            fixture,
+            arrived,
+            AppointmentEvent.RequestUpdated(
+                clientUserId = clientUserId,
+                requestId = Uuid.random(),
+                businessId = Uuid.random(),
+                from = from,
+                to = to,
+                timeZone = TimeZone.UTC,
+                businessName = "Salon",
+                serviceNames = listOf("Haircut"),
+                previousFrom = from,
+                servicesChanged = true,
+                employeeChanged = false,
+            ),
+            typeOf<AppointmentEvent.RequestUpdated>(),
+        )
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification(clientUserId, any()) }
     }
 
     @Test

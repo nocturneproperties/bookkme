@@ -7,6 +7,7 @@ import library.permissions.EmployeeAccessSuspended
 import library.permissions.ResourcePermission
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.upsert
@@ -68,6 +69,24 @@ internal class AppointmentPermissionDataSourceImpl : DataSource(), AppointmentPe
         } ?: return false
         if (suspended) throw EmployeeAccessSuspended()
         return true
+    }
+
+    override suspend fun getUserIdsAllowedToUpdate(businessIds: Collection<Uuid>): Map<Uuid, Set<Uuid>> {
+        if (businessIds.isEmpty()) return emptyMap()
+        return dbQuery {
+            AppointmentPermissionGrantsTable
+                .select(AppointmentPermissionGrantsTable.businessId, AppointmentPermissionGrantsTable.userId)
+                .where {
+                    (AppointmentPermissionGrantsTable.businessId inList businessIds) and
+                        (AppointmentPermissionGrantsTable.canUpdate eq true) and
+                        (AppointmentPermissionGrantsTable.suspended eq false)
+                }
+                .groupBy(
+                    { it[AppointmentPermissionGrantsTable.businessId].value },
+                    { it[AppointmentPermissionGrantsTable.userId] },
+                )
+                .mapValues { (_, userIds) -> userIds.toSet() }
+        }
     }
 
     override suspend fun deleteForUser(userId: Uuid) = dbQuery<Unit> {

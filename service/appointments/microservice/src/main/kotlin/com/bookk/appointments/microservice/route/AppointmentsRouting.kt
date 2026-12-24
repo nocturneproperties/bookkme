@@ -21,6 +21,9 @@ object AppointmentsRouting {
                 @Resource("/appointments/business/{businessId}")
                 class Business(val parent: Export = Export(), val businessId: Uuid)
             }
+
+            @Resource("/bookings/business/{businessId}/employee/{employeeId}")
+            class EmployeeBookings(val parent: Internal = Internal(), val businessId: Uuid, val employeeId: Uuid)
         }
 
         @Resource("/appointments")
@@ -42,6 +45,7 @@ object AppointmentsRouting {
                 val cursor: String? = null,
                 val period: BookingPeriod? = null,
                 val status: List<AppointmentStatus> = emptyList(),
+                val reference: Int? = null,
             )
 
             @Resource("/request/mine")
@@ -51,7 +55,11 @@ object AppointmentsRouting {
                 val cursor: String? = null,
                 val period: BookingPeriod? = null,
                 val status: List<AppointmentRequestStatus> = emptyList(),
+                val reference: Int? = null,
             )
+
+            @Resource("/reassign/{businessId}")
+            class Reassign(val parent: Appointment = Appointment(), val businessId: Uuid)
 
             @Resource("/businesses")
             class SavedBusinesses(val parent: Appointment = Appointment())
@@ -80,6 +88,9 @@ object AppointmentsRouting {
                 val since: String? = null,
             )
 
+            @Resource("/reference/{businessId}/{reference}")
+            class Reference(val parent: Appointment = Appointment(), val businessId: Uuid, val reference: Int)
+
             @Resource("/client-stats/{businessId}/{clientId}")
             class ClientStats(val parent: Appointment = Appointment(), val businessId: Uuid, val clientId: Uuid)
 
@@ -101,6 +112,9 @@ object AppointmentsRouting {
             @Resource("/request")
             class Request(val parent: Appointment = Appointment())
 
+            @Resource("/request/{id}")
+            class RequestId(val parent: Appointment = Appointment(), val id: Uuid)
+
             @Resource("/request/{id}/decline")
             class RequestCancel(val parent: Appointment = Appointment(), val id: Uuid)
 
@@ -119,6 +133,7 @@ object AppointmentsRouting {
                 val from: LocalDate? = null,
                 val to: LocalDate? = null,
                 val order: HistoryOrder? = null,
+                val reference: Int? = null,
             )
 
             @Resource("/request/{businessId}/mine")
@@ -149,6 +164,7 @@ object AppointmentsRouting {
             val from: LocalDate? = null,
             val to: LocalDate? = null,
             val order: HistoryOrder? = null,
+            val reference: Int? = null,
         )
     }
 }

@@ -13,6 +13,9 @@ object AuthRouting {
                 @Resource("/auth/{userId}")
                 class Account(val parent: Export = Export(), val userId: Uuid)
             }
+
+            @Resource("/account-deletion/{userId}")
+            class AccountDeletion(val parent: Internal = Internal(), val userId: Uuid)
         }
 
         @Resource("/auth")
@@ -78,11 +81,26 @@ object AuthRouting {
                 class Id(val parent: PassKey = PassKey(), val id: Uuid)
             }
 
+            @Resource("/recovery")
+            class Recovery(val parent: Auth = Auth()) {
+                @Resource("/start")
+                class Start(val parent: Recovery = Recovery())
+
+                @Resource("/challenge")
+                class Challenge(val parent: Recovery = Recovery())
+
+                @Resource("/finish")
+                class Finish(val parent: Recovery = Recovery())
+            }
+
             @Resource("/refresh")
             class Refresh(val parent: Auth = Auth())
 
             @Resource("/session")
             class SignOut(val parent: Auth = Auth())
+
+            @Resource("/cache_key")
+            class CacheKey(val parent: Auth = Auth())
 
             @Resource("/account")
             class Account(val parent: Auth = Auth()) {

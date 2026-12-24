@@ -1,27 +1,43 @@
 # Refresh access token
 
-`POST /api/auth/refresh` (header `Authorization: Bearer <refresh token>`) → `RefreshToken`
+`POST /api/auth/refresh` (header `Authorization: Bearer <refresh token>`, or the `__Secure-refresh_token` cookie) → `RefreshToken`
 
 Rotates the access/refresh pair for a device. The `Authorization` header is
 read directly by the route (not through `AppPrincipal`, since the access
 token has typically expired); `GenerateAuthToken` validates the refresh
 token against the device's stored hash and issues a new pair.
 
+Without the header, the route reads the refresh token cookie that a
+cookie-session [sign-in](sign-in.md) set. It then answers like a
+cookie-session sign-in: the new refresh token goes into the cookie and not
+the body. A refusal (`INVALID_CREDENTIALS`, `DEMO_EXPIRED`) also expires the
+cookie, so a revoked session, a reused cookie or an account erased after
+its deletion leaves no cookie behind; any other failure (a 409 conflict)
+keeps it for the retry. The header wins when both are sent. The browser
+shares the cookie between its tabs, so the web app must refresh under a
+cross-tab lock (Web Locks): two tabs sending the same cookie at once look
+exactly like a reused token and sign the device out.
+
 ```mermaid
 flowchart TD
     Start([POST /api/auth/refresh]) --> HeaderCheck{Authorization Bearer header present?}
-    HeaderCheck -- No --> R401a([401 Unauthorized])
+    HeaderCheck -- No --> CookieCheck{refresh token cookie present?}
+    CookieCheck -- No --> R401a([401 Unauthorized])
+    CookieCheck -- Yes --> Lock
     HeaderCheck -- Yes --> Lock[DeviceDataSource.getDeviceByRefreshTokenIdForUpdate - locks the device row first]
     Lock --> Gen[GenerateAuthToken checks the token against the locked device]
     Gen -- token invalid/expired/mismatched hash --> R401([401 INVALID_CREDENTIALS 8])
     Gen -- demo account, now at or after authentication.demo_expires_at --> R401demo([401 DEMO_EXPIRED 27 - nothing written])
     Gen -- token matches the device's previous refresh token --> Revoke[DeviceDataSource.deleteTokenFromDevice - device signed out]
-    Revoke --> SignedOut["outbox: AuthEvent.DeviceSignedOut - committed with the revocation"]
+    Revoke --> RevokeKey[CacheKeyDataSource.delete - the device's web app cache key goes too]
+    RevokeKey --> SignedOut["outbox: AuthEvent.DeviceSignedOut - committed with the revocation"]
     SignedOut --> Count[auth_refresh_token_reused_total + 1, after the commit]
     Count --> R401
     Gen -- valid --> Activity[AccountDataSource.recordActivity authId - last_active_at = now and dormancy_stage = ACTIVE, written at most once a day unless a dormancy warning is pending]
     Activity --> Rotate[Rotate device refresh_token_hash + previous_refresh_token_hash]
-    Rotate --> R200([200 AuthTokens - new access/refresh pair])
+    Rotate --> R200([200 AuthTokens - new access/refresh pair; from a cookie the refresh token goes into the cookie instead])
+    R401 -. from a cookie .-> Expire([Set-Cookie expiring the refresh token cookie])
+    R401demo -. from a cookie .-> Expire
 ```
 
 A demo account (`authentication.demo_expires_at` set) refreshes like any

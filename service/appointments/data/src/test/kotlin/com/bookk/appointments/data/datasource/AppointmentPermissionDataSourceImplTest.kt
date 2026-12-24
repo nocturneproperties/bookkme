@@ -3,6 +3,7 @@ package com.bookk.appointments.data.datasource
 import com.bookk.appointments.data.orm.table.AppointmentBusinessTable
 import com.bookk.appointments.data.orm.table.AppointmentPermissionGrantsTable
 import com.bookk.appointments.data.orm.table.DayOffsTable
+import com.bookk.appointments.data.orm.table.ExtraWorkDaysTable
 import com.bookk.appointments.data.orm.table.WorkingHoursTable
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.core.data.test.createTestDatabase
@@ -27,6 +28,7 @@ internal class AppointmentPermissionDataSourceImplTest {
                 AppointmentBusinessTable,
                 WorkingHoursTable,
                 DayOffsTable,
+                ExtraWorkDaysTable,
                 AppointmentPermissionGrantsTable,
             )
         val sut = AppointmentPermissionDataSourceImpl()
@@ -213,5 +215,56 @@ internal class AppointmentPermissionDataSourceImplTest {
 
         then()
         assertTrue(result.exceptionOrNull() is EmployeeAccessSuspended)
+    }
+
+    @Test
+    fun `should give the users allowed to update appointments in each asked business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val other = BusinessSnapshot.stub()
+        val notAsked = BusinessSnapshot.stub()
+        suspendTransaction {
+            fixture.subscriptionSut.attachBusiness(other)
+            fixture.subscriptionSut.attachBusiness(notAsked)
+        }
+        val updater = Uuid.random()
+        val otherUpdater = Uuid.random()
+        val viewer = Uuid.random()
+        val suspendedUpdater = Uuid.random()
+        val canUpdate = ResourcePermission(view = true, update = true, delete = false)
+        suspendTransaction {
+            fixture.sut.setPermission(updater, fixture.businessId, canUpdate, suspended = false)
+            fixture.sut.setPermission(otherUpdater, other.id, canUpdate, suspended = false)
+            fixture.sut.setPermission(Uuid.random(), notAsked.id, canUpdate, suspended = false)
+            fixture.sut.setPermission(
+                viewer,
+                fixture.businessId,
+                ResourcePermission(view = true, update = false, delete = true),
+                suspended = false,
+            )
+            fixture.sut.setPermission(suspendedUpdater, fixture.businessId, canUpdate, suspended = true)
+        }
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.getUserIdsAllowedToUpdate(listOf(fixture.businessId, other.id)) }
+
+        then()
+        assertEquals(mapOf(fixture.businessId to setOf(updater), other.id to setOf(otherUpdater)), found)
+    }
+
+    @Test
+    fun `should give nobody allowed to update when no business is asked`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        val canUpdate = ResourcePermission(view = true, update = true, delete = true)
+        suspendTransaction { fixture.sut.setPermission(Uuid.random(), fixture.businessId, canUpdate, false) }
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.getUserIdsAllowedToUpdate(emptyList()) }
+
+        then()
+        assertEquals(emptyMap<Uuid, Set<Uuid>>(), found)
     }
 }

@@ -14,7 +14,10 @@ object RsaSigningKeyFactory {
     private val rsaKeyFactory = KeyFactory.getInstance("RSA")
 
     fun generate(): Pair<String, String> {
-        val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val keyPair = KeyPairGenerator
+            .getInstance("RSA")
+            .apply { initialize(2048) }
+            .generateKeyPair()
         return keyPair.public.toPem("PUBLIC KEY") to keyPair.private.toPem("PRIVATE KEY")
     }
 

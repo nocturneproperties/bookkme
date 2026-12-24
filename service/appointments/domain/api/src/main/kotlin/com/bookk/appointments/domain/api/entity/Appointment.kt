@@ -29,6 +29,7 @@ data class Appointment(
     @ProtoNumber(15) val createdAt: Instant,
     @ProtoNumber(16) val requestedAt: Instant?,
     @ProtoNumber(17) val resolvedAt: Instant?,
+    @ProtoNumber(18) val reference: Int = 0,
 ) : AppointmentRepresentation {
     @Transient
     override val dateEnd = date + services.fold(0.minutes) { acc, service ->
@@ -39,6 +40,18 @@ data class Appointment(
     val totalAmount: Money = services.map { it.price }.reduce { acc, price -> acc + price }
 
     fun hasStarted(now: Instant = Clock.System.now()): Boolean = date <= now
+
+    fun isUpcoming(now: Instant = Clock.System.now()): Boolean {
+        return status == AppointmentStatus.SCHEDULED && !hasStarted(now)
+    }
+
+    fun servicesDifferFrom(other: Appointment): Boolean {
+        return serviceCounts() != other.serviceCounts()
+    }
+
+    private fun serviceCounts(): Map<Uuid, Int> {
+        return services.groupingBy { it.id }.eachCount()
+    }
 
     fun requireEditable(now: Instant = Clock.System.now()) {
         when (status) {
@@ -82,6 +95,7 @@ data class Appointment(
             createdAt: Instant = Instant.fromEpochMilliseconds(0),
             requestedAt: Instant? = null,
             resolvedAt: Instant? = null,
+            reference: Int = BookingReference.stub(),
         ): Appointment {
             return Appointment(
                 id = id,
@@ -101,6 +115,7 @@ data class Appointment(
                 createdAt = createdAt,
                 requestedAt = requestedAt,
                 resolvedAt = resolvedAt,
+                reference = reference,
             )
         }
     }

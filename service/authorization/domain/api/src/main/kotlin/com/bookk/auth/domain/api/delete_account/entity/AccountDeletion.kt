@@ -14,14 +14,3 @@ data class AccountDeletion(
         }
     }
 }
-
-@Serializable
-data class AccountDeletionStatus(
-    @ProtoNumber(1) val deletesAt: Instant?,
-) {
-    companion object {
-        fun stub(deletesAt: Instant? = null): AccountDeletionStatus {
-            return AccountDeletionStatus(deletesAt)
-        }
-    }
-}

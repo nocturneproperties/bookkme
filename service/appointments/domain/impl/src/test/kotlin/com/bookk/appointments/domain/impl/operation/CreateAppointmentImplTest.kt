@@ -11,6 +11,7 @@ import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
+import com.bookk.appointments.domain.api.entity.TimeSlot
 import com.bookk.appointments.domain.api.operation.CreateAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
@@ -103,7 +104,7 @@ internal class CreateAppointmentImplTest {
             businessId = request.businessId,
             date = request.date,
         )
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val sutFixture = SutFixture()
 
         with(sutFixture) {
@@ -135,7 +136,7 @@ internal class CreateAppointmentImplTest {
             businessId = request.businessId,
             date = request.date,
         )
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val sutFixture = SutFixture()
 
         with(sutFixture) {
@@ -166,7 +167,7 @@ internal class CreateAppointmentImplTest {
             businessId = request.businessId,
             date = request.date,
         )
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val sutFixture = SutFixture()
 
         with(sutFixture) {
@@ -194,7 +195,7 @@ internal class CreateAppointmentImplTest {
         val userId = Uuid.random()
         val pastDate = Instant.parse("2000-01-01T00:00:00Z")
         val request = AppointmentRequest.stub(initiatorUserId = userId, date = pastDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val sutFixture = SutFixture()
 
         with(sutFixture) {
@@ -220,12 +221,12 @@ internal class CreateAppointmentImplTest {
             businessId = request.businessId,
             date = request.date,
         )
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val sutFixture = SutFixture()
 
         with(sutFixture) {
             every { settings.requireBookable(request.date, request.dateEnd, any()) } throws
-                BookingScheduleError.BusinessTimeNotAllowed()
+                BookingScheduleError.BusinessTimeNotAllowed(emptyList())
             coEvery { settingsDataSource.getForUpdate(request.businessId) } returns settings
             coEvery { appointmentDataSource.create(request) } returns appointment
             coEvery { requestDataSource.approve(request) } returns Unit
@@ -250,7 +251,7 @@ internal class CreateAppointmentImplTest {
         val businessId = Uuid.random()
         val request = AppointmentRequest.stub(initiatorUserId = userId, businessId = businessId, date = futureDate)
         val appointment = Appointment.stub(initiatorUserId = userId, businessId = businessId, date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val businessSnapshot = BusinessSnapshot.stub()
 
         with(fixture) {
@@ -280,7 +281,7 @@ internal class CreateAppointmentImplTest {
         val businessId = Uuid.random()
         val request = AppointmentRequest.stub(initiatorUserId = userId, businessId = businessId, date = futureDate)
         val appointment = Appointment.stub(initiatorUserId = userId, businessId = businessId, date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val businessSnapshot = BusinessSnapshot.stub()
 
         with(fixture) {
@@ -309,7 +310,7 @@ internal class CreateAppointmentImplTest {
         val businessId = Uuid.random()
         val request = AppointmentRequest.stub(initiatorUserId = userId, businessId = businessId, date = futureDate)
         val appointment = Appointment.stub(initiatorUserId = userId, businessId = businessId, date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val businessSnapshot = BusinessSnapshot.stub().copy(timeZone = TimeZone.of("Europe/Kyiv"))
         val eventSlot = slot<AppointmentEvent.RequestApproved>()
 
@@ -348,7 +349,7 @@ internal class CreateAppointmentImplTest {
         )
             .let { it.copy(client = it.client.copy(userId = clientUserId)) }
         val appointment = Appointment.stub(initiatorUserId = bookingUserId, businessId = businessId, date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val eventSlot = slot<AppointmentEvent.RequestApproved>()
 
         with(fixture) {
@@ -385,7 +386,7 @@ internal class CreateAppointmentImplTest {
         )
             .let { it.copy(client = it.client.copy(userId = clientUserId)) }
         val appointment = Appointment.stub(initiatorUserId = bookingUserId, businessId = businessId, date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val eventSlot = slot<AppointmentEvent.RequestApproved>()
 
         with(fixture) {
@@ -421,7 +422,7 @@ internal class CreateAppointmentImplTest {
             businessId = request.businessId,
             date = request.date,
         )
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val fixture = SutFixture()
 
         with(fixture) {
@@ -493,7 +494,7 @@ internal class CreateAppointmentImplTest {
             given()
             val userId = Uuid.random()
             val request = AppointmentRequest.stub(initiatorUserId = userId, date = futureDate)
-            val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+            val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
             val fixture = SutFixture()
             val resolved = mutableListOf<AppointmentEvent.RequestResolved>()
             val sentInTransaction = mutableListOf<Boolean>()
@@ -539,7 +540,7 @@ internal class CreateAppointmentImplTest {
     fun `should not announce a resolved request for a booking approved automatically`() = runUnitTest {
         given()
         val request = AppointmentRequest.stub(date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val fixture = SutFixture()
         val sentEvents = mutableListOf<AppointmentEvent>()
 
@@ -575,7 +576,7 @@ internal class CreateAppointmentImplTest {
             businessId = request.businessId,
             date = request.date,
         )
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val fixture = SutFixture()
 
         with(fixture) {
@@ -762,7 +763,7 @@ internal class CreateAppointmentImplTest {
         given()
         val userId = Uuid.random()
         val request = AppointmentRequest.stub(date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val fixture = SutFixture()
 
         with(fixture) {
@@ -841,7 +842,7 @@ internal class CreateAppointmentImplTest {
         val businessId = Uuid.random()
         val request = AppointmentRequest.stub(initiatorUserId = userId, businessId = businessId, date = futureDate)
         val appointment = Appointment.stub(initiatorUserId = userId, businessId = businessId, date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val businessSnapshot = BusinessSnapshot.stub()
 
         with(fixture) {
@@ -877,13 +878,13 @@ internal class CreateAppointmentImplTest {
             given()
             val request = AppointmentRequest.stub(date = futureDate)
             val employeeSchedule = Schedule.empty()
-            val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+            val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
             val fixture = SutFixture()
 
             with(fixture) {
                 coEvery { settingsDataSource.getForUpdate(request.businessId) } returns settings
                 every { settings.requireBookable(request.date, request.dateEnd, employeeSchedule) } throws
-                    BookingScheduleError.EmployeeTimeNotAllowed()
+                    BookingScheduleError.EmployeeTimeNotAllowed(emptyList())
                 transactionManager.mockTransaction()
             }
 
@@ -901,7 +902,7 @@ internal class CreateAppointmentImplTest {
         val userId = Uuid.random()
         val request = AppointmentRequest.stub(date = futureDate)
         val employeeSchedule = Schedule.empty()
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val fixture = SutFixture()
 
         with(fixture) {
@@ -928,6 +929,41 @@ internal class CreateAppointmentImplTest {
 
         then()
         assertTrue(result.exceptionOrNull() is BookingScheduleError.EmployeeDateNotAllowed)
+        coVerify(exactly = 0) { fixture.appointmentDataSource.create(any<AppointmentRequest>()) }
+    }
+
+    @Test
+    fun `should not approve a request ending after its employee leaves`() = runUnitTest {
+        given()
+        val userId = Uuid.random()
+        val request = AppointmentRequest.stub(date = futureDate)
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
+        val leaving = rescheduleContext(request).let { it.copy(employee = it.employee?.copy(leavesAt = request.date)) }
+        val fixture = SutFixture()
+
+        with(fixture) {
+            coEvery { requestDataSource.get(request.id) } returns request
+            coEvery { requestDataSource.getForUpdate(request.id) } returns request
+            coEvery {
+                businessClient.getAppointmentRescheduleContext(
+                    request.businessId,
+                    request.employee.id,
+                    emptyList(),
+                    false,
+                )
+            } returns Result.success(leaving)
+            coEvery { settingsDataSource.getForUpdate(request.businessId) } returns settings
+            every { settings.requireBookable(any(), any(), any()) } just Runs
+            coEvery { appointmentPermissionDataSource.getPermission(userId, request.businessId) } returns
+                ResourcePermission(view = false, update = true, delete = false)
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, request.id)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateAppointment.Error.EmployeeLeaving)
         coVerify(exactly = 0) { fixture.appointmentDataSource.create(any<AppointmentRequest>()) }
     }
 
@@ -967,7 +1003,7 @@ internal class CreateAppointmentImplTest {
         given()
         val userId = Uuid.random()
         val request = AppointmentRequest.stub(date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val fixture = SutFixture()
 
         with(fixture) {
@@ -1011,7 +1047,7 @@ internal class CreateAppointmentImplTest {
         given()
         val userId = Uuid.random()
         val request = AppointmentRequest.stub(initiatorUserId = userId, date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val fixture = SutFixture()
         with(fixture) {
             coEvery { requestDataSource.get(request.id) } returns request
@@ -1038,7 +1074,8 @@ internal class CreateAppointmentImplTest {
         val result = fixture.sut.invoke(userId, request.id)
 
         then()
-        assertTrue(result.exceptionOrNull() is BookingConflictError.EmployeeBusy)
+        val busy = result.exceptionOrNull() as BookingConflictError.EmployeeBusy
+        assertEquals(listOf(TimeSlot(request.date, request.dateEnd)), busy.conflicts)
         coVerify(exactly = 0) { fixture.appointmentDataSource.create(any<AppointmentRequest>()) }
         coVerify(exactly = 0) { fixture.requestDataSource.approve(any()) }
     }
@@ -1047,7 +1084,7 @@ internal class CreateAppointmentImplTest {
     fun `should keep the break after the employee's previous booking when approving`() = runUnitTest {
         given()
         val request = AppointmentRequest.stub(date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 10 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 10.minutes }
         val fixture = SutFixture()
         with(fixture) {
             every { settings.requireBookable(request.date, request.dateEnd, any()) } just Runs
@@ -1105,7 +1142,7 @@ internal class CreateAppointmentImplTest {
         given()
         val userId = Uuid.random()
         val request = AppointmentRequest.stub(initiatorUserId = userId, date = futureDate)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val fixture = SutFixture()
         var rolledBack = false
 
@@ -1145,7 +1182,7 @@ internal class CreateAppointmentImplTest {
         given()
         val request = AppointmentRequest.stub(date = futureDate)
         val appointment = Appointment.stub(businessId = request.businessId, date = request.date)
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val sutFixture = SutFixture()
         with(sutFixture) {
             every { settings.requireBookable(request.date, request.dateEnd, any()) } just Runs
@@ -1165,5 +1202,94 @@ internal class CreateAppointmentImplTest {
             sutFixture.appointmentDataSource.create(request)
             sutFixture.statsDataSource.record(AppointmentStatusChange.created(appointment))
         }
+    }
+
+    @Test
+    fun `should let staff approve a request while online booking is paused`() = runUnitTest {
+        given()
+        val userId = Uuid.random()
+        val request = AppointmentRequest.stub(initiatorUserId = userId, date = futureDate)
+        val appointment = Appointment.stub(
+            initiatorUserId = userId,
+            businessId = request.businessId,
+            date = request.date,
+        )
+        val settings = mockk<AppointmentSettings> {
+            every { bookingGap() } returns 0.minutes
+            every { onlineBookingPaused } returns true
+        }
+        val fixture = SutFixture()
+        with(fixture) {
+            coEvery { requestDataSource.get(request.id) } returns request
+            coEvery { requestDataSource.getForUpdate(request.id) } returns request
+            coEvery {
+                businessClient.getAppointmentRescheduleContext(
+                    request.businessId,
+                    request.employee.id,
+                    emptyList(),
+                    false,
+                )
+            } returns Result.success(rescheduleContext(request))
+            coEvery { settingsDataSource.getForUpdate(request.businessId) } returns settings
+            every { settings.requireBookable(request.date, request.dateEnd, any()) } just Runs
+            coEvery { appointmentPermissionDataSource.getPermission(userId, request.businessId) } returns
+                ResourcePermission(view = false, update = true, delete = false)
+            coEvery { appointmentDataSource.create(request) } returns appointment
+            coEvery { requestDataSource.approve(request) } returns Unit
+            coEvery { subscriptionDataSource.getBusinessSnapshot(request.businessId) } returns mockk(relaxed = true)
+            coEvery { eventProducer.send(any(), any()) } returns Unit
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, request.id)
+
+        then()
+        assertEquals(appointment, result.getOrNull())
+    }
+
+    @Test
+    fun `should let staff approve a request past the clients' booking limit`() = runUnitTest {
+        given()
+        val userId = Uuid.random()
+        val request = AppointmentRequest.stub(initiatorUserId = userId, date = futureDate)
+        val appointment = Appointment.stub(
+            initiatorUserId = userId,
+            businessId = request.businessId,
+            date = request.date,
+        )
+        val settings = mockk<AppointmentSettings> {
+            every { bookingGap() } returns 0.minutes
+            every { maxBookingDaysAhead } returns 1
+            every { isWithinBookingWindow(any<Instant>(), any()) } returns false
+        }
+        val fixture = SutFixture()
+        with(fixture) {
+            coEvery { requestDataSource.get(request.id) } returns request
+            coEvery { requestDataSource.getForUpdate(request.id) } returns request
+            coEvery {
+                businessClient.getAppointmentRescheduleContext(
+                    request.businessId,
+                    request.employee.id,
+                    emptyList(),
+                    false,
+                )
+            } returns Result.success(rescheduleContext(request))
+            coEvery { settingsDataSource.getForUpdate(request.businessId) } returns settings
+            every { settings.requireBookable(request.date, request.dateEnd, any()) } just Runs
+            coEvery { appointmentPermissionDataSource.getPermission(userId, request.businessId) } returns
+                ResourcePermission(view = false, update = true, delete = false)
+            coEvery { appointmentDataSource.create(request) } returns appointment
+            coEvery { requestDataSource.approve(request) } returns Unit
+            coEvery { subscriptionDataSource.getBusinessSnapshot(request.businessId) } returns mockk(relaxed = true)
+            coEvery { eventProducer.send(any(), any()) } returns Unit
+            transactionManager.mockTransaction()
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, request.id)
+
+        then()
+        assertEquals(appointment, result.getOrNull())
     }
 }

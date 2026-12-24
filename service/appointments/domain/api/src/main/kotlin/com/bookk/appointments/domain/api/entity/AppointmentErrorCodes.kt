@@ -34,4 +34,9 @@ object AppointmentErrorCodes {
     const val ANALYTICS_ACCESS_DENIED = BASE + 38
     const val ANALYTICS_SYNC_TOKEN_INVALID = BASE + 39
     const val OFFER_EXPIRED = BASE + 40
+    const val REASSIGN_SAME_EMPLOYEE = BASE + 41
+    const val EMPLOYEE_LEAVING = BASE + 42
+    const val ONLINE_BOOKING_PAUSED = BASE + 43
+    const val BOOKING_TOO_FAR_AHEAD = BASE + 44
+    const val MAX_BOOKING_DAYS_AHEAD_INVALID = BASE + 45
 }

@@ -19,4 +19,7 @@ enum class DemoBusinessKind {
 
     @ProtoNumber(4)
     HEALTH,
+
+    @ProtoNumber(5)
+    EMPTY,
 }

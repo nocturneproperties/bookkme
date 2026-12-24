@@ -5,13 +5,14 @@ import com.bookk.appointments.domain.api.entity.AppointmentErrorCodes
 import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.AppointmentStatusError
 import com.bookk.appointments.domain.api.entity.AppointmentUpdate
-import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
 import com.bookk.appointments.domain.api.entity.ClientSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
 import com.bookk.appointments.domain.api.operation.UpdateAppointment
 import com.bookk.appointments.microservice.route.AppointmentsRouting.Api
+import com.bookk.appointments.microservice.route.api.BookingErrorFixtures.assertBusyWithConflicts
+import com.bookk.appointments.microservice.route.api.BookingErrorFixtures.assertOutsideWorkingHours
 import com.bookk.core.domain.entity.BusinessError
 import com.bookk.core.domain.entity.SimpleServerError
 import com.bookk.core.service.test.createTestClient
@@ -137,7 +138,7 @@ internal class UpdateAppointmentTest {
                 userId,
                 any(),
             )
-        } returns Result.failure(BookingScheduleError.BusinessTimeNotAllowed())
+        } returns Result.failure(BookingErrorFixtures.businessTimeNotAllowed())
 
         setupApplication(
             extension = {
@@ -164,9 +165,7 @@ internal class UpdateAppointmentTest {
         }
 
         then()
-        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
-        val body = response.body<SimpleServerError>()
-        assertEquals(AppointmentErrorCodes.BUSINESS_TIME_NOT_ALLOWED, body.errorCode)
+        response.assertOutsideWorkingHours(AppointmentErrorCodes.BUSINESS_TIME_NOT_ALLOWED)
     }
 
     @Test
@@ -180,7 +179,7 @@ internal class UpdateAppointmentTest {
                 userId,
                 any(),
             )
-        } returns Result.failure(BookingScheduleError.EmployeeTimeNotAllowed())
+        } returns Result.failure(BookingErrorFixtures.employeeTimeNotAllowed())
 
         setupApplication(
             extension = {
@@ -207,9 +206,7 @@ internal class UpdateAppointmentTest {
         }
 
         then()
-        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
-        val body = response.body<SimpleServerError>()
-        assertEquals(AppointmentErrorCodes.EMPLOYEE_TIME_NOT_ALLOWED, body.errorCode)
+        response.assertOutsideWorkingHours(AppointmentErrorCodes.EMPLOYEE_TIME_NOT_ALLOWED)
     }
 
     @Test
@@ -643,7 +640,34 @@ internal class UpdateAppointmentTest {
         given()
         val useCase: UpdateAppointment = mockk()
         val userId = Uuid.random()
-        coEvery { useCase.invoke(userId, any()) } returns Result.failure(BookingConflictError.EmployeeBusy())
+        coEvery { useCase.invoke(userId, any()) } returns Result.failure(BookingErrorFixtures.employeeBusy())
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { appointment() },
+        )
+
+        whenn()
+        val response = createTestClient().put(Api.Appointment.Id(id = testAppointment.id)) { setBody(testUpdate) }
+
+        then()
+        response.assertBusyWithConflicts()
+    }
+
+    @Test
+    fun `should return unprocessable entity when the employee leaves before the appointment ends`() = routeTest {
+        given()
+        val useCase: UpdateAppointment = mockk()
+        val userId = Uuid.random()
+        coEvery { useCase.invoke(userId, any()) } returns Result.failure(UpdateAppointment.Error.EmployeeLeaving())
         setupApplication(
             extension = {
                 install(Authentication) {
@@ -663,6 +687,6 @@ internal class UpdateAppointmentTest {
 
         then()
         assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
-        assertEquals(AppointmentErrorCodes.EMPLOYEE_BUSY, response.body<SimpleServerError>().errorCode)
+        assertEquals(AppointmentErrorCodes.EMPLOYEE_LEAVING, response.body<SimpleServerError>().errorCode)
     }
 }

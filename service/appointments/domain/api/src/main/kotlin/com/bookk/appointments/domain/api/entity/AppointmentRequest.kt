@@ -3,6 +3,7 @@ package com.bookk.appointments.domain.api.entity
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -22,6 +23,9 @@ data class AppointmentRequest(
     @ProtoNumber(11) val businessName: String = "",
     @ProtoNumber(12) val createdAt: Instant,
     @ProtoNumber(13) val resolvedAt: Instant?,
+    @ProtoNumber(14) val editedAt: Instant?,
+    @ProtoNumber(15) val reference: Int = 0,
+    @ProtoNumber(16) val conflicts: List<Appointment> = emptyList(),
 ) : AppointmentRepresentation {
 
     @Transient
@@ -44,6 +48,28 @@ data class AppointmentRequest(
         }
     }
 
+    fun bookingDiffersFrom(other: AppointmentRequest): Boolean {
+        val movesEmployee = employee.id != other.employee.id
+        return movesEmployee || date != other.date || servicesDifferFrom(other)
+    }
+
+    fun isAwaitingAnswer(now: Instant): Boolean {
+        return status == AppointmentRequestStatus.PENDING && dateEnd > now
+    }
+
+    fun isBlockedBy(appointment: Appointment, gap: Duration): Boolean {
+        val sameEmployee = appointment.employee.id == employee.id
+        return sameEmployee && appointment.date < dateEnd + gap && appointment.dateEnd > date - gap
+    }
+
+    fun servicesDifferFrom(other: AppointmentRequest): Boolean {
+        return serviceCounts() != other.serviceCounts()
+    }
+
+    private fun serviceCounts(): Map<Uuid, Int> {
+        return services.groupingBy { it.id }.eachCount()
+    }
+
     companion object {
         fun stub(
             id: Uuid = Uuid.random(),
@@ -54,6 +80,8 @@ data class AppointmentRequest(
             businessName: String = "",
             createdAt: Instant = Instant.fromEpochMilliseconds(0),
             resolvedAt: Instant? = null,
+            editedAt: Instant? = null,
+            reference: Int = BookingReference.stub(),
         ): AppointmentRequest {
             return AppointmentRequest(
                 id = id,
@@ -69,6 +97,8 @@ data class AppointmentRequest(
                 businessName = businessName,
                 createdAt = createdAt,
                 resolvedAt = resolvedAt,
+                editedAt = editedAt,
+                reference = reference,
             )
         }
     }

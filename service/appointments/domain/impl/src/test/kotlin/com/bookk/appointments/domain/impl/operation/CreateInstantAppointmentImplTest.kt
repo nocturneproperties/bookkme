@@ -11,17 +11,20 @@ import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingQuoteError
+import com.bookk.appointments.domain.api.entity.BookingReference
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
 import com.bookk.appointments.domain.api.entity.ClientSnapshot
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.InstantAppointmentDraft
 import com.bookk.appointments.domain.api.entity.RequestedService
 import com.bookk.appointments.domain.api.entity.ServiceSnapshot
+import com.bookk.appointments.domain.api.entity.TimeSlot
 import com.bookk.appointments.domain.api.operation.CreateInstantAppointment
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
+import com.bookk.appointments.domain.datasource.BookingReferenceDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
@@ -68,7 +71,8 @@ internal class CreateInstantAppointmentImplTest {
         val appointmentDataSource = mockk<AppointmentDataSource>()
         val statsDataSource = mockk<ClientAppointmentStatsDataSource>(relaxUnitFun = true)
         val settingsDataSource = mockk<AppointmentSettingsDataSource>()
-        val settings = mockk<AppointmentSettings> { every { inBetweenBreakInMinutes } returns 0 }
+        val referenceDataSource = mockk<BookingReferenceDataSource>()
+        val settings = mockk<AppointmentSettings> { every { bookingGap() } returns 0.minutes }
         val transactionManager = mockk<TransactionManager>()
         val tokenValidatorFactory = mockk<TokenValidatorFactory>()
         val businessClient = mockk<BusinessClient>()
@@ -103,6 +107,7 @@ internal class CreateInstantAppointmentImplTest {
             appointmentDataSource,
             statsDataSource,
             settingsDataSource,
+            referenceDataSource,
             transactionManager,
             tokenValidatorFactory,
             businessClient,
@@ -123,6 +128,7 @@ internal class CreateInstantAppointmentImplTest {
             coEvery { deletedClientDataSource.isDeletedForShare(any(), any()) } returns false
             coEvery { settingsDataSource.getForUpdate(businessId) } returns settings
             every { settings.requireBookable(any(), any(), any()) } just Runs
+            coEvery { referenceDataSource.getTaken(businessId, any()) } returns emptySet()
             coEvery { appointmentDataSource.getEmployeeBookings(any(), any(), any()) } returns emptyList()
             coEvery { appointmentDataSource.create(any<Appointment>()) } coAnswers {
                 stored += firstArg<Appointment>()
@@ -147,6 +153,12 @@ internal class CreateInstantAppointmentImplTest {
             val anotherEmployee = context.employee.copy(userId = Uuid.random())
             coEvery { businessClient.getStaffBookingContext(any(), any(), any(), any()) } returns
                 Result.success(context.copy(employee = anotherEmployee))
+        }
+
+        fun employeeLeavingAt(leavesAt: Instant) {
+            val leaving = context.employee.copy(leavesAt = leavesAt)
+            coEvery { businessClient.getStaffBookingContext(any(), any(), any(), any()) } returns
+                Result.success(context.copy(employee = leaving))
         }
 
         fun acceptQuote(total: String, duration: String, businessIdClaim: String = businessId.toString()) {
@@ -549,6 +561,35 @@ internal class CreateInstantAppointmentImplTest {
     }
 
     @Test
+    fun `should refuse a slot ending after the employee leaves`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.employeeLeavingAt(Instant.parse("2099-01-01T11:00:00Z"))
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, fixture.draft)
+
+        then()
+        assertTrue(result.exceptionOrNull() is CreateInstantAppointment.Error.EmployeeLeaving)
+        assertTrue(fixture.stored.isEmpty())
+        coVerify(exactly = 1) { fixture.requestDataSource.releaseOfferToken(fixture.draft.offerToken) }
+    }
+
+    @Test
+    fun `should book a slot ending when the employee leaves`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.employeeLeavingAt(Instant.parse("2099-01-01T11:30:00Z"))
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, fixture.draft)
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(1, fixture.stored.size)
+    }
+
+    @Test
     fun `should refuse a day the business doesn't work`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -568,7 +609,7 @@ internal class CreateInstantAppointmentImplTest {
         given()
         val fixture = SutFixture()
         every { fixture.settings.requireBookable(fixture.draft.date, any(), any()) } throws
-            BookingScheduleError.BusinessTimeNotAllowed()
+            BookingScheduleError.BusinessTimeNotAllowed(emptyList())
 
         whenn()
         val result = fixture.sut(fixture.callerId, fixture.draft)
@@ -600,7 +641,7 @@ internal class CreateInstantAppointmentImplTest {
         val fixture = SutFixture()
         val employeeSchedule = fixture.context.employee.schedule
         every { fixture.settings.requireBookable(fixture.draft.date, any(), employeeSchedule) } throws
-            BookingScheduleError.EmployeeTimeNotAllowed()
+            BookingScheduleError.EmployeeTimeNotAllowed(emptyList())
 
         whenn()
         val result = fixture.sut(fixture.callerId, fixture.draft)
@@ -641,6 +682,43 @@ internal class CreateInstantAppointmentImplTest {
     }
 
     @Test
+    fun `should number the appointment with a reference no other booking of the business has`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val offered = mutableListOf<Int>()
+        coEvery { fixture.referenceDataSource.getTaken(fixture.businessId, any()) } answers {
+            val candidates = secondArg<Collection<Int>>()
+            offered += candidates
+            setOf(candidates.first())
+        }
+
+        whenn()
+        val appointment = fixture.sut(fixture.callerId, fixture.draft).getOrThrow()
+
+        then()
+        val reference = fixture.stored.single().reference
+        assertTrue(BookingReference.isValid(reference))
+        assertTrue(reference in offered && reference != offered.first())
+        assertEquals(reference, appointment.reference)
+    }
+
+    @Test
+    fun `should draw the reference after locking the business settings`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        fixture.sut(fixture.callerId, fixture.draft).getOrThrow()
+
+        then()
+        coVerifyOrder {
+            fixture.settingsDataSource.getForUpdate(fixture.businessId)
+            fixture.referenceDataSource.getTaken(fixture.businessId, any())
+            fixture.appointmentDataSource.create(any<Appointment>())
+        }
+    }
+
+    @Test
     fun `should not book when the employee has another booking at that time`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -652,7 +730,8 @@ internal class CreateInstantAppointmentImplTest {
         val result = fixture.sut(fixture.callerId, fixture.draft)
 
         then()
-        assertTrue(result.exceptionOrNull() is BookingConflictError.EmployeeBusy)
+        val busy = result.exceptionOrNull() as BookingConflictError.EmployeeBusy
+        assertEquals(listOf(TimeSlot(fixture.draft.date, fixture.draft.date + 30.minutes)), busy.conflicts)
         assertTrue(fixture.stored.isEmpty())
     }
 
@@ -670,5 +749,32 @@ internal class CreateInstantAppointmentImplTest {
             fixture.appointmentDataSource.create(appointment)
             fixture.statsDataSource.record(AppointmentStatusChange.created(appointment))
         }
+    }
+
+    @Test
+    fun `should let staff book instantly while online booking is paused`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.settings.onlineBookingPaused } returns true
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, fixture.draft)
+
+        then()
+        assertEquals(listOf(result.getOrThrow()), fixture.stored)
+    }
+
+    @Test
+    fun `should let staff book instantly past the clients' booking limit`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.settings.maxBookingDaysAhead } returns 1
+        every { fixture.settings.isWithinBookingWindow(any<Instant>(), any()) } returns false
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, fixture.draft)
+
+        then()
+        assertEquals(listOf(result.getOrThrow()), fixture.stored)
     }
 }

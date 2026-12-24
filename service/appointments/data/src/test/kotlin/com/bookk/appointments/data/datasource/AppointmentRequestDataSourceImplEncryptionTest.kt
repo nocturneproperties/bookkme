@@ -4,6 +4,7 @@ import com.bookk.appointments.data.orm.table.AppointmentBusinessTable
 import com.bookk.appointments.data.orm.table.AppointmentRequestServicesTable
 import com.bookk.appointments.data.orm.table.AppointmentRequestTable
 import com.bookk.appointments.data.orm.table.DayOffsTable
+import com.bookk.appointments.data.orm.table.ExtraWorkDaysTable
 import com.bookk.appointments.data.orm.table.WorkingHoursTable
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
@@ -36,6 +37,7 @@ internal class AppointmentRequestDataSourceImplEncryptionTest {
             AppointmentBusinessTable,
             WorkingHoursTable,
             DayOffsTable,
+            ExtraWorkDaysTable,
             AppointmentRequestTable,
             AppointmentRequestServicesTable,
         )
@@ -65,7 +67,10 @@ internal class AppointmentRequestDataSourceImplEncryptionTest {
 
         suspend fun storedRow(id: Uuid): ResultRow {
             return suspendTransaction {
-                AppointmentRequestTable.selectAll().where { AppointmentRequestTable.id eq id }.single()
+                AppointmentRequestTable
+                    .selectAll()
+                    .where { AppointmentRequestTable.id eq id }
+                    .single()
             }
         }
 

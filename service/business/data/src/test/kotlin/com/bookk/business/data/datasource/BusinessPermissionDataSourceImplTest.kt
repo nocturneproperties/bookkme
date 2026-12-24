@@ -2,6 +2,7 @@ package com.bookk.business.data.datasource
 
 import com.bookk.business.data.orm.table.BusinessDashboardTable
 import com.bookk.business.data.orm.table.BusinessDayOffTable
+import com.bookk.business.data.orm.table.BusinessExtraWorkDayTable
 import com.bookk.business.data.orm.table.BusinessPermissionGrantsTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.BusinessWorkingHoursTable
@@ -9,6 +10,7 @@ import com.bookk.business.data.orm.table.ClientNameTokenTable
 import com.bookk.business.data.orm.table.ClientTable
 import com.bookk.business.data.orm.table.EmployeeCanProvideServiceTable
 import com.bookk.business.data.orm.table.EmployeeDayOffTable
+import com.bookk.business.data.orm.table.EmployeeExtraWorkDayTable
 import com.bookk.business.data.orm.table.EmployeeTable
 import com.bookk.business.data.orm.table.EmployeeWorkingHoursTable
 import com.bookk.business.data.orm.table.ServiceGroupTable
@@ -42,12 +44,14 @@ internal class BusinessPermissionDataSourceImplTest {
             BusinessDashboardTable,
             BusinessWorkingHoursTable,
             BusinessDayOffTable,
+            BusinessExtraWorkDayTable,
             ServiceGroupTable,
             ServiceTable,
             EmployeeTable,
             EmployeeCanProvideServiceTable,
             EmployeeWorkingHoursTable,
             EmployeeDayOffTable,
+            EmployeeExtraWorkDayTable,
             BusinessPermissionGrantsTable,
             ClientTable,
             ClientNameTokenTable,
@@ -66,6 +70,10 @@ internal class BusinessPermissionDataSourceImplTest {
             return suspendTransaction {
                 employeeDataSource.createEmployee(Employee.stub(businessId = business.id, userId = userId))
             }
+        }
+
+        suspend fun employeeIn(businessId: Uuid): Employee {
+            return suspendTransaction { employeeDataSource.createEmployee(Employee.stub(businessId = businessId)) }
         }
     }
 
@@ -224,6 +232,54 @@ internal class BusinessPermissionDataSourceImplTest {
 
         then()
         assertEquals(ResourcePermission.NONE, stored)
+    }
+
+    @Test
+    fun `should give the active users allowed to update a resource in each business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val manager = fixture.employee(Uuid.random(), businessName = "First")
+        val viewer = fixture.employeeIn(manager.businessId)
+        val suspended = fixture.employeeIn(manager.businessId)
+        val otherResource = fixture.employeeIn(manager.businessId)
+        val otherManager = fixture.employee(Uuid.random(), businessName = "Second")
+        val update = ResourcePermission(view = true, update = true, delete = false)
+        val viewOnly = ResourcePermission(view = true, update = false, delete = false)
+        suspendTransaction {
+            fixture.sut.setPermissions(manager, mapOf(BusinessResource.APPOINTMENTS to update))
+            fixture.sut.setPermissions(viewer, mapOf(BusinessResource.APPOINTMENTS to viewOnly))
+            fixture.sut.setPermissions(suspended, mapOf(BusinessResource.APPOINTMENTS to update))
+            fixture.sut.setPermissions(otherResource, mapOf(BusinessResource.CLIENTS to update))
+            fixture.sut.setPermissions(otherManager, mapOf(BusinessResource.APPOINTMENTS to update))
+            fixture.employeeDataSource.setSuspendedAt(suspended.id, Instant.fromEpochMilliseconds(1))
+        }
+
+        whenn()
+        val allowed = suspendTransaction {
+            fixture.sut.getUserIdsAllowedToUpdate(
+                listOf(manager.businessId, otherManager.businessId),
+                BusinessResource.APPOINTMENTS,
+            )
+        }
+
+        then()
+        val expected = mapOf(
+            manager.businessId to setOf(manager.userId),
+            otherManager.businessId to setOf(otherManager.userId),
+        )
+        assertEquals(expected, allowed)
+    }
+
+    @Test
+    fun `should give no users for no businesses`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val allowed = fixture.sut.getUserIdsAllowedToUpdate(emptyList(), BusinessResource.APPOINTMENTS)
+
+        then()
+        assertTrue(allowed.isEmpty())
     }
 
     @Test

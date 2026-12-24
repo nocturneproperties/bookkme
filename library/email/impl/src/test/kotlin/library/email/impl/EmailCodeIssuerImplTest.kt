@@ -19,6 +19,7 @@ import library.email.EmailMessage
 import library.email.EmailSendError
 import library.email.EmailSender
 import library.email.PlaceholderEmail
+import library.email.VerifiedEmail
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -279,6 +280,81 @@ internal class EmailCodeIssuerImplTest {
         then()
         assertTrue(result.isSuccess) { result.toString() }
         coVerify(exactly = 2) { fixture.sender.send(any()) }
+    }
+
+    @Test
+    fun `should prepare a code without sending it and say when it expires`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val prepared = fixture.sut.prepare(EMAIL, PURPOSE).getOrThrow()
+
+        then()
+        assertTrue(prepared.code.matches(Regex("\\d{6}"))) { prepared.code }
+        assertEquals(fixture.start + EmailCodeIssuerImpl.CODE_LIFETIME, prepared.verification.expiresAt)
+        assertEquals(fixture.start + EmailCodeIssuerImpl.RESEND_COOLDOWN, prepared.verification.resendAvailableAt)
+        assertTrue(fixture.sentMessages.isEmpty())
+    }
+
+    @Test
+    fun `should let whoever holds the verification redeem a prepared code`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val prepared = fixture.sut.prepare(EMAIL, PURPOSE).getOrThrow()
+        val verificationId = prepared.verification.verificationId
+        val redeemer = EmailCodeRedeemerImpl(fixture.store, fixture.hasher, EmailCodeMetrics(fixture.meterRegistry))
+
+        whenn()
+        val verified = redeemer.redeem(verificationId, prepared.code, ownerId = verificationId) { it }
+
+        then()
+        assertEquals(VerifiedEmail(EMAIL, PURPOSE), verified.getOrThrow())
+    }
+
+    @Test
+    fun `should hold up a second prepared code within the cooldown like a sent one`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.sut.prepare(EMAIL, PURPOSE).getOrThrow()
+        fixture.timeSource += EmailCodeIssuerImpl.RESEND_COOLDOWN - 1.seconds
+
+        whenn()
+        val prepared = fixture.sut.prepare(EMAIL, PURPOSE)
+        val issued = fixture.issue()
+
+        then()
+        assertTrue(prepared.exceptionOrNull() is EmailCodeError.ResendTooSoon) { prepared.toString() }
+        assertTrue(issued.exceptionOrNull() is EmailCodeError.ResendTooSoon) { issued.toString() }
+    }
+
+    @Test
+    fun `should refuse more than five prepared codes for one address within an hour`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        repeat(EmailCodeIssuerImpl.MAX_SENDS_PER_WINDOW) {
+            fixture.sut.prepare(EMAIL, PURPOSE).getOrThrow()
+            fixture.timeSource += EmailCodeIssuerImpl.RESEND_COOLDOWN
+        }
+
+        whenn()
+        val result = fixture.sut.prepare(EMAIL, PURPOSE)
+
+        then()
+        assertTrue(result.exceptionOrNull() is EmailCodeError.ResendTooSoon) { result.toString() }
+        assertEquals(1.0, fixture.limitedAddresses())
+    }
+
+    @Test
+    fun `should refuse to prepare a code for a placeholder address`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sut.prepare(PlaceholderEmail.forTelegramUser(1), PURPOSE)
+
+        then()
+        assertTrue(result.exceptionOrNull() is EmailSendError.Undeliverable) { result.toString() }
     }
 
     private companion object {

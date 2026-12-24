@@ -114,7 +114,40 @@ that is wrong anyway reports that error. The client frees a place by
 withdrawing a request ([Withdraw appointment
 request](withdraw-appointment-request.md)).
 
+Every request gets a seven-digit booking reference (1000000 to 9999999), drawn at random
+after the settings lock so that no appointment or request of the business has it, as
+described in [Create instant appointment](create-appointment-instant.md). It is drawn
+before `automaticApproval`, so an automatically approved booking keeps it as the
+appointment's reference, and an approved request passes it to its appointment.
+
+A business can pause online booking (`AppointmentSettings.onlineBookingPaused`,
+set through [Edit appointment settings](edit-appointment-settings.md)). While it
+is paused every booking request answers 422 `ONLINE_BOOKING_PAUSED`, checked
+right after the settings row lock and before `automaticApproval`, so a business
+that approves automatically books nothing either. `POST /api/appointments/slots`
+answers the same code, and `GET /api/appointments/booking-info/{businessId}`
+carries the flag so the app can say so before the client picks services. Staff
+bookings, edits and approvals don't read it, requests sent before the pause stay
+pending, and clients can still withdraw them.
+
+Clients can book only so far ahead (`AppointmentSettings.maxBookingDaysAhead`,
+1 to 730 days, 730 unless the business lowers it), so nobody can fill the
+database with requests for distant dates. The last
+bookable date is today in the business time zone plus that many days, and an
+appointment may start any time on it. A request starting later answers 422
+`BOOKING_TOO_FAR_AHEAD`, checked right after the pause and before
+`automaticApproval`. `POST /api/appointments/slots` still accepts any valid
+range but returns the later days empty, and
+`GET /api/appointments/booking-info/{businessId}` carries the limit. Staff
+bookings, edits and approvals ignore it, and requests already sent for a date
+past a newly lowered limit stay pending.
+
 The employee can hold only one appointment at a time. `EmployeeBookings.requireFree` reads the employee's `SCHEDULED` appointments in the business, whoever booked them, around the slot widened by `inBetweenBreakInMinutes` on both sides, and rejects the booking with 422 `EMPLOYEE_BUSY` (300032) when one other than the booking itself is found. It runs after the settings lock, which serializes every booking of the business, so two bookings can't both take the same employee's time. Pending requests don't block anyone: several clients may request the same time, and once staff approve one, approving another answers `EMPLOYEE_BUSY`. The client's own other bookings are not checked: a client may take two services with two employees at once. `POST /api/appointments/slots` offers only starts that pass the same check.
+
+This route answers `EMPLOYEE_BUSY`, `BUSINESS_TIME_NOT_ALLOWED` and `EMPLOYEE_TIME_NOT_ALLOWED` with a
+`BookingServerError`, like the staff routes: the times of the bookings in the way (times only, nothing else about
+them), the break, or that date's working hours (see [Create appointment from a pending
+request](create-appointment-from-request.md)).
 
 ```mermaid
 flowchart TD
@@ -138,7 +171,9 @@ flowchart TD
     EmployeeLookup -- missing --> R404b([404 BUSINESS_EMPLOYEE_NOT_EXISTS 200024])
     EmployeeLookup -- found --> SuspendedCheck{employee.isSuspended?}
     SuspendedCheck -- Yes --> R422s([422 BUSINESS_EMPLOYEE_SUSPENDED 200033 - see business/set-employee-suspension.md])
-    SuspendedCheck -- No --> ClientLookup{ClientDataSource.getClientByUserId businessId userId}
+    SuspendedCheck -- No --> LeavingCheck{employee.isLeaving - account deletion scheduled?}
+    LeavingCheck -- Yes --> R422lv([422 BUSINESS_EMPLOYEE_LEAVING 200062 - any date, see business/on-account-deletion-scheduled.md])
+    LeavingCheck -- No --> ClientLookup{ClientDataSource.getClientByUserId businessId userId}
     ClientLookup -- none yet --> ClientCreate[UserClient.getUserById userId then ClientDataSource.getOrCreateIntegratedClient]
     ClientLookup -- found --> ServicesResolve
     ClientCreate --> ServicesResolve[ServiceDataSource.getServicesByIds distinct serviceIds]
@@ -156,7 +191,12 @@ flowchart TD
     ClientDeleted -- deleted --> R404client([404 Error.OperationNotAllowed - the business deleted the client])
     ClientDeleted -- not deleted --> Settings[AppointmentSettingsDataSource.getForUpdate businessId]
     Settings -- not found --> R422off([422 APPOINTMENTS_NOT_ENABLED 300030])
-    Settings -- found --> AutoApproval{settings.automaticApproval?}
+    Settings -- found --> Paused{settings.onlineBookingPaused?}
+    Paused -- Yes --> R422paused([422 ONLINE_BOOKING_PAUSED 300043])
+    Paused -- No --> Window{"request.date on or before today + maxBookingDaysAhead?"}
+    Window -- No --> R422far([422 BOOKING_TOO_FAR_AHEAD 300044])
+    Window -- Yes --> Reference["BookingReferences.draw businessId - random seven-digit reference no appointment or request of the business has, after the settings lock"]
+    Reference --> AutoApproval{settings.automaticApproval?}
     AutoApproval -- Yes --> Delegate[CreateAppointment.createBypassingPermissions request context.employee.schedule - request.createdAt = clock now becomes requestedAt]
     Delegate --> DelegateFlow[[See create-appointment-from-request.md verify and persist flow]]
     DelegateFlow --> Commit
@@ -174,7 +214,7 @@ flowchart TD
     EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
     EmployeeBusy -- No --> Pending{AppointmentRequestDataSource.countPendingByUser userId businessId >= settings.maxPendingRequestsPerClient?}
     Pending -- Yes --> R422p([422 PENDING_REQUESTS_LIMIT_REACHED 300029])
-    Pending -- No --> Create[AppointmentRequestDataSource.create request - createdAt = now]
+    Pending -- No --> Create[AppointmentRequestDataSource.create request - createdAt = now, with the drawn reference]
     Create --> Snapshot[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId]
     Snapshot -- missing --> R404d([404 Error.NotFound - logged as data inconsistency])
     Snapshot -- found --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId client.id dateEnd]

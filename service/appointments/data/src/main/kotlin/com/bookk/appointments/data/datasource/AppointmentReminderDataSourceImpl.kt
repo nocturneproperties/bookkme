@@ -4,7 +4,9 @@ import com.bookk.appointments.data.orm.table.AppointmentBusinessTable
 import com.bookk.appointments.data.orm.table.AppointmentPermissionGrantsTable
 import com.bookk.appointments.data.orm.table.AppointmentServicesTable
 import com.bookk.appointments.data.orm.table.AppointmentTable
+import com.bookk.appointments.data.orm.table.BusinessDaySummaryDoneTable
 import com.bookk.appointments.data.orm.table.DayOffsTable
+import com.bookk.appointments.data.orm.table.ExtraWorkDaysTable
 import com.bookk.appointments.data.orm.table.ReminderOffsetBits
 import com.bookk.appointments.data.orm.table.SentDaySummaryTable
 import com.bookk.appointments.data.orm.table.SentReminderTable
@@ -22,6 +24,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import library.schedule.toWorkingDays
@@ -32,14 +35,18 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.between
 import org.jetbrains.exposed.v1.core.count
+import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.min
 import org.jetbrains.exposed.v1.core.notExists
 import org.jetbrains.exposed.v1.jdbc.Query
+import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.select
@@ -82,26 +89,33 @@ internal class AppointmentReminderDataSourceImpl : DataSource(), AppointmentRemi
                 .where {
                     scheduledStartingIn(startingIn) and
                         employeeNotSuspended() and
+                        AppointmentTable.employeeRemovedAt.isNull() and
                         notClaimed(ReminderKind.EMPLOYEE_BEFORE_APPOINTMENT)
                 }
             candidates(query) { it[employeeUserId] }
         }
 
-    override suspend fun getBusinessSchedules(dayOffsEndingFrom: LocalDate): List<BusinessSchedule> = dbQuery {
-        val workingHours = workingHoursByBusiness()
-        val dayOffs = dayOffsByBusiness(dayOffsEndingFrom)
+    override suspend fun getBusinessSchedules(
+        datesFrom: LocalDate,
+        notSummarizedAt: Instant,
+    ): List<BusinessSchedule> = dbQuery {
+        val workingHours = workingHoursByBusiness(notSummarizedAt)
+        val dayOffs = dayOffsByBusiness(datesFrom, notSummarizedAt)
+        val extraWorkDays = extraWorkDaysByBusiness(datesFrom, notSummarizedAt)
         AppointmentBusinessTable
             .select(
                 AppointmentBusinessTable.id,
                 AppointmentBusinessTable.timeZone,
                 AppointmentBusinessTable.workingDays,
             )
+            .where { businessNotSummarized(AppointmentBusinessTable.id, notSummarizedAt) }
             .map { row ->
                 val businessId = row[AppointmentBusinessTable.id].value
                 val schedule = Schedule(
                     workingDays = row[AppointmentBusinessTable.workingDays].toWorkingDays(),
                     workingHours = workingHours[businessId].orEmpty(),
                     dayOffs = dayOffs[businessId].orEmpty(),
+                    extraWorkDays = extraWorkDays[businessId].orEmpty(),
                 )
                 BusinessSchedule(businessId, TimeZone.of(row[AppointmentBusinessTable.timeZone]), schedule)
             }
@@ -130,6 +144,7 @@ internal class AppointmentReminderDataSourceImpl : DataSource(), AppointmentRemi
                     (AppointmentTable.dateStart greaterEq startingIn.start) and
                     (AppointmentTable.dateStart less startingIn.endExclusive) and
                     employeeNotSuspended() and
+                    AppointmentTable.employeeRemovedAt.isNull() and
                     notSummarized(day)
             }
             .groupBy(AppointmentTable.employeeUserId, AppointmentTable.businessId, AppointmentBusinessTable.name)
@@ -162,13 +177,28 @@ internal class AppointmentReminderDataSourceImpl : DataSource(), AppointmentRemi
         inserted.insertedCount == 1
     }
 
+    override suspend fun markDaySummarized(
+        businessIds: Collection<Uuid>,
+        day: LocalDate,
+        dayStartsAt: Instant,
+    ) = dbQuery<Unit> {
+        if (businessIds.isEmpty()) return@dbQuery
+
+        BusinessDaySummaryDoneTable.batchInsert(businessIds, ignore = true, shouldReturnGeneratedValues = false) {
+            this[BusinessDaySummaryDoneTable.businessId] = it
+            this[BusinessDaySummaryDoneTable.day] = day
+            this[BusinessDaySummaryDoneTable.dayStartsAt] = dayStartsAt
+        }
+    }
+
     override suspend fun deleteSentBefore(cutoff: Instant) = dbQuery<Unit> {
         val cutoffDay = cutoff.toLocalDateTime(TimeZone.UTC).date
         SentReminderTable.deleteWhere { SentReminderTable.startsAt less cutoff }
         SentDaySummaryTable.deleteWhere { SentDaySummaryTable.day less cutoffDay }
+        BusinessDaySummaryDoneTable.deleteWhere { BusinessDaySummaryDoneTable.day less cutoffDay }
     }
 
-    private fun workingHoursByBusiness(): Map<Uuid, Map<DayOfWeek, List<WorkHour>>> {
+    private fun workingHoursByBusiness(notSummarizedAt: Instant): Map<Uuid, Map<DayOfWeek, List<WorkHour>>> {
         return WorkingHoursTable
             .select(
                 WorkingHoursTable.businessId,
@@ -176,6 +206,7 @@ internal class AppointmentReminderDataSourceImpl : DataSource(), AppointmentRemi
                 WorkingHoursTable.startTime,
                 WorkingHoursTable.endTime,
             )
+            .where { businessNotSummarized(WorkingHoursTable.businessId, notSummarizedAt) }
             .groupBy { it[WorkingHoursTable.businessId].value }
             .mapValues { (_, rows) ->
                 rows.groupBy(
@@ -185,14 +216,50 @@ internal class AppointmentReminderDataSourceImpl : DataSource(), AppointmentRemi
             }
     }
 
-    private fun dayOffsByBusiness(endingFrom: LocalDate): Map<Uuid, List<DayOffRange>> {
+    private fun dayOffsByBusiness(endingFrom: LocalDate, notSummarizedAt: Instant): Map<Uuid, List<DayOffRange>> {
         return DayOffsTable
             .select(DayOffsTable.businessId, DayOffsTable.startDate, DayOffsTable.endDate)
-            .where { DayOffsTable.endDate greaterEq endingFrom }
+            .where {
+                (DayOffsTable.endDate greaterEq endingFrom) and
+                    businessNotSummarized(DayOffsTable.businessId, notSummarizedAt)
+            }
             .groupBy(
                 { it[DayOffsTable.businessId].value },
                 { DayOffRange(start = it[DayOffsTable.startDate], end = it[DayOffsTable.endDate]) },
             )
+    }
+
+    private fun extraWorkDaysByBusiness(from: LocalDate, notSummarizedAt: Instant): Map<Uuid, List<ExtraWorkDay>> {
+        return ExtraWorkDaysTable
+            .select(
+                ExtraWorkDaysTable.businessId,
+                ExtraWorkDaysTable.date,
+                ExtraWorkDaysTable.startTime,
+                ExtraWorkDaysTable.endTime,
+            )
+            .where {
+                (ExtraWorkDaysTable.date greaterEq from) and
+                    businessNotSummarized(ExtraWorkDaysTable.businessId, notSummarizedAt)
+            }
+            .groupBy { it[ExtraWorkDaysTable.businessId].value }
+            .mapValues { (_, rows) -> rows.toExtraWorkDays() }
+    }
+
+    private fun List<ResultRow>.toExtraWorkDays(): List<ExtraWorkDay> {
+        return groupBy(
+            { it[ExtraWorkDaysTable.date] },
+            { WorkHour(from = it[ExtraWorkDaysTable.startTime], to = it[ExtraWorkDaysTable.endTime]) },
+        ).map { (date, hours) -> ExtraWorkDay(date, hours) }
+    }
+
+    private fun businessNotSummarized(businessId: Column<EntityID<Uuid>>, at: Instant): Op<Boolean> {
+        val summarized = BusinessDaySummaryDoneTable
+            .select(BusinessDaySummaryDoneTable.businessId)
+            .where {
+                (BusinessDaySummaryDoneTable.businessId eq businessId) and
+                    (BusinessDaySummaryDoneTable.dayStartsAt greater at)
+            }
+        return notExists(summarized)
     }
 
     private val candidateColumns: List<Column<*>> = listOf(

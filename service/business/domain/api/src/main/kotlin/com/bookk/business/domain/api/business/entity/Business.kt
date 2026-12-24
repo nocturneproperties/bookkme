@@ -24,6 +24,8 @@ data class Business(
     @ProtoNumber(14) val clientDataRetentionMonths: Int = DEFAULT_CLIENT_DATA_RETENTION_MONTHS,
     @ProtoNumber(15) val demo: Boolean = false,
     @ProtoNumber(16) val scheduleSet: Boolean = false,
+    @ProtoNumber(17) val logo: BusinessLogo?,
+    @ProtoNumber(18) val demoDetails: BusinessDemo?,
 ) {
     fun viewedBy(viewer: BusinessViewer): Business = copy(
         permissions = viewer.permissions,
@@ -76,6 +78,8 @@ data class Business(
             clientDataRetentionMonths: Int = DEFAULT_CLIENT_DATA_RETENTION_MONTHS,
             demo: Boolean = false,
             scheduleSet: Boolean = false,
+            logo: BusinessLogo? = null,
+            demoDetails: BusinessDemo? = null,
         ): Business = Business(
             id = id,
             name = name,
@@ -93,6 +97,8 @@ data class Business(
             clientDataRetentionMonths = clientDataRetentionMonths,
             demo = demo,
             scheduleSet = scheduleSet,
+            logo = logo,
+            demoDetails = demoDetails,
         )
     }
 }

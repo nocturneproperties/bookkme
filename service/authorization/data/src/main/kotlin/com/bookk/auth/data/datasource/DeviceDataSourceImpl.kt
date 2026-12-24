@@ -20,6 +20,7 @@ import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.Query
 import org.jetbrains.exposed.v1.jdbc.deleteReturning
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insertIgnoreAndGetId
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -160,6 +161,10 @@ internal class DeviceDataSourceImpl : DataSource(), DeviceDataSource {
             it[AuthDeviceTable.language] = language
             it[updatedAt] = Clock.System.now()
         }
+    }
+
+    override suspend fun deleteDevice(deviceId: Uuid) = dbQuery<Unit> {
+        AuthDeviceTable.deleteWhere { AuthDeviceTable.id eq deviceId }
     }
 
     override suspend fun deleteInactiveDevices(olderThan: Instant): List<DeviceIdentity> = dbQuery {

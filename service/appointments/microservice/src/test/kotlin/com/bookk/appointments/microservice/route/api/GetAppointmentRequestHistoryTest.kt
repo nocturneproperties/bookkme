@@ -1,5 +1,6 @@
 package com.bookk.appointments.microservice.route.api
 
+import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentErrorCodes
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
@@ -68,6 +69,8 @@ internal class GetAppointmentRequestHistoryTest {
         val userId = Uuid.random()
         val businessId = Uuid.random()
         val requests = listOf(
+            AppointmentRequest.stub(businessId = businessId, employee = EmployeeSnapshot.stub(userId = userId))
+                .copy(conflicts = listOf(Appointment.stub(businessId = businessId))),
             AppointmentRequest.stub(businessId = businessId, employee = EmployeeSnapshot.stub(userId = userId)),
         )
         coEvery { useCase.invoke(userId, businessId, AppointmentRequestHistoryFilter(), 10, "next") } returns
@@ -201,6 +204,7 @@ internal class GetAppointmentRequestHistoryTest {
             employeeId = Uuid.random(),
             statuses = setOf(AppointmentRequestStatus.PENDING, AppointmentRequestStatus.DECLINED),
             dates = HistoryDates(from = LocalDate(2027, 3, 1), to = LocalDate(2027, 3, 31)),
+            reference = 4_829_137,
             order = HistoryOrder.SOONEST_FIRST,
         )
         coEvery { useCase.invoke(userId, businessId, filter, null, null) } returns
@@ -217,6 +221,7 @@ internal class GetAppointmentRequestHistoryTest {
                 from = LocalDate(2027, 3, 1),
                 to = LocalDate(2027, 3, 31),
                 order = HistoryOrder.SOONEST_FIRST,
+                reference = 4_829_137,
             ),
         )
 

@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: BookkMe version
-      description: The server version you run (image tag or the top entry of RELEASE_NOTES.md). Write "hosted" if you use bookkme.app.
+      description: The server version you run (image tag or the top entry of RELEASE_NOTES.md). Write "hosted" if you use bookkme.com.
       placeholder: "0.20.0"
     validations:
       required: true
@@ -22,7 +22,7 @@ body:
     attributes:
       label: How do you run BookkMe?
       options:
-        - Hosted (bookkme.app)
+        - Hosted (bookkme.com)
         - Self-hosted monolith
         - Self-hosted microservices
         - Local development setup

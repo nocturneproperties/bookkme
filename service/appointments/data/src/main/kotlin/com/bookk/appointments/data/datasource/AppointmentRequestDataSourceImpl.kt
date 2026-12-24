@@ -10,8 +10,10 @@ import com.bookk.appointments.data.orm.table.AppointmentRequestTable
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
+import com.bookk.appointments.domain.api.entity.AssignedRequestRef
 import com.bookk.appointments.domain.api.entity.BookingPeriod
 import com.bookk.appointments.domain.api.entity.ClientContact
+import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.HistoryOrder
 import com.bookk.appointments.domain.api.entity.OwnAppointmentRequestFilter
 import com.bookk.appointments.domain.api.entity.PendingRequestRef
@@ -65,6 +67,15 @@ internal class AppointmentRequestDataSourceImpl(
             ?.decrypted()
     }
 
+    override suspend fun getByReference(businessId: Uuid, reference: Int): AppointmentRequest? = dbQuery {
+        AppointmentRequestEntity
+            .find {
+                (AppointmentRequestTable.businessId eq businessId) and (AppointmentRequestTable.reference eq reference)
+            }
+            .singleOrNull()
+            ?.decrypted()
+    }
+
     override suspend fun getPending(businessId: Uuid): List<AppointmentRequest> = dbQuery {
         AppointmentRequestEntity
             .find {
@@ -94,6 +105,7 @@ internal class AppointmentRequestDataSourceImpl(
             filter.clientId?.let { AppointmentRequestTable.clientId eq it },
             filter.employeeId?.let { AppointmentRequestTable.employeeId eq it },
             filter.statuses.takeIf { it.isNotEmpty() }?.let { AppointmentRequestTable.status inList it },
+            filter.reference?.let { AppointmentRequestTable.reference eq it },
             starts.from?.let { AppointmentRequestTable.dateStart greaterEq it },
             starts.until?.let { AppointmentRequestTable.dateStart less it },
         )
@@ -110,6 +122,7 @@ internal class AppointmentRequestDataSourceImpl(
         val conditions = listOfNotNull(
             AppointmentRequestTable.initiatorUserId eq initiatorUserId,
             filter.statuses.takeIf { it.isNotEmpty() }?.let { AppointmentRequestTable.status inList it },
+            filter.reference?.let { AppointmentRequestTable.reference eq it },
             when (filter.period) {
                 BookingPeriod.UPCOMING -> AppointmentRequestTable.dateStart greater now
                 BookingPeriod.PAST -> AppointmentRequestTable.dateStart lessEq now
@@ -138,7 +151,10 @@ internal class AppointmentRequestDataSourceImpl(
     }
 
     override suspend fun countPendingByUser(userId: Uuid, businessId: Uuid): Long = dbQuery {
-        AppointmentRequestTable.selectAll().where { pendingOfUser(userId, businessId) }.count()
+        AppointmentRequestTable
+            .selectAll()
+            .where { pendingOfUser(userId, businessId) }
+            .count()
     }
 
     override suspend fun create(request: AppointmentRequest): AppointmentRequest = dbQuery {
@@ -244,12 +260,107 @@ internal class AppointmentRequestDataSourceImpl(
             .toSet()
     }
 
-    override suspend fun deleteForUser(userId: Uuid) = dbQuery<Unit> {
-        AppointmentRequestTable.deleteWhere {
-            (AppointmentRequestTable.clientUserId eq userId) or (AppointmentRequestTable.employeeUserId eq userId)
+    override suspend fun getPendingAssignedToUserForUpdate(employeeUserId: Uuid): List<AssignedRequestRef> = dbQuery {
+        AppointmentRequestTable
+            .select(AppointmentRequestTable.id, AppointmentRequestTable.businessId, AppointmentRequestTable.employeeId)
+            .where { pendingAssignedTo(employeeUserId) }
+            .orderBy(AppointmentRequestTable.id)
+            .forUpdate()
+            .map {
+                AssignedRequestRef(
+                    id = it[AppointmentRequestTable.id].value,
+                    businessId = it[AppointmentRequestTable.businessId].value,
+                    employeeId = it[AppointmentRequestTable.employeeId],
+                )
+            }
+    }
+
+    private fun pendingAssignedTo(employeeUserId: Uuid): Op<Boolean> {
+        return (AppointmentRequestTable.employeeUserId eq employeeUserId) and
+            (AppointmentRequestTable.clientUserId neq employeeUserId) and
+            (AppointmentRequestTable.status eq AppointmentRequestStatus.PENDING)
+    }
+
+    override suspend fun markEmployeeRemoved(ids: Collection<Uuid>) {
+        if (ids.isEmpty()) return
+        dbQuery {
+            AppointmentRequestTable.update(where = { AppointmentRequestTable.id inList ids }) {
+                it[employeeRemovedAt] = Clock.System.now()
+            }
         }
-        AppointmentRequestTable.update(where = { AppointmentRequestTable.initiatorUserId eq userId }) {
+    }
+
+    override suspend fun getPendingIdsOfEmployeeForUpdate(
+        businessId: Uuid,
+        employeeId: Uuid,
+        startingAfter: Instant,
+    ): List<Uuid> = dbQuery {
+        AppointmentRequestTable.select(AppointmentRequestTable.id)
+            .where { pendingOfEmployee(businessId, employeeId, startingAfter) }
+            .orderBy(AppointmentRequestTable.dateStart to SortOrder.ASC, AppointmentRequestTable.id to SortOrder.ASC)
+            .forUpdate()
+            .map { it[AppointmentRequestTable.id].value }
+    }
+
+    private fun pendingOfEmployee(businessId: Uuid, employeeId: Uuid, startingAfter: Instant): Op<Boolean> {
+        return (AppointmentRequestTable.businessId eq businessId)
+            .and(AppointmentRequestTable.employeeId eq employeeId)
+            .and(AppointmentRequestTable.status eq AppointmentRequestStatus.PENDING)
+            .and(AppointmentRequestTable.dateStart greater startingAfter)
+    }
+
+    override suspend fun countPendingOfEmployee(
+        businessId: Uuid,
+        employeeId: Uuid,
+        startingAfter: Instant,
+    ): Long = dbQuery {
+        AppointmentRequestTable
+            .selectAll()
+            .where { pendingOfEmployee(businessId, employeeId, startingAfter) }
+            .count()
+    }
+
+    override suspend fun getAllByIds(ids: Collection<Uuid>): List<AppointmentRequest> {
+        if (ids.isEmpty()) return emptyList()
+        return dbQuery {
+            AppointmentRequestEntity.find { AppointmentRequestTable.id inList ids }
+                .toList()
+                .withDetails()
+                .decrypted()
+        }
+    }
+
+    override suspend fun moveToEmployee(businessId: Uuid, ids: Collection<Uuid>, employee: EmployeeSnapshot) {
+        if (ids.isEmpty()) return
+        dbQuery {
+            val employeeName = snapshotCipher.encryptEmployeeName(employee)
+            AppointmentRequestTable.update(where = { inBusiness(businessId, ids) }) {
+                val now = Clock.System.now()
+                it[employeeId] = employee.id
+                it[employeeUserId] = employee.userId
+                it[employeeNameEncrypted] = employeeName
+                it[employeeRemovedAt] = null
+                it[editedAt] = now
+                it[updatedAt] = now
+            }
+        }
+    }
+
+    private fun inBusiness(businessId: Uuid, ids: Collection<Uuid>): Op<Boolean> {
+        return (AppointmentRequestTable.businessId eq businessId) and (AppointmentRequestTable.id inList ids)
+    }
+
+    override suspend fun deleteForClientUser(clientUserId: Uuid) = dbQuery<Unit> {
+        AppointmentRequestTable.deleteWhere { AppointmentRequestTable.clientUserId eq clientUserId }
+        AppointmentRequestTable.update(where = { AppointmentRequestTable.initiatorUserId eq clientUserId }) {
             it[initiatorUserId] = Uuid.NIL
+        }
+    }
+
+    override suspend fun deleteAnsweredAssignedTo(employeeUserId: Uuid) = dbQuery<Unit> {
+        AppointmentRequestTable.deleteWhere {
+            (AppointmentRequestTable.employeeUserId eq employeeUserId) and
+                (AppointmentRequestTable.status neq AppointmentRequestStatus.PENDING)
         }
     }
 
@@ -277,7 +388,10 @@ internal class AppointmentRequestDataSourceImpl(
     ): List<AppointmentRequestEntity> {
         val ofClients = (AppointmentRequestTable.businessId eq businessId) and
             (AppointmentRequestTable.clientId inList clientIds)
-        return AppointmentRequestEntity.find { ofClients }.forUpdate().toList()
+        return AppointmentRequestEntity
+            .find { ofClients }
+            .forUpdate()
+            .toList()
     }
 
     private fun newestContactOf(businessId: Uuid, clientId: Uuid): StoredClientContact? {
@@ -350,7 +464,11 @@ internal class AppointmentRequestDataSourceImpl(
     }
 
     private fun isUpToDate(outdated: Op<Boolean>): Boolean {
-        return AppointmentRequestTable.select(AppointmentRequestTable.id).where(outdated).forUpdate().empty()
+        return AppointmentRequestTable
+            .select(AppointmentRequestTable.id)
+            .where(outdated)
+            .forUpdate()
+            .empty()
     }
 
     private fun writeContact(outdated: Op<Boolean>, encrypted: EncryptedClientContact, updatedAt: Instant) {

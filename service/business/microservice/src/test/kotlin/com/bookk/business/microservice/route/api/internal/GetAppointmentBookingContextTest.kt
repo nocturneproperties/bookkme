@@ -86,6 +86,29 @@ internal class GetAppointmentBookingContextTest {
     }
 
     @Test
+    fun `should return unprocessable entity when the employee is leaving`() = routeTest {
+        given()
+        val useCase: GetAppointmentBookingContext = mockk()
+        val body = AppointmentBookingContextRequest.stub()
+        coEvery {
+            useCase.invoke(businessId, body.employeeId, body.userId, body.serviceIds)
+        } returns Result.failure(GetAppointmentBookingContext.Error.EmployeeLeaving())
+
+        setupApplication(
+            diModule = module { single { useCase } },
+            routeUnderTest = { getAppointmentBookingContext() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.post(resource()) { setBody(body) }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(BusinessErrorCodes.BUSINESS_EMPLOYEE_LEAVING, response.body<SimpleServerError>().errorCode)
+    }
+
+    @Test
     fun `should return not found when employee is missing`() = routeTest {
         given()
         val useCase: GetAppointmentBookingContext = mockk()

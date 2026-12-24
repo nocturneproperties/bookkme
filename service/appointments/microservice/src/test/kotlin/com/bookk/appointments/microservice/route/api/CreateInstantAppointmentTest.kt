@@ -2,12 +2,13 @@ package com.bookk.appointments.microservice.route.api
 
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentErrorCodes
-import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingQuoteError
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
 import com.bookk.appointments.domain.api.entity.InstantAppointmentDraft
 import com.bookk.appointments.domain.api.operation.CreateInstantAppointment
 import com.bookk.appointments.microservice.route.AppointmentsRouting
+import com.bookk.appointments.microservice.route.api.BookingErrorFixtures.assertBusyWithConflicts
+import com.bookk.appointments.microservice.route.api.BookingErrorFixtures.assertOutsideWorkingHours
 import com.bookk.business.domain.api.appointment.operation.GetStaffBookingContext
 import com.bookk.business.domain.api.error.BusinessErrorCodes
 import com.bookk.core.domain.entity.Error
@@ -94,25 +95,25 @@ internal class CreateInstantAppointmentTest {
     @Test
     fun `should return unprocessable entity when the time is outside the business working hours`() = routeTest {
         given()
-        val error = BookingScheduleError.BusinessTimeNotAllowed()
+        val error = BookingErrorFixtures.businessTimeNotAllowed()
 
         whenn()
         val response = respondsWithError(error)
 
         then()
-        response.assertError(HttpStatusCode.UnprocessableEntity, AppointmentErrorCodes.BUSINESS_TIME_NOT_ALLOWED)
+        response.assertOutsideWorkingHours(AppointmentErrorCodes.BUSINESS_TIME_NOT_ALLOWED)
     }
 
     @Test
     fun `should return unprocessable entity when the time is outside the employee working hours`() = routeTest {
         given()
-        val error = BookingScheduleError.EmployeeTimeNotAllowed()
+        val error = BookingErrorFixtures.employeeTimeNotAllowed()
 
         whenn()
         val response = respondsWithError(error)
 
         then()
-        response.assertError(HttpStatusCode.UnprocessableEntity, AppointmentErrorCodes.EMPLOYEE_TIME_NOT_ALLOWED)
+        response.assertOutsideWorkingHours(AppointmentErrorCodes.EMPLOYEE_TIME_NOT_ALLOWED)
     }
 
     @Test
@@ -149,6 +150,18 @@ internal class CreateInstantAppointmentTest {
 
         then()
         response.assertError(HttpStatusCode.UnprocessableEntity, AppointmentErrorCodes.DATE_IN_PAST)
+    }
+
+    @Test
+    fun `should return unprocessable entity when the employee leaves before the appointment ends`() = routeTest {
+        given()
+        val error = CreateInstantAppointment.Error.EmployeeLeaving()
+
+        whenn()
+        val response = respondsWithError(error)
+
+        then()
+        response.assertError(HttpStatusCode.UnprocessableEntity, AppointmentErrorCodes.EMPLOYEE_LEAVING)
     }
 
     @Test
@@ -329,12 +342,12 @@ internal class CreateInstantAppointmentTest {
     @Test
     fun `should return unprocessable entity when the employee already has a booking at that time`() = routeTest {
         given()
-        val error = BookingConflictError.EmployeeBusy()
+        val error = BookingErrorFixtures.employeeBusy()
 
         whenn()
         val response = respondsWithError(error)
 
         then()
-        response.assertError(HttpStatusCode.UnprocessableEntity, AppointmentErrorCodes.EMPLOYEE_BUSY)
+        response.assertBusyWithConflicts()
     }
 }

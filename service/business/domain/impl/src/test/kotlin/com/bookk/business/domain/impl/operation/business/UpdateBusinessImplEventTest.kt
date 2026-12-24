@@ -5,11 +5,15 @@ import com.bookk.business.domain.api.business.entity.BusinessResource
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.BusinessPermissionDataSource
+import com.bookk.business.domain.datasource.EmployeeDataSource
+import com.bookk.business.domain.datasource.LockedBusiness
+import com.bookk.business.domain.datasource.RowLock
 import com.bookk.business.domain.datasource.ServiceDataSource
 import com.bookk.core.data.eventstreaming.impl.kafka.KafkaEventProducer
 import com.bookk.core.data.eventstreaming.impl.kafka.KafkaTestBroker
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
+import com.bookk.core.test.TestClock
 import com.bookk.core.test.given
 import com.bookk.core.test.runIntegrationTest
 import com.bookk.core.test.then
@@ -46,6 +50,7 @@ internal class UpdateBusinessImplEventTest {
     private class SutFixture {
         val businessDataSource = mockk<BusinessDataSource>(relaxed = true)
         val serviceDataSource = mockk<ServiceDataSource>()
+        val employeeDataSource = mockk<EmployeeDataSource>(relaxUnitFun = true)
         val businessPermissionDataSource = mockk<BusinessPermissionDataSource>(relaxed = true)
         val transactionManager = mockk<TransactionManager>()
         val eventProducer = KafkaEventProducer(
@@ -57,14 +62,17 @@ internal class UpdateBusinessImplEventTest {
             UpdateBusinessImpl(
                 businessDataSource,
                 serviceDataSource,
+                employeeDataSource,
                 businessPermissionDataSource,
                 transactionManager,
                 eventProducer,
+                TestClock(),
             )
 
         init {
             coEvery { businessPermissionDataSource.getPermission(any(), any(), BusinessResource.BUSINESS) } returns
                 ResourcePermission.FULL
+            coEvery { businessDataSource.lockBusiness(any(), RowLock.EXCLUSIVE) } returns LockedBusiness.stub("USD")
         }
     }
 

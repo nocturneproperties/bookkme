@@ -9,7 +9,9 @@ erDiagram
     BUSINESS ||--o{ BUSINESS_DASHBOARD : "has"
     BUSINESS ||--o{ BUSINESS_LINK : "is opened by (cascade delete)"
     BUSINESS ||--o{ BUSINESS_LINK_CHANGE : "counts link changes (cascade delete)"
+    BUSINESS ||--o| BUSINESS_LOGO : "shows (cascade delete)"
     BUSINESS ||--o{ BUSINESS_DAY_OFFS : "has"
+    BUSINESS ||--o{ BUSINESS_EXTRA_WORK_DAY : "opens (cascade delete)"
     BUSINESS ||--o{ BUSINESS_PERMISSION_GRANTS : "grants"
     BUSINESS ||--o{ BUSINESS_WORKING_HOURS : "has"
     BUSINESS ||--o{ CLIENT : "has"
@@ -22,6 +24,7 @@ erDiagram
     EMPLOYEE ||--o{ EMPLOYEE_CAN_PROVIDE_SERVICE : "can provide"
     SERVICE ||--o{ EMPLOYEE_CAN_PROVIDE_SERVICE : "provided via"
     EMPLOYEE ||--o{ EMPLOYEE_DAY_OFFS : "has"
+    EMPLOYEE ||--o{ EMPLOYEE_EXTRA_WORK_DAY : "opens (cascade delete)"
     EMPLOYEE ||--o{ BUSINESS_PERMISSION_GRANTS : "holds (cascade delete)"
     EMPLOYEE ||--o{ EMPLOYEE_WORKING_HOURS : "has"
     SERVICE_GROUP ||--o{ SERVICE : "groups"
@@ -43,7 +46,11 @@ erDiagram
         int max_services "nullable; operator override of the service limit, NULL means 300"
         int max_service_groups "nullable; operator override of the service group limit, NULL means 50"
         boolean demo "default false; set when a demo account creates the business (or business seeds the sample one), cleared on AuthEvent.DemoUpgraded; exposed as Business.demo for a Demo badge"
+        timestamp demo_started_at "nullable; when the demo account was started, copied from AuthEvent.DemoAccountCreated with demo_expires_at and demo_kind and cleared with demo; exposed together as Business.demoDetails"
+        timestamp demo_expires_at "nullable; copy of authentication.demo_expires_at at the demo's start, not kept in step with later manual changes there"
+        string demo_kind "nullable; DemoBusinessKind the demo was started with (GENERAL, BEAUTY, FITNESS, TUTORING, HEALTH or EMPTY)"
         boolean schedule_set "default false; set when PUT /api/business/{id} carries a schedule, never cleared; exposed as Business.scheduleSet"
+        string logo_version "nullable; first 16 hex digits of the stored logo's SHA-256, written with business_logo; exposed as Business.logo"
         string instagram
         string telegram
         string viber
@@ -51,6 +58,12 @@ erDiagram
         string phone
         timestamp created_at
         timestamp updated_at
+    }
+
+    BUSINESS_LOGO {
+        uuid business_id PK, FK "cascade delete with the business"
+        string format "PNG or JPEG"
+        blob image "MEDIUMBLOB; the upload re-encoded without metadata, at most 256x256 px, served publicly by GET /api/business/{id}/logo"
     }
 
     BUSINESS_DASHBOARD {
@@ -86,6 +99,16 @@ erDiagram
         uuid business_id FK
         date start_date
         date end_date
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    BUSINESS_EXTRA_WORK_DAY {
+        uuid id PK
+        uuid business_id FK "indexed with date"
+        date date "a date outside the weekly hours, one row per working range; past dates deleted daily"
+        time start_time
+        time end_time
         timestamp created_at
         timestamp updated_at
     }
@@ -148,7 +171,9 @@ erDiagram
         timestamp source_updated_at
         byte working_days
         timestamp suspended_at "nullable; set = suspended, grants read as NONE"
+        timestamp leaves_at "nullable; the account deletion date while the user's deletion is scheduled, not set in a business they own"
         bytes label_encrypted "nullable; role shown to staff and clients, up to 100 characters"
+        string schedule_following "OWN (default), WORKING_WEEK = weekly hours, FULL = whole schedule replaced on every business schedule change"
         timestamp created_at
         timestamp updated_at
     }
@@ -165,6 +190,16 @@ erDiagram
         uuid employee_id FK
         date start_date
         date end_date
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    EMPLOYEE_EXTRA_WORK_DAY {
+        uuid id PK
+        uuid employee_id FK "indexed with date"
+        date date "a date outside the employee's weekly hours, one row per working range; past dates deleted daily"
+        time start_time
+        time end_time
         timestamp created_at
         timestamp updated_at
     }

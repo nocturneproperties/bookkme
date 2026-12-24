@@ -60,6 +60,15 @@ erDiagram
         timestamp updatedAt
     }
 
+    OUTBOX_EVENT {
+        long id PK "auto-increment; relay publishes in id order"
+        string topic
+        string partition_key "nullable"
+        blob payload "ProtoBuf-encoded event, idempotency key included"
+        timestamp createdAt
+        bool personal_data_encrypted "payload sealed under a person's key"
+    }
+
     EXHAUSTED_EVENT {
         uuid id PK
         string original_topic
@@ -90,6 +99,8 @@ foreign-keyed to `notification_settings` in the schema — they are joined to a
 user's settings at query time via the shared `user_id`.
 
 Both targets are stored encrypted under the user's own key (`email_encrypted`, `telegram_tag_encrypted`, `library/encryption`, keyed by `user_id`), so account deletion, which deletes the rows and shreds that key, leaves nothing readable in backups. They are only ever looked up by `user_id`, so they have no blind index. A row whose key is missing reads as no target. 0.19.0 dropped the plaintext columns that rows written before 0.18.0 had.
+
+`OUTBOX_EVENT` (migration `V9`) holds the events this service sends, written in the sending transaction and published by `OutboxRelay` afterwards (`library/outbox`, see [Transactional outbox](../transactional-outbox.md)). Today that is only `notifications.device_replaced`, which carries ids and no personal data. NocoDB can't read it.
 
 `EXHAUSTED_EVENT` is not part of the notifications domain model — it's the shared DLT landing table (`library/outbox`, one instance per service schema) that `KafkaEventConsumer`/`EmbeddedEventConsumer` write to when an event exhausts its retry budget, so a failed event survives a process restart or crash instead of being lost. Every start, and every row an operator sets `replay_requested` on, is replayed through the consumer group's DLT topic by `ExhaustedEventReplayer`, which also exports the parked rows as the `events_exhausted` metric. See [Exhausted events](../exhausted-events.md).
 

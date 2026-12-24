@@ -11,10 +11,12 @@ import com.bookk.appointments.domain.datasource.AppointmentDataSource
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentRequestDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
+import com.bookk.appointments.domain.datasource.BookingReferenceDataSource
 import com.bookk.appointments.domain.datasource.ClientAppointmentStatsDataSource
 import com.bookk.appointments.domain.datasource.DeletedClientDataSource
 import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.business.domain.api.appointment.entity.AppointmentBookingContext
+import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -26,7 +28,6 @@ import com.bookk.server.appointments.client.api.event.AppointmentEvent
 import com.bookk.server.business.client.api.BusinessClient
 import library.permissions.PermissionAction
 import library.permissions.assertOrSelf
-import library.schedule.Schedule
 import library.signing.TokenValidatorFactory
 import org.slf4j.LoggerFactory
 import kotlin.time.Clock
@@ -40,6 +41,7 @@ internal class CreateInstantAppointmentImpl(
     private val appointmentDataSource: AppointmentDataSource,
     private val statsDataSource: ClientAppointmentStatsDataSource,
     private val settingsDataSource: AppointmentSettingsDataSource,
+    referenceDataSource: BookingReferenceDataSource,
     private val transactionManager: TransactionManager,
     tokenValidatorFactory: TokenValidatorFactory,
     private val businessClient: BusinessClient,
@@ -50,6 +52,7 @@ internal class CreateInstantAppointmentImpl(
 
     private val quoteVerifier = BookingQuoteVerifier(tokenValidatorFactory)
     private val employeeBookings = EmployeeBookings(appointmentDataSource)
+    private val bookingReferences = BookingReferences(referenceDataSource)
 
     override suspend fun invoke(userId: Uuid, draft: InstantAppointmentDraft): Result<Appointment> {
         if (!draft.services.isValidSelection()) {
@@ -100,18 +103,20 @@ internal class CreateInstantAppointmentImpl(
             if (deletedClientDataSource.isDeletedForShare(appointment.businessId, appointment.client.id)) {
                 throw Error.OperationNotAllowed()
             }
-            requireBookable(appointment, context.employee.schedule)
-            appointmentDataSource.create(appointment).also {
+            requireBookable(appointment, context.employee)
+            val numbered = appointment.copy(reference = bookingReferences.draw(appointment.businessId))
+            appointmentDataSource.create(numbered).also {
                 statsDataSource.record(AppointmentStatusChange.created(it))
                 eventProducer.send(AppointmentEvent.ClientVisitBooked(it.businessId, it.client.id, it.dateEnd))
             }
         }
     }
 
-    private suspend fun requireBookable(appointment: Appointment, employeeSchedule: Schedule) {
+    private suspend fun requireBookable(appointment: Appointment, employee: Employee) {
         val settings = settingsDataSource.getForUpdate(appointment.businessId) ?: throw Error.NotFound()
         if (appointment.date < Clock.System.now()) throw CreateInstantAppointment.Error.DateInThePastNotAllowed()
-        settings.requireBookable(appointment.date, appointment.dateEnd, employeeSchedule)
+        if (employee.isGoneBy(appointment.dateEnd)) throw CreateInstantAppointment.Error.EmployeeLeaving()
+        settings.requireBookable(appointment.date, appointment.dateEnd, employee.schedule)
         employeeBookings.requireFree(appointment, settings)
     }
 

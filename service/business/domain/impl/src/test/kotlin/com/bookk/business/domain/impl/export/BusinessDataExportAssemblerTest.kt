@@ -2,9 +2,12 @@ package com.bookk.business.domain.impl.export
 
 import com.bookk.business.domain.api.business.entity.Business
 import com.bookk.business.domain.api.business.entity.BusinessPermissions
+import com.bookk.business.domain.api.business.entity.LogoFormat
+import com.bookk.business.domain.api.business.entity.LogoImage
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.export.BusinessClientExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.DayOffExport
+import com.bookk.business.domain.api.export.BusinessUserDataExport.ExtraWorkDayExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.PermissionExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.WorkingHoursExport
 import com.bookk.business.domain.api.export.PendingInvitationExport
@@ -35,6 +38,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.Json
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.joda.money.Money
@@ -71,6 +75,9 @@ internal class BusinessDataExportAssemblerTest {
             workingDays = listOf(DayOfWeek.MONDAY),
             workingHours = mapOf(DayOfWeek.MONDAY to listOf(WorkHour(LocalTime(9, 0), LocalTime(18, 0)))),
             dayOffs = listOf(DayOffRange(LocalDate(2026, 12, 31), LocalDate(2027, 1, 1))),
+            extraWorkDays = listOf(
+                ExtraWorkDay(LocalDate(2026, 12, 27), listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0)))),
+            ),
         )
         val business = Business.stub(
             name = "Studio",
@@ -110,6 +117,7 @@ internal class BusinessDataExportAssemblerTest {
             coEvery { employeeDataSource.getEmployees(business.id) } returns emptyList()
             coEvery { exportDataSource.getPendingInvitations(business.id) } returns emptyList()
             coEvery { exportDataSource.getClients(business.id) } returns emptyList()
+            coEvery { businessDataSource.getLogo(business.id) } returns null
             coEvery { exportBusinessAppointments(business.id) } returns Result.success(appointments)
             coEvery { eventProducer.send(any<BusinessEvent.ExportReady>(), any()) } coAnswers
                 { sentEvents += firstArg<BusinessEvent.ExportReady>() }
@@ -139,12 +147,31 @@ internal class BusinessDataExportAssemblerTest {
                 contacts = listOf(BusinessDataExport.ContactExport("INSTAGRAM", "@studio")),
                 workingHours = listOf(WorkingHoursExport("MONDAY", LocalTime(9, 0), LocalTime(18, 0))),
                 daysOff = listOf(DayOffExport(LocalDate(2026, 12, 31), LocalDate(2027, 1, 1))),
+                extraWorkDays = listOf(ExtraWorkDayExport(LocalDate(2026, 12, 27), LocalTime(10, 0), LocalTime(14, 0))),
                 clientDataRetentionMonths = 24,
+                logo = null,
             ),
             export.business,
         )
         assertEquals(fixture.business.id, export.businessId)
         assertEquals(fixture.clock.now, export.generatedAt)
+    }
+
+    @Test
+    fun `should export the logo with its content type, base64 encoded`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.businessDataSource.getLogo(fixture.business.id) } coAnswers {
+            fixture.readInTransaction += fixture.transactionManager.isInTransaction()
+            LogoImage(LogoFormat.JPEG, byteArrayOf(1, 2, 3))
+        }
+
+        whenn()
+        val export = fixture.export()
+
+        then()
+        assertEquals(BusinessDataExport.LogoExport("image/jpeg", "AQID"), export.business.logo)
+        assertEquals(listOf(true, true), fixture.readInTransaction)
     }
 
     @Test
@@ -177,7 +204,7 @@ internal class BusinessDataExportAssemblerTest {
     }
 
     @Test
-    fun `should export every employee with role, label, services, schedule and permissions`() = runUnitTest {
+    fun `should export every employee with role, label, leaving date, services, schedule and permissions`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val owner = Employee.stub(
@@ -187,6 +214,7 @@ internal class BusinessDataExportAssemblerTest {
             permissions = BusinessPermissions.FULL,
         )
         val suspendedAt = Instant.fromEpochMilliseconds(1_000)
+        val leavesAt = Instant.fromEpochMilliseconds(2_000)
         val stylist = Employee.stub(
             businessId = fixture.business.id,
             name = "Ivan",
@@ -198,6 +226,7 @@ internal class BusinessDataExportAssemblerTest {
             createdAt = Instant.fromEpochMilliseconds(500),
             suspendedAt = suspendedAt,
             label = "Senior stylist",
+            leavesAt = leavesAt,
         )
         coEvery { fixture.employeeDataSource.getEmployees(fixture.business.id) } returns listOf(owner, stylist)
 
@@ -223,9 +252,11 @@ internal class BusinessDataExportAssemblerTest {
                 email = "ivan@example.com",
                 joinedAt = Instant.fromEpochMilliseconds(500),
                 suspendedAt = suspendedAt,
+                leavesAt = leavesAt,
                 serviceIds = listOf(fixture.haircut.id),
                 workingHours = listOf(WorkingHoursExport("MONDAY", LocalTime(9, 0), LocalTime(18, 0))),
                 daysOff = listOf(DayOffExport(LocalDate(2026, 12, 31), LocalDate(2027, 1, 1))),
+                extraWorkDays = listOf(ExtraWorkDayExport(LocalDate(2026, 12, 27), LocalTime(10, 0), LocalTime(14, 0))),
                 permissions = exported.permissions,
             ),
             exported,

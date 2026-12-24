@@ -2,6 +2,7 @@ package com.bookk.business.data.datasource
 
 import com.bookk.business.data.orm.table.BusinessDashboardTable
 import com.bookk.business.data.orm.table.BusinessDayOffTable
+import com.bookk.business.data.orm.table.BusinessExtraWorkDayTable
 import com.bookk.business.data.orm.table.BusinessPermissionGrantsTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.BusinessWorkingHoursTable
@@ -9,9 +10,11 @@ import com.bookk.business.data.orm.table.ClientNameTokenTable
 import com.bookk.business.data.orm.table.ClientTable
 import com.bookk.business.data.orm.table.EmployeeCanProvideServiceTable
 import com.bookk.business.data.orm.table.EmployeeDayOffTable
+import com.bookk.business.data.orm.table.EmployeeExtraWorkDayTable
 import com.bookk.business.data.orm.table.EmployeeTable
 import com.bookk.business.data.orm.table.EmployeeWorkingHoursTable
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.entity.BusinessLimits
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
 import com.bookk.business.domain.api.client.entity.Client
@@ -20,6 +23,7 @@ import com.bookk.business.domain.datasource.LockedBusiness
 import com.bookk.business.domain.datasource.RowLock
 import com.bookk.core.data.test.countStatements
 import com.bookk.core.data.test.createTestDatabase
+import com.bookk.core.domain.entity.DemoBusinessKind
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -29,6 +33,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.jetbrains.exposed.v1.core.eq
@@ -55,10 +60,12 @@ internal class BusinessDataSourceImplTest {
             BusinessPermissionGrantsTable,
             BusinessWorkingHoursTable,
             BusinessDayOffTable,
+            BusinessExtraWorkDayTable,
             EmployeeTable,
             EmployeeCanProvideServiceTable,
             EmployeeWorkingHoursTable,
             EmployeeDayOffTable,
+            EmployeeExtraWorkDayTable,
             ClientTable,
             ClientNameTokenTable,
         )
@@ -100,6 +107,51 @@ internal class BusinessDataSourceImplTest {
         then()
         assertEquals(true, suspendTransaction { fixture.sut.getBusinessById(demo.id) }?.demo)
         assertEquals(false, suspendTransaction { fixture.sut.getBusinessById(regular.id) }?.demo)
+    }
+
+    @Test
+    fun `should store the demo details of a business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val details = BusinessDemo.stub(kind = DemoBusinessKind.EMPTY)
+
+        whenn()
+        val demo = suspendTransaction {
+            fixture.sut.createBusiness(Uuid.random(), "Demo", "EUR", TimeZone.UTC, demo = true, demoDetails = details)
+        }
+        val regular = suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Salon", "EUR", TimeZone.UTC) }
+
+        then()
+        assertEquals(details, suspendTransaction { fixture.sut.getBusinessById(demo.id) }?.demoDetails)
+        assertNull(suspendTransaction { fixture.sut.getBusinessById(regular.id) }!!.demoDetails)
+    }
+
+    @Test
+    fun `should complete the demo details only of the owner's demo businesses without them`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val ownerId = Uuid.random()
+        val stored = BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY)
+        val missing = BusinessDemo.stub(kind = DemoBusinessKind.HEALTH)
+        val complete = suspendTransaction {
+            fixture.sut.createBusiness(ownerId, "Complete", "EUR", TimeZone.UTC, demo = true, demoDetails = stored)
+        }
+        val incomplete = suspendTransaction {
+            fixture.sut.createBusiness(ownerId, "Incomplete", "EUR", TimeZone.UTC, demo = true)
+        }
+        val regular = suspendTransaction { fixture.sut.createBusiness(ownerId, "Salon", "EUR", TimeZone.UTC) }
+        val other = suspendTransaction {
+            fixture.sut.createBusiness(Uuid.random(), "Other demo", "EUR", TimeZone.UTC, demo = true)
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.setMissingDemoDetails(ownerId, missing) }
+
+        then()
+        assertEquals(missing, suspendTransaction { fixture.sut.getBusinessById(incomplete.id) }?.demoDetails)
+        assertEquals(stored, suspendTransaction { fixture.sut.getBusinessById(complete.id) }?.demoDetails)
+        assertNull(suspendTransaction { fixture.sut.getBusinessById(regular.id) }!!.demoDetails)
+        assertNull(suspendTransaction { fixture.sut.getBusinessById(other.id) }!!.demoDetails)
     }
 
     @Test
@@ -192,7 +244,10 @@ internal class BusinessDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val ownerId = Uuid.random()
-        val owned = suspendTransaction { fixture.sut.createBusiness(ownerId, "Demo", "EUR", TimeZone.UTC, demo = true) }
+        val details = BusinessDemo.stub()
+        val owned = suspendTransaction {
+            fixture.sut.createBusiness(ownerId, "Demo", "EUR", TimeZone.UTC, demo = true, demoDetails = details)
+        }
         val other = suspendTransaction {
             fixture.sut.createBusiness(Uuid.random(), "Other demo", "EUR", TimeZone.UTC, demo = true)
         }
@@ -201,7 +256,9 @@ internal class BusinessDataSourceImplTest {
         suspendTransaction { fixture.sut.endDemoOfBusinessesOwnedBy(ownerId) }
 
         then()
-        assertEquals(false, suspendTransaction { fixture.sut.getBusinessById(owned.id) }?.demo)
+        val ended = suspendTransaction { fixture.sut.getBusinessById(owned.id) }!!
+        assertFalse(ended.demo)
+        assertNull(ended.demoDetails)
         assertEquals(true, suspendTransaction { fixture.sut.getBusinessById(other.id) }?.demo)
     }
 
@@ -283,6 +340,9 @@ internal class BusinessDataSourceImplTest {
             workingDays = listOf(DayOfWeek.MONDAY),
             workingHours = mapOf(DayOfWeek.MONDAY to listOf(WorkHour(LocalTime(8, 0), LocalTime(12, 0)))),
             dayOffs = listOf(DayOffRange(LocalDate(2099, 1, 1), LocalDate(2099, 1, 2))),
+            extraWorkDays = listOf(
+                ExtraWorkDay(LocalDate(2099, 1, 4), listOf(WorkHour(LocalTime(9, 0), LocalTime(13, 0)))),
+            ),
         )
         val secondSchedule = Schedule(
             workingDays = listOf(DayOfWeek.SATURDAY),
@@ -344,9 +404,11 @@ internal class BusinessDataSourceImplTest {
     private suspend fun SutFixture.createBusinessWithDayOff(ownerId: Uuid): Uuid {
         val created = suspendTransaction { sut.createBusiness(ownerId, "Salon", "USD", TimeZone.UTC) }
         val dayOffs = listOf(DayOffRange(LocalDate(2099, 12, 30), LocalDate(2099, 12, 31)))
+        val extraWorkDays = listOf(ExtraWorkDay(LocalDate(2099, 12, 27), listOf(WorkHour.NINE_TO_FIVE)))
+        val schedule = created.schedule.copy(extraWorkDays = extraWorkDays)
         suspendTransaction {
             sut.updateBusiness(
-                updateModel(created.id, schedule = created.schedule, dayOffs = dayOffs),
+                updateModel(created.id, schedule = schedule, dayOffs = dayOffs),
                 Clock.System.now(),
             )
         }
@@ -379,6 +441,20 @@ internal class BusinessDataSourceImplTest {
 
         then()
         assertEquals(LockedBusiness.stub("EUR"), locked)
+    }
+
+    @Test
+    fun `should return the stored time zone when locking an existing business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val warsaw = TimeZone.of("Europe/Warsaw")
+        val created = suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Salon", "EUR", warsaw) }
+
+        whenn()
+        val locked = suspendTransaction { fixture.sut.lockBusiness(created.id, RowLock.EXCLUSIVE) }
+
+        then()
+        assertEquals(warsaw, locked!!.timeZone)
     }
 
     @Test
@@ -549,6 +625,34 @@ internal class BusinessDataSourceImplTest {
     }
 
     @Test
+    fun `should replace the extra working days of a business with an update`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val created = suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Salon", "USD", TimeZone.UTC) }
+        val first = ExtraWorkDay(LocalDate(2099, 12, 27), listOf(WorkHour.NINE_TO_FIVE))
+        val second = ExtraWorkDay(
+            LocalDate(2099, 12, 28),
+            listOf(WorkHour(LocalTime(8, 0), LocalTime(11, 0)), WorkHour(LocalTime(12, 0), LocalTime(15, 0))),
+        )
+        val withFirst = created.schedule.copy(extraWorkDays = listOf(first))
+        suspendTransaction {
+            fixture.sut.updateBusiness(updateModel(created.id, schedule = withFirst), Clock.System.now())
+        }
+
+        whenn()
+        val updated = suspendTransaction {
+            val withSecond = created.schedule.copy(extraWorkDays = listOf(second))
+            fixture.sut.updateBusiness(updateModel(created.id, schedule = withSecond), Clock.System.now())
+        }
+        val found = suspendTransaction { fixture.sut.getBusinessById(created.id) }
+
+        then()
+        assertEquals(listOf(second.date), updated.schedule.extraWorkDays.map { it.date })
+        assertEquals(second.date, found!!.schedule.extraWorkDays.single().date)
+        assertEquals(second.workingTime.toSet(), found.schedule.extraWorkDays.single().workingTime.toSet())
+    }
+
+    @Test
     fun `should persist working hours under the day they are keyed under`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -611,16 +715,19 @@ internal class BusinessDataSourceImplTest {
     }
 
     @Test
-    fun `should delete day offs in the past`() = runUnitTest {
+    fun `should delete day offs and extra working days in the past`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val created = suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Salon", "USD", TimeZone.UTC) }
         val future = DayOffRange(LocalDate(2099, 12, 30), LocalDate(2099, 12, 31))
+        val futureExtraWorkDay = ExtraWorkDay(LocalDate(2099, 12, 27), listOf(WorkHour.NINE_TO_FIVE))
+        val pastExtraWorkDay = ExtraWorkDay(LocalDate(2020, 1, 5), listOf(WorkHour.NINE_TO_FIVE))
+        val schedule = created.schedule.copy(extraWorkDays = listOf(pastExtraWorkDay, futureExtraWorkDay))
         suspendTransaction {
             fixture.sut.updateBusiness(
                 updateModel(
                     created.id,
-                    schedule = created.schedule,
+                    schedule = schedule,
                     dayOffs = listOf(DayOffRange(LocalDate(2020, 1, 1), LocalDate(2020, 1, 2)), future),
                 ),
                 Clock.System.now(),
@@ -628,11 +735,12 @@ internal class BusinessDataSourceImplTest {
         }
 
         whenn()
-        suspendTransaction { fixture.sut.deleteDayOffsInThePast() }
+        suspendTransaction { fixture.sut.deletePastScheduleDays() }
         val found = suspendTransaction { fixture.sut.getBusinessById(created.id) }
 
         then()
         assertEquals(listOf(future), found!!.schedule.dayOffs)
+        assertEquals(listOf(futureExtraWorkDay), found.schedule.extraWorkDays)
     }
 
     @Test
@@ -962,5 +1070,29 @@ internal class BusinessDataSourceImplTest {
 
         then()
         assertEquals(mapOf(shortRetention.id to 12, longRetention.id to 120), retention)
+    }
+
+    @Test
+    fun `should return the new schedule from an update that follows a read in the same transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val business = suspendTransaction { fixture.sut.createBusiness(Uuid.random(), "Read", "USD", TimeZone.UTC) }
+        val schedule = Schedule(
+            workingDays = listOf(DayOfWeek.SUNDAY),
+            workingHours = mapOf(DayOfWeek.SUNDAY to listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0)))),
+        )
+        val dayOffs = listOf(DayOffRange(LocalDate(2027, 1, 1), LocalDate(2027, 1, 7)))
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.getBusinessById(business.id)
+            fixture.sut.updateBusiness(
+                updateModel(business.id, schedule = schedule, dayOffs = dayOffs),
+                Clock.System.now(),
+            )
+        }
+
+        then()
+        assertTrue(updated.schedule.sameAs(schedule.copy(dayOffs = dayOffs)))
     }
 }

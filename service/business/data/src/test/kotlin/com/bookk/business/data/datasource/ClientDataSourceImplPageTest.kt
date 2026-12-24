@@ -2,6 +2,7 @@ package com.bookk.business.data.datasource
 
 import com.bookk.business.data.orm.table.BusinessDashboardTable
 import com.bookk.business.data.orm.table.BusinessDayOffTable
+import com.bookk.business.data.orm.table.BusinessExtraWorkDayTable
 import com.bookk.business.data.orm.table.BusinessPermissionGrantsTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.BusinessWorkingHoursTable
@@ -45,6 +46,7 @@ internal class ClientDataSourceImplPageTest {
             BusinessPermissionGrantsTable,
             BusinessWorkingHoursTable,
             BusinessDayOffTable,
+            BusinessExtraWorkDayTable,
             ClientTable,
             ClientNameTokenTable,
         )
@@ -320,8 +322,14 @@ internal class ClientDataSourceImplPageTest {
         val elsewhere = fixture.create(alice(), businessId = fixture.createBusiness())
 
         whenn()
-        val hereTokens = fixture.tokens(here.id).map { it.toList() }.toSet()
-        val elsewhereTokens = fixture.tokens(elsewhere.id).map { it.toList() }.toSet()
+        val hereTokens = fixture
+            .tokens(here.id)
+            .map { it.toList() }
+            .toSet()
+        val elsewhereTokens = fixture
+            .tokens(elsewhere.id)
+            .map { it.toList() }
+            .toSet()
 
         then()
         assertEquals(6, hereTokens.size)

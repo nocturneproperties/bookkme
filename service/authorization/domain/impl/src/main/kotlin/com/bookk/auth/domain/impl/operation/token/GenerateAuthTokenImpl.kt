@@ -83,7 +83,7 @@ internal class GenerateAuthTokenImpl(
                 refreshExpiresAt,
             )
         }
-        return Issued.Tokens(AuthTokens(accessToken, refreshToken.token))
+        return Issued.Tokens(AuthTokens(accessToken, refreshToken.token, refreshExpiresAt))
     }
 
     private suspend fun createAccessToken(record: Device, ttl: Duration): String = tokenIssuer.issue(ttl) {

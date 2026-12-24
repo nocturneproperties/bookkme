@@ -17,6 +17,7 @@ dependencies {
     testImplementation(testFixtures(projects.core))
     testImplementation(testFixtures(projects.core.data))
     testImplementation(libs.testcontainers.junit)
+    testImplementation(libs.flyway.core)
     testImplementation(testFixtures(projects.core.data.cache.impl))
     testImplementation(testFixtures(projects.library.encryption.api))
 }

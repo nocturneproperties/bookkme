@@ -31,13 +31,13 @@ fun Routing.clientBookings() {
          * Get available slots
          *
          * Summary: Get available slots
-         * Description: Free start times for booking the given services with one employee, for every date from from to to (inclusive, in the business time zone, at most 31 days). Starts are on a 15 minute grid, the whole booking fits both the business and the employee schedules, starts in the past are left out, and the employee's scheduled appointments block their time plus the business break before and after (pending requests don't). A date with nothing free has an empty list. Any signed in user may ask
+         * Description: Free start times for booking the given services with one employee, for every date from from to to (inclusive, in the business time zone, at most 31 days). Starts are on a 15 minute grid, the whole booking fits both the business and the employee schedules, starts in the past and bookings ending after the employee leaves the business are left out, and the employee's scheduled appointments block their time plus the business break before and after (pending requests don't). A date with nothing free has an empty list, and so has every date after the last bookable date, today in the business time zone plus maxBookingDaysAhead days. Refused while the business has paused online booking. Any signed in user may ask
          * Tag: appointment
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.appointments.microservice.route.api.model.AvailableSlotsRequest]
          * Response: 200 application/protobuf [com.bookk.appointments.domain.api.entity.DaySlots]+ Free slots per date
          * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Get available slots errors<br>BUSINESS_EMPLOYEE_NOT_EXISTS (200024) Employee with this id is missing
-         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Get available slots errors<br>APPOINTMENTS_NOT_ENABLED (300030) This business does not take appointments<br>SERVICE_SELECTION_INVALID (300024) Services must be a non-empty list of distinct services with positive counts, at most 100 in total<br>SLOT_RANGE_INVALID (300033) The date range must not end before it starts and must span at most 31 days<br>BUSINESS_QUOTE_SERVICE_NOT_FOUND (200013) One or more services not found<br>BUSINESS_EMPLOYEE_SUSPENDED (200033) Employee is suspended and cannot be booked
+         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Get available slots errors<br>APPOINTMENTS_NOT_ENABLED (300030) This business does not take appointments<br>ONLINE_BOOKING_PAUSED (300043) This business has paused online booking<br>SERVICE_SELECTION_INVALID (300024) Services must be a non-empty list of distinct services with positive counts, at most 100 in total<br>SLOT_RANGE_INVALID (300033) The date range must not end before it starts and must span at most 31 days<br>BUSINESS_QUOTE_SERVICE_NOT_FOUND (200013) One or more services not found<br>BUSINESS_EMPLOYEE_SUSPENDED (200033) Employee is suspended and cannot be booked
          */
         post<Api.Appointment.Slots> {
             val body = call.receive<AvailableSlotsRequest>()
@@ -50,7 +50,7 @@ fun Routing.clientBookings() {
          * Get booking info
          *
          * Summary: Get booking info
-         * Description: What a client needs to know before booking at a business, currently the note the business wrote for clients in its appointment settings (empty when it wrote none). Any signed in user may ask
+         * Description: What a client needs to know before booking at a business, the note the business wrote for clients in its appointment settings (empty when it wrote none) and onlineBookingPaused, true while the business takes no booking requests or slot lookups from clients, so the app can say so before the client picks services, and maxBookingDaysAhead, how many days after today in the business time zone a client may still book (1 to 730), so the calendar can stop at the last bookable date. Any signed in user may ask
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.BookingInfo] Booking info of the business
@@ -82,7 +82,7 @@ fun Routing.clientBookings() {
          * Get own appointment history
          *
          * Summary: Get own appointment history
-         * Description: One page of the appointments whose client is the caller's account, across every business. Pass period UPCOMING for appointments that have not ended yet, soonest first, or PAST for those that have ended, newest first; without a period every appointment comes newest first. Filter by one or more status (repeat the parameter). Pass limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. The business's own note is left empty and the client's note from the request is in clientNote
+         * Description: One page of the appointments whose client is the caller's account, across every business. Pass period UPCOMING for appointments that have not ended yet, soonest first, or PAST for those that have ended, newest first; without a period every appointment comes newest first. Filter by one or more status (repeat the parameter) and by reference, the seven-digit booking reference, which is unique only within one business. Pass limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. The business's own note is left empty and the client's note from the request is in clientNote
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentPage] Page of the caller's appointments
@@ -91,7 +91,11 @@ fun Routing.clientBookings() {
         get<Api.Appointment.OwnHistory> {
             val principal = requireNotNull(call.principal<AppPrincipal>())
             val getOwnHistory by application.injectScoped<GetOwnAppointmentHistory>(AppointmentsScope)
-            val filter = OwnAppointmentFilter(period = it.period, statuses = it.status.toSet())
+            val filter = OwnAppointmentFilter(
+                period = it.period,
+                statuses = it.status.toSet(),
+                reference = it.reference,
+            )
 
             call.respondWith(getOwnHistory(principal.userId, filter, it.limit, it.cursor))
         }
@@ -100,7 +104,7 @@ fun Routing.clientBookings() {
          * Get own appointment request history
          *
          * Summary: Get own appointment request history
-         * Description: One page of the appointment requests the caller sent, across every business. Pass period UPCOMING for requests that have not started yet, soonest first, or PAST for those that have started, newest first; without a period every request comes newest first. Filter by one or more status (repeat the parameter). Pass limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. An approved request is also listed by the own appointment history as the appointment it became
+         * Description: One page of the appointment requests the caller sent, across every business. Pass period UPCOMING for requests that have not started yet, soonest first, or PAST for those that have started, newest first; without a period every request comes newest first. Filter by one or more status (repeat the parameter) and by reference, the seven-digit booking reference, which is unique only within one business. Pass limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. An approved request is also listed by the own appointment history as the appointment it became
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentRequestPage] Page of the caller's appointment requests
@@ -109,7 +113,11 @@ fun Routing.clientBookings() {
         get<Api.Appointment.OwnRequestHistory> {
             val principal = requireNotNull(call.principal<AppPrincipal>())
             val getOwnRequestHistory by application.injectScoped<GetOwnAppointmentRequestHistory>(AppointmentsScope)
-            val filter = OwnAppointmentRequestFilter(period = it.period, statuses = it.status.toSet())
+            val filter = OwnAppointmentRequestFilter(
+                period = it.period,
+                statuses = it.status.toSet(),
+                reference = it.reference,
+            )
 
             call.respondWith(getOwnRequestHistory(principal.userId, filter, it.limit, it.cursor))
         }

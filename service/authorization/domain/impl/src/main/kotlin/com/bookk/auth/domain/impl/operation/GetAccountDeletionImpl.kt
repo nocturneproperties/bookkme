@@ -1,9 +1,9 @@
 package com.bookk.auth.domain.impl.operation
 
-import com.bookk.auth.domain.api.delete_account.entity.AccountDeletionStatus
-import com.bookk.auth.domain.api.delete_account.operation.GetAccountDeletion
 import com.bookk.auth.domain.datasource.AccountDeletionDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
+import com.bookk.server.auth.client.deletion.AccountDeletionStatus
+import com.bookk.server.auth.client.deletion.GetAccountDeletion
 import kotlin.uuid.Uuid
 
 internal class GetAccountDeletionImpl(

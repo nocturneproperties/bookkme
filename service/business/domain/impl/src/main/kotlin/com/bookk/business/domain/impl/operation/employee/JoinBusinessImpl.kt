@@ -4,6 +4,7 @@ import com.bookk.business.domain.api.business.entity.BusinessPermissions
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.EmployeeInvitation
 import com.bookk.business.domain.api.employee.entity.EmployeeInvitationStatus
+import com.bookk.business.domain.api.employee.entity.ScheduleFollowing
 import com.bookk.business.domain.api.employee.operation.JoinBusiness
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
@@ -16,6 +17,7 @@ import com.bookk.core.domain.datasource.transaction.transactionOrThrow
 import com.bookk.core.domain.entity.Error
 import com.bookk.core.domain.entity.onConstraintFailure
 import com.bookk.core.domain.entity.runSuspendCatching
+import com.bookk.server.auth.client.deletion.GetAccountDeletion
 import com.bookk.server.business.client.api.event.BusinessEvent
 import com.bookk.server.user.client.UserClient
 import com.bookk.server.user.client.api.UserSnapshot
@@ -27,6 +29,7 @@ internal class JoinBusinessImpl(
     private val employeeDataSource: EmployeeDataSource,
     private val businessDataSource: BusinessDataSource,
     private val userClient: UserClient,
+    private val getAccountDeletion: GetAccountDeletion,
     private val transactionManager: TransactionManager,
     private val eventProducer: StandardEventProducer,
 ) : JoinBusiness {
@@ -35,6 +38,7 @@ internal class JoinBusinessImpl(
         val codeHash = EmployeeInvitationCode.hash(code)
         return runSuspendCatching {
             val businessId = transactionManager.transactionOrThrow { findInvitation(codeHash).businessId }
+            requireNoScheduledDeletion(requestUserId)
             val requestUser = userClient.getUserById(requestUserId).getOrThrow()
             transactionManager.transactionOrThrow { join(requestUser, codeHash, businessId) }
         }.onConstraintFailure {
@@ -44,6 +48,11 @@ internal class JoinBusinessImpl(
 
     private suspend fun findInvitation(codeHash: String): EmployeeInvitation {
         return invitationDataSource.getInvitationByCodeHash(codeHash) ?: throw Error.NotFound()
+    }
+
+    private suspend fun requireNoScheduledDeletion(requestUserId: Uuid) {
+        val deletion = getAccountDeletion(requestUserId).getOrThrow()
+        if (deletion.deletesAt != null) throw JoinBusiness.Error.AccountDeletionScheduled()
     }
 
     private suspend fun join(requestUser: UserSnapshot, codeHash: String, businessId: Uuid): Employee {
@@ -79,6 +88,8 @@ internal class JoinBusinessImpl(
                 permissions = BusinessPermissions.VIEW_ONLY,
                 suspendedAt = null,
                 label = null,
+                leavesAt = null,
+                scheduleFollowing = ScheduleFollowing.OWN,
             ),
         )
         eventProducer.send(

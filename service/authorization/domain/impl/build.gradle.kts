@@ -23,6 +23,8 @@ dependencies {
     implementation(projects.service.notifications.client)
     testImplementation(testFixtures(projects.core))
     testImplementation(testFixtures(projects.core.domain.datasource))
+    testImplementation(projects.core.data.eventstreaming.impl)
+    testImplementation(testFixtures(projects.core.data.eventstreaming.impl))
     testImplementation(testFixtures(projects.library.actionconfirmation.impl))
     testImplementation(testFixtures(projects.library.email.impl))
 }

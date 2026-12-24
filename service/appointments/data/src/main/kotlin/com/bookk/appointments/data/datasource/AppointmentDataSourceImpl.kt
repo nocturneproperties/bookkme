@@ -18,6 +18,7 @@ import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
 import com.bookk.appointments.domain.api.entity.BookedRange
 import com.bookk.appointments.domain.api.entity.BookingPeriod
 import com.bookk.appointments.domain.api.entity.ClientContact
+import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.HistoryOrder
 import com.bookk.appointments.domain.api.entity.OwnAppointmentFilter
 import com.bookk.appointments.domain.api.entity.PriceAdjustment
@@ -37,6 +38,7 @@ import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
+import org.jetbrains.exposed.v1.core.compoundOr
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
@@ -52,8 +54,10 @@ import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.statements.UpdateStatement
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -71,6 +75,13 @@ internal class AppointmentDataSourceImpl(
             .forUpdate()
             .singleOrNull()
             ?.decrypted() ?: throw Error.NotFound()
+    }
+
+    override suspend fun getByReference(businessId: Uuid, reference: Int): Appointment? = dbQuery {
+        AppointmentEntity
+            .find { (AppointmentTable.businessId eq businessId) and (AppointmentTable.reference eq reference) }
+            .singleOrNull()
+            ?.decrypted()
     }
 
     override suspend fun getAll(businessId: Uuid): List<Appointment> = dbQuery {
@@ -119,6 +130,7 @@ internal class AppointmentDataSourceImpl(
         val conditions = listOfNotNull(
             AppointmentTable.clientUserId eq clientUserId,
             filter.statuses.takeIf { it.isNotEmpty() }?.let { AppointmentTable.status inList it },
+            filter.reference?.let { AppointmentTable.reference eq it },
             when (filter.period) {
                 BookingPeriod.UPCOMING -> AppointmentTable.dateEnd greater now
                 BookingPeriod.PAST -> AppointmentTable.dateEnd lessEq now
@@ -159,6 +171,7 @@ internal class AppointmentDataSourceImpl(
             filter.clientId?.let { AppointmentTable.clientId eq it },
             filter.employeeId?.let { AppointmentTable.employeeId eq it },
             filter.statuses.takeIf { it.isNotEmpty() }?.let { AppointmentTable.status inList it },
+            filter.reference?.let { AppointmentTable.reference eq it },
             starts.from?.let { AppointmentTable.dateStart greaterEq it },
             starts.until?.let { AppointmentTable.dateStart less it },
             query?.let { matching(businessId, it) },
@@ -198,6 +211,38 @@ internal class AppointmentDataSourceImpl(
                     end = it[AppointmentTable.dateEnd],
                 )
             }
+    }
+
+    override suspend fun getBlocking(
+        businessId: Uuid,
+        requests: Collection<AppointmentRequest>,
+        gap: Duration,
+    ): List<Appointment> {
+        if (requests.isEmpty()) return emptyList()
+        return dbQuery {
+            AppointmentEntity.find { scheduledBlocking(businessId, requests, gap) }
+                .orderBy(AppointmentTable.dateStart to SortOrder.ASC, AppointmentTable.id to SortOrder.ASC)
+                .toList()
+                .withDetails()
+                .decrypted()
+        }
+    }
+
+    private fun scheduledBlocking(
+        businessId: Uuid,
+        requests: Collection<AppointmentRequest>,
+        gap: Duration,
+    ): Op<Boolean> {
+        val aroundAnyRequest = requests.map { blocking(it, gap) }.compoundOr()
+        return (AppointmentTable.businessId eq businessId)
+            .and(AppointmentTable.status eq AppointmentStatus.SCHEDULED)
+            .and(aroundAnyRequest)
+    }
+
+    private fun blocking(request: AppointmentRequest, gap: Duration): Op<Boolean> {
+        return (AppointmentTable.employeeId eq request.employee.id)
+            .and(AppointmentTable.dateStart less request.dateEnd + gap)
+            .and(AppointmentTable.dateEnd greater request.date - gap)
     }
 
     override suspend fun create(request: AppointmentRequest): Appointment = dbQuery {
@@ -292,6 +337,7 @@ internal class AppointmentDataSourceImpl(
                         AppointmentTable.status.eq(AppointmentStatus.SCHEDULED)
                             .and(AppointmentTable.dateEnd.less(now.startOfLocalDay(TimeZone.of(timeZoneId))))
                             .and(AppointmentTable.businessId.inList(businessIds))
+                            .and(AppointmentTable.employeeRemovedAt.isNull())
                     },
                 ) {
                     it[AppointmentTable.status] = AppointmentStatus.COMPLETED
@@ -389,6 +435,63 @@ internal class AppointmentDataSourceImpl(
             .map { it[AppointmentTable.id].value }
     }
 
+    override suspend fun markEmployeeRemoved(ids: Collection<Uuid>) {
+        if (ids.isEmpty()) return
+        dbQuery {
+            AppointmentTable.update(where = { AppointmentTable.id inList ids }) {
+                it[employeeRemovedAt] = Clock.System.now()
+            }
+        }
+    }
+
+    override suspend fun getUpcomingIdsOfEmployeeForUpdate(
+        businessId: Uuid,
+        employeeId: Uuid,
+        startingAfter: Instant,
+    ): List<Uuid> = dbQuery {
+        AppointmentTable.select(AppointmentTable.id)
+            .where { upcomingOfEmployee(businessId, employeeId, startingAfter) }
+            .orderBy(AppointmentTable.dateStart to SortOrder.ASC, AppointmentTable.id to SortOrder.ASC)
+            .forUpdate()
+            .map { it[AppointmentTable.id].value }
+    }
+
+    private fun upcomingOfEmployee(businessId: Uuid, employeeId: Uuid, startingAfter: Instant): Op<Boolean> {
+        return (AppointmentTable.employeeId eq employeeId)
+            .and(AppointmentTable.businessId eq businessId)
+            .and(AppointmentTable.status eq AppointmentStatus.SCHEDULED)
+            .and(AppointmentTable.dateStart greater startingAfter)
+    }
+
+    override suspend fun countUpcomingOfEmployee(
+        businessId: Uuid,
+        employeeId: Uuid,
+        startingAfter: Instant,
+    ): Long = dbQuery {
+        AppointmentTable
+            .selectAll()
+            .where { upcomingOfEmployee(businessId, employeeId, startingAfter) }
+            .count()
+    }
+
+    override suspend fun moveToEmployee(businessId: Uuid, ids: Collection<Uuid>, employee: EmployeeSnapshot) {
+        if (ids.isEmpty()) return
+        dbQuery {
+            val employeeName = snapshotCipher.encryptEmployeeName(employee)
+            AppointmentTable.update(where = { inBusiness(businessId, ids) }) {
+                it[employeeId] = employee.id
+                it[employeeUserId] = employee.userId
+                it[employeeNameEncrypted] = employeeName
+                it[employeeRemovedAt] = null
+                it[updatedAt] = Clock.System.now()
+            }
+        }
+    }
+
+    private fun inBusiness(businessId: Uuid, ids: Collection<Uuid>): Op<Boolean> {
+        return (AppointmentTable.businessId eq businessId) and (AppointmentTable.id inList ids)
+    }
+
     override suspend fun reassignClients(
         businessId: Uuid,
         fromClientIds: Collection<Uuid>,
@@ -483,7 +586,11 @@ internal class AppointmentDataSourceImpl(
     }
 
     private fun isUpToDate(outdated: Op<Boolean>): Boolean {
-        return AppointmentTable.select(AppointmentTable.id).where(outdated).forUpdate().empty()
+        return AppointmentTable
+            .select(AppointmentTable.id)
+            .where(outdated)
+            .forUpdate()
+            .empty()
     }
 
     private fun writeContact(outdated: Op<Boolean>, encrypted: EncryptedClientContact, updatedAt: Instant) {

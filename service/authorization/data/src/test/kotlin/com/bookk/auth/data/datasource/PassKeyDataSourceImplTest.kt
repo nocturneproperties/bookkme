@@ -82,6 +82,29 @@ internal class PassKeyDataSourceImplTest {
     }
 
     @Test
+    fun `should add a passkey to an account that already has the maximum and keep the others`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val auth = fixture.insertAuth()
+        val passkeys = List(11) { index ->
+            val descriptor = PasskeyCredential.CredentialDescriptor(
+                id = byteArrayOf(index.toByte()),
+                type = "public-key",
+                transports = setOf("internal"),
+            )
+            PasskeyCredential.stub(authInfo = auth, credDescriptor = descriptor)
+        }
+        suspendTransaction { passkeys.take(10).forEach { fixture.sut.createPasskeyCredential(it) } }
+
+        whenn()
+        suspendTransaction { fixture.sut.createPasskeyCredential(passkeys.last()) }
+
+        then()
+        val stored = suspendTransaction { fixture.sut.getCredentialBy(auth.id) }
+        assertEquals((0..10).toSet(), stored.map { it.credDescriptor.id.single().toInt() }.toSet())
+    }
+
+    @Test
     fun `should return empty list when no credentials for auth`() = runUnitTest {
         given()
         val fixture = SutFixture()

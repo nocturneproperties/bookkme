@@ -6,6 +6,12 @@
     fail_msg: "Pass -e version=<image tag of {{ monolith.image }}>"
     quiet: true
 
+- name: Refuse a missing main domain
+  ansible.builtin.assert:
+    that: site.domain_name not in ['', 'CHANGE_ME']
+    fail_msg: "The app's passkeys and tokens use vault_stack_env.EMAIL_DOMAIN_NAME, which must be set with 'make vault-edit'"
+    quiet: true
+
 - name: Refuse a Hostinger Mail API token that would not send email
   ansible.builtin.assert:
     that: vault_hostinger_mail_token | default('CHANGE_ME', true) not in ['', 'CHANGE_ME', 'development_token']

@@ -68,6 +68,9 @@ internal class SwaggerTest {
                 "delete /api/auth/account",
                 "post /api/auth/email",
                 "post /api/auth/email/confirm",
+                "post /api/auth/recovery/start",
+                "post /api/auth/recovery/challenge",
+                "post /api/auth/recovery/finish",
             ),
         ),
         USER(
@@ -90,6 +93,7 @@ internal class SwaggerTest {
                 "post /api/business/bulk",
                 "put /api/business/{id}",
                 "put /api/business/{id}/link",
+                "put /api/business/{id}/logo",
                 "post /api/business/{id}/export",
                 "post /api/business/{businessId}/clients/import",
                 "post /api/business/{businessId}/clients/bulk",
@@ -119,8 +123,10 @@ internal class SwaggerTest {
                 "post /api/appointments/instant",
                 "post /api/appointments/{id}/cancel",
                 "post /api/appointments/{id}/complete",
+                "post /api/appointments/reassign/{businessId}",
                 "put /api/appointments/settings/{businessId}",
                 "post /api/appointments/request",
+                "put /api/appointments/request/{id}",
                 "post /api/appointments/request/{id}/decline",
                 "post /api/appointments/slots",
             ),
@@ -311,6 +317,7 @@ internal class SwaggerTest {
                 document,
                 operations.getValue("get /api/appointments/analytics/{businessId}/visits"),
             )
+            assertBookingErrors(document, operations)
         }
         if (Service.NOTIFICATIONS in services) {
             val update = operations.getValue("put /api/notifications/settings")
@@ -356,6 +363,18 @@ internal class SwaggerTest {
                 setOf("verificationId", "code"),
                 resolveSchema(document, confirmSchema).getValue("properties").jsonObject.keys,
             )
+            val finishRecovery = operations.getValue("post /api/auth/recovery/finish")
+            val finishSchema = finishRecovery.getValue("requestBody").jsonObject.getValue("content").jsonObject
+                .getValue("application/x-protobuf").jsonObject.getValue("schema").jsonObject
+            assertEquals(
+                setOf("requestId", "publicKeyCredentialJson", "deviceInfo", "cookieSession"),
+                resolveSchema(document, finishSchema).getValue("properties").jsonObject.keys,
+            )
+            assertTrue(finishRecovery.getValue("responses").jsonObject.keys.containsAll(setOf("200", "422")))
+            val startRecovery = operations.getValue("post /api/auth/recovery/start")
+            assertTrue(
+                startRecovery.getValue("responses").jsonObject.keys.containsAll(setOf("200", "422", "429")),
+            )
             val deletion = operations.getValue("delete /api/auth/account")
             val deletionSchema = deletion.getValue("requestBody").jsonObject.getValue("content").jsonObject
                 .getValue("application/x-protobuf").jsonObject.getValue("schema").jsonObject
@@ -386,6 +405,46 @@ internal class SwaggerTest {
             val cancel = operations.getValue("delete /api/auth/account/deletion")
             assertTrue("204" in cancel.getValue("responses").jsonObject)
         }
+    }
+
+    private fun assertBookingErrors(document: JsonObject, operations: Map<String, JsonObject>) {
+        val bookingRoutes = listOf(
+            "post /api/appointments",
+            "post /api/appointments/request",
+            "post /api/appointments/instant",
+            "put /api/appointments/{id}",
+            "put /api/appointments/request/{id}",
+        )
+        bookingRoutes.forEach { operation ->
+            val schema = unprocessableSchemaOf(operations.getValue(operation))
+            assertEquals("#/components/schemas/BookingServerError", schema.getValue("\$ref").jsonPrimitive.content)
+            assertEquals(
+                mapOf(
+                    "errorCode" to "Protobuf field 1",
+                    "message" to "Protobuf field 2",
+                    "conflicts" to "Protobuf field 3",
+                    "breakMinutes" to "Protobuf field 4",
+                    "workingHours" to "Protobuf field 5",
+                ),
+                resolveSchema(document, schema).getValue("properties").jsonObject
+                    .descriptionsOf("errorCode", "message", "conflicts", "breakMinutes", "workingHours"),
+                operation,
+            )
+        }
+    }
+
+    private fun unprocessableSchemaOf(operation: JsonObject): JsonObject {
+        return operation
+            .getValue("responses")
+            .jsonObject
+            .getValue("422")
+            .jsonObject
+            .getValue("content")
+            .jsonObject
+            .getValue("application/x-protobuf")
+            .jsonObject
+            .getValue("schema")
+            .jsonObject
     }
 
     private fun assertAnalyticsDays(document: JsonObject, operation: JsonObject) {

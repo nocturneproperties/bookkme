@@ -15,9 +15,12 @@ makes `GetUserBusinesses` return owned and employed-at businesses through the
 same query, and it is also why `JoinBusiness` rejects the owner redeeming an
 invite code for their own business — `EmployeeDataSource.getEmployeeByUserId`
 already finds their owner-employee row and `JoinBusiness.Error.EmployeeExist`
-fires. The owner starts on the new business's working week
-(`business.schedule.workingWeek()`, Monday to Friday 9 to 17 by default),
-since bookings check the employee's schedule as well as the business's.
+fires. The owner starts on an exact copy of the new business's schedule
+(`business.schedule`, Monday to Friday 9 to 17 by default),
+since bookings check the employee's schedule as well as the business's, and
+follows all of it (`scheduleFollowing = FULL`), so every
+later [Update business](update-business.md) schedule reaches their own hours,
+days off and extra working days too.
 The business itself starts with that default week and `scheduleSet = false`,
 demo businesses included, until the owner saves its hours with
 [Update business](update-business.md).
@@ -39,7 +42,9 @@ grow a footprint the demo erasure then has to remove. Its business is stored
 with `business.demo` set and gets a link named `demo-` plus 8 random letters
 and digits (`BusinessFounder`, a name already in `business_link` is skipped),
 so prospects can share it right away while nobody can walk through demo
-pages. After the [upgrade](../authorization/demo-upgrade.md) the regular limit
+pages. `Business.demoDetails` stays null until
+[the demo account's event](on-demo-account-created.md) brings the demo's start,
+end and kind. After the [upgrade](../authorization/demo-upgrade.md) the regular limit
 applies again and [the demo flag is cleared](on-demo-upgraded.md). Validation
 runs before the transaction.
 
@@ -58,7 +63,7 @@ flowchart TD
     LockLimits --> Owned{BusinessDataSource.countBusinessesOwnedBy userId >= limit - 1 for a demo account, else userLimits.maxBusinesses?}
     Owned -- Yes --> R422m([422 BUSINESS_OWNED_BUSINESSES_LIMIT_REACHED 200045])
     Owned -- No --> Create[BusinessDataSource.createBusiness userId name currencyCode timeZone demo = isDemo]
-    Create --> CreateEmployee[EmployeeDataSource.createEmployee owner as employee of business.id, schedule = business.schedule.workingWeek, permissions = BusinessPermissions.FULL - also upserts the five business_permission_grants rows]
+    Create --> CreateEmployee[EmployeeDataSource.createEmployee owner as employee of business.id, schedule = business.schedule, scheduleFollowing = FULL, permissions = BusinessPermissions.FULL - also upserts the five business_permission_grants rows]
     CreateEmployee --> Demo{demo account?}
     Demo -- No --> R200([200 Created Business - permissions = FULL, employeeId = owner employee id, clientId = null])
     Demo -- Yes --> Link[BusinessLinkDataSource.getLinkByNameForUpdate random demo- name until a free one, up to 5 tries, then createLink]

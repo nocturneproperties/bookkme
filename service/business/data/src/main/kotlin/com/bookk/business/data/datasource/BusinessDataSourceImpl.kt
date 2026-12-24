@@ -4,11 +4,15 @@ import com.bookk.business.data.orm.entity.BusinessEntity
 import com.bookk.business.data.orm.entity.withSchedule
 import com.bookk.business.data.orm.table.BusinessDashboardTable
 import com.bookk.business.data.orm.table.BusinessDayOffTable
+import com.bookk.business.data.orm.table.BusinessExtraWorkDayTable
+import com.bookk.business.data.orm.table.BusinessLogoTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.EmployeeTable
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.business.entity.BusinessLimits
 import com.bookk.business.domain.api.business.entity.BusinessUpdateModel
+import com.bookk.business.domain.api.business.entity.LogoImage
 import com.bookk.business.domain.api.business.entity.UserBusinesses
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.LockedBusiness
@@ -28,6 +32,7 @@ import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.upsert
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -40,13 +45,18 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
         currencyCode: String,
         timeZone: TimeZone,
         demo: Boolean,
+        demoDetails: BusinessDemo?,
     ): Business = dbQuery {
-        val entity = BusinessEntity.new(userId, name, currencyCode, timeZone, demo)
+        val entity = BusinessEntity.new(userId, name, currencyCode, timeZone, demo, demoDetails)
         BusinessDashboardTable.upsert {
             it[this.userId] = userId
             it[businessId] = entity.id
         }
         entity.toDomain()
+    }
+
+    override suspend fun setMissingDemoDetails(ownerId: Uuid, details: BusinessDemo) = dbQuery<Unit> {
+        BusinessEntity.setMissingDemoDetails(ownerId, details, Clock.System.now())
     }
 
     override suspend fun endDemoOfBusinessesOwnedBy(userId: Uuid) = dbQuery<Unit> {
@@ -72,6 +82,7 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
     override suspend fun lockBusiness(id: Uuid, lock: RowLock): LockedBusiness? = dbQuery {
         val query = BusinessTable.select(
             BusinessTable.currency,
+            BusinessTable.timezone,
             BusinessTable.maxEmployees,
             BusinessTable.maxClients,
             BusinessTable.maxServices,
@@ -82,12 +93,19 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
             RowLock.EXCLUSIVE -> query.forUpdate()
         }
         lockedQuery.singleOrNull()?.let {
-            LockedBusiness(currencyCode = it[BusinessTable.currency], limits = it.limits())
+            LockedBusiness(
+                currencyCode = it[BusinessTable.currency],
+                limits = it.limits(),
+                timeZone = TimeZone.of(it[BusinessTable.timezone]),
+            )
         }
     }
 
     override suspend fun countBusinessesOwnedBy(userId: Uuid): Long = dbQuery {
-        BusinessTable.select(BusinessTable.id).where { BusinessTable.userId eq userId }.count()
+        BusinessTable
+            .select(BusinessTable.id)
+            .where { BusinessTable.userId eq userId }
+            .count()
     }
 
     override suspend fun isOwner(userId: Uuid, businessId: Uuid): Boolean = dbQuery {
@@ -159,7 +177,7 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
         )
     }
 
-    override suspend fun deleteDayOffsInThePast() = dbQuery {
+    override suspend fun deletePastScheduleDays() = dbQuery {
         val now = Clock.System.now()
         val businessIdsByTimeZone = BusinessTable
             .select(BusinessTable.id, BusinessTable.timezone)
@@ -173,6 +191,10 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
             BusinessDayOffTable.deleteWhere {
                 BusinessDayOffTable.businessId.inList(businessIds)
                     .and(BusinessDayOffTable.endDate.less(today))
+            }
+            BusinessExtraWorkDayTable.deleteWhere {
+                BusinessExtraWorkDayTable.businessId.inList(businessIds)
+                    .and(BusinessExtraWorkDayTable.date.less(today))
             }
         }
     }
@@ -191,4 +213,23 @@ internal class BusinessDataSourceImpl : DataSource(), BusinessDataSource {
             maxServiceGroups = this[BusinessTable.maxServiceGroups] ?: BusinessLimits.DEFAULT_MAX_SERVICE_GROUPS,
         )
     }
+
+    override suspend fun setLogo(businessId: Uuid, logo: LogoImage) {
+        dbQuery { BusinessEntity.findByIdAndSetLogo(businessId, logo) }
+    }
+
+    override suspend fun deleteLogo(businessId: Uuid) {
+        dbQuery { BusinessEntity.findByIdAndSetLogo(businessId, null) }
+    }
+
+    override suspend fun getLogo(businessId: Uuid): LogoImage? = dbQuery {
+        BusinessLogoTable.selectAll()
+            .where { BusinessLogoTable.businessId eq businessId }
+            .singleOrNull()
+            ?.toLogoImage()
+    }
+}
+
+private fun ResultRow.toLogoImage(): LogoImage {
+    return LogoImage(format = this[BusinessLogoTable.format], bytes = this[BusinessLogoTable.image].bytes)
 }

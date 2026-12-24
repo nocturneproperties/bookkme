@@ -37,7 +37,7 @@ internal class DeleteClientAppointmentDataImpl(
         val erasure = select(businessId, clientId)
         delete(businessId, clientId, erasure)
         notifyCancellations(erasure)
-        eventProducer.sendRequestsResolved(erasure.pendingRequests)
+        resolvePendingRequests(erasure)
         subjectKeys.shred(clientId)
     }
 
@@ -75,6 +75,12 @@ internal class DeleteClientAppointmentDataImpl(
         erasure.upcoming
             .filter { it.client.userId != null }
             .forEach { appointment -> eventProducer.send(clientNotification(appointment, business)) }
+    }
+
+    private suspend fun resolvePendingRequests(erasure: ClientErasure) {
+        erasure.pendingRequests.forEach {
+            eventProducer.send(AppointmentEvent.RequestResolved(it.id, it.employeeUserId))
+        }
     }
 
     private fun clientNotification(appointment: Appointment, business: BusinessSnapshot): AppointmentEvent.Cancelled {

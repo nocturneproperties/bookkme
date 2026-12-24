@@ -84,6 +84,10 @@ services:
       - ./templates:/etc/nginx/templates:ro
       - ./snippets:/etc/nginx/snippets:ro
       - ./static:/srv/static:ro
+      - type: tmpfs
+        target: /var/cache/nginx/logos
+        tmpfs:
+          size: 167772160
     configs:
       - source: nginx_cert_wait_script
         target: '/docker-entrypoint.d/wait_for_cert.sh'
@@ -99,9 +103,9 @@ services:
     deploy:
       resources:
         limits:
-          memory: 256M
+          memory: 448M
         reservations:
-          memory: 128M
+          memory: 192M
       placement:
         constraints: [node.role == manager]
       replicas: 1

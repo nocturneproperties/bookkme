@@ -2,6 +2,7 @@ package com.bookk.business.data.datasource
 
 import com.bookk.business.data.orm.table.BusinessDashboardTable
 import com.bookk.business.data.orm.table.BusinessDayOffTable
+import com.bookk.business.data.orm.table.BusinessExtraWorkDayTable
 import com.bookk.business.data.orm.table.BusinessLinkChangeTable
 import com.bookk.business.data.orm.table.BusinessLinkTable
 import com.bookk.business.data.orm.table.BusinessPermissionGrantsTable
@@ -35,6 +36,7 @@ internal class BusinessLinkDataSourceImplTest {
             BusinessPermissionGrantsTable,
             BusinessWorkingHoursTable,
             BusinessDayOffTable,
+            BusinessExtraWorkDayTable,
             BusinessLinkTable,
             BusinessLinkChangeTable,
         )

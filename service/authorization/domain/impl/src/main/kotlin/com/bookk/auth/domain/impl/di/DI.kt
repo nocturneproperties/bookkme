@@ -7,15 +7,16 @@ import com.bookk.auth.domain.api.authentication.operation.FinishAssertion
 import com.bookk.auth.domain.api.authentication.operation.HandleDormantAccounts
 import com.bookk.auth.domain.api.authentication.operation.SignIn
 import com.bookk.auth.domain.api.authentication.operation.StartAssertion
+import com.bookk.auth.domain.api.cachekey.operation.GetCacheKey
 import com.bookk.auth.domain.api.delete_account.operation.CancelAccountDeletion
 import com.bookk.auth.domain.api.delete_account.operation.DeleteAccount
-import com.bookk.auth.domain.api.delete_account.operation.GetAccountDeletion
 import com.bookk.auth.domain.api.delete_account.operation.HandleScheduledAccountDeletions
 import com.bookk.auth.domain.api.demo.operation.DeleteExpiredDemoAccounts
 import com.bookk.auth.domain.api.demo.operation.FinishDemoUpgrade
 import com.bookk.auth.domain.api.demo.operation.StartDemo
 import com.bookk.auth.domain.api.demo.operation.StartDemoUpgrade
 import com.bookk.auth.domain.api.device.operation.DeleteInactiveDevices
+import com.bookk.auth.domain.api.device.operation.DeleteReplacedDevice
 import com.bookk.auth.domain.api.email.operation.ConfirmEmailChange
 import com.bookk.auth.domain.api.email.operation.StartEmailChange
 import com.bookk.auth.domain.api.erasure.operation.DeleteExpiredErasureRecords
@@ -23,6 +24,10 @@ import com.bookk.auth.domain.api.erasure.operation.ReapplyAccountErasures
 import com.bookk.auth.domain.api.identification.operation.DeletePasskey
 import com.bookk.auth.domain.api.identification.operation.GetAttachPasskeyToAccountChallenge
 import com.bookk.auth.domain.api.identification.operation.GetAvailablePasskeys
+import com.bookk.auth.domain.api.recovery.operation.AnnounceAccountRecovery
+import com.bookk.auth.domain.api.recovery.operation.FinishAccountRecovery
+import com.bookk.auth.domain.api.recovery.operation.GetAccountRecoveryChallenge
+import com.bookk.auth.domain.api.recovery.operation.StartAccountRecovery
 import com.bookk.auth.domain.api.registration.operation.AttachNewPasskeyToAccount
 import com.bookk.auth.domain.api.registration.operation.FinishPasskeyRegistration
 import com.bookk.auth.domain.api.registration.operation.FinishRegistration
@@ -34,9 +39,11 @@ import com.bookk.auth.domain.api.telegram.operation.SignInWithTelegram
 import com.bookk.auth.domain.api.telegram.operation.StartTelegramActionConfirmation
 import com.bookk.auth.domain.api.token.operation.GenerateAuthToken
 import com.bookk.auth.domain.api.token.operation.RefreshToken
+import com.bookk.auth.domain.impl.event.AuthEventHandler
 import com.bookk.auth.domain.impl.operation.AccountEraser
 import com.bookk.auth.domain.impl.operation.CancelAccountDeletionImpl
 import com.bookk.auth.domain.impl.operation.DeleteAccountImpl
+import com.bookk.auth.domain.impl.operation.DeviceSignIn
 import com.bookk.auth.domain.impl.operation.DeviceSignOut
 import com.bookk.auth.domain.impl.operation.GetAccountDeletionImpl
 import com.bookk.auth.domain.impl.operation.HandleScheduledAccountDeletionsImpl
@@ -46,12 +53,14 @@ import com.bookk.auth.domain.impl.operation.authentication.FinishAssertionImpl
 import com.bookk.auth.domain.impl.operation.authentication.HandleDormantAccountsImpl
 import com.bookk.auth.domain.impl.operation.authentication.SignInImpl
 import com.bookk.auth.domain.impl.operation.authentication.StartAssertionImpl
+import com.bookk.auth.domain.impl.operation.cachekey.GetCacheKeyImpl
 import com.bookk.auth.domain.impl.operation.demo.DeleteExpiredDemoAccountsImpl
 import com.bookk.auth.domain.impl.operation.demo.DemoCallerResolver
 import com.bookk.auth.domain.impl.operation.demo.FinishDemoUpgradeImpl
 import com.bookk.auth.domain.impl.operation.demo.StartDemoImpl
 import com.bookk.auth.domain.impl.operation.demo.StartDemoUpgradeImpl
 import com.bookk.auth.domain.impl.operation.device.DeleteInactiveDevicesImpl
+import com.bookk.auth.domain.impl.operation.device.DeleteReplacedDeviceImpl
 import com.bookk.auth.domain.impl.operation.email.ConfirmEmailChangeImpl
 import com.bookk.auth.domain.impl.operation.email.StartEmailChangeImpl
 import com.bookk.auth.domain.impl.operation.erasure.DeleteExpiredErasureRecordsImpl
@@ -60,6 +69,12 @@ import com.bookk.auth.domain.impl.operation.export.ExportAccountDataImpl
 import com.bookk.auth.domain.impl.operation.identification.DeletePasskeyImpl
 import com.bookk.auth.domain.impl.operation.identification.GetAttachPasskeyToAccountChallengeImpl
 import com.bookk.auth.domain.impl.operation.identification.GetAvailablePasskeysImpl
+import com.bookk.auth.domain.impl.operation.recovery.AnnounceAccountRecoveryImpl
+import com.bookk.auth.domain.impl.operation.recovery.FinishAccountRecoveryImpl
+import com.bookk.auth.domain.impl.operation.recovery.GetAccountRecoveryChallengeImpl
+import com.bookk.auth.domain.impl.operation.recovery.RecoverableAccounts
+import com.bookk.auth.domain.impl.operation.recovery.RecoveryCodeDelivery
+import com.bookk.auth.domain.impl.operation.recovery.StartAccountRecoveryImpl
 import com.bookk.auth.domain.impl.operation.registration.AttachNewPasskeyToAccountImpl
 import com.bookk.auth.domain.impl.operation.registration.FinishPasskeyRegistrationImpl
 import com.bookk.auth.domain.impl.operation.registration.FinishRegistrationImpl
@@ -72,9 +87,14 @@ import com.bookk.auth.domain.impl.operation.token.GenerateAuthTokenImpl
 import com.bookk.auth.domain.impl.operation.token.RefreshTokenImpl
 import com.bookk.auth.domain.impl.telegram.Ed25519TelegramInitDataVerifier
 import com.bookk.auth.domain.impl.telegram.TelegramInitDataVerifier
+import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.notifications.client.di.notificationsClientModule
+import com.bookk.server.auth.client.deletion.GetAccountDeletion
 import com.bookk.server.auth.client.export.ExportAccountData
 import com.bookk.server.user.client.di.userClientModule
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.koin.core.module.dsl.scopedOf
 import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
@@ -94,6 +114,7 @@ fun authDomainModule(environment: (String) -> String? = System::getenv) = module
         scopedOf(::SignOutImpl) bind SignOut::class
         scopedOf(::AccountEraser)
         scopedOf(::DeviceSignOut)
+        scopedOf(::DeviceSignIn)
         scopedOf(::HandleDormantAccountsImpl) bind HandleDormantAccounts::class
         scopedOf(::DeleteAccountImpl) bind DeleteAccount::class
         scopedOf(::GetAccountDeletionImpl) bind GetAccountDeletion::class
@@ -107,6 +128,12 @@ fun authDomainModule(environment: (String) -> String? = System::getenv) = module
         scopedOf(::FinishRegistrationImpl) bind FinishRegistration::class
         scopedOf(::StartEmailChangeImpl) bind StartEmailChange::class
         scopedOf(::ConfirmEmailChangeImpl) bind ConfirmEmailChange::class
+        scopedOf(::RecoverableAccounts)
+        scoped { RecoveryCodeDelivery(get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
+        scopedOf(::StartAccountRecoveryImpl) bind StartAccountRecovery::class
+        scopedOf(::GetAccountRecoveryChallengeImpl) bind GetAccountRecoveryChallenge::class
+        scopedOf(::FinishAccountRecoveryImpl) bind FinishAccountRecovery::class
+        scopedOf(::AnnounceAccountRecoveryImpl) bind AnnounceAccountRecovery::class
         scopedOf(::StartAssertionImpl) bind StartAssertion::class
         scopedOf(::FinishAssertionImpl) bind FinishAssertion::class
         scopedOf(::SignInImpl) bind SignIn::class
@@ -117,6 +144,9 @@ fun authDomainModule(environment: (String) -> String? = System::getenv) = module
         scopedOf(::FinishPasskeyRegistrationImpl) bind FinishPasskeyRegistration::class
         scopedOf(::AttachNewPasskeyToAccountImpl) bind AttachNewPasskeyToAccount::class
         scopedOf(::DeleteInactiveDevicesImpl) bind DeleteInactiveDevices::class
+        scopedOf(::GetCacheKeyImpl) bind GetCacheKey::class
+        scopedOf(::DeleteReplacedDeviceImpl) bind DeleteReplacedDevice::class
+        scopedOf(::AuthEventHandler) bind EventHandler::class
         scoped<TelegramInitDataVerifier> {
             Ed25519TelegramInitDataVerifier(botId = environment.telegramBotId(), clock = Clock.System)
         }

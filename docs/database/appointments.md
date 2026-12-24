@@ -32,6 +32,9 @@ totals from the index alone, `appointment_request_created`
 (`business_id, createdAt, employee_id`) the requests created per day, and
 `appointment_request_expired` (`business_id, expired, resolved_at, employee_id`)
 the requests the outdated-requests job cancelled per day.
+The staff request routes return each pending request with the scheduled
+appointments of the same employee within the booking gap, read for the whole
+page in one query (`employee_id, date_end`).
 `GET /api/appointments/analytics/{businessId}/visits` reads every client's
 completed and no-show visits and the clients with an upcoming scheduled
 appointment through the covering index `appointment_analytics_visits`
@@ -57,18 +60,30 @@ clients with an erased appointment (`client_name_encrypted` NULL). Erasing a
 client or deleting their account deletes the row (account deletion by
 `client_id`, indexed), and a status change never creates one, so an erased
 client gets no counts back.
+`APPOINTMENT.reference` and `APPOINTMENT_REQUEST.reference` hold the booking
+reference, a random seven-digit number unique within the business across both
+tables: every booking draws it after the settings lock, checking both tables,
+and an approved request passes its number to the appointment. Each table has a
+unique index on `(business_id, reference)`, which also serves the lookup and the
+history filters. V17 numbered the existing rows per business in random order
+through a random permutation of 100000-999999 (temporary tables
+`appointment_reference_backfill_key` and `appointment_reference_backfill`,
+dropped at the end), giving an appointment the number of the approved request
+whose `createdAt` equals its `requested_at`.
 
 ```mermaid
 erDiagram
     BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT : "hosts"
     BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT_REQUEST : "hosts"
     BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT_DAY_OFFS : "has"
+    BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT_EXTRA_WORK_DAY : "opens (cascade delete)"
     BUSINESS_HAS_APPOINTMENTS ||--|| APPOINTMENT_SETTINGS : "configures"
     BUSINESS_HAS_APPOINTMENTS ||--o{ WORKING_HOURS : "has"
     BUSINESS_HAS_APPOINTMENTS ||--o{ APPOINTMENT_PERMISSION_GRANTS : "grants"
     BUSINESS_HAS_APPOINTMENTS ||--o{ SAVED_BUSINESS : "saved by clients"
     BUSINESS_HAS_APPOINTMENTS ||--o{ CLIENT_APPOINTMENT_STATS : "counts per client"
     BUSINESS_HAS_APPOINTMENTS ||--o{ EMPLOYEE_DAY_SUMMARY_SENT : "day summaries sent"
+    BUSINESS_HAS_APPOINTMENTS ||--o{ BUSINESS_DAY_SUMMARY_DONE : "days summarized"
     APPOINTMENT ||--o{ APPOINTMENT_REMINDER_SENT : "reminders sent"
     APPOINTMENT ||--o{ APPOINTMENT_SERVICES : "line items"
     APPOINTMENT ||--o| APPOINTMENT_PRICE_ADJUSTMENT : "checkout price"
@@ -96,7 +111,7 @@ erDiagram
         uuid initiator_user_id "logical FK -> user.profile.id of whoever booked; non-unique index with business_id, date_start"
         uuid business_id FK
         uuid employee_id "logical FK -> business.employee.id; non-unique index with date_end (employee busy time: booking checks and free slots)"
-        uuid employee_user_id "indexed; logical FK -> user.profile.id (employee's own userId); what account deletion cancels and renames by"
+        uuid employee_user_id "indexed; logical FK -> user.profile.id (employee's own userId); what account deletion finds the employee's rows by; kept after erasure"
         bytes employee_name_encrypted "nullable; under the employee_user_id key, NULL when erased"
         uuid client_id "logical FK -> business.client.id"
         uuid client_user_id "nullable, non-unique index with date_start (the client's own history pages); logical FK -> user.profile.id of the client's own account, empty for a client without one or once erased; who client notifications go to, and what account deletion erases by"
@@ -118,6 +133,8 @@ erDiagram
         int price_scale "scale of both prices below"
         long base_price_unscaled "sum of the booked services (APPOINTMENT_SERVICES), rewritten whenever they change"
         long final_price_unscaled "the price adjustment's price when there is one, else base_price_unscaled; the analytics amounts"
+        int reference "booking reference, seven digits 1000000-9999999, random; unique with business_id (appointment_business_reference) and never used by another appointment or request of the business when drawn; an appointment approved from a request keeps the request's reference; rows before 0.24.0 numbered by the V17 backfill"
+        timestamp employee_removed_at "nullable; set when the employee's account is erased while the appointment is upcoming and SCHEDULED in a business they don't own, cleared when an update gives it another employee; such rows are never completed automatically and get no employee reminders"
         timestamp createdAt "insert time, exposed as Appointment.createdAt; kept by rescheduling"
         timestamp updatedAt
     }
@@ -169,7 +186,7 @@ erDiagram
         uuid initiator_user_id "logical FK -> user.profile.id of whoever booked; non-unique indexes with business_id, date_start and with date_start (the client's own request history pages)"
         uuid business_id FK
         uuid employee_id "logical FK -> business.employee.id"
-        uuid employee_user_id "indexed; logical FK -> user.profile.id (employee's own userId); what account deletion cancels and renames by"
+        uuid employee_user_id "indexed; logical FK -> user.profile.id (employee's own userId); what account deletion finds the employee's rows by; kept after erasure"
         bytes employee_name_encrypted "nullable; under the employee_user_id key, NULL when erased"
         uuid client_id "logical FK -> business.client.id"
         uuid client_user_id "NOT NULL, indexed; logical FK -> user.profile.id of the client's own account, the user who booked the request (only a client books one, for themselves); who client notifications go to, and what account deletion deletes the request by"
@@ -184,6 +201,9 @@ erDiagram
         string decline_reason
         timestamp resolved_at "nullable; set when status leaves PENDING (approved, declined, withdrawn or outdated); rows before 0.23.0 backfilled from updatedAt"
         boolean expired "true only when appointments-deleteOutdatedRequests cancelled the request because its slot passed unanswered; withdrawn ones stay false; rows before 0.23.0 backfilled as cancelled with resolved_at after date_end"
+        timestamp employee_removed_at "nullable; set when the employee's account is erased while the request is PENDING for another client in a business they don't own, cleared when an update gives it another employee"
+        timestamp edited_at "nullable; set when staff change the request's date, employee or services, by an edit or a bulk reassignment"
+        int reference "booking reference, seven digits 1000000-9999999, random; unique with business_id (appointment_request_business_reference); passed to the appointment the request is approved into; rows before 0.24.0 numbered by the V17 backfill"
         timestamp createdAt "insert time, exposed as AppointmentRequest.createdAt"
         timestamp updatedAt
     }
@@ -212,6 +232,16 @@ erDiagram
         timestamp updatedAt
     }
 
+    APPOINTMENT_EXTRA_WORK_DAY {
+        uuid id PK
+        uuid business_id FK "indexed with date"
+        date date "copy of the business's extra working day, one row per working range"
+        time start_time
+        time end_time
+        timestamp createdAt
+        timestamp updatedAt
+    }
+
     APPOINTMENT_SETTINGS {
         uuid id PK
         uuid business_id FK,UK
@@ -221,6 +251,8 @@ erDiagram
         bool automatic_completion "default true; completes appointments after their business-local end day; unresolved expiry always runs"
         int max_pending_requests_per_client "nullable; operator override of the pending requests one user may hold at the business, NULL means 10"
         byte client_reminders "default 4 (24 hours); bit set of the client reminder offsets, 1 = 1 hour, 2 = 2 hours, 4 = 24 hours, 8 = 48 hours, at most two set, 0 = none"
+        bool online_booking_paused "default false; while true clients can't send booking requests or look up free slots, staff bookings unaffected"
+        int max_booking_days_ahead "default 730; 1..730, clients book at most this many days after today in the business time zone, staff bookings unaffected"
         timestamp createdAt
         timestamp updatedAt
     }
@@ -311,6 +343,12 @@ erDiagram
         date day PK "the business-local day summarized; indexed, deleted after a day by appointments-deleteSentReminders"
     }
 
+    BUSINESS_DAY_SUMMARY_DONE {
+        uuid business_id PK,FK "ON DELETE CASCADE"
+        date day PK "the business-local day whose summaries went out; indexed, deleted after a day by appointments-deleteSentReminders"
+        timestamp day_starts_at "start of that day in the business time zone; the business's schedule is not read again until then"
+    }
+
     SHREDDED_SUBJECT {
         uuid subject_id PK "a person whose key in appointments_short_retention was shredded"
         timestamp shredded_at "the first shredding time"
@@ -319,7 +357,7 @@ erDiagram
 
 `SAVED_BUSINESS` lists the businesses a user saved to book again (`POST /api/appointments/businesses/{businessId}`, see [save-business](../operations/appointments/save-business.md)). Only a business that takes appointments can be saved, so every row references its `BUSINESS_HAS_APPOINTMENTS` copy and goes with it when the business is erased. A user saves at most 100 businesses, a soft cap: saves aren't serialized per user, so two at the same moment can end one over it. A repeated save is an `INSERT IGNORE` and keeps the first `saved_at`. Account deletion deletes the user's rows.
 
-`APPOINTMENT_REMINDER_SENT` and `EMPLOYEE_DAY_SUMMARY_SENT` are the claims of the [`appointments-sendReminders` job](../operations/scheduled-jobs.md#appointment-reminders): one `INSERT IGNORE` on the primary key per reminder before its event is written, so a reminder is sent at most once whatever the number of instances or retries. They hold ids and times only and live about a day.
+`APPOINTMENT_REMINDER_SENT` and `EMPLOYEE_DAY_SUMMARY_SENT` are the claims of the [`appointments-sendReminders` job](../operations/scheduled-jobs.md#appointment-reminders): one `INSERT IGNORE` on the primary key per reminder before its event is written, so a reminder is sent at most once whatever the number of instances or retries. `BUSINESS_DAY_SUMMARY_DONE` marks a business whose summaries for a day went out, written in the same transaction, so the job stops reading its schedule until that day starts. They hold ids and times only and live about a day.
 
 `DELETED_USER` records every account whose deletion appointments has handled, the user id and the time only. `AuthEvent.UserDeleted` erases by `client_user_id`, but `BusinessEvent.ClientLinked`, which fills `client_user_id` in after the fact, can arrive after the deletion on its own topic. It reads this table first with a shared lock and erases the rows it links when the account is already gone (see [React to a client getting an account](../operations/appointments/on-client-linked.md)). Both booking paths read it the same way and reject a deleted account. A row is inserted once (`INSERT IGNORE`) and keeps the first deletion time.
 

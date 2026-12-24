@@ -54,7 +54,10 @@ open class InMemoryExhaustedEventDataSource(
 
     override suspend fun lockReplayRequested(limit: Int): List<ExhaustedEvent> {
         requireTransaction()
-        return rows.filter { it.replayRequested }.take(limit).map { it.exhausted() }
+        return rows
+            .filter { it.replayRequested }
+            .take(limit)
+            .map { it.exhausted() }
     }
 
     override suspend fun delete(ids: List<Uuid>) {
@@ -69,7 +72,10 @@ open class InMemoryExhaustedEventDataSource(
 
     override suspend fun countByOriginalTopic(): Map<String, Long> {
         requireTransaction()
-        return rows.groupingBy { it.dltEvent.originalTopic }.eachCount().mapValues { it.value.toLong() }
+        return rows
+            .groupingBy { it.dltEvent.originalTopic }
+            .eachCount()
+            .mapValues { it.value.toLong() }
     }
 
     override suspend fun deleteParkedBefore(cutoff: Instant): Int {

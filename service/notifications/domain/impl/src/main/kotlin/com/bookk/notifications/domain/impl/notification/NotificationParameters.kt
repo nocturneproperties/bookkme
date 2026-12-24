@@ -9,6 +9,7 @@ internal class NotificationParameters(
     val email: (Language) -> EmailNotification,
     val text: (Language) -> TextNotification,
     val priorityChannels: Set<CommunicationChannel> = emptySet(),
+    val needsRealEmail: Boolean = false,
 )
 
 internal val FREE_CHANNELS = setOf(CommunicationChannel.PUSH_NOTIFICATIONS, CommunicationChannel.TELEGRAM)

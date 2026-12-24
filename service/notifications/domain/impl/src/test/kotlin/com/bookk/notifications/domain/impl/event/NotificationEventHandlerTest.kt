@@ -122,6 +122,56 @@ internal class NotificationEventHandlerTest {
         assertEquals(NotificationType.EMPLOYEE, params.captured.type)
     }
 
+    @Test
+    fun `should tell the recipient when an employee is leaving`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = BusinessEvent.EmployeeLeaving(
+            recipientUserId = Uuid.random(),
+            employeeUserId = Uuid.random(),
+            employeeId = Uuid.random(),
+            employeeName = "Alice",
+            businessId = Uuid.random(),
+            businessName = "Barbershop",
+            leavesAt = Instant.fromEpochMilliseconds(0),
+            timeZone = TimeZone.UTC,
+        )
+        val params = slot<NotificationParameters>()
+        coEvery { fixture.sendNotification.invoke(any(), capture(params)) } returns Result.success(Unit)
+        fixture.start(this)
+
+        whenn()
+        fixture.dispatch(BusinessEvent.EmployeeLeaving.TOPIC, event)
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification.invoke(event.recipientUserId, any()) }
+        coVerify(exactly = 0) { fixture.sendNotification.invoke(event.employeeUserId, any()) }
+        assertEquals(NotificationType.BUSINESS_APPOINTMENT, params.captured.type)
+    }
+
+    @Test
+    fun `should tell the recipient when an employee is staying`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = BusinessEvent.EmployeeStaying(
+            recipientUserId = Uuid.random(),
+            employeeUserId = Uuid.random(),
+            employeeId = Uuid.random(),
+            employeeName = "Alice",
+            businessId = Uuid.random(),
+            businessName = "Barbershop",
+        )
+        coEvery { fixture.sendNotification.invoke(any(), any()) } returns Result.success(Unit)
+        fixture.start(this)
+
+        whenn()
+        fixture.dispatch(BusinessEvent.EmployeeStaying.TOPIC, event)
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification.invoke(event.recipientUserId, any()) }
+        coVerify(exactly = 0) { fixture.sendNotification.invoke(event.employeeUserId, any()) }
+    }
+
     private fun userUpdated(telegramUserId: Long?): UserEvent.Updated {
         return UserEvent.Updated(
             userId = Uuid.random(),
@@ -277,6 +327,40 @@ internal class NotificationEventHandlerTest {
         then()
         coVerify(exactly = 1) { fixture.sendNotification.invoke(event.userId, any()) }
         assertEquals(NotificationType.ACCOUNT, params.captured.type)
+    }
+
+    @Test
+    fun `should tell the user to update the app and restore access`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = AuthEvent.AccountRecoveryOpened(Uuid.random(), Instant.parse("2027-01-02T10:30:00Z"))
+        val params = slot<NotificationParameters>()
+        coEvery { fixture.sendNotification.invoke(any(), capture(params)) } returns Result.success(Unit)
+        fixture.start(this)
+
+        whenn()
+        fixture.dispatch(AuthEvent.AccountRecoveryOpened.TOPIC, event)
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification.invoke(event.userId, any()) }
+        assertEquals("account.recovery_opened", params.captured.push(Language.EN).subject?.data?.get("type"))
+    }
+
+    @Test
+    fun `should tell the user that access to their account was restored`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = AuthEvent.AccountRecovered(userId = Uuid.random())
+        val params = slot<NotificationParameters>()
+        coEvery { fixture.sendNotification.invoke(any(), capture(params)) } returns Result.success(Unit)
+        fixture.start(this)
+
+        whenn()
+        fixture.dispatch(AuthEvent.AccountRecovered.TOPIC, event)
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification.invoke(event.userId, any()) }
+        assertEquals("account.access_restored", params.captured.push(Language.EN).subject?.data?.get("type"))
     }
 
     @Test

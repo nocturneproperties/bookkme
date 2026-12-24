@@ -10,6 +10,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -41,6 +42,24 @@ internal class BusinessScheduleTest {
 
         then()
         assertEquals(LocalTime(18, 0), time)
+    }
+
+    @Test
+    fun `should send the summary an hour after an extra working day closes`() = runUnitTest {
+        given()
+        val thursday = LocalDate(2027, 3, 11)
+        val schedule = Schedule(
+            workingDays = listOf(DayOfWeek.WEDNESDAY),
+            workingHours = mapOf(DayOfWeek.WEDNESDAY to listOf(WorkHour(LocalTime(9, 0), LocalTime(17, 0)))),
+            extraWorkDays = listOf(ExtraWorkDay(thursday, listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0))))),
+        )
+        val business = BusinessSchedule.stub(schedule = schedule)
+
+        whenn()
+        val time = business.daySummaryTime(thursday)
+
+        then()
+        assertEquals(LocalTime(15, 0), time)
     }
 
     @Test

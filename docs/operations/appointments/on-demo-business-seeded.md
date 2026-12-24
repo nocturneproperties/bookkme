@@ -16,13 +16,14 @@ row is locked. A slot that fails is left out instead of failing the seed, so
 weekends and days off simply have no samples. Only the check that a booking
 lies in the future is skipped, since half the samples are in the past.
 
+An empty demo business (kind `EMPTY`) comes with empty id lists: appointments are
+turned on for it and nothing is booked.
+
 ```mermaid
 flowchart TD
-    Start([BusinessEvent.DemoBusinessSeeded businessId ownerUserId employeeId serviceIds clientIds]) --> Empty{serviceIds or clientIds empty?}
-    Empty -- Yes --> Done0([Done])
-    Empty -- No --> Business[BusinessClient.getBusinessById businessId]
+    Start([BusinessEvent.DemoBusinessSeeded businessId ownerUserId employeeId serviceIds clientIds]) --> Business[BusinessClient.getBusinessById businessId]
     Business -- 404 --> Done1([Done - business already gone])
-    Business -- ok --> Contexts[BusinessClient.getStaffBookingContext per sample client]
+    Business -- ok --> Contexts[BusinessClient.getStaffBookingContext per sample client - none without services or clients]
     Contexts -- failure --> Retry([Failure - retried through the DLT])
     Contexts -- ok --> Tx[[Begin transaction]]
     Tx --> Deleted{DeletedUserDataSource.isDeletedForShare ownerUserId?}
@@ -30,15 +31,17 @@ flowchart TD
     Deleted -- No --> Exists{AppointmentSettingsDataSource.get businessId exists?}
     Exists -- Yes --> Done3([Commit - already seeded or enabled by the owner])
     Exists -- No --> Enable[attachBusiness snapshot with demo = business.demo and currency = business.currencyCode, setPermission owner FULL, settingsDataSource.create - as Enable appointments]
-    Enable --> Lock[AppointmentSettingsDataSource.getForUpdate businessId]
+    Enable --> Empty{no services or clients?}
+    Empty -- Yes --> Done0([Commit - appointments on, nothing booked])
+    Empty -- No --> Lock[AppointmentSettingsDataSource.getForUpdate businessId]
     Lock --> Plan[DemoBookingPlan - 10:00, 13:00, 15:30 on each day from 3 days ago to 3 days ahead, business time zone]
     Plan --> Check{requireBookable and requireFree?}
     Check -- No --> Plan
-    Check -- Yes --> Create[AppointmentDataSource.create SCHEDULED - client and service rotate through the samples]
+    Check -- Yes --> Create[AppointmentDataSource.create SCHEDULED - client and service rotate through the samples, reference from BookingReferences.draw]
     Create --> Count["ClientAppointmentStatsDataSource.record created - counted in the client's client_appointment_stats"]
     Count --> Visit[eventProducer.send AppointmentEvent.ClientVisitBooked businessId clientId end]
     Visit --> Plan
-    Plan -- done --> Requests[2 PENDING requests at 11:30 on the next bookable days - initiator and client account = owner]
+    Plan -- done --> Requests[2 PENDING requests at 11:30 on the next bookable days - initiator and client account = owner, each with a reference from BookingReferences.draw]
     Requests --> Commit([Commit])
 ```
 

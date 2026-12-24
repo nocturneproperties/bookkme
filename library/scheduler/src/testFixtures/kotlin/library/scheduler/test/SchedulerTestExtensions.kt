@@ -8,7 +8,10 @@ fun SchedulerConfiguration.registeredJobs(): Map<String, Duration> {
 }
 
 fun SchedulerConfiguration.jobsWithoutSuccessLogging(): Set<String> {
-    return jobs.filterNot { it.logSuccessfulRuns }.map { it.name }.toSet()
+    return jobs
+        .filterNot { it.logSuccessfulRuns }
+        .map { it.name }
+        .toSet()
 }
 
 suspend fun SchedulerConfiguration.runJob(name: String) {

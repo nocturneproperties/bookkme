@@ -2,6 +2,7 @@ package com.bookk.business.data.datasource
 
 import com.bookk.business.data.orm.table.BusinessDashboardTable
 import com.bookk.business.data.orm.table.BusinessDayOffTable
+import com.bookk.business.data.orm.table.BusinessExtraWorkDayTable
 import com.bookk.business.data.orm.table.BusinessPermissionGrantsTable
 import com.bookk.business.data.orm.table.BusinessTable
 import com.bookk.business.data.orm.table.BusinessWorkingHoursTable
@@ -9,6 +10,7 @@ import com.bookk.business.data.orm.table.ClientNameTokenTable
 import com.bookk.business.data.orm.table.ClientTable
 import com.bookk.business.data.orm.table.EmployeeCanProvideServiceTable
 import com.bookk.business.data.orm.table.EmployeeDayOffTable
+import com.bookk.business.data.orm.table.EmployeeExtraWorkDayTable
 import com.bookk.business.data.orm.table.EmployeeTable
 import com.bookk.business.data.orm.table.EmployeeWorkingHoursTable
 import com.bookk.business.data.orm.table.ServiceGroupTable
@@ -28,6 +30,7 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import library.permissions.ResourcePermission
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.jetbrains.exposed.v1.core.eq
@@ -47,12 +50,14 @@ internal class UserDataExportDataSourceImplTest {
             BusinessPermissionGrantsTable,
             BusinessWorkingHoursTable,
             BusinessDayOffTable,
+            BusinessExtraWorkDayTable,
             ServiceGroupTable,
             ServiceTable,
             EmployeeTable,
             EmployeeCanProvideServiceTable,
             EmployeeWorkingHoursTable,
             EmployeeDayOffTable,
+            EmployeeExtraWorkDayTable,
             ClientTable,
             ClientNameTokenTable,
         )
@@ -144,6 +149,9 @@ internal class UserDataExportDataSourceImplTest {
                         workingDays = listOf(DayOfWeek.MONDAY),
                         workingHours = mapOf(DayOfWeek.MONDAY to listOf(WorkHour(LocalTime(9, 0), LocalTime(13, 0)))),
                         dayOffs = listOf(DayOffRange(LocalDate(2026, 12, 24), LocalDate(2026, 12, 26))),
+                        extraWorkDays = listOf(
+                            ExtraWorkDay(LocalDate(2026, 12, 27), listOf(WorkHour(LocalTime(10, 0), LocalTime(14, 0)))),
+                        ),
                     ),
                 ),
             )
@@ -176,6 +184,13 @@ internal class UserDataExportDataSourceImplTest {
                     BusinessUserDataExport.WorkingHoursExport("MONDAY", LocalTime(9, 0), LocalTime(13, 0)),
                 ),
                 daysOff = listOf(BusinessUserDataExport.DayOffExport(LocalDate(2026, 12, 24), LocalDate(2026, 12, 26))),
+                extraWorkDays = listOf(
+                    BusinessUserDataExport.ExtraWorkDayExport(
+                        LocalDate(2026, 12, 27),
+                        LocalTime(10, 0),
+                        LocalTime(14, 0),
+                    ),
+                ),
             ),
             employment,
         )

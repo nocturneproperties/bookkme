@@ -98,3 +98,6 @@ include(":service:notifications:domain:impl")
 include(":service:notifications:data:source")
 include(":service:notifications:data")
 include(":service:notifications:client")
+
+// Debug, runs only in dev
+include(":service:debug:microservice")

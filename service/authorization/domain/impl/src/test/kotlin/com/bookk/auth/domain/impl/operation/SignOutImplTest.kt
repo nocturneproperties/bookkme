@@ -2,6 +2,7 @@ package com.bookk.auth.domain.impl.operation
 
 import com.bookk.auth.domain.api.identification.entity.Device
 import com.bookk.auth.domain.api.identification.entity.DeviceInfo
+import com.bookk.auth.domain.datasource.CacheKeyDataSource
 import com.bookk.auth.domain.datasource.DeviceDataSource
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -24,9 +25,11 @@ internal class SignOutImplTest {
 
     private class SutFixture {
         val deviceDataSource = mockk<DeviceDataSource>()
+        val cacheKeyDataSource = mockk<CacheKeyDataSource>(relaxed = true)
         val eventProducer = mockk<StandardEventProducer>(relaxed = true)
         val transactionManager = mockk<TransactionManager>()
-        val sut = SignOutImpl(deviceDataSource, DeviceSignOut(deviceDataSource, eventProducer), transactionManager)
+        val deviceSignOut = DeviceSignOut(deviceDataSource, cacheKeyDataSource, eventProducer)
+        val sut = SignOutImpl(deviceDataSource, deviceSignOut, transactionManager)
     }
 
     @Test
@@ -49,6 +52,25 @@ internal class SignOutImplTest {
             fixture.deviceDataSource.getDeviceByIdForUpdate(device.deviceInfo.id)
             fixture.deviceDataSource.deleteTokenFromDevice(device.deviceInfo.id)
         }
+    }
+
+    @Test
+    fun `should delete the cache key of the signed out device`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val device = Device.stub()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { deviceDataSource.getDeviceByIdForUpdate(device.deviceInfo.id) } returns device
+            coEvery { deviceDataSource.deleteTokenFromDevice(device.deviceInfo.id) } returns Unit
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(device.deviceInfo.id)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.cacheKeyDataSource.delete(device.deviceInfo.id) }
     }
 
     @Test
@@ -113,6 +135,7 @@ internal class SignOutImplTest {
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 0) { fixture.deviceDataSource.deleteTokenFromDevice(any()) }
+        coVerify(exactly = 0) { fixture.cacheKeyDataSource.delete(any()) }
         coVerify(exactly = 0) { fixture.eventProducer.send(any<AuthEvent.DeviceSignedOut>(), any()) }
     }
 

@@ -1,6 +1,7 @@
 package com.bookk.business.domain.impl.operation.demo
 
 import com.bookk.business.domain.api.business.entity.Business
+import com.bookk.business.domain.api.business.entity.BusinessDemo
 import com.bookk.business.domain.api.client.entity.Client
 import com.bookk.business.domain.api.employee.entity.Employee
 import com.bookk.business.domain.api.employee.entity.EmployeeUpdateModel
@@ -77,7 +78,8 @@ internal class SeedDemoBusinessImplTest {
             coEvery { userClient.getUserById(owner.id) } returns Result.success(owner)
             coEvery { userLimitsDataSource.lockForUser(owner.id) } returns UserLimits.stub(owner.id)
             coEvery { businessDataSource.countBusinessesOwnedBy(owner.id) } returns 0
-            coEvery { businessDataSource.createBusiness(owner.id, any(), any(), any(), true) } returns business
+            coEvery { businessDataSource.createBusiness(owner.id, any(), any(), any(), true, any()) } returns business
+            coEvery { businessDataSource.setMissingDemoDetails(owner.id, any()) } returns Unit
             coEvery { employeeDataSource.createEmployee(any()) } answers { firstArg() }
             coEvery { businessLinkDataSource.getLinkByNameForUpdate(any()) } returns null
             coEvery { serviceDataSource.createServiceGroup(any()) } answers { firstArg() }
@@ -99,7 +101,12 @@ internal class SeedDemoBusinessImplTest {
         val fixture = SutFixture()
 
         whenn()
-        val result = fixture.sut(fixture.owner.id, "Europe/Warsaw", Language.EN, DemoBusinessKind.GENERAL)
+        val result = fixture.sut(
+            fixture.owner.id,
+            "Europe/Warsaw",
+            Language.EN,
+            BusinessDemo.stub(kind = DemoBusinessKind.GENERAL),
+        )
 
         then()
         assertTrue(result.isSuccess) { result.toString() }
@@ -110,9 +117,39 @@ internal class SeedDemoBusinessImplTest {
                 "EUR",
                 TimeZone.of("Europe/Warsaw"),
                 true,
+                any(),
             )
         }
         coVerify(exactly = 1) { fixture.businessLinkDataSource.createLink(fixture.business.id, any()) }
+    }
+
+    @Test
+    fun `should store when the demo started and ends and its kind on the business`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val demo = BusinessDemo.stub(kind = DemoBusinessKind.FITNESS)
+
+        whenn()
+        fixture.sut(fixture.owner.id, "UTC", Language.EN, demo)
+
+        then()
+        coVerify(exactly = 1) { fixture.businessDataSource.createBusiness(any(), any(), any(), any(), true, demo) }
+        coVerify(exactly = 0) { fixture.businessDataSource.setMissingDemoDetails(any(), any()) }
+    }
+
+    @Test
+    fun `should complete the demo details of a business the owner created before the seed arrived`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val demo = BusinessDemo.stub(kind = DemoBusinessKind.FITNESS)
+        coEvery { fixture.businessDataSource.countBusinessesOwnedBy(fixture.owner.id) } returns 1
+
+        whenn()
+        val result = fixture.sut(fixture.owner.id, "UTC", Language.EN, demo)
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 1) { fixture.businessDataSource.setMissingDemoDetails(fixture.owner.id, demo) }
     }
 
     @Test
@@ -121,7 +158,7 @@ internal class SeedDemoBusinessImplTest {
         val fixture = SutFixture()
 
         whenn()
-        fixture.sut(fixture.owner.id, "UTC", Language.EN, DemoBusinessKind.BEAUTY)
+        fixture.sut(fixture.owner.id, "UTC", Language.EN, BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY))
 
         then()
         val sample = DemoBusinessSample.of(DemoBusinessKind.BEAUTY, Language.EN)
@@ -130,7 +167,7 @@ internal class SeedDemoBusinessImplTest {
             fixture.serviceDataSource.createServiceGroup(any<ServiceGroup>())
         }
         assertEquals(fixture.createdServices, fixture.updatedEmployee.captured.services)
-        assertEquals(fixture.business.schedule.workingWeek(), fixture.updatedEmployee.captured.schedule)
+        assertEquals(fixture.business.schedule, fixture.updatedEmployee.captured.schedule)
     }
 
     @Test
@@ -139,11 +176,11 @@ internal class SeedDemoBusinessImplTest {
         val fixture = SutFixture()
 
         whenn()
-        fixture.sut(fixture.owner.id, "UTC", Language.PL, DemoBusinessKind.BEAUTY)
+        fixture.sut(fixture.owner.id, "UTC", Language.PL, BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY))
 
         then()
         assertEquals(Money.parse("PLN 120.00"), fixture.createdServices.first().price)
-        coVerify(exactly = 1) { fixture.businessDataSource.createBusiness(any(), any(), "PLN", any(), true) }
+        coVerify(exactly = 1) { fixture.businessDataSource.createBusiness(any(), any(), "PLN", any(), true, any()) }
     }
 
     @Test
@@ -154,11 +191,11 @@ internal class SeedDemoBusinessImplTest {
         coEvery { fixture.serviceDataSource.createServiceGroup(capture(groups)) } answers { firstArg() }
 
         whenn()
-        fixture.sut(fixture.owner.id, "UTC", Language.UK, DemoBusinessKind.BEAUTY)
+        fixture.sut(fixture.owner.id, "UTC", Language.UK, BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY))
 
         then()
         coVerify(exactly = 1) {
-            fixture.businessDataSource.createBusiness(any(), "Зразкова студія краси", "UAH", any(), true)
+            fixture.businessDataSource.createBusiness(any(), "Зразкова студія краси", "UAH", any(), true, any())
         }
         assertEquals(listOf("Волосся", "Нігті"), groups.map { it.name })
         assertEquals("Стрижка", fixture.createdServices.first().name)
@@ -173,11 +210,11 @@ internal class SeedDemoBusinessImplTest {
         coEvery { fixture.serviceDataSource.createServiceGroup(capture(groups)) } answers { firstArg() }
 
         whenn()
-        fixture.sut(fixture.owner.id, "UTC", Language.PL, DemoBusinessKind.BEAUTY)
+        fixture.sut(fixture.owner.id, "UTC", Language.PL, BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY))
 
         then()
         coVerify(exactly = 1) {
-            fixture.businessDataSource.createBusiness(any(), "Przykładowe Studio Urody", "PLN", any(), true)
+            fixture.businessDataSource.createBusiness(any(), "Przykładowe Studio Urody", "PLN", any(), true, any())
         }
         assertEquals(listOf("Włosy", "Paznokcie"), groups.map { it.name })
         assertEquals("Strzyżenie", fixture.createdServices.first().name)
@@ -191,11 +228,11 @@ internal class SeedDemoBusinessImplTest {
         coEvery { fixture.serviceDataSource.createServiceGroup(capture(groups)) } answers { firstArg() }
 
         whenn()
-        fixture.sut(fixture.owner.id, "UTC", Language.EN, DemoBusinessKind.FITNESS)
+        fixture.sut(fixture.owner.id, "UTC", Language.EN, BusinessDemo.stub(kind = DemoBusinessKind.FITNESS))
 
         then()
         coVerify(exactly = 1) {
-            fixture.businessDataSource.createBusiness(any(), "Sample Fitness Studio", "EUR", any(), true)
+            fixture.businessDataSource.createBusiness(any(), "Sample Fitness Studio", "EUR", any(), true, any())
         }
         assertEquals(listOf("Training", "Wellness"), groups.map { it.name })
         assertEquals(
@@ -212,7 +249,7 @@ internal class SeedDemoBusinessImplTest {
         val fixture = SutFixture()
 
         whenn()
-        fixture.sut(fixture.owner.id, "UTC", Language.UK, DemoBusinessKind.BEAUTY)
+        fixture.sut(fixture.owner.id, "UTC", Language.UK, BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY))
 
         then()
         val first = fixture.createdClients.captured.first()
@@ -227,7 +264,7 @@ internal class SeedDemoBusinessImplTest {
         val fixture = SutFixture()
 
         whenn()
-        fixture.sut(fixture.owner.id, "UTC", Language.EN, DemoBusinessKind.BEAUTY)
+        fixture.sut(fixture.owner.id, "UTC", Language.EN, BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY))
 
         then()
         val clients = fixture.createdClients.captured
@@ -241,7 +278,7 @@ internal class SeedDemoBusinessImplTest {
         val fixture = SutFixture()
 
         whenn()
-        fixture.sut(fixture.owner.id, "UTC", Language.EN, DemoBusinessKind.BEAUTY)
+        fixture.sut(fixture.owner.id, "UTC", Language.EN, BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY))
 
         then()
         val event = fixture.sent.captured
@@ -259,7 +296,7 @@ internal class SeedDemoBusinessImplTest {
         val fixture = SutFixture()
 
         whenn()
-        fixture.sut(fixture.owner.id, "UTC", Language.EN, DemoBusinessKind.BEAUTY)
+        fixture.sut(fixture.owner.id, "UTC", Language.EN, BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY))
 
         then()
         coVerifyOrder {
@@ -275,12 +312,63 @@ internal class SeedDemoBusinessImplTest {
         coEvery { fixture.businessDataSource.countBusinessesOwnedBy(fixture.owner.id) } returns 1
 
         whenn()
-        val result = fixture.sut(fixture.owner.id, "UTC", Language.EN, DemoBusinessKind.BEAUTY)
+        val result = fixture.sut(
+            fixture.owner.id,
+            "UTC",
+            Language.EN,
+            BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY),
+        )
 
         then()
         assertTrue(result.isSuccess) { result.toString() }
-        coVerify(exactly = 0) { fixture.businessDataSource.createBusiness(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.businessDataSource.createBusiness(any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { fixture.eventProducer.send(any<BusinessEvent.DemoBusinessSeeded>(), any()) }
+    }
+
+    @Test
+    fun `should found a business without services or clients for the empty kind`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sut(
+            fixture.owner.id,
+            "Europe/Kyiv",
+            Language.UK,
+            BusinessDemo.stub(kind = DemoBusinessKind.EMPTY),
+        )
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 1) {
+            fixture.businessDataSource.createBusiness(
+                fixture.owner.id,
+                "Мій бізнес",
+                "UAH",
+                TimeZone.of("Europe/Kyiv"),
+                true,
+                any(),
+            )
+        }
+        coVerify(exactly = 1) { fixture.businessLinkDataSource.createLink(fixture.business.id, any()) }
+        coVerify(exactly = 0) { fixture.serviceDataSource.createServiceGroup(any()) }
+        coVerify(exactly = 0) { fixture.serviceDataSource.createService(any()) }
+        assertTrue(fixture.createdClients.captured.isEmpty())
+    }
+
+    @Test
+    fun `should announce the empty business so appointments are turned on for it`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        fixture.sut(fixture.owner.id, "UTC", Language.EN, BusinessDemo.stub(kind = DemoBusinessKind.EMPTY))
+
+        then()
+        val event = fixture.sent.captured
+        assertEquals(fixture.business.id, event.businessId)
+        assertTrue(event.serviceIds.isEmpty())
+        assertTrue(event.clientIds.isEmpty())
     }
 
     @Test
@@ -289,10 +377,12 @@ internal class SeedDemoBusinessImplTest {
         val fixture = SutFixture()
 
         whenn()
-        fixture.sut(fixture.owner.id, "Mars/Olympus", Language.EN, DemoBusinessKind.BEAUTY)
+        fixture.sut(fixture.owner.id, "Mars/Olympus", Language.EN, BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY))
 
         then()
-        coVerify(exactly = 1) { fixture.businessDataSource.createBusiness(any(), any(), any(), TimeZone.UTC, true) }
+        coVerify(exactly = 1) {
+            fixture.businessDataSource.createBusiness(any(), any(), any(), TimeZone.UTC, true, any())
+        }
     }
 
     @Test
@@ -303,7 +393,12 @@ internal class SeedDemoBusinessImplTest {
             Result.failure(GetUserById.Error.UserNotFound())
 
         whenn()
-        val result = fixture.sut(fixture.owner.id, "UTC", Language.EN, DemoBusinessKind.BEAUTY)
+        val result = fixture.sut(
+            fixture.owner.id,
+            "UTC",
+            Language.EN,
+            BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY),
+        )
 
         then()
         assertTrue(result.isSuccess) { result.toString() }
@@ -318,7 +413,12 @@ internal class SeedDemoBusinessImplTest {
         coEvery { fixture.userClient.getUserById(fixture.owner.id) } returns Result.failure(error)
 
         whenn()
-        val result = fixture.sut(fixture.owner.id, "UTC", Language.EN, DemoBusinessKind.BEAUTY)
+        val result = fixture.sut(
+            fixture.owner.id,
+            "UTC",
+            Language.EN,
+            BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY),
+        )
 
         then()
         assertSame(error, result.exceptionOrNull())
@@ -330,15 +430,20 @@ internal class SeedDemoBusinessImplTest {
         val fixture = SutFixture()
         val upgraded = UserSnapshot.stub(id = fixture.owner.id, email = "ann@example.com")
         coEvery { fixture.userClient.getUserById(fixture.owner.id) } returns Result.success(upgraded)
-        coEvery { fixture.businessDataSource.createBusiness(upgraded.id, any(), any(), any(), false) } returns
+        coEvery { fixture.businessDataSource.createBusiness(upgraded.id, any(), any(), any(), false, null) } returns
             fixture.business.copy(demo = false)
 
         whenn()
-        val result = fixture.sut(fixture.owner.id, "UTC", Language.EN, DemoBusinessKind.BEAUTY)
+        val result = fixture.sut(
+            fixture.owner.id,
+            "UTC",
+            Language.EN,
+            BusinessDemo.stub(kind = DemoBusinessKind.BEAUTY),
+        )
 
         then()
         assertTrue(result.isSuccess) { result.toString() }
-        coVerify(exactly = 1) { fixture.businessDataSource.createBusiness(any(), any(), any(), any(), false) }
+        coVerify(exactly = 1) { fixture.businessDataSource.createBusiness(any(), any(), any(), any(), false, null) }
         coVerify(exactly = 0) { fixture.businessLinkDataSource.createLink(any(), any()) }
     }
 }

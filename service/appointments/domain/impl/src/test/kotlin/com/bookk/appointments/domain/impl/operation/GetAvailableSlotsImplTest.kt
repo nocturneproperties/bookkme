@@ -34,6 +34,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import library.schedule.DayOffRange
+import library.schedule.ExtraWorkDay
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -56,7 +57,7 @@ internal class GetAvailableSlotsImplTest {
         val appointmentDataSource = mockk<AppointmentDataSource>()
         val businessClient = mockk<BusinessClient>()
         val transactionManager = mockk<TransactionManager>()
-        val clock = TestClock(Instant.parse("2050-01-01T00:00:00Z"))
+        val clock = TestClock(Instant.parse("2099-01-01T00:00:00Z"))
         val sut = GetAvailableSlotsImpl(
             settingsDataSource,
             subscriptionDataSource,
@@ -73,6 +74,7 @@ internal class GetAvailableSlotsImplTest {
             settings: AppointmentSettings,
             employeeSchedule: Schedule = settings.schedule,
             appointments: List<BookedRange> = emptyList(),
+            leavesAt: Instant? = null,
         ) {
             transactionManager.mockTransaction()
             coEvery { subscriptionDataSource.isBusinessEnabled(businessId) } returns true
@@ -81,7 +83,12 @@ internal class GetAvailableSlotsImplTest {
                 businessClient.getAppointmentRescheduleContext(businessId, employeeId, listOf(service.id), false)
             } returns Result.success(
                 AppointmentRescheduleContext(
-                    employee = Employee.stub(id = employeeId, businessId = businessId, schedule = employeeSchedule),
+                    employee = Employee.stub(
+                        id = employeeId,
+                        businessId = businessId,
+                        schedule = employeeSchedule,
+                        leavesAt = leavesAt,
+                    ),
                     services = listOf(service),
                 ),
             )
@@ -134,6 +141,41 @@ internal class GetAvailableSlotsImplTest {
     }
 
     @Test
+    fun `should give starts on an extra working day of both the business and the employee only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val sunday = LocalDate(2099, 6, 7)
+        val nextSunday = LocalDate(2099, 6, 14)
+        val extraSunday = ExtraWorkDay(sunday, hours(9, 11))
+        val weekdays = schedule(mapOf(DayOfWeek.MONDAY to hours(9, 12)))
+        fixture.givenBusiness(settings(weekdays.copy(extraWorkDays = listOf(extraSunday))))
+
+        whenn()
+        val result = fixture.slots(sunday, nextSunday)
+
+        then()
+        val days = result.getOrThrow().associate { it.date to it.slots.map { slot -> slot.start } }
+        assertEquals(listOf(0, 15, 30, 45, 60).map { sunday.at(9) + it.minutes }, days.getValue(sunday))
+        assertEquals(emptyList<Instant>(), days.getValue(nextSunday))
+    }
+
+    @Test
+    fun `should give no starts on an extra working day of the business when the employee is off`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val sunday = LocalDate(2099, 6, 7)
+        val weekdays = schedule(mapOf(DayOfWeek.MONDAY to hours(9, 12)))
+        val business = weekdays.copy(extraWorkDays = listOf(ExtraWorkDay(sunday, hours(9, 11))))
+        fixture.givenBusiness(settings(business), employeeSchedule = weekdays)
+
+        whenn()
+        val result = fixture.slots(sunday)
+
+        then()
+        assertEquals(emptyList<TimeSlot>(), result.getOrThrow().single().slots)
+    }
+
+    @Test
     fun `should give only starts inside the employee's own hours`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -145,6 +187,20 @@ internal class GetAvailableSlotsImplTest {
 
         then()
         val expected = listOf(monday.at(10), monday.at(10, 15), monday.at(10, 30), monday.at(10, 45), monday.at(11))
+        assertEquals(expected, result.getOrThrow().single().slots.map { it.start })
+    }
+
+    @Test
+    fun `should give only starts ending by the time the employee leaves`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.givenBusiness(settings(schedule(mapOf(DayOfWeek.MONDAY to hours(9, 12)))), leavesAt = monday.at(10, 30))
+
+        whenn()
+        val result = fixture.slots(monday)
+
+        then()
+        val expected = listOf(monday.at(9), monday.at(9, 15), monday.at(9, 30))
         assertEquals(expected, result.getOrThrow().single().slots.map { it.start })
     }
 
@@ -439,7 +495,11 @@ internal class GetAvailableSlotsImplTest {
             val result = fixture.slots(sunday)
 
             then()
-            val starts = result.getOrThrow().single().slots.map { it.start }
+            val starts = result
+                .getOrThrow()
+                .single()
+                .slots
+                .map { it.start }
             assertEquals((0 until 25).map { sunday.at(0) + (it * 15).minutes }, starts)
             assertEquals(2, starts.count { it.toLocalDateTime(kyiv).time == LocalTime(3, 0) })
         }
@@ -459,7 +519,11 @@ internal class GetAvailableSlotsImplTest {
             (0 until 17).map {
                 sunday.at(0) + (it * 15).minutes
             },
-            result.getOrThrow().single().slots.map { it.start },
+            result
+                .getOrThrow()
+                .single()
+                .slots
+                .map { it.start },
         )
     }
 
@@ -591,5 +655,99 @@ internal class GetAvailableSlotsImplTest {
 
         then()
         assertEquals(listOf(DaySlots(monday, emptyList())), result.getOrThrow())
+    }
+
+    @Test
+    fun `should refuse to give slots while the business has paused online booking`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val hours = mapOf(DayOfWeek.MONDAY to hours(9, 18))
+        fixture.givenBusiness(settings(schedule(hours)).copy(onlineBookingPaused = true))
+
+        whenn()
+        val result = fixture.slots(monday)
+
+        then()
+        assertTrue(result.exceptionOrNull() is GetAvailableSlots.Error.OnlineBookingPaused)
+        coVerify(exactly = 0) { fixture.businessClient.getAppointmentRescheduleContext(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `should give slots again once online booking is resumed`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val open = settings(schedule(mapOf(DayOfWeek.MONDAY to hours(9, 18))))
+        fixture.givenBusiness(open)
+        coEvery { fixture.settingsDataSource.get(fixture.businessId) } returnsMany
+            listOf(open.copy(onlineBookingPaused = true), open)
+
+        whenn()
+        val whilePaused = fixture.slots(monday)
+        val afterResuming = fixture.slots(monday)
+
+        then()
+        assertTrue(whilePaused.exceptionOrNull() is GetAvailableSlots.Error.OnlineBookingPaused)
+        assertTrue(afterResuming.getOrThrow().single().slots.isNotEmpty())
+    }
+
+    @Test
+    fun `should give no starts after the last bookable date and keep the earlier days`() = runUnitTest {
+        given()
+        val limited = SutFixture()
+        val twoYears = SutFixture()
+        val wednesday = monday.plus(DatePeriod(days = 2))
+        val weekdays = settings(schedule(DayOfWeek.entries.associateWith { hours(9, 12) }))
+        limited.clock.now = monday.at(8)
+        twoYears.clock.now = monday.at(8)
+        limited.givenBusiness(weekdays.copy(maxBookingDaysAhead = 1))
+        twoYears.givenBusiness(weekdays)
+
+        whenn()
+        val result = limited.slots(monday, wednesday)
+        val withDefaultLimit = twoYears.slots(monday, wednesday)
+
+        then()
+        val days = result.getOrThrow()
+        assertEquals(listOf(monday, monday.plus(DatePeriod(days = 1)), wednesday), days.map { it.date })
+        assertEquals(withDefaultLimit.getOrThrow().take(2), days.take(2))
+        assertEquals(DaySlots(wednesday, emptyList()), days.last())
+        assertTrue(withDefaultLimit.getOrThrow().last().slots.isNotEmpty())
+    }
+
+    @Test
+    fun `should count the last bookable date from today in the business time zone`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val tuesday = monday.plus(DatePeriod(days = 1))
+        val wednesday = monday.plus(DatePeriod(days = 2))
+        fixture.clock.now = monday.at(0, 30)
+        fixture.givenBusiness(
+            settings(schedule(DayOfWeek.entries.associateWith { hours(9, 12) })).copy(maxBookingDaysAhead = 1),
+        )
+
+        whenn()
+        val result = fixture.slots(tuesday, wednesday)
+
+        then()
+        val days = result.getOrThrow()
+        assertTrue(days.first().slots.isNotEmpty())
+        assertEquals(DaySlots(wednesday, emptyList()), days.last())
+    }
+
+    @Test
+    fun `should give no starts more than two years ahead by default`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val lastDate = monday.plus(DatePeriod(days = AppointmentSettings.MAX_BOOKING_DAYS_AHEAD))
+        fixture.clock.now = monday.at(8)
+        fixture.givenBusiness(settings(schedule(DayOfWeek.entries.associateWith { hours(9, 12) })))
+
+        whenn()
+        val result = fixture.slots(lastDate, lastDate.plus(DatePeriod(days = 1)))
+
+        then()
+        val days = result.getOrThrow()
+        assertTrue(days.first().slots.isNotEmpty())
+        assertTrue(days.last().slots.isEmpty())
     }
 }

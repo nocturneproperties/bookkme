@@ -80,7 +80,12 @@ class RedisCacheClient(
             runCleaningUpOnFailure(cleanUp = { commands.discard().await() }) {
                 action(commands.asTransactionCache())
             }
-            commands.exec().await().filterIsInstance<Throwable>().firstOrNull()?.let { throw it }
+            commands
+                .exec()
+                .await()
+                .filterIsInstance<Throwable>()
+                .firstOrNull()
+                ?.let { throw it }
         }
     }
 

@@ -34,6 +34,14 @@ committed, and book the same slot twice.
 
 The employee can hold only one appointment at a time. `EmployeeBookings.requireFree` reads the employee's `SCHEDULED` appointments in the business, whoever booked them, around the slot widened by `inBetweenBreakInMinutes` on both sides, and rejects the booking with 422 `EMPLOYEE_BUSY` (300032) when one other than the booking itself is found. It runs after the settings lock, which serializes every booking of the business, so two bookings can't both take the same employee's time. Pending requests don't block anyone: several clients may request the same time, and once staff approve one, approving another answers `EMPLOYEE_BUSY`. The client's own other bookings are not checked: a client may take two services with two employees at once. `POST /api/appointments/slots` offers only starts that pass the same check.
 
+A booking that does not fit answers 422 with a `BookingServerError` body: `errorCode` and `message` keep
+fields 1 and 2 of `SimpleServerError`, so older apps still decode it. `EMPLOYEE_BUSY` adds `conflicts`, the start
+and end of every booking `requireFree` found, ordered by start, and `breakMinutes`, the break it kept around
+them, so the app can tell an overlap from a break that is too short. `BUSINESS_TIME_NOT_ALLOWED` and
+`EMPLOYEE_TIME_NOT_ALLOWED` add `workingHours`, the business's or the employee's working ranges on the
+booking's start date (`Schedule.workingTimeOn`), as times of day in the business time zone. Only times are
+sent, never the client, services or id of another booking.
+
 ```mermaid
 flowchart TD
     Start([POST /api/appointments body AppointmentRequestId]) --> Auth{JWT valid?}
@@ -62,17 +70,19 @@ flowchart TD
     Pending -- DECLINED or CANCELLED --> R422f([422 REQUEST_ALREADY_DECLINED 300007])
     Pending -- PENDING --> PastCheck{request.date < now?}
     PastCheck -- Yes --> R422a([422 DATE_IN_PAST 300012])
-    PastCheck -- No --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
+    PastCheck -- No --> Leaving{"employee.isGoneBy request.dateEnd - leavesAt from the reschedule context set and before the end?"}
+    Leaving -- Yes --> R422lv([422 EMPLOYEE_LEAVING 300042])
+    Leaving -- No --> BizDay{settings.requireBookable - business works on date, or inside its range running past midnight?}
     BizDay -- No --> R422bd([422 BUSINESS_DATE_NOT_ALLOWED 300003])
     BizDay -- Yes --> BizTime{business ranges cover date to dateEnd, past midnight joined?}
-    BizTime -- No --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002])
+    BizTime -- No --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002 + business workingHours of the date])
     BizTime -- Yes --> EmpDay{employee.schedule works on date, or inside its range running past midnight?}
     EmpDay -- No --> R422ed([422 EMPLOYEE_DATE_NOT_ALLOWED 300027])
     EmpDay -- Yes --> EmpTime{employee.schedule ranges cover date to dateEnd?}
-    EmpTime -- No --> R422et([422 EMPLOYEE_TIME_NOT_ALLOWED 300028])
+    EmpTime -- No --> R422et([422 EMPLOYEE_TIME_NOT_ALLOWED 300028 + employee workingHours of the date])
     EmpTime -- Yes --> EmployeeBusy{"EmployeeBookings.requireFree - AppointmentDataSource.getEmployeeBookings businessId employee.id date - break until dateEnd + break: any SCHEDULED appointment of the employee, whoever booked it, other than this booking?"}
-    EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032])
-    EmployeeBusy -- No --> Create["AppointmentDataSource.create from request - the request's note becomes both note and clientNote, each encrypted under the client's key; the request's createdAt becomes requestedAt; base and final price = sum of the services"]
+    EmployeeBusy -- Yes --> R422busy([422 EMPLOYEE_BUSY 300032 + conflicts and breakMinutes])
+    EmployeeBusy -- No --> Create["AppointmentDataSource.create from request - the request's note becomes both note and clientNote, each encrypted under the client's key; the request's createdAt becomes requestedAt; the request's reference becomes the appointment's, so client and business keep quoting the same number; base and final price = sum of the services"]
     Create --> Count["ClientAppointmentStatsDataSource.record created - adds one to the client's client_appointment_stats appointment_count, creating the row"]
     Count --> Approve[AppointmentRequestDataSource.approve request - APPROVED, resolvedAt = now]
     Approve --> Snapshot[AppointmentSubscriptionDataSource.getBusinessSnapshot businessId]

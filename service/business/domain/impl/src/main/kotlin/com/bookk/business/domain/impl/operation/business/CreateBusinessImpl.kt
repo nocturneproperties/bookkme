@@ -37,7 +37,7 @@ internal class CreateBusinessImpl(
     }
 
     private suspend fun create(owner: UserSnapshot, request: BusinessCreateRequest, demo: Boolean): Business {
-        val plan = BusinessPlan(request.name, request.currencyCode, request.timeZone, demo)
+        val plan = BusinessPlan(request.name, request.currencyCode, request.timeZone, demo, demoDetails = null)
         return transactionManager.transactionOrThrow {
             val limits = userLimitsDataSource.lockForUser(owner.id)
             val maxBusinesses = if (demo) UserLimits.DEMO_MAX_BUSINESSES else limits.maxBusinesses

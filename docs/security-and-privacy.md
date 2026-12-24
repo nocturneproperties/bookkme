@@ -11,22 +11,25 @@
 - **Telegram sign-in checked against Telegram's signature.** Only Mini App data signed by Telegram for your bot and less than an hour old signs a user in. Checking it needs no bot token; the token is only used to send notifications and never appears in the logs.
 - **Verified email.** An account is created only after its owner enters a 6-digit code sent to the address, and the address changes only through a code sent to the new one. Accounts created through Telegram have a placeholder address that is never emailed, and nobody can sign up with or switch to an address on that placeholder domain. Codes expire after 10 minutes, allow a limited number of attempts and resends, and are stored only as keyed hashes.
 - **Short-lived tokens.** Access tokens live 5 minutes. Refresh tokens belong to one device and are replaced on every use; an old refresh token that comes back signs its device out and raises a metric for alerts.
+- **No tokens in browser storage.** The web app outside Telegram keeps its refresh token in a cookie that page scripts can't read, sent only over HTTPS, only to the refresh route of the web app's own address, and never by another site. Its local cache is encrypted with a key that the server hands to each signed-in browser and deletes when that browser signs out, so a copy of the browser's storage can't be opened afterwards. The server stores that key encrypted with the same master key that protects personal data, so a database copy alone can't open it either.
 - **No notifications after sign-out.** Signing out, or being signed out by a reused refresh token, removes the device's push token, so a shared or handed-over phone stops showing the previous user's notifications. The app sends its token again after the next sign-in. The app can also remove its push token itself, for example when the user turns notifications off on the phone. A session that just runs out, after 7 days without opening the app, keeps its push token until the device is removed 30 days after its last sign-in, so sign out before handing a phone over.
 - **Rotating signing keys.** Token signing keys rotate daily and are published as a JWKS, so old keys stop being trusted on their own. The private keys are stored encrypted. Every token type has its own audience, so one kind of token cannot be used as another.
 - **Confirmation for sensitive actions.** Deleting an account, deleting a client and exporting data each need a fresh passkey confirmation, not only a signed-in session.
 
 **Access control**
 
-- **Fine-grained permissions.** The owner gives each staff member separate view, edit and delete rights per area, and can suspend a staff member's access at once. Every request is checked on the server.
+- **Fine-grained permissions.** The owner gives each staff member separate view, edit and delete rights per area, and can take a staff member's rights away at once. Suspending a staff member, which also hides them from clients, waits until their upcoming bookings are moved to someone else. Every request is checked on the server.
 - **No probing.** A resource the caller may not see answers 404, the same as one that does not exist, so its existence is not revealed.
 - **Business boundaries.** Every write is limited to the business the caller's permission was checked against, so an id from another business does nothing.
 - **Server-side data.** Prices, durations, names and contact details are looked up on the server from their ids, never taken from what the app sends.
+- **Uploaded logos are re-encoded.** A business logo must be a small square PNG or JPEG, and the server stores a fresh copy of its pixels only, without the file's metadata such as a photo's location. Logos are public: anyone who knows a business's id can download its logo.
 
 **Abuse and replay protection**
 
 - **Idempotency keys** on requests, so a retried request never takes effect twice.
 - **Single-use tokens** that are claimed atomically, so two concurrent requests cannot both use one.
-- **Rate limits** in the nginx configuration for sending and checking email codes, passkey sign-in, business link lookups and creating demo accounts.
+- **Account recovery only after a check by staff.** Someone who lost every passkey gets back in with a code sent to the account's own address, and only while an operator has opened recovery for that account. It works once per opening, keeps the existing passkeys and signed-in devices, so nobody can lock the owner out with it, and is announced by email and push ([how to open it](email-verification.md#account-recovery)).
+- **Rate limits** in the nginx configuration for sending and checking email codes, passkey sign-in, business link lookups, business logo downloads and creating demo accounts.
 - **Creation limits** on staff, clients, services, businesses, pending booking requests, saved businesses and passkeys, so one account can't fill the database (see [Creation limits](configuration.md#creation-limits)).
 
 **Network**

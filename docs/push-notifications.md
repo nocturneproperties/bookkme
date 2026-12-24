@@ -34,18 +34,28 @@ the account deletion was scheduled.
 |---|---|---|---|---|
 | New appointment request | The assigned employee | `appointment_request:<requestId>` | `appointment.request_created` | `appointmentRequestId`, `businessId` |
 | Request approved | The client | `appointment:<appointmentId>` | `appointment.request_approved` | `appointmentId`, `businessId` |
+| Request edited by staff | The client | `appointment_request:<requestId>` | `appointment.request_updated` | `appointmentRequestId`, `businessId` |
 | Request declined | The client | `appointment_request:<requestId>` | `appointment.request_rejected` | `appointmentRequestId`, `businessId` |
 | Appointment cancelled | The client | `appointment:<appointmentId>` | `appointment.cancelled` | `appointmentId`, `businessId` |
 | Appointment cancelled because the client deleted their account | The assigned employee | `appointment:<appointmentId>` | `appointment.cancelled_for_deleted_client` | `appointmentId`, `businessId` |
+| Appointment given to another specialist | The client | `appointment:<appointmentId>` | `appointment.reassigned` | `appointmentId`, `businessId` |
+| Appointment moved to another time or its services changed by the business | The client | `appointment:<appointmentId>` | `appointment.changed` | `appointmentId`, `businessId` |
+| You were given an appointment | The new employee | `appointment:<appointmentId>` | `appointment.assigned` | `appointmentId`, `businessId` |
+| Your appointment was given to another employee | The previous employee | `appointment:<appointmentId>` | `appointment.unassigned` | `appointmentId`, `businessId` |
 | Your appointment is coming up | The client | `appointment:<appointmentId>` | `appointment.reminder` | `appointmentId`, `businessId` |
 | Your next appointment starts soon | The assigned employee | `appointment:<appointmentId>` | `appointment.employee_reminder` | `appointmentId`, `businessId` |
 | Your day tomorrow | The employee | `appointment_day:<businessId>:<date>` | `appointment.employee_day_summary` | `businessId`, `date` |
+| Appointments and requests left without an employee because the employee deleted their account | The business owner and everyone allowed to update appointments | `employee:<employeeId>` | `appointment.left_without_employee` | `businessId`, `employeeId` |
 | Employee joined through an invitation | Whoever sent the invitation | `employee:<employeeId>` | `employee.invitation_redeemed` | `businessId`, `employeeId` |
+| An employee asked to delete their account and leaves the business on the deletion date | The business owner and everyone allowed to update appointments, the employee excepted | `employee:<employeeId>` | `employee.leaving` | `businessId`, `employeeId` |
+| The employee cancelled the deletion and stays | The same people | `employee:<employeeId>` | `employee.staying` | `businessId`, `employeeId` |
 | Business data export ready | The business owner | `business_data_export:<businessId>` | `account.business_data_export_ready` | `businessId` |
 | Personal data export ready | The account holder | `data_export` | `account.data_export_ready` | none |
 | Account deletion scheduled | The account holder | `account_deletion` | `account.deletion_scheduled` | none |
 | Account deletion reminder | The account holder | `account_deletion` | `account.deletion_reminder` | none |
 | Account deletion cancelled | The account holder | `account_deletion` | `account.deletion_cancelled` | none |
+| Account recovery open, app update needed | The account holder | `account_recovery` | `account.recovery_opened` | none |
+| Account access restored | The account holder | `account_recovery` | `account.access_restored` | none |
 | Dormancy warning | The account holder | `account_dormancy` | `account.dormancy_warning` | none |
 | Final dormancy warning | The account holder | `account_dormancy` | `account.dormancy_final_warning` | none |
 

@@ -147,7 +147,8 @@ internal class StartDemoImplTest {
                     it.userId == fixture.userId &&
                         it.timeZoneId == fixture.request.timeZone &&
                         it.language == Language.PL &&
-                        it.expiresAt == fixture.createdAccount.captured.demoExpiresAt
+                        it.expiresAt == fixture.createdAccount.captured.demoExpiresAt &&
+                        it.startedAt == it.expiresAt - DemoAccountPolicy.LENGTH
                 },
                 any(),
             )
@@ -166,6 +167,24 @@ internal class StartDemoImplTest {
         coVerify(exactly = 1) {
             fixture.eventProducer.send(
                 match<AuthEvent.DemoAccountCreated> { it.businessKind == DemoBusinessKind.TUTORING },
+                any(),
+            )
+        }
+    }
+
+    @Test
+    fun `should announce an empty demo when the device asked for one`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sut.invoke(fixture.request.copy(businessKind = DemoBusinessKind.EMPTY), Language.EN)
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 1) {
+            fixture.eventProducer.send(
+                match<AuthEvent.DemoAccountCreated> { it.businessKind == DemoBusinessKind.EMPTY },
                 any(),
             )
         }

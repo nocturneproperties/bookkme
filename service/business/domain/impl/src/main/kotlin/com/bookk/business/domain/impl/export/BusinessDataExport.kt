@@ -2,6 +2,7 @@ package com.bookk.business.domain.impl.export
 
 import com.bookk.business.domain.api.export.BusinessClientExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.DayOffExport
+import com.bookk.business.domain.api.export.BusinessUserDataExport.ExtraWorkDayExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.PermissionExport
 import com.bookk.business.domain.api.export.BusinessUserDataExport.WorkingHoursExport
 import com.bookk.server.appointments.client.api.export.AppointmentsBusinessDataExport
@@ -33,7 +34,15 @@ internal data class BusinessDataExport(
         val contacts: List<ContactExport>,
         val workingHours: List<WorkingHoursExport>,
         val daysOff: List<DayOffExport>,
+        val extraWorkDays: List<ExtraWorkDayExport>,
         val clientDataRetentionMonths: Int,
+        val logo: LogoExport?,
+    )
+
+    @Serializable
+    data class LogoExport(
+        val contentType: String,
+        val base64: String,
     )
 
     @Serializable
@@ -69,9 +78,11 @@ internal data class BusinessDataExport(
         val email: String?,
         val joinedAt: Instant,
         val suspendedAt: Instant?,
+        val leavesAt: Instant?,
         val serviceIds: List<Uuid>,
         val workingHours: List<WorkingHoursExport>,
         val daysOff: List<DayOffExport>,
+        val extraWorkDays: List<ExtraWorkDayExport>,
         val permissions: List<PermissionExport>,
     )
 

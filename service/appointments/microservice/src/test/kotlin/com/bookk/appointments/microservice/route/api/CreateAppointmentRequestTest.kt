@@ -2,11 +2,12 @@ package com.bookk.appointments.microservice.route.api
 
 import com.bookk.appointments.domain.api.entity.AppointmentErrorCodes
 import com.bookk.appointments.domain.api.entity.AppointmentRequestDraft
-import com.bookk.appointments.domain.api.entity.BookingConflictError
 import com.bookk.appointments.domain.api.entity.BookingQuoteError
 import com.bookk.appointments.domain.api.entity.BookingScheduleError
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest
 import com.bookk.appointments.microservice.route.AppointmentsRouting.Api
+import com.bookk.appointments.microservice.route.api.BookingErrorFixtures.assertBusyWithConflicts
+import com.bookk.appointments.microservice.route.api.BookingErrorFixtures.assertOutsideWorkingHours
 import com.bookk.business.domain.api.appointment.operation.GetAppointmentBookingContext
 import com.bookk.business.domain.api.error.BusinessErrorCodes
 import com.bookk.core.domain.entity.SimpleServerError
@@ -108,7 +109,7 @@ internal class CreateAppointmentRequestTest {
         val userId = Uuid.random()
         val draft = AppointmentRequestDraft.stub()
         coEvery { useCase.invoke(userId, any(), false) } returns
-            Result.failure(BookingScheduleError.BusinessTimeNotAllowed())
+            Result.failure(BookingErrorFixtures.businessTimeNotAllowed())
 
         setupApplication(
             extension = {
@@ -131,8 +132,7 @@ internal class CreateAppointmentRequestTest {
         }
 
         then()
-        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
-        assertEquals(AppointmentErrorCodes.BUSINESS_TIME_NOT_ALLOWED, response.body<SimpleServerError>().errorCode)
+        response.assertOutsideWorkingHours(AppointmentErrorCodes.BUSINESS_TIME_NOT_ALLOWED)
     }
 
     @Test
@@ -142,7 +142,7 @@ internal class CreateAppointmentRequestTest {
         val userId = Uuid.random()
         val draft = AppointmentRequestDraft.stub()
         coEvery { useCase.invoke(userId, any(), false) } returns
-            Result.failure(BookingScheduleError.EmployeeTimeNotAllowed())
+            Result.failure(BookingErrorFixtures.employeeTimeNotAllowed())
 
         setupApplication(
             extension = {
@@ -165,8 +165,7 @@ internal class CreateAppointmentRequestTest {
         }
 
         then()
-        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
-        assertEquals(AppointmentErrorCodes.EMPLOYEE_TIME_NOT_ALLOWED, response.body<SimpleServerError>().errorCode)
+        response.assertOutsideWorkingHours(AppointmentErrorCodes.EMPLOYEE_TIME_NOT_ALLOWED)
     }
 
     @Test
@@ -677,6 +676,40 @@ internal class CreateAppointmentRequestTest {
     }
 
     @Test
+    fun `should return unprocessable entity when the employee is leaving`() = routeTest {
+        given()
+        val useCase: CreateAppointmentRequest = mockk()
+        val userId = Uuid.random()
+        val draft = AppointmentRequestDraft.stub()
+        coEvery { useCase.invoke(userId, any(), false) } returns
+            Result.failure(GetAppointmentBookingContext.Error.EmployeeLeaving())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { requests() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.post(Api.Appointment.Request()) {
+            setBody(draft)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(BusinessErrorCodes.BUSINESS_EMPLOYEE_LEAVING, response.body<SimpleServerError>().errorCode)
+    }
+
+    @Test
     fun `should return unauthorized when creating appointment request without authentication`() = routeTest {
         given()
         val useCase: CreateAppointmentRequest = mockk()
@@ -702,7 +735,7 @@ internal class CreateAppointmentRequestTest {
         given()
         val useCase: CreateAppointmentRequest = mockk()
         val userId = Uuid.random()
-        coEvery { useCase.invoke(userId, any(), false) } returns Result.failure(BookingConflictError.EmployeeBusy())
+        coEvery { useCase.invoke(userId, any(), false) } returns Result.failure(BookingErrorFixtures.employeeBusy())
         setupApplication(
             extension = {
                 install(Authentication) {
@@ -721,7 +754,70 @@ internal class CreateAppointmentRequestTest {
         val response = createTestClient().post(Api.Appointment.Request()) { setBody(AppointmentRequestDraft.stub()) }
 
         then()
+        response.assertBusyWithConflicts()
+    }
+
+    @Test
+    fun `should answer ONLINE_BOOKING_PAUSED while the business has paused online booking`() = routeTest {
+        given()
+        val useCase: CreateAppointmentRequest = mockk()
+        val userId = Uuid.random()
+        coEvery { useCase.invoke(userId, any(), false) } returns
+            Result.failure(CreateAppointmentRequest.Error.OnlineBookingPaused())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { requests() },
+        )
+
+        whenn()
+        val response = createTestClient().post(Api.Appointment.Request()) {
+            setBody(AppointmentRequestDraft.stub())
+        }
+
+        then()
         assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
-        assertEquals(AppointmentErrorCodes.EMPLOYEE_BUSY, response.body<SimpleServerError>().errorCode)
+        assertEquals(AppointmentErrorCodes.ONLINE_BOOKING_PAUSED, response.body<SimpleServerError>().errorCode)
+    }
+
+    @Test
+    fun `should answer BOOKING_TOO_FAR_AHEAD for a start after the last bookable date`() = routeTest {
+        given()
+        val useCase: CreateAppointmentRequest = mockk()
+        val userId = Uuid.random()
+        coEvery { useCase.invoke(userId, any(), false) } returns
+            Result.failure(CreateAppointmentRequest.Error.BookingTooFarAhead())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { requests() },
+        )
+
+        whenn()
+        val response = createTestClient().post(Api.Appointment.Request()) {
+            setBody(AppointmentRequestDraft.stub())
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(AppointmentErrorCodes.BOOKING_TOO_FAR_AHEAD, response.body<SimpleServerError>().errorCode)
     }
 }

@@ -1,11 +1,16 @@
 package com.bookk.appointments.domain.api.entity
 
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 import library.permissions.ResourcePermission
 import library.schedule.Schedule
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -22,11 +27,22 @@ data class AppointmentSettings(
     @ProtoNumber(9) val automaticCompletion: Boolean,
     @ProtoNumber(10) val maxPendingRequestsPerClient: Int = DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT,
     @ProtoNumber(11) val clientReminders: ClientReminders = ClientReminders.DEFAULT,
+    @ProtoNumber(12) val onlineBookingPaused: Boolean = false,
+    @ProtoNumber(13) val maxBookingDaysAhead: Int = MAX_BOOKING_DAYS_AHEAD,
 ) {
     companion object {
         const val DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT = 10
+        const val MIN_BOOKING_DAYS_AHEAD = 1
+        const val MAX_BOOKING_DAYS_AHEAD = 730
 
-        fun stub(businessId: Uuid = Uuid.random()) = AppointmentSettings(businessId = businessId, TimeZone.of("UTC"))
+        fun stub(
+            businessId: Uuid = Uuid.random(),
+            onlineBookingPaused: Boolean = false,
+            maxBookingDaysAhead: Int = MAX_BOOKING_DAYS_AHEAD,
+        ): AppointmentSettings {
+            return AppointmentSettings(businessId = businessId, TimeZone.of("UTC"))
+                .copy(onlineBookingPaused = onlineBookingPaused, maxBookingDaysAhead = maxBookingDaysAhead)
+        }
     }
 
     constructor(businessId: Uuid, timeZone: TimeZone) : this(
@@ -43,17 +59,26 @@ data class AppointmentSettings(
     )
 
     fun requireBookable(date: Instant, dateEnd: Instant, employeeSchedule: Schedule?) {
-        when (violationOf(date, dateEnd, employeeSchedule)) {
-            null -> Unit
-            ScheduleViolation.BUSINESS_DATE -> throw BookingScheduleError.BusinessDateNotAllowed()
-            ScheduleViolation.BUSINESS_TIME -> throw BookingScheduleError.BusinessTimeNotAllowed()
-            ScheduleViolation.EMPLOYEE_DATE -> throw BookingScheduleError.EmployeeDateNotAllowed()
-            ScheduleViolation.EMPLOYEE_TIME -> throw BookingScheduleError.EmployeeTimeNotAllowed()
-        }
+        val violation = violationOf(date, dateEnd, employeeSchedule) ?: return
+        val day = date.toLocalDateTime(timeZone).date
+        throw rejectionFor(violation, day, employeeSchedule ?: Schedule.empty())
     }
 
     fun isBookable(date: Instant, dateEnd: Instant, employeeSchedule: Schedule?): Boolean {
         return violationOf(date, dateEnd, employeeSchedule) == null
+    }
+
+    fun bookingGap(): Duration {
+        return inBetweenBreakInMinutes.minutes
+    }
+
+    fun isWithinBookingWindow(start: Instant, now: Instant): Boolean {
+        return isWithinBookingWindow(start.toLocalDateTime(timeZone).date, now)
+    }
+
+    fun isWithinBookingWindow(date: LocalDate, now: Instant): Boolean {
+        val today = now.toLocalDateTime(timeZone).date
+        return date <= today.plus(DatePeriod(days = maxBookingDaysAhead))
     }
 
     private fun violationOf(date: Instant, dateEnd: Instant, employeeSchedule: Schedule?): ScheduleViolation? {
@@ -63,6 +88,15 @@ data class AppointmentSettings(
         if (!employeeSchedule.worksOn(date)) return ScheduleViolation.EMPLOYEE_DATE
         if (!employeeSchedule.covers(date, dateEnd, timeZone)) return ScheduleViolation.EMPLOYEE_TIME
         return null
+    }
+
+    private fun rejectionFor(violation: ScheduleViolation, day: LocalDate, employee: Schedule): BookingScheduleError {
+        return when (violation) {
+            ScheduleViolation.BUSINESS_DATE -> BookingScheduleError.BusinessDateNotAllowed()
+            ScheduleViolation.BUSINESS_TIME -> BookingScheduleError.BusinessTimeNotAllowed(schedule.workingTimeOn(day))
+            ScheduleViolation.EMPLOYEE_DATE -> BookingScheduleError.EmployeeDateNotAllowed()
+            ScheduleViolation.EMPLOYEE_TIME -> BookingScheduleError.EmployeeTimeNotAllowed(employee.workingTimeOn(day))
+        }
     }
 
     private fun Schedule.worksOn(date: Instant): Boolean {

@@ -54,6 +54,8 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var priceScale by AppointmentTable.priceScale
     var basePriceUnscaled by AppointmentTable.basePriceUnscaled
     var finalPriceUnscaled by AppointmentTable.finalPriceUnscaled
+    var employeeRemovedAt by AppointmentTable.employeeRemovedAt
+    var reference by AppointmentTable.reference
 
     fun domain(snapshot: DecryptedSnapshot): Appointment {
         val client = snapshot.client
@@ -88,6 +90,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             createdAt = createdAt,
             requestedAt = requestedAt,
             resolvedAt = resolvedAt,
+            reference = reference,
         )
     }
 
@@ -135,6 +138,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             status = AppointmentStatus.SCHEDULED
             cancellationReason = ""
             requestedAt = request.createdAt
+            reference = request.reference
             writePrices(request.totalAmount, adjusted = null)
         }
 
@@ -151,6 +155,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             writeSnapshot(encrypted)
             status = AppointmentStatus.SCHEDULED
             cancellationReason = ""
+            reference = appointment.reference
             writePrices(appointment.totalAmount, adjusted = null)
         }
 
@@ -160,6 +165,7 @@ internal class AppointmentEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         ) = findByIdAndUpdate(appointment.id) {
             it.initiatorUserId = appointment.initiatorUserId
             it.businessId = EntityID(appointment.businessId, table = AppointmentBusinessTable)
+            if (it.employeeId != appointment.employee.id) it.employeeRemovedAt = null
             it.employeeId = appointment.employee.id
             it.employeeUserId = appointment.employee.userId
             it.clientId = appointment.client.id

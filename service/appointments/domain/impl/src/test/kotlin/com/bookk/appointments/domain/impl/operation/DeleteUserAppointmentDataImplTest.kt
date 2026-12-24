@@ -2,6 +2,7 @@ package com.bookk.appointments.domain.impl.operation
 
 import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentStatusChange
+import com.bookk.appointments.domain.api.entity.AssignedRequestRef
 import com.bookk.appointments.domain.api.entity.BusinessSnapshot
 import com.bookk.appointments.domain.api.entity.PendingRequestRef
 import com.bookk.appointments.domain.datasource.AppointmentDataSource
@@ -72,9 +73,15 @@ internal class DeleteUserAppointmentDataImplTest {
             ownedBusinessIds: List<Uuid> = emptyList(),
             ownedBusinessClientIds: Set<Uuid> = emptySet(),
             pendingRequests: List<PendingRequestRef> = emptyList(),
+            assignedRequests: List<AssignedRequestRef> = emptyList(),
+            allowedToUpdate: Map<Uuid, Set<Uuid>> = emptyMap(),
         ) {
             transactionManager.mockTransaction()
             coEvery { requestDataSource.getPendingOfClientUserForUpdate(userId) } returns pendingRequests
+            coEvery { requestDataSource.getPendingAssignedToUserForUpdate(userId) } returns assignedRequests
+            coEvery { appointmentPermissionDataSource.getUserIdsAllowedToUpdate(any()) } returns allowedToUpdate
+            coEvery { appointmentDataSource.markEmployeeRemoved(any()) } coAnswers { recordWrite() }
+            coEvery { requestDataSource.markEmployeeRemoved(any()) } coAnswers { recordWrite() }
             coEvery { deletedUserDataSource.markDeleted(userId) } coAnswers { recordWrite() }
             coEvery { appointmentDataSource.getUpcomingIdsOfUserForUpdate(userId, any()) } returns
                 upcoming.map { it.id }
@@ -90,7 +97,8 @@ internal class DeleteUserAppointmentDataImplTest {
             coEvery { statsDataSource.recordAll(any()) } coAnswers { recordWrite() }
             coEvery { appointmentDataSource.anonymizeClientUser(userId) } coAnswers { recordWrite() }
             coEvery { appointmentDataSource.unlinkInitiator(userId) } coAnswers { recordWrite() }
-            coEvery { requestDataSource.deleteForUser(userId) } coAnswers { recordWrite() }
+            coEvery { requestDataSource.deleteForClientUser(userId) } coAnswers { recordWrite() }
+            coEvery { requestDataSource.deleteAnsweredAssignedTo(userId) } coAnswers { recordWrite() }
             coEvery { appointmentPermissionDataSource.deleteForUser(userId) } coAnswers { recordWrite() }
             coEvery { subscriptionDataSource.detachBusinesses(ownedBusinessIds) } coAnswers { recordWrite() }
             coEvery { savedBusinessDataSource.deleteForUser(userId) } coAnswers { recordWrite() }
@@ -109,6 +117,9 @@ internal class DeleteUserAppointmentDataImplTest {
 
         fun clientNotifications() = sentEvents.filterIsInstance<AppointmentEvent.Cancelled>()
 
+        fun leftWithoutEmployee() = sentEvents.filterIsInstance<AppointmentEvent.LeftWithoutEmployee>()
+            .map { it.copy(idempotencyKey = "") }
+
         fun resolvedRequests(): List<PendingRequestRef> {
             return sentEvents.filterIsInstance<AppointmentEvent.RequestResolved>()
                 .map { PendingRequestRef(it.requestId, it.employeeUserId) }
@@ -124,8 +135,10 @@ internal class DeleteUserAppointmentDataImplTest {
         businessId = businessId,
     )
 
-    private fun assignedTo(employeeUserId: Uuid, businessId: Uuid) = Appointment.stub(businessId = businessId)
-        .let { it.copy(employee = it.employee.copy(userId = employeeUserId)) }
+    private fun assignedTo(employeeUserId: Uuid, businessId: Uuid, employeeId: Uuid = Uuid.random()): Appointment {
+        val appointment = Appointment.stub(businessId = businessId)
+        return appointment.copy(employee = appointment.employee.copy(id = employeeId, userId = employeeUserId))
+    }
 
     @Test
     fun `should erase the user as client and initiator with requests and grants at once`() = runUnitTest {
@@ -141,7 +154,8 @@ internal class DeleteUserAppointmentDataImplTest {
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) { fixture.appointmentDataSource.anonymizeClientUser(userId) }
         coVerify(exactly = 1) { fixture.appointmentDataSource.unlinkInitiator(userId) }
-        coVerify(exactly = 1) { fixture.requestDataSource.deleteForUser(userId) }
+        coVerify(exactly = 1) { fixture.requestDataSource.deleteForClientUser(userId) }
+        coVerify(exactly = 1) { fixture.requestDataSource.deleteAnsweredAssignedTo(userId) }
         coVerify(exactly = 1) { fixture.appointmentPermissionDataSource.deleteForUser(userId) }
         coVerify(exactly = 1) { fixture.savedBusinessDataSource.deleteForUser(userId) }
         assertTrue(fixture.writesInTransaction.isNotEmpty())
@@ -166,15 +180,55 @@ internal class DeleteUserAppointmentDataImplTest {
             fixture.appointmentDataSource.getClientIdsOfUserForUpdate(userId)
             fixture.requestDataSource.getClientIdsOfUserForUpdate(userId)
             fixture.requestDataSource.getPendingOfClientUserForUpdate(userId)
+            fixture.requestDataSource.getPendingAssignedToUserForUpdate(userId)
             fixture.subscriptionDataSource.getBusinessIdsOwnedByForUpdate(userId)
             fixture.subscriptionDataSource.getClientIdsForUpdate(ownedBusinessIds)
             fixture.appointmentDataSource.getAllByIds(any())
+            fixture.appointmentPermissionDataSource.getUserIdsAllowedToUpdate(any())
             fixture.appointmentDataSource.anonymizeClientUser(userId)
-            fixture.statsDataSource.recordAll(emptyList())
             fixture.statsDataSource.deleteForClients(emptySet())
+            fixture.appointmentDataSource.unlinkInitiator(userId)
+            fixture.requestDataSource.deleteForClientUser(userId)
             fixture.savedBusinessDataSource.deleteForUser(userId)
+            fixture.appointmentDataSource.markEmployeeRemoved(any())
+            fixture.requestDataSource.markEmployeeRemoved(any())
+            fixture.requestDataSource.deleteAnsweredAssignedTo(userId)
+            fixture.appointmentPermissionDataSource.deleteForUser(userId)
             fixture.subscriptionDataSource.detachBusinesses(ownedBusinessIds)
         }
+    }
+
+    @Test
+    fun `should send the events of the client erasure before those of the business erasure`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val business = BusinessSnapshot.stub(ownerUserId = userId)
+        val asClient = bookedBy(userId, business.id)
+        val asEmployee = assignedTo(userId, business.id)
+        val pending = PendingRequestRef.stub()
+        fixture.stubErasure(
+            userId,
+            upcoming = listOf(asEmployee, asClient),
+            ownedBusinessIds = listOf(business.id),
+            pendingRequests = listOf(pending),
+        )
+        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(business.id) } returns business
+
+        whenn()
+        val result = fixture.sut(userId)
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(
+            listOf(
+                AppointmentEvent.CancelledForDeletedClient::class,
+                AppointmentEvent.RequestResolved::class,
+                AppointmentEvent.Cancelled::class,
+            ),
+            fixture.sentEvents.map { it::class },
+        )
+        assertTrue(fixture.sentInTransaction.all { it })
     }
 
     @Test
@@ -198,29 +252,34 @@ internal class DeleteUserAppointmentDataImplTest {
     }
 
     @Test
-    fun `should cancel the user's upcoming appointments with a reason for each role`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        val userId = Uuid.random()
-        val businessId = Uuid.random()
-        val asClient = bookedBy(userId, businessId)
-        val asEmployee = assignedTo(userId, businessId)
-        val own = bookedBy(userId, businessId).let { it.copy(employee = it.employee.copy(userId = userId)) }
-        fixture.stubErasure(userId, upcoming = listOf(asClient, asEmployee, own))
-        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(businessId) } returns BusinessSnapshot.stub()
+    fun `should cancel the user's upcoming appointments with a reason for each role in a business they own`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val userId = Uuid.random()
+            val businessId = Uuid.random()
+            val asClient = bookedBy(userId, businessId)
+            val asEmployee = assignedTo(userId, businessId)
+            val own = bookedBy(userId, businessId).let { it.copy(employee = it.employee.copy(userId = userId)) }
+            fixture.stubErasure(
+                userId,
+                upcoming = listOf(asClient, asEmployee, own),
+                ownedBusinessIds = listOf(businessId),
+            )
+            coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(businessId) } returns BusinessSnapshot.stub()
 
-        whenn()
-        val result = fixture.sut(userId)
+            whenn()
+            val result = fixture.sut(userId)
 
-        then()
-        assertTrue(result.isSuccess)
-        coVerify(exactly = 1) {
-            fixture.appointmentDataSource.cancelAll(listOf(asClient.id, own.id), "User deleted their account")
+            then()
+            assertTrue(result.isSuccess)
+            coVerify(exactly = 1) {
+                fixture.appointmentDataSource.cancelAll(listOf(asClient.id, own.id), "User deleted their account")
+            }
+            coVerify(exactly = 1) {
+                fixture.appointmentDataSource.cancelAll(listOf(asEmployee.id), "Employee deleted their account")
+            }
         }
-        coVerify(exactly = 1) {
-            fixture.appointmentDataSource.cancelAll(listOf(asEmployee.id), "Employee deleted their account")
-        }
-    }
 
     @Test
     fun `should notify the employee of each appointment cancelled by its client's account deletion`() = runUnitTest {
@@ -260,9 +319,9 @@ internal class DeleteUserAppointmentDataImplTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
-        val business = BusinessSnapshot.stub().copy(timeZone = TimeZone.of("Europe/Kyiv"))
+        val business = BusinessSnapshot.stub(ownerUserId = userId).copy(timeZone = TimeZone.of("Europe/Kyiv"))
         val appointment = assignedTo(userId, business.id)
-        fixture.stubErasure(userId, upcoming = listOf(appointment))
+        fixture.stubErasure(userId, upcoming = listOf(appointment), ownedBusinessIds = listOf(business.id))
         coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(business.id) } returns business
 
         whenn()
@@ -294,9 +353,9 @@ internal class DeleteUserAppointmentDataImplTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
-        val business = BusinessSnapshot.stub()
+        val business = BusinessSnapshot.stub(ownerUserId = userId)
         val appointment = assignedTo(userId, business.id).let { it.copy(client = it.client.copy(userId = null)) }
-        fixture.stubErasure(userId, upcoming = listOf(appointment))
+        fixture.stubErasure(userId, upcoming = listOf(appointment), ownedBusinessIds = listOf(business.id))
         coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(business.id) } returns business
 
         whenn()
@@ -489,6 +548,7 @@ internal class DeleteUserAppointmentDataImplTest {
             userId,
             upcoming = listOf(asClient, asEmployee),
             appointmentClientIds = appointmentClientIds,
+            ownedBusinessIds = listOf(businessId),
         )
         val clientCancellation = AppointmentStatusChange.stub(businessId, asClient.client.id)
         val employeeCancellation = AppointmentStatusChange.stub(businessId, asEmployee.client.id)
@@ -504,8 +564,196 @@ internal class DeleteUserAppointmentDataImplTest {
         then()
         assertTrue(result.isSuccess)
         coVerifyOrder {
-            fixture.statsDataSource.recordAll(listOf(clientCancellation, employeeCancellation))
+            fixture.statsDataSource.recordAll(listOf(clientCancellation))
             fixture.statsDataSource.deleteForClients(appointmentClientIds)
+        }
+        coVerify(exactly = 1) { fixture.statsDataSource.recordAll(listOf(employeeCancellation)) }
+    }
+
+    @Test
+    fun `should keep the employee's upcoming appointments in a business they don't own and mark them`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val userId = Uuid.random()
+            val business = BusinessSnapshot.stub()
+            val first = assignedTo(userId, business.id)
+            val second = assignedTo(userId, business.id)
+            fixture.stubErasure(userId, upcoming = listOf(first, second))
+            coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(business.id) } returns business
+
+            whenn()
+            val result = fixture.sut(userId)
+
+            then()
+            assertTrue(result.isSuccess)
+            coVerify(exactly = 1) { fixture.appointmentDataSource.markEmployeeRemoved(listOf(first.id, second.id)) }
+            coVerify(exactly = 0) {
+                fixture.appointmentDataSource.cancelAll(match { it.isNotEmpty() }, "Employee deleted their account")
+            }
+            assertTrue(fixture.clientNotifications().isEmpty())
+            assertTrue(fixture.writesInTransaction.all { it })
+        }
+
+    @Test
+    fun `should keep the pending requests assigned to the employee in a business they don't own and mark them`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val userId = Uuid.random()
+            val business = BusinessSnapshot.stub()
+            val assigned = listOf(
+                AssignedRequestRef.stub(businessId = business.id),
+                AssignedRequestRef.stub(businessId = business.id),
+            )
+            fixture.stubErasure(userId, assignedRequests = assigned)
+            coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(business.id) } returns business
+
+            whenn()
+            val result = fixture.sut(userId)
+
+            then()
+            assertTrue(result.isSuccess)
+            coVerify(exactly = 1) { fixture.requestDataSource.markEmployeeRemoved(assigned.map { it.id }) }
+            assertTrue(fixture.resolvedRequests().isEmpty())
+        }
+
+    @Test
+    fun `should mark nothing in a business the user owns`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val business = BusinessSnapshot.stub(ownerUserId = userId)
+        fixture.stubErasure(
+            userId,
+            upcoming = listOf(assignedTo(userId, business.id)),
+            assignedRequests = listOf(AssignedRequestRef.stub(businessId = business.id)),
+            ownedBusinessIds = listOf(business.id),
+        )
+        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(business.id) } returns business
+
+        whenn()
+        val result = fixture.sut(userId)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.appointmentDataSource.markEmployeeRemoved(emptyList()) }
+        coVerify(exactly = 1) { fixture.requestDataSource.markEmployeeRemoved(emptyList()) }
+        assertTrue(fixture.leftWithoutEmployee().isEmpty())
+    }
+
+    @Test
+    fun `should tell the owner and each user allowed to update appointments what was left without employee`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val userId = Uuid.random()
+            val manager = Uuid.random()
+            val business = BusinessSnapshot.stub(name = "Barbershop")
+            val employeeId = Uuid.random()
+            val kept = listOf(assignedTo(userId, business.id, employeeId), assignedTo(userId, business.id, employeeId))
+            val assigned = AssignedRequestRef.stub(businessId = business.id, employeeId = employeeId)
+            fixture.stubErasure(
+                userId,
+                upcoming = kept,
+                assignedRequests = listOf(assigned),
+                allowedToUpdate = mapOf(business.id to setOf(manager)),
+            )
+            coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(business.id) } returns business
+
+            whenn()
+            val result = fixture.sut(userId)
+
+            then()
+            assertTrue(result.isSuccess)
+            val expected = listOf(business.ownerUserId, manager).map {
+                AppointmentEvent.LeftWithoutEmployee(
+                    recipientUserId = it,
+                    businessId = business.id,
+                    businessName = "Barbershop",
+                    employeeId = employeeId,
+                    appointmentCount = 2,
+                    requestCount = 1,
+                    idempotencyKey = "",
+                )
+            }
+            assertEquals(expected.toSet(), fixture.leftWithoutEmployee().toSet())
+            assertEquals(2, fixture.leftWithoutEmployee().size)
+            assertTrue(fixture.sentInTransaction.all { it })
+            coVerify(exactly = 1) {
+                fixture.appointmentPermissionDataSource.getUserIdsAllowedToUpdate(listOf(business.id))
+            }
+        }
+
+    @Test
+    fun `should tell each person once and never the erased user`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val business = BusinessSnapshot.stub()
+        fixture.stubErasure(
+            userId,
+            upcoming = listOf(assignedTo(userId, business.id)),
+            allowedToUpdate = mapOf(business.id to setOf(business.ownerUserId, userId)),
+        )
+        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(business.id) } returns business
+
+        whenn()
+        val result = fixture.sut(userId)
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(business.ownerUserId), fixture.leftWithoutEmployee().map { it.recipientUserId })
+    }
+
+    @Test
+    fun `should tell each business separately about the requests left without employee`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val first = BusinessSnapshot.stub()
+        val second = BusinessSnapshot.stub()
+        val firstRequest = AssignedRequestRef.stub(businessId = first.id)
+        val secondRequest = AssignedRequestRef.stub(businessId = second.id)
+        fixture.stubErasure(userId, assignedRequests = listOf(firstRequest, secondRequest))
+        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(first.id) } returns first
+        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(second.id) } returns second
+
+        whenn()
+        val result = fixture.sut(userId)
+
+        then()
+        assertTrue(result.isSuccess)
+        val expected = listOf(first to firstRequest, second to secondRequest).map { (business, request) ->
+            AppointmentEvent.LeftWithoutEmployee(
+                recipientUserId = business.ownerUserId,
+                businessId = business.id,
+                businessName = business.name,
+                employeeId = request.employeeId,
+                appointmentCount = 0,
+                requestCount = 1,
+                idempotencyKey = "",
+            )
+        }
+        assertEquals(expected.toSet(), fixture.leftWithoutEmployee().toSet())
+    }
+
+    @Test
+    fun `should read who to tell before deleting the user's grants`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val business = BusinessSnapshot.stub()
+        fixture.stubErasure(userId, upcoming = listOf(assignedTo(userId, business.id)))
+        coEvery { fixture.subscriptionDataSource.getBusinessSnapshot(business.id) } returns business
+
+        whenn()
+        fixture.sut(userId)
+
+        then()
+        coVerifyOrder {
+            fixture.appointmentPermissionDataSource.getUserIdsAllowedToUpdate(listOf(business.id))
+            fixture.appointmentPermissionDataSource.deleteForUser(userId)
         }
     }
 }

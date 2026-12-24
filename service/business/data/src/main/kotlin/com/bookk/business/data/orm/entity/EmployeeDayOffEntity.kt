@@ -4,7 +4,7 @@ import com.bookk.business.data.orm.table.EmployeeDayOffTable
 import com.bookk.core.data.DecoratorUuidEntityClass
 import library.schedule.DayOffRange
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
-import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.dao.UuidEntity
 import org.jetbrains.exposed.v1.jdbc.batchInsert
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -19,11 +19,16 @@ internal class EmployeeDayOffEntity(id: EntityID<Uuid>) : UuidEntity(id) {
 
     companion object : DecoratorUuidEntityClass<EmployeeDayOffEntity>(EmployeeDayOffTable) {
         fun batchReplace(employeeId: Uuid, ranges: List<DayOffRange>) {
-            EmployeeDayOffTable.deleteWhere { EmployeeDayOffTable.employeeId eq employeeId }
-            EmployeeDayOffTable.batchInsert(ranges) {
+            batchReplace(listOf(employeeId), ranges)
+        }
+
+        fun batchReplace(employeeIds: List<Uuid>, ranges: List<DayOffRange>) {
+            EmployeeDayOffTable.deleteWhere { EmployeeDayOffTable.employeeId inList employeeIds }
+            val rows = employeeIds.flatMap { employeeId -> ranges.map { employeeId to it } }
+            EmployeeDayOffTable.batchInsert(rows) { (employeeId, range) ->
                 this[EmployeeDayOffTable.employeeId] = employeeId
-                this[EmployeeDayOffTable.startDate] = it.start
-                this[EmployeeDayOffTable.endDate] = it.end
+                this[EmployeeDayOffTable.startDate] = range.start
+                this[EmployeeDayOffTable.endDate] = range.end
             }
         }
     }

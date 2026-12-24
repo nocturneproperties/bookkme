@@ -1,6 +1,7 @@
 package com.bookk.auth.domain.impl.operation.export
 
 import com.bookk.auth.domain.datasource.AccountDataSource
+import com.bookk.auth.domain.datasource.CacheKeyDataSource
 import com.bookk.auth.domain.datasource.DeviceDataSource
 import com.bookk.auth.domain.datasource.PassKeyDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -13,29 +14,41 @@ internal class ExportAccountDataImpl(
     private val accountDataSource: AccountDataSource,
     private val passKeyDataSource: PassKeyDataSource,
     private val deviceDataSource: DeviceDataSource,
+    private val cacheKeyDataSource: CacheKeyDataSource,
     private val transactionManager: TransactionManager,
 ) : ExportAccountData {
 
     override suspend fun invoke(userId: Uuid): Result<AccountDataExport> = transactionManager.transaction {
         val account = accountDataSource.getAccountActivity(userId) ?: throw Error.NotFound()
+
         AccountDataExport(
             createdAt = account.createdAt,
             lastActiveAt = account.lastActiveAt,
-            passkeys = passKeyDataSource.getCredentialBy(account.authId).map {
-                AccountDataExport.PasskeyExport(
-                    name = it.name,
-                    createdAt = it.createdAt,
-                    lastUsedAt = it.lastUsedAt,
-                    backedUp = it.isBackedUp,
-                )
-            },
-            devices = deviceDataSource.getDevices(account.authId).map {
-                AccountDataExport.DeviceExport(
-                    name = it.deviceInfo.deviceName,
-                    signedIn = it.deviceInfo.isSignedIn,
-                    lastSignInAt = it.deviceInfo.lastLogInAt,
-                )
-            },
+            passkeys = passkeysOf(account.authId),
+            devices = devicesOf(account.authId),
         )
+    }
+
+    private suspend fun passkeysOf(authId: Uuid): List<AccountDataExport.PasskeyExport> {
+        return passKeyDataSource.getCredentialBy(authId).map {
+            AccountDataExport.PasskeyExport(
+                name = it.name,
+                createdAt = it.createdAt,
+                lastUsedAt = it.lastUsedAt,
+                backedUp = it.isBackedUp,
+            )
+        }
+    }
+
+    private suspend fun devicesOf(authId: Uuid): List<AccountDataExport.DeviceExport> {
+        val devicesWithCacheKey = cacheKeyDataSource.getDeviceIdsWithKey(authId)
+        return deviceDataSource.getDevices(authId).map {
+            AccountDataExport.DeviceExport(
+                name = it.deviceInfo.deviceName,
+                signedIn = it.deviceInfo.isSignedIn,
+                lastSignInAt = it.deviceInfo.lastLogInAt,
+                cacheKeyStored = it.deviceInfo.id in devicesWithCacheKey,
+            )
+        }
     }
 }

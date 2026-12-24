@@ -1,6 +1,5 @@
 package com.bookk.auth.domain.impl.operation
 
-import com.bookk.auth.domain.api.delete_account.entity.AccountDeletionStatus
 import com.bookk.auth.domain.api.delete_account.entity.PendingAccountDeletion
 import com.bookk.auth.domain.datasource.AccountDeletionDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -9,6 +8,7 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.server.auth.client.deletion.AccountDeletionStatus
 import io.mockk.coEvery
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals

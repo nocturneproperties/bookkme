@@ -23,7 +23,7 @@ suspend inline fun <reified R : Any> RoutingCall.respondWith(result: Result<R>) 
                 is BusinessError -> {
                     respond(
                         status = HttpStatusCode.fromValue(error.statusCode),
-                        message = SimpleServerError(error.code, error.message),
+                        message = error.toServerError(),
                     )
                 }
 

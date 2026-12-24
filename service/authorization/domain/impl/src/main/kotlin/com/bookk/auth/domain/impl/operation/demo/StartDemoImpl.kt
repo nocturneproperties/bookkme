@@ -56,7 +56,7 @@ internal class StartDemoImpl(
         }
         if (!hasRoom) throw DemoUnavailable()
         val userId = userClient.createUser(placeholderUser(request)).getOrThrow()
-        createAccount(userId, request.copy(timeZone = timeZoneId), language, expiresAt = now + DemoAccountPolicy.LENGTH)
+        createAccount(userId, request.copy(timeZone = timeZoneId), language, startedAt = now)
             .also { startedDemos.increment() }
     }
 
@@ -64,8 +64,9 @@ internal class StartDemoImpl(
         userId: Uuid,
         request: DemoStartRequest,
         language: Language,
-        expiresAt: Instant,
+        startedAt: Instant,
     ): AuthTokens {
+        val expiresAt = startedAt + DemoAccountPolicy.LENGTH
         val deviceUuid = request.deviceInfo.deviceUUID
         return transactionManager.transaction {
             val account = accountDataSource.createAuthorization(
@@ -85,6 +86,7 @@ internal class StartDemoImpl(
                     timeZoneId = request.timeZone,
                     language = language,
                     businessKind = request.businessKind ?: DemoBusinessKind.GENERAL,
+                    startedAt = startedAt,
                 ),
             )
             generateAuthToken(Source.InitialAuthentication(account.id, deviceUuid)).getOrThrow()

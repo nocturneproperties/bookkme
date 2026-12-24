@@ -2,7 +2,9 @@ package com.bookk.appointments.domain.datasource
 
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
+import com.bookk.appointments.domain.api.entity.AssignedRequestRef
 import com.bookk.appointments.domain.api.entity.ClientContact
+import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
 import com.bookk.appointments.domain.api.entity.OwnAppointmentRequestFilter
 import com.bookk.appointments.domain.api.entity.PendingRequestRef
 import com.bookk.appointments.domain.api.entity.StartBounds
@@ -15,6 +17,7 @@ interface AppointmentRequestDataSource {
 
     suspend fun get(id: Uuid): AppointmentRequest?
     suspend fun getForUpdate(id: Uuid): AppointmentRequest?
+    suspend fun getByReference(businessId: Uuid, reference: Int): AppointmentRequest?
     suspend fun getPending(businessId: Uuid): List<AppointmentRequest>
     suspend fun getPendingByUser(userId: Uuid, businessId: Uuid): List<AppointmentRequest>
     suspend fun getHistoryPage(
@@ -42,7 +45,14 @@ interface AppointmentRequestDataSource {
     suspend fun getClientIdsOfUserForUpdate(clientUserId: Uuid): Set<Uuid>
     suspend fun getPendingOfClientUserForUpdate(clientUserId: Uuid): List<PendingRequestRef>
     suspend fun getPendingOfClientForUpdate(businessId: Uuid, clientId: Uuid): List<PendingRequestRef>
-    suspend fun deleteForUser(userId: Uuid)
+    suspend fun getPendingAssignedToUserForUpdate(employeeUserId: Uuid): List<AssignedRequestRef>
+    suspend fun markEmployeeRemoved(ids: Collection<Uuid>)
+    suspend fun getPendingIdsOfEmployeeForUpdate(businessId: Uuid, employeeId: Uuid, startingAfter: Instant): List<Uuid>
+    suspend fun countPendingOfEmployee(businessId: Uuid, employeeId: Uuid, startingAfter: Instant): Long
+    suspend fun getAllByIds(ids: Collection<Uuid>): List<AppointmentRequest>
+    suspend fun moveToEmployee(businessId: Uuid, ids: Collection<Uuid>, employee: EmployeeSnapshot)
+    suspend fun deleteForClientUser(clientUserId: Uuid)
+    suspend fun deleteAnsweredAssignedTo(employeeUserId: Uuid)
     suspend fun deleteForClient(businessId: Uuid, clientId: Uuid)
     suspend fun reassignClients(businessId: Uuid, fromClientIds: Collection<Uuid>, toClientId: Uuid)
     suspend fun linkClientUser(businessId: Uuid, clientId: Uuid, userId: Uuid)

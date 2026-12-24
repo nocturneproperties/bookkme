@@ -15,6 +15,7 @@ data class VerifyAccountCreationRequest(
     @ProtoNumber(5) val acceptedDocuments: AcceptedLegalDocuments,
     @ProtoNumber(6) val verificationId: Uuid,
     @ProtoNumber(7) val emailCode: String,
+    @ProtoNumber(8) val cookieSession: Boolean = false,
 ) : FinishRegistrationRequest {
     @Serializable
     data class UserInfo(

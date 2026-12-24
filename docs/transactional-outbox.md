@@ -19,12 +19,12 @@ Code: `library/outbox` (`OutboxEventProducer`, `OutboxRelay`,
 `core/data/eventstreaming/impl` (transports). Schema: `OUTBOX_EVENT` in
 [business](database/business.md),
 [authorization](database/authorization.md), [user](database/user.md) and
-[appointments](database/appointments.md).
+[appointments](database/appointments.md) and
+[notifications](database/notifications.md).
 
-**Rollout status:** business, authorization, user and appointments send
-through the outbox. Notifications sends no events, so it has no outbox:
-it wires only the transport (`eventStreamingTransportModule` /
-`embeddedEventStreamingTransportModule`) for its consumer.
+**Rollout status:** every service sends through the outbox. Notifications
+got its `outbox_event` table in its migration `V9`, for
+`notifications.device_replaced`.
 
 ## Personal data
 

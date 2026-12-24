@@ -8,5 +8,6 @@ data class AppointmentHistoryFilter(
     val statuses: Set<AppointmentStatus> = emptySet(),
     val dates: HistoryDates = HistoryDates(),
     val query: String? = null,
+    val reference: Int? = null,
     val order: HistoryOrder = HistoryOrder.NEWEST_FIRST,
 )

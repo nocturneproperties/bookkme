@@ -19,19 +19,31 @@ internal class SubjectKeyDataSource(private val table: SubjectKeyTable) : DataSo
 
     suspend fun get(subjectId: Uuid): StoredSubjectKey? {
         return dbQuery {
-            table.selectAll().where { table.subjectId eq subjectId }.singleOrNull()?.toStored()
+            table
+                .selectAll()
+                .where { table.subjectId eq subjectId }
+                .singleOrNull()
+                ?.toStored()
         }
     }
 
     suspend fun getForShare(subjectId: Uuid): StoredSubjectKey? {
         return dbQuery {
-            table.selectAll().where { table.subjectId eq subjectId }.forShare().singleOrNull()?.toStored()
+            table
+                .selectAll()
+                .where { table.subjectId eq subjectId }
+                .forShare()
+                .singleOrNull()
+                ?.toStored()
         }
     }
 
     suspend fun getAll(subjectIds: Set<Uuid>): List<StoredSubjectKey> {
         return dbQuery {
-            table.selectAll().where { table.subjectId inList subjectIds }.map { it.toStored() }
+            table
+                .selectAll()
+                .where { table.subjectId inList subjectIds }
+                .map { it.toStored() }
         }
     }
 
@@ -43,7 +55,12 @@ internal class SubjectKeyDataSource(private val table: SubjectKeyTable) : DataSo
                 it[masterKeyVersion] = key.masterKeyVersion
                 it[createdAt] = key.createdAt
             }
-            table.selectAll().where { table.subjectId eq key.subjectId }.forUpdate().single().toStored()
+            table
+                .selectAll()
+                .where { table.subjectId eq key.subjectId }
+                .forUpdate()
+                .single()
+                .toStored()
         }
     }
 

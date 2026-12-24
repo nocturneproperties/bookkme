@@ -16,6 +16,10 @@ data class BookedRange(
         return start < this.end + gap && end > this.start - gap
     }
 
+    fun slot(): TimeSlot {
+        return TimeSlot(start, end)
+    }
+
     companion object {
         fun stub(
             id: Uuid = Uuid.random(),

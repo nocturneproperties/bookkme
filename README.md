@@ -8,22 +8,29 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 
 **For businesses**
 
+- A business profile with contacts, a location and a logo
 - Services and service groups with prices, durations and the staff who provide them
 - Staff accounts joined by invite code, with separate view, edit and delete permissions per area
-- Working hours and days off for the business and for each staff member; a booking must fit both
+- Handing a staff member's upcoming bookings to someone else in one step, when they leave or are away
+- A notice when a staff member asks to delete their account, who then can't be booked by clients
+- Working hours, days off and extra working days for the business and for each staff member; a booking must fit both, and staff can follow the business weekly hours or its whole schedule
 - A client list with import, notes, search and automatic matching to client accounts
-- Booking requests you approve or decline, or instant booking, and a booking link such as `bookkme.com/my-salon`
+- Booking requests you approve, decline or edit, or instant booking, and a booking link such as `bookkme.com/my-salon`; a booking that doesn't fit says which booking or working hours are in the way
+- Pausing online booking for a while, without stopping staff from booking
+- A limit on how many days ahead clients can book online, two years at most
+- A list of pending requests that an appointment already blocks, so staff can move or decline them
 - Appointment history with completion and no-show tracking
+- A seven-digit reference on every booking, to quote on the phone or in a dispute and to search by
 - Analytics per day and staff member, and client visit patterns, sent to the app without client names
 - Reminders for clients at times the business picks, and an evening summary and 15-minute reminders for staff
-- A 14-day demo with a sample business, started with one tap
+- A 14-day demo, with a sample business or an empty one, started with one tap
 
 **For clients**
 
-- Passwordless sign-in with passkeys, or from a Telegram Mini App
+- Passwordless sign-in with passkeys in the apps and the browser, or from a Telegram Mini App
 - Booking, rescheduling and cancelling, with a choice of staff member and free time slots
 - Upcoming bookings, history and saved businesses across every business they use
-- Push, email and Telegram notifications in the language of their device, with a switch for each
+- Push, email and Telegram notifications in the language of their device, with a switch for each, including when the business moves or changes a booking
 
 **For operators**
 
@@ -49,6 +56,8 @@ The script starts MariaDB, Valkey and nginx, builds the server image and starts 
 
 - the API answers on `http://localhost:8085/api/`
 - Swagger UI with every route is at `http://localhost:8085/api/monolith/internal/swagger`
+
+Keep this setup on your own machine: it also starts a debug service, where `POST http://localhost/api/debug/sign_in` signs anyone in to any account by email alone. Neither the published images nor the self-hosting setup contain it.
 
 This setup does not send email. It writes every message to the server log instead, verification codes included (`docker logs dev-monolith-1`), so you can sign up without a mail provider. Telegram notifications need your bot's token as `APPLICATION_TELEGRAM_BOT_TOKEN=<token>` in `deployment/dev/.env`, which git ignores.
 
@@ -155,7 +164,7 @@ The published image is built for x86-64. For an ARM server, build it yourself (s
 ./gradlew build                                   # compile and test everything
 ./gradlew :service:appointments:domain:impl:test  # test one module
 ./gradlew spotlessApply                           # format the code
-./gradlew publishImageToLocalRegistry             # build the image bookkme-server:<version> into local Docker
+./gradlew :publishImageToLocalRegistry            # build the image bookkme-server:<version> into local Docker
 ```
 
 Some tests start MariaDB, Valkey and Kafka with Testcontainers, so the tests need Docker running. The image is built for x86-64 unless you add `-Djib.from.platforms=linux/arm64`.
@@ -164,7 +173,7 @@ The server is written in Kotlin with Ktor, Koin, Exposed and Flyway, and speaks 
 
 ```
 src/            the single-server entry point that runs every service in one process
-service/        authorization, user, business, appointments, notifications
+service/        authorization, user, business, appointments, notifications, and a debug service for development only
 core/           shared server, database, event and cache code
 library/        money, permissions, validation, email, scheduling and other building blocks
 build-src/      Gradle convention plugins

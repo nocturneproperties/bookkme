@@ -27,20 +27,93 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.dsl.module
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
 
 internal class PostValidateSignInTest {
 
-    private fun createSimpleRequest(deviceId: Uuid = Uuid.random()): VerifySignInRequest = VerifySignInRequest(
-        requestId = Uuid.random().toString(),
-        deviceInfo = VerifySignInRequest.DeviceInfo(
-            deviceUUID = deviceId,
-            deviceName = "",
-        ),
-        publicKeyCredentialJson = "mock",
-    )
+    private fun createSimpleRequest(
+        deviceId: Uuid = Uuid.random(),
+        cookieSession: Boolean = false,
+    ): VerifySignInRequest {
+        return VerifySignInRequest(
+            requestId = Uuid.random().toString(),
+            deviceInfo = VerifySignInRequest.DeviceInfo(
+                deviceUUID = deviceId,
+                deviceName = "",
+            ),
+            publicKeyCredentialJson = "mock",
+            cookieSession = cookieSession,
+        )
+    }
+
+    @Test
+    fun `should set the refresh token as a cookie and leave it out of the body for a cookie session`() = routeTest {
+        given()
+        val useCase: SignIn = mockk()
+        setupApplication(diModule = module { single { useCase } }, routeUnderTest = { signIn() })
+        val expiresAt = Clock.System.now() + 7.days
+        val tokens = AuthTokens.stub(
+            accessToken = "access",
+            refreshToken = "refresh",
+            refreshTokenExpiresAt = expiresAt,
+        )
+        coEvery { useCase.invoke(any(), any()) } returns Result.success(tokens)
+
+        whenn()
+        val response = createTestClient().post(AuthRouting.Api.Auth.SignIn()) {
+            setBody(createSimpleRequest(cookieSession = true))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(AuthTokens(accessToken = "access", refreshToken = null), response.body<AuthTokens>())
+        val cookie = requireNotNull(response.refreshTokenCookie())
+        assertEquals("refresh", cookie.value)
+        assertTrue(cookie.isLimitedToRefresh())
+        assertTrue(cookie.maxAge in (7.days - 1.minutes).inWholeSeconds.toInt()..7.days.inWholeSeconds.toInt())
+    }
+
+    @Test
+    fun `should keep the refresh token in the body and set no cookie without a cookie session`() = routeTest {
+        given()
+        val useCase: SignIn = mockk()
+        setupApplication(diModule = module { single { useCase } }, routeUnderTest = { signIn() })
+        val tokens = AuthTokens.stub(accessToken = "access", refreshToken = "refresh")
+        coEvery { useCase.invoke(any(), any()) } returns Result.success(tokens)
+
+        whenn()
+        val response = createTestClient().post(AuthRouting.Api.Auth.SignIn()) {
+            setBody(createSimpleRequest(cookieSession = false))
+        }
+
+        then()
+        assertEquals("refresh", response.body<AuthTokens>().refreshToken)
+        assertNull(response.refreshTokenCookie())
+    }
+
+    @Test
+    fun `should set no cookie when a cookie session sign in fails`() = routeTest {
+        given()
+        val useCase: SignIn = mockk()
+        setupApplication(diModule = module { single { useCase } }, routeUnderTest = { signIn() })
+        coEvery { useCase.invoke(any(), any()) } returns Result.failure(VerificationFailed())
+
+        whenn()
+        val response = createTestClient().post(AuthRouting.Api.Auth.SignIn()) {
+            setBody(createSimpleRequest(cookieSession = true))
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertNull(response.refreshTokenCookie())
+    }
 
     @Test
     fun `should return OK and tokens when sign in is successful`() = routeTest {
