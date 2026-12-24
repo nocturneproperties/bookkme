@@ -13,10 +13,16 @@ internal class AuthenticationEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var createdAt by AuthenticationTable.createdAt
     var updatedAt by AuthenticationTable.updatedAt
     var demoExpiresAt by AuthenticationTable.demoExpiresAt
+    var recoveryAllowedUntil by AuthenticationTable.recoveryAllowedUntil
 
     companion object : DecoratorUuidEntityClass<AuthenticationEntity>(AuthenticationTable) {
         fun findByIdAndEndDemo(id: Uuid): AuthenticationEntity? = findByIdAndUpdate(id) {
             it.demoExpiresAt = null
+            it.updatedAt = Clock.System.now()
+        }
+
+        fun findByIdAndCloseRecovery(id: Uuid): AuthenticationEntity? = findByIdAndUpdate(id) {
+            it.recoveryAllowedUntil = null
             it.updatedAt = Clock.System.now()
         }
     }

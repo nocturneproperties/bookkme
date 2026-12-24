@@ -73,6 +73,9 @@ Reactions to cross-service events:
 | `POST /api/auth/sign_up` | [Verify sign-up (create account)](authorization/sign-up.md) |
 | `POST /api/auth/email` | [Request an email change code](authorization/start-email-change.md) |
 | `POST /api/auth/email/confirm` | [Confirm an email change](authorization/confirm-email-change.md) |
+| `POST /api/auth/recovery/start` | [Request an account recovery code](authorization/start-account-recovery.md) |
+| `POST /api/auth/recovery/challenge` | [Get the passkey challenge of a recovery](authorization/get-account-recovery-challenge.md) |
+| `POST /api/auth/recovery/finish` | [Finish an account recovery](authorization/finish-account-recovery.md) |
 | `POST /api/auth/sign_in` | [Verify sign-in](authorization/sign-in.md) |
 | `POST /api/auth/telegram/sign_in` | [Sign in with Telegram](authorization/telegram-sign-in.md) |
 | `POST /api/auth/demo` | [Start a demo account](authorization/demo-start.md) |
@@ -160,6 +163,7 @@ Reactions to cross-service events (all handled by the same
 | `AuthEvent.AccountDormancyWarning` | [React to a dormancy warning](notifications/on-account-dormancy-warning.md) |
 | `AuthEvent.AccountDeletionScheduled` | [React to a scheduled account deletion](notifications/on-account-deletion-scheduled.md) |
 | `AuthEvent.AccountDeletionCancelled` | [React to a cancelled account deletion](notifications/on-account-deletion-cancelled.md) |
+| `AuthEvent.AccountRecovered` | [React to a recovered account](notifications/on-account-recovered.md) |
 | `UserEvent.DataExportReady` | [React to a ready personal data export](notifications/on-data-export-ready.md) |
 | `BusinessEvent.ExportReady` | [React to a ready business data export](notifications/on-business-export-ready.md) |
 | `AuthEvent.DeviceDeleted` | [React to device deletion](notifications/on-device-deleted.md) |
@@ -223,9 +227,10 @@ the operation committed, and reaches its consumers at least once. See
 | `AuthEvent.DemoAccountCreated` | [Start a demo account](authorization/demo-start.md) | [business](business/on-demo-account-created.md) |
 | `BusinessEvent.DemoBusinessSeeded` | [React to a new demo account](business/on-demo-account-created.md) | [appointments](appointments/on-demo-business-seeded.md) |
 | `AuthEvent.DemoUpgraded` | [Upgrade a demo account](authorization/demo-upgrade.md) | [business](business/on-demo-upgraded.md), [appointments](appointments/on-demo-upgraded.md) |
-| `AuthEvent.DeviceCreated` | [Verify sign-up](authorization/sign-up.md), [Verify sign-in](authorization/sign-in.md), [Sign in with Telegram](authorization/telegram-sign-in.md), [Start a demo account](authorization/demo-start.md) | [notifications](notifications/on-device-created.md) |
-| `AuthEvent.DeviceLanguageUpdated` | [Verify sign-in](authorization/sign-in.md), [Sign in with Telegram](authorization/telegram-sign-in.md) | [notifications](notifications/on-device-language-updated.md) |
+| `AuthEvent.DeviceCreated` | [Verify sign-up](authorization/sign-up.md), [Verify sign-in](authorization/sign-in.md), [Sign in with Telegram](authorization/telegram-sign-in.md), [Start a demo account](authorization/demo-start.md), [Finish an account recovery](authorization/finish-account-recovery.md) | [notifications](notifications/on-device-created.md) |
+| `AuthEvent.DeviceLanguageUpdated` | [Verify sign-in](authorization/sign-in.md), [Sign in with Telegram](authorization/telegram-sign-in.md), [Finish an account recovery](authorization/finish-account-recovery.md) | [notifications](notifications/on-device-language-updated.md) |
 | `AuthEvent.DeviceSignedOut` | [Sign out](authorization/sign-out.md), [Refresh access token](authorization/refresh-token.md) (reused refresh token) | [notifications](notifications/on-device-signed-out.md) |
+| `AuthEvent.AccountRecovered` | [Finish an account recovery](authorization/finish-account-recovery.md) | [notifications](notifications/on-account-recovered.md) |
 | `AuthEvent.AccountDormancyWarning` | [`auth-handleDormantAccounts` job](scheduled-jobs.md) | [notifications](notifications/on-account-dormancy-warning.md) |
 | `AuthEvent.AccountDeletionScheduled` | [Delete account](authorization/delete-account.md), [`auth-handleScheduledDeletions` job](scheduled-jobs.md) (reminders) | [business](business/on-account-deletion-scheduled.md), [notifications](notifications/on-account-deletion-scheduled.md) |
 | `AuthEvent.AccountDeletionCancelled` | [Cancel account deletion](authorization/cancel-account-deletion.md) | [business](business/on-account-deletion-cancelled.md), [notifications](notifications/on-account-deletion-cancelled.md) |

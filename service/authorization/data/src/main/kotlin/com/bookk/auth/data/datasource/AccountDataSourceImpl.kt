@@ -49,6 +49,13 @@ internal class AccountDataSourceImpl : DataSource(), AccountDataSource {
             .singleOrNull()
     }
 
+    override suspend fun getAuthRecordByIdForUpdate(id: Uuid): Authentication? = dbQuery {
+        AuthenticationEntity.find { AuthenticationTable.id eq id }
+            .forUpdate()
+            .singleOrNull()
+            ?.toDomain()
+    }
+
     override suspend fun lockAccount(id: Uuid): Boolean = dbQuery {
         AuthenticationTable.select(AuthenticationTable.id)
             .where { AuthenticationTable.id eq id }
@@ -164,6 +171,10 @@ internal class AccountDataSourceImpl : DataSource(), AccountDataSource {
 
     override suspend fun endDemo(authId: Uuid) = dbQuery<Unit> {
         AuthenticationEntity.findByIdAndEndDemo(authId)
+    }
+
+    override suspend fun closeRecovery(authId: Uuid) = dbQuery<Unit> {
+        AuthenticationEntity.findByIdAndCloseRecovery(authId)
     }
 
     private val demoAccountColumns = listOf(

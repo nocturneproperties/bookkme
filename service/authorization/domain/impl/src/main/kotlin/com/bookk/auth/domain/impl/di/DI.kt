@@ -24,6 +24,9 @@ import com.bookk.auth.domain.api.erasure.operation.ReapplyAccountErasures
 import com.bookk.auth.domain.api.identification.operation.DeletePasskey
 import com.bookk.auth.domain.api.identification.operation.GetAttachPasskeyToAccountChallenge
 import com.bookk.auth.domain.api.identification.operation.GetAvailablePasskeys
+import com.bookk.auth.domain.api.recovery.operation.FinishAccountRecovery
+import com.bookk.auth.domain.api.recovery.operation.GetAccountRecoveryChallenge
+import com.bookk.auth.domain.api.recovery.operation.StartAccountRecovery
 import com.bookk.auth.domain.api.registration.operation.AttachNewPasskeyToAccount
 import com.bookk.auth.domain.api.registration.operation.FinishPasskeyRegistration
 import com.bookk.auth.domain.api.registration.operation.FinishRegistration
@@ -65,6 +68,11 @@ import com.bookk.auth.domain.impl.operation.export.ExportAccountDataImpl
 import com.bookk.auth.domain.impl.operation.identification.DeletePasskeyImpl
 import com.bookk.auth.domain.impl.operation.identification.GetAttachPasskeyToAccountChallengeImpl
 import com.bookk.auth.domain.impl.operation.identification.GetAvailablePasskeysImpl
+import com.bookk.auth.domain.impl.operation.recovery.FinishAccountRecoveryImpl
+import com.bookk.auth.domain.impl.operation.recovery.GetAccountRecoveryChallengeImpl
+import com.bookk.auth.domain.impl.operation.recovery.RecoverableAccounts
+import com.bookk.auth.domain.impl.operation.recovery.RecoveryCodeDelivery
+import com.bookk.auth.domain.impl.operation.recovery.StartAccountRecoveryImpl
 import com.bookk.auth.domain.impl.operation.registration.AttachNewPasskeyToAccountImpl
 import com.bookk.auth.domain.impl.operation.registration.FinishPasskeyRegistrationImpl
 import com.bookk.auth.domain.impl.operation.registration.FinishRegistrationImpl
@@ -82,6 +90,9 @@ import com.bookk.notifications.client.di.notificationsClientModule
 import com.bookk.server.auth.client.deletion.GetAccountDeletion
 import com.bookk.server.auth.client.export.ExportAccountData
 import com.bookk.server.user.client.di.userClientModule
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.koin.core.module.dsl.scopedOf
 import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
@@ -115,6 +126,11 @@ fun authDomainModule(environment: (String) -> String? = System::getenv) = module
         scopedOf(::FinishRegistrationImpl) bind FinishRegistration::class
         scopedOf(::StartEmailChangeImpl) bind StartEmailChange::class
         scopedOf(::ConfirmEmailChangeImpl) bind ConfirmEmailChange::class
+        scopedOf(::RecoverableAccounts)
+        scoped { RecoveryCodeDelivery(get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
+        scopedOf(::StartAccountRecoveryImpl) bind StartAccountRecovery::class
+        scopedOf(::GetAccountRecoveryChallengeImpl) bind GetAccountRecoveryChallenge::class
+        scopedOf(::FinishAccountRecoveryImpl) bind FinishAccountRecovery::class
         scopedOf(::StartAssertionImpl) bind StartAssertion::class
         scopedOf(::FinishAssertionImpl) bind FinishAssertion::class
         scopedOf(::SignInImpl) bind SignIn::class

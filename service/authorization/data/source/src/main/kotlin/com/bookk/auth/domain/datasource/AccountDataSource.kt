@@ -12,6 +12,7 @@ import kotlin.uuid.Uuid
 interface AccountDataSource {
     suspend fun createAuthorization(info: Authentication): Authentication
     suspend fun getAuthRecordById(id: Uuid): Authentication?
+    suspend fun getAuthRecordByIdForUpdate(id: Uuid): Authentication?
     suspend fun lockAccount(id: Uuid): Boolean
     suspend fun lockAccountOfUser(userId: Uuid): LockedAccount?
     suspend fun getAuthRecordByUUID(uuid: Uuid): Authentication?
@@ -27,4 +28,5 @@ interface AccountDataSource {
     suspend fun getDemoAccountsExpiredBefore(before: Instant): List<DemoAccount>
     suspend fun getDemoAccountForUpdate(authId: Uuid): DemoAccount?
     suspend fun endDemo(authId: Uuid)
+    suspend fun closeRecovery(authId: Uuid)
 }

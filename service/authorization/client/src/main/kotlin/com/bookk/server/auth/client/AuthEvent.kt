@@ -72,6 +72,20 @@ interface AuthEvent : EventStreaming.Event<String> {
     }
 
     @Serializable
+    data class AccountRecovered(
+        @ProtoNumber(1) val userId: Uuid,
+        @ProtoNumber(2) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : AuthEvent {
+        @ProtoNumber(3)
+        override val topic: String = TOPIC
+        override val partitionKey: String get() = userId.toString()
+
+        companion object {
+            const val TOPIC = "auth.account_recovered"
+        }
+    }
+
+    @Serializable
     data class DemoAccountCreated(
         @ProtoNumber(1) val userId: Uuid,
         @ProtoNumber(2) val expiresAt: Instant,

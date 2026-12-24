@@ -5,6 +5,9 @@ import com.bookk.auth.domain.api.delete_account.operation.DeleteAccount
 import com.bookk.auth.domain.api.device.operation.DeleteReplacedDevice
 import com.bookk.auth.domain.api.email.operation.ConfirmEmailChange
 import com.bookk.auth.domain.api.email.operation.StartEmailChange
+import com.bookk.auth.domain.api.recovery.operation.FinishAccountRecovery
+import com.bookk.auth.domain.api.recovery.operation.GetAccountRecoveryChallenge
+import com.bookk.auth.domain.api.recovery.operation.StartAccountRecovery
 import com.bookk.auth.domain.api.registration.operation.FinishRegistration
 import com.bookk.auth.domain.api.registration.operation.StartRegistration
 import com.bookk.auth.domain.api.telegram.operation.SignInWithTelegram
@@ -66,6 +69,27 @@ internal class AuthModuleTest {
 
         whenn()
         val resolve = { fixture.scope.get<DeleteAccount>() }
+
+        then()
+        assertDoesNotThrow(resolve)
+    }
+
+    @Test
+    fun `should wire account recovery in the standalone microservice and the monolith`() = runUnitTest {
+        given()
+        val fixtures = listOf(
+            SutFixture(authModule(EMAIL_ENVIRONMENT::get)),
+            SutFixture(authEmbeddedModule(EMAIL_ENVIRONMENT::get)),
+        )
+
+        whenn()
+        val resolve = {
+            fixtures.forEach {
+                it.scope.get<StartAccountRecovery>()
+                it.scope.get<GetAccountRecoveryChallenge>()
+                it.scope.get<FinishAccountRecovery>()
+            }
+        }
 
         then()
         assertDoesNotThrow(resolve)

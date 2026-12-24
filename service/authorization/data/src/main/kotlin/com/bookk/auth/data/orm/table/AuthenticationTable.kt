@@ -15,4 +15,5 @@ internal object AuthenticationTable : UuidTable("authentication") {
     val dormancyWarnedAt = timestamp("dormancy_warned_at").nullable()
     val deletionHold = bool("deletion_hold").default(false)
     val demoExpiresAt = timestamp("demo_expires_at").nullable().index()
+    val recoveryAllowedUntil = timestamp("recovery_allowed_until").nullable()
 }

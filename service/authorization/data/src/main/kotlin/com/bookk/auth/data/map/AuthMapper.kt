@@ -20,6 +20,7 @@ internal fun AuthenticationEntity.toDomain(): Authentication = Authentication(
     userId = userId,
     uuid = uuid,
     demoExpiresAt = demoExpiresAt,
+    recoveryAllowedUntil = recoveryAllowedUntil,
 )
 
 internal fun AuthDeviceEntity.toDomain(): Device = Device(

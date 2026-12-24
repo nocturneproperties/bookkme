@@ -15,6 +15,10 @@ internal object AuthEmails {
         return codeEmail(language, "email_change", code)
     }
 
+    fun accountRecoveryCode(language: Language, code: String): EmailContent {
+        return codeEmail(language, "account_recovery", code)
+    }
+
     private fun codeEmail(language: Language, kind: String, code: String): EmailContent {
         val intro = strings.message(language, "$kind.body")
         val notYou = strings.message(language, "$kind.not_you")
