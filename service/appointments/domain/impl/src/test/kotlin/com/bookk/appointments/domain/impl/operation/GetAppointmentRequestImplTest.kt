@@ -1,5 +1,6 @@
 package com.bookk.appointments.domain.impl.operation
 
+import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.EmployeeSnapshot
@@ -27,8 +28,16 @@ internal class GetAppointmentRequestImplTest {
     private class SutFixture {
         val requestDataSource = mockk<AppointmentRequestDataSource>()
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
+        val requestConflicts = mockk<RequestConflicts> {
+            coEvery { attachTo(any<AppointmentRequest>()) } answers { firstArg() }
+        }
         val transactionManager = mockk<TransactionManager>()
-        val sut = GetAppointmentRequestImpl(requestDataSource, appointmentPermissionDataSource, transactionManager)
+        val sut = GetAppointmentRequestImpl(
+            requestDataSource,
+            appointmentPermissionDataSource,
+            requestConflicts,
+            transactionManager,
+        )
     }
 
     @Test
@@ -49,6 +58,28 @@ internal class GetAppointmentRequestImplTest {
 
         then()
         assertEquals(request, result.getOrThrow())
+    }
+
+    @Test
+    fun `should return the request with the appointments blocking it`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val request = AppointmentRequest.stub()
+        val blocked = request.copy(conflicts = listOf(Appointment.stub()))
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { requestDataSource.get(request.id) } returns request
+            coEvery { appointmentPermissionDataSource.getPermission(userId, request.businessId) } returns
+                ResourcePermission(view = true, update = false, delete = false)
+            coEvery { requestConflicts.attachTo(request) } returns blocked
+        }
+
+        whenn()
+        val result = fixture.sut(userId, request.id)
+
+        then()
+        assertEquals(blocked, result.getOrThrow())
     }
 
     @Test

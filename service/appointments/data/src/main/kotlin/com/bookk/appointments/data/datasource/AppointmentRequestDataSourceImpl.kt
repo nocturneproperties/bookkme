@@ -7,11 +7,9 @@ import com.bookk.appointments.data.orm.entity.StoredClientContact
 import com.bookk.appointments.data.orm.entity.withDetails
 import com.bookk.appointments.data.orm.table.AppointmentRequestServicesTable
 import com.bookk.appointments.data.orm.table.AppointmentRequestTable
-import com.bookk.appointments.data.orm.table.AppointmentTable
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
-import com.bookk.appointments.domain.api.entity.AppointmentStatus
 import com.bookk.appointments.domain.api.entity.AssignedRequestRef
 import com.bookk.appointments.domain.api.entity.BookingPeriod
 import com.bookk.appointments.domain.api.entity.ClientContact
@@ -35,7 +33,6 @@ import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.exists
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
@@ -45,13 +42,11 @@ import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.or
-import org.jetbrains.exposed.v1.jdbc.Query
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Clock
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -115,33 +110,6 @@ internal class AppointmentRequestDataSourceImpl(
             starts.until?.let { AppointmentRequestTable.dateStart less it },
         )
         pageOf(conditions, keyset, page)
-    }
-
-    override suspend fun getBlockedPage(
-        businessId: Uuid,
-        employeeId: Uuid?,
-        endingAfter: Instant,
-        gap: Duration,
-        page: PageRequest,
-    ): Page<AppointmentRequest> = dbQuery {
-        val conditions = listOfNotNull(
-            AppointmentRequestTable.businessId eq businessId,
-            AppointmentRequestTable.status eq AppointmentRequestStatus.PENDING,
-            AppointmentRequestTable.dateEnd greater endingAfter,
-            employeeId?.let { AppointmentRequestTable.employeeId eq it },
-            exists(scheduledBlocking(gap)),
-        )
-        pageOf(conditions, soonestFirst, page)
-    }
-
-    private fun scheduledBlocking(gap: Duration): Query {
-        return AppointmentTable.select(AppointmentTable.id).where {
-            (AppointmentTable.employeeId eq AppointmentRequestTable.employeeId)
-                .and(AppointmentTable.businessId eq AppointmentRequestTable.businessId)
-                .and(AppointmentTable.status eq AppointmentStatus.SCHEDULED)
-                .and(AppointmentTable.dateStart less ShiftedTimestamp(AppointmentRequestTable.dateEnd, gap))
-                .and(AppointmentTable.dateEnd greater ShiftedTimestamp(AppointmentRequestTable.dateStart, -gap))
-        }
     }
 
     override suspend fun getPageOfInitiator(

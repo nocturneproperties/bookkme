@@ -39,7 +39,7 @@ internal class PasskeyOriginsTest {
     }
 
     @Test
-    fun `should keep accepting the android app's signing certificates`() = runUnitTest {
+    fun `should accept the signing certificates of the dev, stage and prod android apps`() = runUnitTest {
         given()
         val domainName = "bookkme.app"
 
@@ -49,6 +49,7 @@ internal class PasskeyOriginsTest {
         then()
         assertTrue("android:apk-key-hash:l63z2UoYmCmoJ2V8Z9CfAxPkbhd7IjZvUrihusXdt10" in origins)
         assertTrue("android:apk-key-hash:OCIXBZS_NbVj7Rr8TSctbrMGlxoMyZ0wl6ajVa7Yry4" in origins)
+        assertTrue("android:apk-key-hash:HTLgHlLA8O4NJn2GTjM-IW4r9W5vSktsA1RnKyd8huU" in origins)
     }
 
     @Test

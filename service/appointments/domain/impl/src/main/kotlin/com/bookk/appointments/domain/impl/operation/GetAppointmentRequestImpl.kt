@@ -13,6 +13,7 @@ import kotlin.uuid.Uuid
 internal class GetAppointmentRequestImpl(
     private val requestDataSource: AppointmentRequestDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
+    private val requestConflicts: RequestConflicts,
     private val transactionManager: TransactionManager,
 ) : GetAppointmentRequest {
     override suspend fun invoke(
@@ -21,6 +22,7 @@ internal class GetAppointmentRequestImpl(
     ): Result<AppointmentRequest> = transactionManager.transaction {
         val request = requestDataSource.get(requestId) ?: throw Error.NotFound()
         appointmentPermissionDataSource.getPermission(userId, request.businessId).assert(PermissionAction.VIEW)
-        request
+
+        requestConflicts.attachTo(request)
     }
 }

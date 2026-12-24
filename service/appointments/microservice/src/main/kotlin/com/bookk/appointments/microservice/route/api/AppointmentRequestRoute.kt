@@ -11,7 +11,6 @@ import com.bookk.appointments.domain.api.operation.DeclineAppointmentRequest
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequest
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequestHistory
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequests
-import com.bookk.appointments.domain.api.operation.GetBookingConflicts
 import com.bookk.appointments.domain.api.operation.UpdateAppointmentRequest
 import com.bookk.appointments.domain.api.operation.WithdrawAppointmentRequest
 import com.bookk.appointments.domain.impl.di.AppointmentsScope
@@ -36,7 +35,7 @@ fun Routing.requests() {
          * Get appointment request history
          *
          * Summary: Get appointment request history
-         * Description: Get one page of the business's appointment requests in any status. Filter by clientId (the business's client id), employeeId, reference (the request's seven-digit booking reference), one or more status (repeat the parameter), and from and to (inclusive dates in the business time zone, compared with the request's start). Pass order NEWEST_FIRST (default) or SOONEST_FIRST, limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. An employee lists the requests assigned to them with their own employeeId, status PENDING and order SOONEST_FIRST
+         * Description: Get one page of the business's appointment requests in any status. Filter by clientId (the business's client id), employeeId, reference (the request's seven-digit booking reference), one or more status (repeat the parameter), and from and to (inclusive dates in the business time zone, compared with the request's start). Pass order NEWEST_FIRST (default) or SOONEST_FIRST, limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same filters; the last page has no nextCursor. An employee lists the requests assigned to them with their own employeeId, status PENDING and order SOONEST_FIRST. On a pending request that ends after now, conflicts lists every scheduled appointment of the same employee that blocks its approval, ordered by start - one whose time intersects the request's, widened by the business's break between appointments; empty means the time is free. Two pending requests at the same time are not a conflict
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentRequestPage] Page of appointment requests
@@ -57,26 +56,6 @@ fun Routing.requests() {
             )
 
             call.respondWith(getHistory(principal.userId, it.businessId, filter, it.limit, it.cursor))
-        }
-
-        /**
-         * Get booking conflicts
-         *
-         * Summary: Get booking conflicts
-         * Description: Get one page of the business's pending requests that can't be approved as they are, because a scheduled appointment of the same employee takes their time. A request is blocked when it ends after now and an appointment's time intersects it, widened by the business's break between appointments, the rule approval checks; two pending requests at the same time are not a conflict. Each conflict carries the request and every scheduled appointment blocking it, ordered by start, and conflicts are ordered by the request's start. Pass employeeId for one employee's requests, limit (1 to 100, default 50) and, for the next page, the previous page's nextCursor as cursor with the same employeeId; the last page has no nextCursor
-         * Tag: appointment
-         * Security: jwt
-         * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.BookingConflictPage] Page of booking conflicts
-         * Response: 401 application/x-protobuf Authentication required
-         * Response: 403 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller is a suspended employee of this business<br>BUSINESS_EMPLOYEE_ACCESS_SUSPENDED (200034) Your access to this business is suspended
-         * Response: 404 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Caller has no appointments view permission in this business, or the business doesn't take appointments
-         * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Booking conflicts errors<br>PAGE_LIMIT_INVALID (900003) Page limit must be from 1 to 100<br>PAGE_CURSOR_INVALID (900004) Page cursor is invalid, start from the first page
-         */
-        get<Api.Appointment.RequestConflicts> {
-            val principal = requireNotNull(call.principal<AppPrincipal>())
-            val getConflicts by application.injectScoped<GetBookingConflicts>(AppointmentsScope)
-
-            call.respondWith(getConflicts(principal.userId, it.businessId, it.employeeId, it.limit, it.cursor))
         }
 
         /**
@@ -127,7 +106,7 @@ fun Routing.requests() {
          * Get appointment request by id
          *
          * Summary: Get appointment request by id
-         * Description: Get one appointment request of the business in any status, for example to refresh its details or to open it from a push. Needs the appointments view grant for its business, which an employee holds for the requests assigned to them. editedAt is set once the business has changed the request's date, employee or services
+         * Description: Get one appointment request of the business in any status, for example to refresh its details or to open it from a push. Needs the appointments view grant for its business, which an employee holds for the requests assigned to them. editedAt is set once the business has changed the request's date, employee or services, and conflicts lists the scheduled appointments blocking a pending request's approval, as in the request history
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentRequest] Appointment request
@@ -146,7 +125,7 @@ fun Routing.requests() {
          * Edit appointment request
          *
          * Summary: Edit appointment request
-         * Description: Edit a pending appointment request - date, employee and services - for example to give a request left without an employee to another one. The client, their note and the business never change. The body carries only ids, the employee and any newly added service are resolved from the business service, a service already on the request keeps its stored price. The edited request must fit both the business schedule and the employee's schedule, and the employee must be free. The client is told the request changed and editedAt is set; when the employee changes, the new one gets the new request push and the previous one's is removed
+         * Description: Edit a pending appointment request - date, employee and services - for example to give a request left without an employee to another one. The client, their note and the business never change. The body carries only ids, the employee and any newly added service are resolved from the business service, a service already on the request keeps its stored price. The edited request must fit both the business schedule and the employee's schedule, and the employee must be free. The client is told the request changed and editedAt is set; when the employee changes, the new one gets the new request push and the previous one's is removed. The answer's conflicts lists the scheduled appointments still blocking its approval, which an edit that keeps the same time and employee can leave
          * Tag: appointment
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.appointments.domain.api.entity.AppointmentRequestUpdate]

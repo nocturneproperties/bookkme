@@ -36,6 +36,7 @@ internal class UpdateAppointmentRequestImpl(
     private val settingsDataSource: AppointmentSettingsDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
     private val subscriptionDataSource: AppointmentSubscriptionDataSource,
+    private val requestConflicts: RequestConflicts,
     private val businessClient: BusinessClient,
     private val transactionManager: TransactionManager,
     private val eventProducer: StandardEventProducer,
@@ -142,7 +143,9 @@ internal class UpdateAppointmentRequestImpl(
         requireSchedulable(locked, edited, settings, context.employee)
         val business = getBusiness(existing.businessId)
 
-        return requestDataSource.update(edited).also { announceChange(userId, locked, it, business) }
+        val updated = requestDataSource.update(edited)
+        announceChange(userId, locked, updated, business)
+        return requestConflicts.attachTo(updated)
     }
 
     private suspend fun requireSchedulable(
