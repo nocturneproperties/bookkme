@@ -33,4 +33,5 @@ object AuthErrorCodes {
     const val DEMO_UNAVAILABLE = BASE + 28
     const val NOT_A_DEMO_ACCOUNT = BASE + 29
     const val DEMO_UPGRADE_REQUIRED = BASE + 30
+    const val ACCOUNT_RECOVERY_NOT_OPEN = BASE + 31
 }

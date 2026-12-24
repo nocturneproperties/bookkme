@@ -19,4 +19,5 @@ internal const val EMPLOYEE_ID_DATA_KEY = "employeeId"
 
 internal const val DATA_EXPORT_PUSH_KEY = "data_export"
 internal const val ACCOUNT_DELETION_PUSH_KEY = "account_deletion"
+internal const val ACCOUNT_RECOVERY_PUSH_KEY = "account_recovery"
 internal const val ACCOUNT_DORMANCY_PUSH_KEY = "account_dormancy"

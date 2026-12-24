@@ -45,6 +45,23 @@ internal class AuthEmailsTest {
     }
 
     @Test
+    fun `should put the recovery code in the text and html of every language`() = runUnitTest {
+        given()
+        val code = "330912"
+
+        whenn()
+        val emails = Language.entries.map { AuthEmails.accountRecoveryCode(it, code) }
+
+        then()
+        assertTrue(
+            emails.all {
+                code in it.textBody && code in it.htmlBody && it.subject.isNotBlank()
+            },
+        ) { emails.toString() }
+        assertEquals(Language.entries.size, emails.map { it.subject }.toSet().size) { emails.toString() }
+    }
+
+    @Test
     fun `should word each language differently`() = runUnitTest {
         given()
         val code = "123456"
@@ -76,7 +93,11 @@ internal class AuthEmailsTest {
 
         whenn()
         val emails = Language.entries.flatMap {
-            listOf(AuthEmails.signUpCode(it, "123456"), AuthEmails.emailChangeCode(it, "123456"))
+            listOf(
+                AuthEmails.signUpCode(it, "123456"),
+                AuthEmails.emailChangeCode(it, "123456"),
+                AuthEmails.accountRecoveryCode(it, "123456"),
+            )
         }
 
         then()

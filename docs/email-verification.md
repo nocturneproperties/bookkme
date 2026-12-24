@@ -36,7 +36,9 @@ All errors are 422 unless marked 429.
   (owner, address, purpose, the code's HMAC) under a new `verificationId`,
   mails the code and only then makes it the owner's newest code. A failed
   send releases the cooldown, keeps the previous code working, and leaves
-  the hourly count spent. It returns `EmailVerificationStarted`
+  the hourly count spent. `EmailCodeIssuer.prepare(email, purpose)` does the
+  same without sending, for a caller that must not reveal whether an email
+  goes out. It returns `EmailVerificationStarted`
   (`verificationId`, `expiresAt`, `resendAvailableAt`).
 - **Redeem** (`EmailCodeRedeemer.redeem(verificationId, code, ownerId) { verified -> … }`)
   accepts only the owner's newest code, counts the attempt, compares the
@@ -96,6 +98,85 @@ Diagrams: [sign-up challenge](operations/authorization/sign-up-challenge.md),
 Diagrams: [start](operations/authorization/start-email-change.md),
 [confirm](operations/authorization/confirm-email-change.md),
 [internal write](operations/user/change-user-email-internal.md).
+
+## Account recovery
+
+For a person who lost every passkey but still reads the account's mailbox.
+Staff check who is asking, then open recovery for that one account; there is no
+admin route for it, only the column `authorization.authentication.recovery_allowed_until`
+(null, or the moment recovery closes).
+
+1. `POST /api/auth/recovery/start` (`StartAccountRecovery`) answers every
+   well-formed address the same, and emails an `account-recovery` code in the
+   background only when recovery is open for its account. The code comes from
+   `EmailCodeIssuer.prepare`, which claims the cooldown, counts the send and
+   stores the session like `issue`, but sends nothing; its owner is the
+   `verificationId` itself, since nobody is signed in.
+2. `POST /api/auth/recovery/challenge` (`GetAccountRecoveryChallenge`) redeems
+   the code and returns the options for a new passkey under the account's own
+   user handle.
+3. `POST /api/auth/recovery/finish` (`FinishAccountRecovery`) verifies the
+   passkey and, in one transaction under the account's row lock, adds it to the
+   account, sets `recovery_allowed_until` back to null and signs this device
+   in. The earlier passkeys stay, also when there are already 10, and the other
+   devices stay signed in. The user is told by email and push.
+
+One opening is one recovery: afterwards a new start sends nothing, and what was
+issued before is refused, also when staff open it again: a code like a wrong
+one, a challenge with `ACCOUNT_RECOVERY_NOT_OPEN` (31). Demo accounts and accounts with only a Telegram
+placeholder address can't be recovered this way.
+
+### Opening it
+
+Emails are encrypted, so the account is found by the keyed hash of its
+address. The script asks for the address, so it doesn't end up in the shell
+history, and prints the statements to check the account, open recovery for 48
+hours and close it early:
+
+- **BookkMe's prod:** `make account-recovery` in `deployment/ansible`
+  (`hours=24` for another duration). BookkMe staff follow the request
+  procedure's identity check first.
+- **Self-hosted:** in the folder with your `.env`,
+  `APPLICATION_BLIND_INDEX_KEY=$(sed -n 's/^APPLICATION_BLIND_INDEX_KEY=//p' .env) python3 <repository>/deployment/ansible/scripts/account-recovery-sql.py`.
+
+Run the statements as root in the database, the `SELECT` first. The user can
+start as soon as the `UPDATE` is committed. In prod, `recovery_allowed_until`
+can also be set in NocoDB instead of running the `UPDATE`, through the
+`authorization` source that logs in as `nocodb_writer`, which may change only
+that column of the row. The time is UTC. Clear the field to close recovery.
+
+Version 0.24.0 moved prod's passkeys to another domain, so its migration opened
+recovery for 7 days for every account that had a passkey and isn't a demo, and
+marked those accounts `recovery_notice = 'WAITING'`.
+Close it for everyone with
+`UPDATE authorization.authentication SET recovery_allowed_until = NULL;`.
+
+### Telling people about it
+
+Once the app version with the new passkey domain is in the stores, one command
+tells everyone from that migration who hasn't recovered yet to update the app,
+by email and push, and restarts their 7 days:
+
+- **BookkMe's prod:** `make announce-recovery` in `deployment/ansible`;
+  `make announce-recovery-check` shows how many people it would reach.
+- **Self-hosted, only if your passkey domain changed:** in the folder with your `.env`,
+  `docker compose exec -T database sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"' < <repository>/deployment/ansible/scripts/announce-recovery.sql`.
+
+The command only turns `WAITING` into `REQUESTED`. The job
+`auth-announceAccountRecovery` picks those accounts up, at most 100 every 5
+minutes, and in one transaction per account opens recovery for 7 days from
+then, sets `DONE` and sends `AuthEvent.AccountRecoveryOpened`, so the date in
+the notice is always the real end. It works after the first 7 days ran out too.
+A finished recovery sets `DONE` as well, so nobody is told twice, or told after
+they recovered. Accounts whose recovery is closed are skipped, and an account
+with only a Telegram placeholder address gets no notice, since it can't receive
+the code. A recovery someone is in the middle of when their 7 days restart has
+to be started again.
+
+Diagrams: [start](operations/authorization/start-account-recovery.md),
+[challenge](operations/authorization/get-account-recovery-challenge.md),
+[finish](operations/authorization/finish-account-recovery.md),
+[notice](operations/notifications/on-account-recovery-opened.md).
 
 ## Adding a new use
 

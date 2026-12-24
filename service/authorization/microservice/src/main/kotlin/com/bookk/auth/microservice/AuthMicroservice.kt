@@ -8,6 +8,7 @@ import com.bookk.auth.domain.api.demo.operation.DeleteExpiredDemoAccounts
 import com.bookk.auth.domain.api.device.operation.DeleteInactiveDevices
 import com.bookk.auth.domain.api.erasure.operation.DeleteExpiredErasureRecords
 import com.bookk.auth.domain.api.erasure.operation.ReapplyAccountErasures
+import com.bookk.auth.domain.api.recovery.operation.AnnounceAccountRecovery
 import com.bookk.auth.domain.impl.di.AuthScope
 import com.bookk.auth.domain.impl.di.authDomainModule
 import com.bookk.auth.microservice.route.authRoute
@@ -105,5 +106,8 @@ fun Application.registerAuthJobs(scheduler: SchedulerConfiguration) {
     }
     scheduler.job("$AUTH_SERVICE_NAME-deleteExpiredSentEmails", interval = 7.days) {
         scope.get<DeleteExpiredSentEmails>().invoke().getOrThrow()
+    }
+    scheduler.job("$AUTH_SERVICE_NAME-announceAccountRecovery", interval = 5.minutes, logSuccessfulRuns = false) {
+        scope.get<AnnounceAccountRecovery>().invoke().getOrThrow()
     }
 }

@@ -9,6 +9,7 @@ import com.bookk.auth.domain.api.authentication.entity.DemoAccount
 import com.bookk.auth.domain.api.authentication.entity.DormancyStage
 import com.bookk.auth.domain.api.authentication.entity.DormantAccount
 import com.bookk.auth.domain.api.authentication.entity.LockedAccount
+import com.bookk.auth.domain.api.authentication.entity.RecoveryNotice
 import com.bookk.auth.domain.datasource.AccountDataSource
 import com.bookk.core.data.DataSource
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -47,6 +48,13 @@ internal class AccountDataSourceImpl : DataSource(), AccountDataSource {
             .where { AuthenticationTable.id eq id }
             .map { AuthenticationEntity.wrapRow(it).toDomain() }
             .singleOrNull()
+    }
+
+    override suspend fun getAuthRecordByIdForUpdate(id: Uuid): Authentication? = dbQuery {
+        AuthenticationEntity.find { AuthenticationTable.id eq id }
+            .forUpdate()
+            .singleOrNull()
+            ?.toDomain()
     }
 
     override suspend fun lockAccount(id: Uuid): Boolean = dbQuery {
@@ -164,6 +172,24 @@ internal class AccountDataSourceImpl : DataSource(), AccountDataSource {
 
     override suspend fun endDemo(authId: Uuid) = dbQuery<Unit> {
         AuthenticationEntity.findByIdAndEndDemo(authId)
+    }
+
+    override suspend fun closeRecovery(authId: Uuid) = dbQuery<Unit> {
+        AuthenticationEntity.findByIdAndCloseRecovery(authId)
+    }
+
+    override suspend fun getRequestedRecoveryNotices(limit: Int): List<Uuid> = dbQuery {
+        AuthenticationTable.select(AuthenticationTable.id)
+            .where {
+                (AuthenticationTable.recoveryNotice eq RecoveryNotice.REQUESTED) and
+                    AuthenticationTable.recoveryAllowedUntil.isNotNull()
+            }
+            .limit(limit)
+            .map { it[AuthenticationTable.id].value }
+    }
+
+    override suspend fun announceRecovery(authId: Uuid, allowedUntil: Instant) = dbQuery<Unit> {
+        AuthenticationEntity.findByIdAndAnnounceRecovery(authId, allowedUntil)
     }
 
     private val demoAccountColumns = listOf(

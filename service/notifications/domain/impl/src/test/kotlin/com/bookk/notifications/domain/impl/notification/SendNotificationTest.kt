@@ -55,6 +55,14 @@ internal class SendNotificationTest {
         text = { TextNotification(text = "Text") },
     )
 
+    private fun notificationThatNeedsRealEmail() = NotificationParameters(
+        type = NotificationType.ACCOUNT,
+        push = { PushNotification(title = "Title", body = "Subtitle") },
+        email = { EmailNotification(subject = "Subject", body = "Body") },
+        text = { TextNotification(text = "Text") },
+        needsRealEmail = true,
+    )
+
     private fun NotificationParameters.copyWithType(type: NotificationType) = NotificationParameters(
         type = type,
         push = push,
@@ -285,6 +293,49 @@ internal class SendNotificationTest {
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) { fixture.telegramSender.send(userId, notification) }
+    }
+
+    @Test
+    fun `should not send a notification that needs a real email when the email is a placeholder`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val settings = channelsOn(userId, *CommunicationChannel.entries.toTypedArray())
+        with(fixture) {
+            coEvery { notificationDataSource.getByUserId(userId) } returns settings
+            coEvery { targetDataSource.getEmail(userId) } returns PlaceholderEmail.forTelegramUser(123456789)
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, notificationThatNeedsRealEmail())
+
+        then()
+        assertTrue(result.isSuccess) { result.toString() }
+        coVerify(exactly = 0) { fixture.emailSender.send(any(), any()) }
+        coVerify(exactly = 0) { fixture.telegramSender.send(any(), any()) }
+        coVerify(exactly = 0) { fixture.pushSender.send(any(), any()) }
+    }
+
+    @Test
+    fun `should send a notification that needs a real email to a user who has one`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val notification = notificationThatNeedsRealEmail()
+        val settings = channelsOn(userId, CommunicationChannel.PUSH_NOTIFICATIONS)
+        with(fixture) {
+            coEvery { notificationDataSource.getByUserId(userId) } returns settings
+            coEvery { targetDataSource.getEmail(userId) } returns "user@example.com"
+            coEvery { emailSender.send(userId, notification) } returns Result.success(Unit)
+            coEvery { pushSender.send(userId, notification) } returns Result.success(Unit)
+        }
+
+        whenn()
+        fixture.sut.invoke(userId, notification)
+
+        then()
+        coVerify(exactly = 1) { fixture.emailSender.send(userId, notification) }
+        coVerify(exactly = 1) { fixture.pushSender.send(userId, notification) }
     }
 
     @Test

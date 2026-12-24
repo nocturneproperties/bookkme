@@ -68,6 +68,9 @@ internal class SwaggerTest {
                 "delete /api/auth/account",
                 "post /api/auth/email",
                 "post /api/auth/email/confirm",
+                "post /api/auth/recovery/start",
+                "post /api/auth/recovery/challenge",
+                "post /api/auth/recovery/finish",
             ),
         ),
         USER(
@@ -359,6 +362,18 @@ internal class SwaggerTest {
             assertEquals(
                 setOf("verificationId", "code"),
                 resolveSchema(document, confirmSchema).getValue("properties").jsonObject.keys,
+            )
+            val finishRecovery = operations.getValue("post /api/auth/recovery/finish")
+            val finishSchema = finishRecovery.getValue("requestBody").jsonObject.getValue("content").jsonObject
+                .getValue("application/x-protobuf").jsonObject.getValue("schema").jsonObject
+            assertEquals(
+                setOf("requestId", "publicKeyCredentialJson", "deviceInfo", "cookieSession"),
+                resolveSchema(document, finishSchema).getValue("properties").jsonObject.keys,
+            )
+            assertTrue(finishRecovery.getValue("responses").jsonObject.keys.containsAll(setOf("200", "422")))
+            val startRecovery = operations.getValue("post /api/auth/recovery/start")
+            assertTrue(
+                startRecovery.getValue("responses").jsonObject.keys.containsAll(setOf("200", "422", "429")),
             )
             val deletion = operations.getValue("delete /api/auth/account")
             val deletionSchema = deletion.getValue("requestBody").jsonObject.getValue("content").jsonObject

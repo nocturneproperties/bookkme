@@ -24,6 +24,8 @@ erDiagram
         timestamp dormancy_warned_at "nullable; when the first dormancy warning went out"
         boolean deletion_hold "default false; set by staff for a restriction or legal hold, auth-handleDormantAccounts and auth-handleScheduledDeletions skip the account"
         timestamp demo_expires_at "nullable, indexed; set only on a demo account (POST /api/auth/demo, 14 days), cleared by the upgrade; refresh is refused after it and auth-deleteExpiredDemoAccounts erases the account 7 days later"
+        timestamp recovery_allowed_until "nullable; account recovery by email code works until then, set by staff, null again once used"
+        string recovery_notice "NONE, WAITING (opened by migration V7, not told yet), REQUESTED (make announce-recovery), DONE (told, or recovered)"
     }
 
     AUTH_DEVICE {

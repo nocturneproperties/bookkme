@@ -7,6 +7,7 @@ import com.bookk.auth.domain.api.authentication.entity.DemoAccount
 import com.bookk.auth.domain.api.authentication.entity.DormancyStage
 import com.bookk.auth.domain.api.authentication.entity.DormantAccount
 import com.bookk.auth.domain.api.authentication.entity.LockedAccount
+import com.bookk.auth.domain.api.authentication.entity.RecoveryNotice
 import com.bookk.core.data.test.createTestDatabase
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
@@ -40,6 +41,17 @@ internal class AccountDataSourceImplTest {
             }
         }
 
+        suspend fun openRecovery(
+            authId: Uuid,
+            until: Instant?,
+            notice: RecoveryNotice = RecoveryNotice.NONE,
+        ) = suspendTransaction {
+            AuthenticationTable.update(where = { AuthenticationTable.id eq authId }) {
+                it[recoveryAllowedUntil] = until
+                it[recoveryNotice] = notice
+            }
+        }
+
         suspend fun hold(authId: Uuid) = suspendTransaction {
             AuthenticationTable.update(where = { AuthenticationTable.id eq authId }) {
                 it[AuthenticationTable.deletionHold] =
@@ -62,6 +74,121 @@ internal class AccountDataSourceImplTest {
         assertNotNull(found)
         assertEquals(auth.userId, found!!.userId)
         assertEquals(auth.uuid, found.uuid)
+    }
+
+    @Test
+    fun `should read an account with its open recovery for update`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val auth = suspendTransaction { fixture.sut.createAuthorization(Authentication.stub()) }
+        val allowedUntil = Instant.parse("2026-12-26T10:00:00.123456Z")
+        fixture.openRecovery(auth.id, allowedUntil)
+
+        whenn()
+        val locked = suspendTransaction { fixture.sut.getAuthRecordByIdForUpdate(auth.id) }
+        val byUser = suspendTransaction { fixture.sut.getAuthRecordByUserId(auth.userId) }
+
+        then()
+        assertEquals(auth.copy(recoveryAllowedUntil = allowedUntil), locked)
+        assertEquals(locked, byUser)
+    }
+
+    @Test
+    fun `should keep recovery closed on a new account`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val auth = suspendTransaction { fixture.sut.createAuthorization(Authentication.stub()) }
+        val found = suspendTransaction { fixture.sut.getAuthRecordByIdForUpdate(auth.id) }
+
+        then()
+        assertNotNull(found)
+        assertNull(found!!.recoveryAllowedUntil)
+    }
+
+    @Test
+    fun `should return null when the account to read for update is gone`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.getAuthRecordByIdForUpdate(Uuid.random()) }
+
+        then()
+        assertNull(found)
+    }
+
+    @Test
+    fun `should close the recovery of one account only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val auth = suspendTransaction { fixture.sut.createAuthorization(Authentication.stub()) }
+        val other = suspendTransaction { fixture.sut.createAuthorization(Authentication.stub()) }
+        val allowedUntil = Instant.parse("2026-12-26T10:00:00Z")
+        fixture.openRecovery(auth.id, allowedUntil)
+        fixture.openRecovery(other.id, allowedUntil)
+
+        whenn()
+        suspendTransaction { fixture.sut.closeRecovery(auth.id) }
+
+        then()
+        val closed = suspendTransaction { fixture.sut.getAuthRecordById(auth.id) }
+        val untouched = suspendTransaction { fixture.sut.getAuthRecordById(other.id) }
+        assertNull(closed!!.recoveryAllowedUntil)
+        assertEquals(RecoveryNotice.DONE, closed.recoveryNotice)
+        assertEquals(allowedUntil, untouched!!.recoveryAllowedUntil)
+    }
+
+    @Test
+    fun `should list only the requested notices of accounts that still can recover`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val until = Instant.parse("2026-12-26T10:00:00Z")
+        val accounts = List(5) { suspendTransaction { fixture.sut.createAuthorization(Authentication.stub()) }.id }
+        fixture.openRecovery(accounts[0], until, RecoveryNotice.REQUESTED)
+        fixture.openRecovery(accounts[1], until, RecoveryNotice.WAITING)
+        fixture.openRecovery(accounts[2], until, RecoveryNotice.DONE)
+        fixture.openRecovery(accounts[3], until = null, RecoveryNotice.REQUESTED)
+
+        whenn()
+        val requested = suspendTransaction { fixture.sut.getRequestedRecoveryNotices(limit = 10) }
+
+        then()
+        assertEquals(listOf(accounts[0]), requested.filter { it in accounts })
+    }
+
+    @Test
+    fun `should list no more requested notices than the limit`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        repeat(3) {
+            val auth = suspendTransaction { fixture.sut.createAuthorization(Authentication.stub()) }
+            fixture.openRecovery(auth.id, Instant.parse("2026-12-26T10:00:00Z"), RecoveryNotice.REQUESTED)
+        }
+
+        whenn()
+        val requested = suspendTransaction { fixture.sut.getRequestedRecoveryNotices(limit = 2) }
+
+        then()
+        assertEquals(2, requested.size)
+    }
+
+    @Test
+    fun `should store the new end of recovery and that the notice went out`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val auth = suspendTransaction { fixture.sut.createAuthorization(Authentication.stub()) }
+        fixture.openRecovery(auth.id, Instant.parse("2026-12-26T10:00:00Z"), RecoveryNotice.REQUESTED)
+        val restartedUntil = Instant.parse("2027-01-02T10:00:00Z")
+
+        whenn()
+        suspendTransaction { fixture.sut.announceRecovery(auth.id, restartedUntil) }
+
+        then()
+        val announced = suspendTransaction { fixture.sut.getAuthRecordById(auth.id) }
+        assertEquals(restartedUntil, announced!!.recoveryAllowedUntil)
+        assertEquals(RecoveryNotice.DONE, announced.recoveryNotice)
     }
 
     @Test

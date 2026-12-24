@@ -28,6 +28,7 @@
 
 - **Idempotency keys** on requests, so a retried request never takes effect twice.
 - **Single-use tokens** that are claimed atomically, so two concurrent requests cannot both use one.
+- **Account recovery only after a check by staff.** Someone who lost every passkey gets back in with a code sent to the account's own address, and only while an operator has opened recovery for that account. It works once per opening, keeps the existing passkeys and signed-in devices, so nobody can lock the owner out with it, and is announced by email and push ([how to open it](email-verification.md#account-recovery)).
 - **Rate limits** in the nginx configuration for sending and checking email codes, passkey sign-in, business link lookups, business logo downloads and creating demo accounts.
 - **Creation limits** on staff, clients, services, businesses, pending booking requests, saved businesses and passkeys, so one account can't fill the database (see [Creation limits](configuration.md#creation-limits)).
 
