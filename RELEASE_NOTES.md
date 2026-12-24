@@ -85,6 +85,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - `auth.demo_account_created` carries `startedAt` (field 8); in the microservice stack, deploy business before authorization, or demos started in between have no `demoDetails`.
 - Business migration `V25` adds the tables `business_extra_work_day` and `employee_extra_work_day`, and appointments migration `V17` adds `appointment_extra_work_day`; NocoDB reads all three once the database restarts.
 - The MariaDB users-init secret is now `monolith-mariadb-users-init-v8`, so the deploy restarts the database once (a few seconds without database).
+- `nocodb_writer` may now edit `authorization.authentication.recovery_allowed_until`, and nothing else in that table, so support can open account recovery in NocoDB.
 - The daily job `business-deleteDayOffsInThePast` is renamed `business-deletePastScheduleDays`; only its log lines change.
 - nginx gets a new `limit_req` zone `business_logo` (60/min per address, burst 100) on `/api/business/{id}/logo`, answering 429 past it.
 - Authorization migration `V7` adds the table `device_cache_key`, which stores each key wrapped by the master key and is kept off NocoDB.
@@ -115,6 +116,8 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Deploy with `make infra tags=nginx,vpn,monitoring` and then `make deploy v=0.24.0`: nginx moves the API and the `/.well-known/` files, dnsmasq resolves `app.bookkme.app`, and the app takes `bookkme.com` as its domain. Access tokens issued for `bookkme.app` are refused once, and clients refresh.
 - Release an app version with the recovery screens (bookkme-client#314) right after this server, within the 7 days; later, support opens recovery person by person, and people whose mailbox is lost still need support.
 - During those 7 days anyone who can read an account's mailbox can recover it without support; if you self-host and kept your domain, close it after the deploy with `UPDATE authorization.authentication SET recovery_allowed_until = NULL;`.
+- To open recovery for one account later, run `make account-recovery` in `deployment/ansible`, or the script it calls on a self-hosted server (`docs/email-verification.md`, Account recovery).
+- To edit it in NocoDB, restart the database once after the deploy (`docker --context swarm-manager service update --force monolith_database`), since the column doesn't exist when the new grants first run, then add an `authorization` source as `nocodb_writer` (SSL on) if there is none.
 - nginx limits the three recovery routes like the other email code routes; the `make infra tags=nginx` run above applies it, and self-hosted servers should copy the new `deployment/selfhost/nginx.conf`.
 - If Google Play re-signs the Android app (Play App Signing), add Play's certificate to `android_well_known.json` and `RelyingPartyFactory.kt` before publishing there, or passkeys fail in the Play version.
 
