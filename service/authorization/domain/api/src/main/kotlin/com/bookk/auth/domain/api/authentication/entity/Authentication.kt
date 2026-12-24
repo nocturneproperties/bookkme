@@ -9,8 +9,11 @@ data class Authentication(
     val uuid: Uuid,
     val demoExpiresAt: Instant? = null,
     val recoveryAllowedUntil: Instant? = null,
+    val recoveryNotice: RecoveryNotice = RecoveryNotice.NONE,
 ) {
     val isDemo: Boolean get() = demoExpiresAt != null
+    val isRecoveryNoticeDue: Boolean
+        get() = recoveryNotice == RecoveryNotice.REQUESTED && recoveryAllowedUntil != null && !isDemo
 
     fun isRecoveryOpenAt(now: Instant): Boolean {
         val allowedUntil = recoveryAllowedUntil ?: return false
@@ -24,8 +27,9 @@ data class Authentication(
             uuid: Uuid = Uuid.random(),
             demoExpiresAt: Instant? = null,
             recoveryAllowedUntil: Instant? = null,
+            recoveryNotice: RecoveryNotice = RecoveryNotice.NONE,
         ): Authentication {
-            return Authentication(id, userId, uuid, demoExpiresAt, recoveryAllowedUntil)
+            return Authentication(id, userId, uuid, demoExpiresAt, recoveryAllowedUntil, recoveryNotice)
         }
     }
 }

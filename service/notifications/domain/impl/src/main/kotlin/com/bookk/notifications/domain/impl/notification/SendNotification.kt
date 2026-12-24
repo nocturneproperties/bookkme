@@ -31,6 +31,8 @@ internal class SendNotification(
         userId: Uuid,
         notification: NotificationParameters,
     ): Set<CommunicationChannel> {
+        if (notification.needsRealEmail && !hasDeliverableEmail(userId)) return emptySet()
+
         val channels = channelsFor(userId, notification.type)
         val priorityChannels = channels
             .filter { it in notification.priorityChannels }

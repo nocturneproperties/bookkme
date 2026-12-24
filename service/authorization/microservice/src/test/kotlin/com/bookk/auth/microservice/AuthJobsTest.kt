@@ -6,6 +6,7 @@ import com.bookk.auth.domain.api.demo.operation.DeleteExpiredDemoAccounts
 import com.bookk.auth.domain.api.device.operation.DeleteInactiveDevices
 import com.bookk.auth.domain.api.erasure.operation.DeleteExpiredErasureRecords
 import com.bookk.auth.domain.api.erasure.operation.ReapplyAccountErasures
+import com.bookk.auth.domain.api.recovery.operation.AnnounceAccountRecovery
 import com.bookk.auth.domain.impl.di.AuthScope
 import com.bookk.core.service.test.routeTest
 import com.bookk.core.service.test.startScopedApplication
@@ -40,6 +41,7 @@ internal class AuthJobsTest {
         val deleteExpiredErasureRecords = mockk<DeleteExpiredErasureRecords>()
         val deleteExpiredSentEmails = mockk<DeleteExpiredSentEmails>()
         val deleteExpiredDemoAccounts = mockk<DeleteExpiredDemoAccounts>()
+        val announceAccountRecovery = mockk<AnnounceAccountRecovery>()
         val scheduler = SchedulerConfiguration()
 
         suspend fun registerJobs(builder: ApplicationTestBuilder) {
@@ -52,6 +54,7 @@ internal class AuthJobsTest {
                 scoped { deleteExpiredErasureRecords }
                 scoped { deleteExpiredSentEmails }
                 scoped { deleteExpiredDemoAccounts }
+                scoped { announceAccountRecovery }
             }
             application.registerAuthJobs(scheduler)
         }
@@ -76,13 +79,14 @@ internal class AuthJobsTest {
                 "auth-reapplyErasures" to 1.minutes,
                 "auth-deleteExpiredErasureRecords" to 1.days,
                 "auth-deleteExpiredSentEmails" to 7.days,
+                "auth-announceAccountRecovery" to 5.minutes,
             ),
             fixture.scheduler.registeredJobs(),
         )
     }
 
     @Test
-    fun `should log successful runs of every job except reapplyErasures`() = routeTest {
+    fun `should log successful runs of every job except the frequent ones`() = routeTest {
         given()
         val fixture = SutFixture()
 
@@ -90,7 +94,10 @@ internal class AuthJobsTest {
         fixture.registerJobs(this)
 
         then()
-        assertEquals(setOf("auth-reapplyErasures"), fixture.scheduler.jobsWithoutSuccessLogging())
+        assertEquals(
+            setOf("auth-reapplyErasures", "auth-announceAccountRecovery"),
+            fixture.scheduler.jobsWithoutSuccessLogging(),
+        )
     }
 
     @Test
@@ -320,6 +327,35 @@ internal class AuthJobsTest {
 
         whenn()
         val result = runCatching { fixture.scheduler.runJob("auth-deleteExpiredDemoAccounts") }
+
+        then()
+        assertSame(error, result.exceptionOrNull())
+    }
+
+    @Test
+    fun `should announce account recovery`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.announceAccountRecovery.invoke() } returns Result.success(Unit)
+        fixture.registerJobs(this)
+
+        whenn()
+        fixture.scheduler.runJob("auth-announceAccountRecovery")
+
+        then()
+        coVerify(exactly = 1) { fixture.announceAccountRecovery.invoke() }
+    }
+
+    @Test
+    fun `should surface a failed account recovery announcement`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        val error = RuntimeException("announcement failed")
+        coEvery { fixture.announceAccountRecovery.invoke() } returns Result.failure(error)
+        fixture.registerJobs(this)
+
+        whenn()
+        val result = runCatching { fixture.scheduler.runJob("auth-announceAccountRecovery") }
 
         then()
         assertSame(error, result.exceptionOrNull())

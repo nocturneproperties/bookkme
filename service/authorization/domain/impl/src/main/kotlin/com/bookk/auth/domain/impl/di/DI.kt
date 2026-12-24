@@ -24,6 +24,7 @@ import com.bookk.auth.domain.api.erasure.operation.ReapplyAccountErasures
 import com.bookk.auth.domain.api.identification.operation.DeletePasskey
 import com.bookk.auth.domain.api.identification.operation.GetAttachPasskeyToAccountChallenge
 import com.bookk.auth.domain.api.identification.operation.GetAvailablePasskeys
+import com.bookk.auth.domain.api.recovery.operation.AnnounceAccountRecovery
 import com.bookk.auth.domain.api.recovery.operation.FinishAccountRecovery
 import com.bookk.auth.domain.api.recovery.operation.GetAccountRecoveryChallenge
 import com.bookk.auth.domain.api.recovery.operation.StartAccountRecovery
@@ -68,6 +69,7 @@ import com.bookk.auth.domain.impl.operation.export.ExportAccountDataImpl
 import com.bookk.auth.domain.impl.operation.identification.DeletePasskeyImpl
 import com.bookk.auth.domain.impl.operation.identification.GetAttachPasskeyToAccountChallengeImpl
 import com.bookk.auth.domain.impl.operation.identification.GetAvailablePasskeysImpl
+import com.bookk.auth.domain.impl.operation.recovery.AnnounceAccountRecoveryImpl
 import com.bookk.auth.domain.impl.operation.recovery.FinishAccountRecoveryImpl
 import com.bookk.auth.domain.impl.operation.recovery.GetAccountRecoveryChallengeImpl
 import com.bookk.auth.domain.impl.operation.recovery.RecoverableAccounts
@@ -131,6 +133,7 @@ fun authDomainModule(environment: (String) -> String? = System::getenv) = module
         scopedOf(::StartAccountRecoveryImpl) bind StartAccountRecovery::class
         scopedOf(::GetAccountRecoveryChallengeImpl) bind GetAccountRecoveryChallenge::class
         scopedOf(::FinishAccountRecoveryImpl) bind FinishAccountRecovery::class
+        scopedOf(::AnnounceAccountRecoveryImpl) bind AnnounceAccountRecovery::class
         scopedOf(::StartAssertionImpl) bind StartAssertion::class
         scopedOf(::FinishAssertionImpl) bind FinishAssertion::class
         scopedOf(::SignInImpl) bind SignIn::class

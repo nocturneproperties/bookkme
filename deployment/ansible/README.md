@@ -65,12 +65,16 @@ make deploy-webapp v=1.0.0 first=1 # the web app, creating its stack
 | Deploy / roll back the web app | `make deploy-webapp v=1.0.0` |
 | Edit secrets | `make vault-edit` |
 | Print the SQL that opens account recovery for one account (asks for its email address) | `make account-recovery` (or `hours=24`, default 48) |
+| Tell everyone whose recovery the 0.24.0 migration opened to update the app, and restart their 7 days (run it once the app is in the stores) | `make announce-recovery` |
+| Show how many people that would reach, changing nothing | `make announce-recovery-check` |
 | Copy the encrypted backups to `backups/` | `make fetch-backups` |
 | Test-restore them into a throwaway container | `make restore-drill` (or `until='2026-11-02 14:30:00'`, UTC) |
 | Run this checkout's migrations on the latest backup before deploying | `make migration-rehearsal` |
 | Syntax check / lint | `make syntax` / `make lint` |
 
 `make account-recovery` lets someone who lost every passkey back into their account (`docs/email-verification.md`, Account recovery), once their identity is checked. It reads the blind index key from the vault, asks for the account's email address and prints SQL to run on the worker as root: `docker exec -it $(docker ps -qf label=com.docker.swarm.service.name=monolith_database) sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"'`. It changes nothing itself. Instead of running the `UPDATE`, `recovery_allowed_until` can be set in NocoDB (UTC), through the `nocodb_writer` source.
+
+`make announce-recovery` marks those accounts in the database; the app's `auth-announceAccountRecovery` job then sends the emails and pushes, at most 100 accounts every 5 minutes, and opens recovery for 7 days from that moment. People who already recovered are skipped, and running it again sends nothing twice. It can't be undone once the job has run.
 
 Tags: `hosts` (Docker, SSH and the geoblock), `ssh` (only the SSH hardening), `geoblock` (only the geoblock), `swarm`, `vpn`, `nginx`, `orchestrator`, `monitoring`, `admin`, `backup`.
 

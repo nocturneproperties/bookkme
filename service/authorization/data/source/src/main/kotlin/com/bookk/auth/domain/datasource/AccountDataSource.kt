@@ -29,4 +29,6 @@ interface AccountDataSource {
     suspend fun getDemoAccountForUpdate(authId: Uuid): DemoAccount?
     suspend fun endDemo(authId: Uuid)
     suspend fun closeRecovery(authId: Uuid)
+    suspend fun getRequestedRecoveryNotices(limit: Int): List<Uuid>
+    suspend fun announceRecovery(authId: Uuid, allowedUntil: Instant)
 }

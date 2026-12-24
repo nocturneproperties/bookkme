@@ -54,6 +54,7 @@ the account deletion was scheduled.
 | Account deletion scheduled | The account holder | `account_deletion` | `account.deletion_scheduled` | none |
 | Account deletion reminder | The account holder | `account_deletion` | `account.deletion_reminder` | none |
 | Account deletion cancelled | The account holder | `account_deletion` | `account.deletion_cancelled` | none |
+| Account recovery open, app update needed | The account holder | `account_recovery` | `account.recovery_opened` | none |
 | Account access restored | The account holder | `account_recovery` | `account.access_restored` | none |
 | Dormancy warning | The account holder | `account_dormancy` | `account.dormancy_warning` | none |
 | Final dormancy warning | The account holder | `account_dormancy` | `account.dormancy_final_warning` | none |

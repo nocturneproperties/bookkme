@@ -89,6 +89,20 @@ internal class AuthEventTest {
         assertEquals(event.userId.toString(), event.partitionKey)
     }
 
+    @Test
+    fun `should key the account recovery opened event by user id and keep it on the wire`() = runUnitTest {
+        given()
+        val event = AuthEvent.AccountRecoveryOpened(Uuid.random(), Instant.parse("2027-01-02T10:00:00Z"))
+
+        whenn()
+        val bytes = ProtoBuf.encodeToByteArray(AuthEvent.AccountRecoveryOpened.serializer(), event)
+        val decoded = ProtoBuf.decodeFromByteArray(AuthEvent.AccountRecoveryOpened.serializer(), bytes)
+
+        then()
+        assertEquals(event, decoded)
+        assertEquals(event.userId.toString(), event.partitionKey)
+    }
+
     @Serializable
     private data class LegacyDeviceDeleted(
         @ProtoNumber(1) val deviceUuid: Uuid,

@@ -91,6 +91,16 @@ internal class OpenRecoveryMigrationMariaDbTest {
             )?.toInstant()?.toKotlinInstant()
         }
 
+        fun recoveryNotice(name: String): String = connected {
+            createStatement().use { statement ->
+                val sql = "SELECT recovery_notice FROM authentication WHERE id = UNHEX(MD5('$name'))"
+                statement.executeQuery(sql).run {
+                    next()
+                    getString(1)
+                }
+            }
+        }
+
         fun recoveryTimeLeft(name: String): Duration? {
             val databaseTime = requireNotNull(readTimestamp("SELECT NOW(6)")).toInstant().toKotlinInstant()
             return recoveryAllowedUntil(name)?.minus(databaseTime)
@@ -123,7 +133,30 @@ internal class OpenRecoveryMigrationMariaDbTest {
         assertTrue(timeLeft in 7.days - 5.minutes..7.days) { "$timeLeft" }
         assertNull(fixture.recoveryAllowedUntil("demo"))
         assertNull(fixture.recoveryAllowedUntil("telegram"))
+        assertEquals(
+            listOf("WAITING", "NONE", "NONE"),
+            listOf("regular", "demo", "telegram").map { fixture.recoveryNotice(it) },
+        )
     }
+
+    @Test
+    fun `should not open recovery again for someone who already used it when the script runs a second time`() =
+        runIntegrationTest {
+            given()
+            val fixture = SutFixture("recovery_used")
+            fixture.migrateTo(VERSION_BEFORE_RECOVERY)
+            fixture.insertAccount("recovered")
+            fixture.migrateTo(VERSION_WITH_RECOVERY)
+            fixture.execute("UPDATE authentication SET recovery_allowed_until = NULL, recovery_notice = 'DONE'")
+            fixture.execute("DELETE FROM flyway_schema_history WHERE version = '$VERSION_WITH_RECOVERY'")
+
+            whenn()
+            fixture.migrateTo(VERSION_WITH_RECOVERY)
+
+            then()
+            assertNull(fixture.recoveryAllowedUntil("recovered"))
+            assertEquals("DONE", fixture.recoveryNotice("recovered"))
+        }
 
     @Test
     fun `should keep the recovery end when the script runs a second time`() = runIntegrationTest {

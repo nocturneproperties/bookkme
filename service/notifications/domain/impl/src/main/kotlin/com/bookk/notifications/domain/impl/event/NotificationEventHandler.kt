@@ -74,6 +74,9 @@ internal class NotificationEventHandler(
             ) { event: AuthEvent.AccountDeletionCancelled ->
                 sendNotification(event.userId, event.notification)
             }
+            .registerResultReceiver(AuthEvent.AccountRecoveryOpened.TOPIC) { event: AuthEvent.AccountRecoveryOpened ->
+                sendNotification(event.userId, event.notification)
+            }
             .registerResultReceiver(AuthEvent.AccountRecovered.TOPIC) { event: AuthEvent.AccountRecovered ->
                 sendNotification(event.userId, event.notification)
             }

@@ -1,0 +1,45 @@
+- name: Tell people whose account recovery is open to update the app
+  hosts: managers:workers
+  gather_facts: false
+  tasks:
+    - name: Request the notice on the database node
+      when: (swarm_labels | default({})).get('database') == 'true'
+      block:
+        - name: Find the running database container
+          ansible.builtin.command: >-
+            docker ps --quiet --filter status=running
+            --filter label=com.docker.swarm.service.name=monolith_database
+          register: database_container
+          changed_when: false
+          check_mode: false
+          failed_when: database_container.stdout_lines | length != 1
+
+        - name: Count the accounts still waiting for the notice
+          ansible.builtin.command:
+            argv: "{{ mariadb_argv }}"
+            stdin: >-
+              SELECT COUNT(*) FROM authorization.authentication
+              WHERE recovery_notice = 'WAITING' AND recovery_allowed_until IS NOT NULL AND demo_expires_at IS NULL;
+          register: waiting_accounts
+          changed_when: false
+          check_mode: false
+
+        - name: Show how many accounts get the notice
+          ansible.builtin.debug:
+            msg: "Accounts to notify: {{ waiting_accounts.stdout }}"
+
+        - name: Request the notice for them
+          ansible.builtin.command:
+            argv: "{{ mariadb_argv }}"
+            stdin: "{{ lookup('ansible.builtin.file', '../scripts/announce-recovery.sql') }}"
+          when: waiting_accounts.stdout | int > 0
+          changed_when: true
+      vars:
+        mariadb_argv:
+          - docker
+          - exec
+          - --interactive
+          - "{{ database_container.stdout }}"
+          - sh
+          - -c
+          - mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --batch --skip-column-names

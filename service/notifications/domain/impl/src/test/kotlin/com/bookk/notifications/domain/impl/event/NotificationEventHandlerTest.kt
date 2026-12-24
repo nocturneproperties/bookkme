@@ -330,6 +330,23 @@ internal class NotificationEventHandlerTest {
     }
 
     @Test
+    fun `should tell the user to update the app and restore access`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = AuthEvent.AccountRecoveryOpened(Uuid.random(), Instant.parse("2027-01-02T10:30:00Z"))
+        val params = slot<NotificationParameters>()
+        coEvery { fixture.sendNotification.invoke(any(), capture(params)) } returns Result.success(Unit)
+        fixture.start(this)
+
+        whenn()
+        fixture.dispatch(AuthEvent.AccountRecoveryOpened.TOPIC, event)
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification.invoke(event.userId, any()) }
+        assertEquals("account.recovery_opened", params.captured.push(Language.EN).subject?.data?.get("type"))
+    }
+
+    @Test
     fun `should tell the user that access to their account was restored`() = runUnitTest {
         given()
         val fixture = SutFixture()

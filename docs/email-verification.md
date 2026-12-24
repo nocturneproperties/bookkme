@@ -146,13 +146,37 @@ can also be set in NocoDB instead of running the `UPDATE`, through the
 that column of the row. The time is UTC. Clear the field to close recovery.
 
 Version 0.24.0 moved prod's passkeys to another domain, so its migration opened
-recovery for 7 days for every account that had a passkey and isn't a demo.
+recovery for 7 days for every account that had a passkey and isn't a demo, and
+marked those accounts `recovery_notice = 'WAITING'`.
 Close it for everyone with
 `UPDATE authorization.authentication SET recovery_allowed_until = NULL;`.
 
+### Telling people about it
+
+Once the app version with the new passkey domain is in the stores, one command
+tells everyone from that migration who hasn't recovered yet to update the app,
+by email and push, and restarts their 7 days:
+
+- **BookkMe's prod:** `make announce-recovery` in `deployment/ansible`;
+  `make announce-recovery-check` shows how many people it would reach.
+- **Self-hosted, only if your passkey domain changed:** in the folder with your `.env`,
+  `docker compose exec -T database sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"' < <repository>/deployment/ansible/scripts/announce-recovery.sql`.
+
+The command only turns `WAITING` into `REQUESTED`. The job
+`auth-announceAccountRecovery` picks those accounts up, at most 100 every 5
+minutes, and in one transaction per account opens recovery for 7 days from
+then, sets `DONE` and sends `AuthEvent.AccountRecoveryOpened`, so the date in
+the notice is always the real end. It works after the first 7 days ran out too.
+A finished recovery sets `DONE` as well, so nobody is told twice, or told after
+they recovered. Accounts whose recovery is closed are skipped, and an account
+with only a Telegram placeholder address gets no notice, since it can't receive
+the code. A recovery someone is in the middle of when their 7 days restart has
+to be started again.
+
 Diagrams: [start](operations/authorization/start-account-recovery.md),
 [challenge](operations/authorization/get-account-recovery-challenge.md),
-[finish](operations/authorization/finish-account-recovery.md).
+[finish](operations/authorization/finish-account-recovery.md),
+[notice](operations/notifications/on-account-recovery-opened.md).
 
 ## Adding a new use
 
