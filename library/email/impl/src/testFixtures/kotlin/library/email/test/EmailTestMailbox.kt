@@ -22,7 +22,7 @@ class EmailTestMailbox(val timeSource: TestTimeSource = TestTimeSource()) {
     private val delivered = mutableListOf<EmailMessage>()
     var refusesDelivery = false
 
-    private val sender = object : EmailSender {
+    val sender: EmailSender = object : EmailSender {
         override suspend fun send(message: EmailMessage): Result<Unit> {
             if (refusesDelivery) return Result.failure(EmailSendError.Undeliverable())
             delivered += message
