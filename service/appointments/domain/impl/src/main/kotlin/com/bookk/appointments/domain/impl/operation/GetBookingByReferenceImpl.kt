@@ -16,6 +16,7 @@ internal class GetBookingByReferenceImpl(
     private val appointmentDataSource: AppointmentDataSource,
     private val requestDataSource: AppointmentRequestDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
+    private val requestConflicts: RequestConflicts,
     private val transactionManager: TransactionManager,
 ) : GetBookingByReference {
 
@@ -29,7 +30,8 @@ internal class GetBookingByReferenceImpl(
                 request = requestDataSource.getByReference(businessId, reference),
             )
             if (booking.isEmpty()) throw Error.NotFound()
-            booking
+
+            booking.copy(requests = booking.requests.map { requestConflicts.attachTo(it) })
         }
     }
 }

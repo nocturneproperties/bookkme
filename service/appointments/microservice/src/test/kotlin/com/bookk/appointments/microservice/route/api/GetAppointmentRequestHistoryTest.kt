@@ -1,5 +1,6 @@
 package com.bookk.appointments.microservice.route.api
 
+import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentErrorCodes
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestHistoryFilter
@@ -68,6 +69,8 @@ internal class GetAppointmentRequestHistoryTest {
         val userId = Uuid.random()
         val businessId = Uuid.random()
         val requests = listOf(
+            AppointmentRequest.stub(businessId = businessId, employee = EmployeeSnapshot.stub(userId = userId))
+                .copy(conflicts = listOf(Appointment.stub(businessId = businessId))),
             AppointmentRequest.stub(businessId = businessId, employee = EmployeeSnapshot.stub(userId = userId)),
         )
         coEvery { useCase.invoke(userId, businessId, AppointmentRequestHistoryFilter(), 10, "next") } returns

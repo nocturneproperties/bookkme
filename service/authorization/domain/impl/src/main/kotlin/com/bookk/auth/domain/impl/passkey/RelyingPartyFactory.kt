@@ -8,6 +8,7 @@ import com.yubico.webauthn.data.RelyingPartyIdentity
 private val ANDROID_APP_ORIGINS = setOf(
     "android:apk-key-hash:l63z2UoYmCmoJ2V8Z9CfAxPkbhd7IjZvUrihusXdt10",
     "android:apk-key-hash:OCIXBZS_NbVj7Rr8TSctbrMGlxoMyZ0wl6ajVa7Yry4",
+    "android:apk-key-hash:HTLgHlLA8O4NJn2GTjM-IW4r9W5vSktsA1RnKyd8huU",
 )
 
 internal fun createRelyingParty(

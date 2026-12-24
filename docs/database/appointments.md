@@ -32,11 +32,9 @@ totals from the index alone, `appointment_request_created`
 (`business_id, createdAt, employee_id`) the requests created per day, and
 `appointment_request_expired` (`business_id, expired, resolved_at, employee_id`)
 the requests the outdated-requests job cancelled per day.
-`GET /api/appointments/request/conflicts/{businessId}` pages a business's
-upcoming pending requests by start through the covering index
-`appointment_request_pending` (`business_id, status, date_start, employee_id,
-date_end`), keeping those with a scheduled appointment of the same employee
-within the booking gap (`employee_id, date_end`).
+The staff request routes return each pending request with the scheduled
+appointments of the same employee within the booking gap, read for the whole
+page in one query (`employee_id, date_end`).
 `GET /api/appointments/analytics/{businessId}/visits` reads every client's
 completed and no-show visits and the clients with an upcoming scheduled
 appointment through the covering index `appointment_analytics_visits`
@@ -199,7 +197,7 @@ erDiagram
         timestamp date_end "indexed; requests ended more than 60 days ago are deleted by appointments-deleteExpiredRequests"
         bytes note_encrypted "nullable; under the client_id key, set whenever client_name_encrypted is"
         timestamp client_details_updated_at "nullable; business's details_updated_at of the client name, phone and email this row holds; only newer ClientUpdated or ClientLinked details replace them"
-        enum status "PENDING 0, APPROVED 1, DECLINED 2, CANCELLED 3; stored as an integer; in appointment_request_pending after business_id, before date_start, employee_id, date_end (booking conflicts)"
+        enum status "PENDING 0, APPROVED 1, DECLINED 2, CANCELLED 3; stored as an integer"
         string decline_reason
         timestamp resolved_at "nullable; set when status leaves PENDING (approved, declined, withdrawn or outdated); rows before 0.23.0 backfilled from updatedAt"
         boolean expired "true only when appointments-deleteOutdatedRequests cancelled the request because its slot passed unanswered; withdrawn ones stay false; rows before 0.23.0 backfilled as cancelled with resolved_at after date_end"

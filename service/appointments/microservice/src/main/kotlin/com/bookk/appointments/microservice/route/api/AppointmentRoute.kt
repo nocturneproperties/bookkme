@@ -187,7 +187,7 @@ fun Routing.appointment() {
          * Get booking by reference
          *
          * Summary: Get booking by reference
-         * Description: Find the business's booking with a seven-digit reference (1000000 to 9999999), as the client or the business quotes it on the phone or in a dispute. Every appointment and request gets a reference unique within its business when it is booked, and an appointment approved from a request keeps the request's reference. In any status, appointments holds the appointment with the reference and requests the request with it, each list empty or with one item; both have one when the appointment was approved from that request. Needs the appointments view grant for the business
+         * Description: Find the business's booking with a seven-digit reference (1000000 to 9999999), as the client or the business quotes it on the phone or in a dispute. Every appointment and request gets a reference unique within its business when it is booked, and an appointment approved from a request keeps the request's reference. In any status, appointments holds the appointment with the reference and requests the request with it, each list empty or with one item; both have one when the appointment was approved from that request. A pending request's conflicts lists the scheduled appointments blocking its approval, as in the request history. Needs the appointments view grant for the business
          * Tag: appointment
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.appointments.domain.api.entity.BookingByReference] The appointment and the request with this reference

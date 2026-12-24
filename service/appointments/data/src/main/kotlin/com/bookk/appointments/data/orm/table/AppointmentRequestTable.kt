@@ -34,7 +34,6 @@ object AppointmentRequestTable : BaseUUIDTable("appointment_request") {
         index("appointment_request_initiator_user_id_date_start", false, initiatorUserId, dateStart)
         index("appointment_request_created", false, businessId, createdAt, employeeId)
         index("appointment_request_expired", false, businessId, expired, resolvedAt, employeeId)
-        index("appointment_request_pending", false, businessId, status, dateStart, employeeId, dateEnd)
         index("appointment_request_business_reference", true, businessId, reference)
     }
 }

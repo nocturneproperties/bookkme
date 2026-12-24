@@ -29,7 +29,9 @@ between them:
    then `settings.requireBookable` with the employee's schedule when it was resolved, and
    `EmployeeBookings.requireFree` when the employee, start or end changes. The business snapshot is read
    (a missing business answers 404), then the request is written with `AppointmentRequestDataSource.update`,
-   which replaces its services and clears `employee_removed_at` when the employee changes.
+   which replaces its services and clears `employee_removed_at` when the employee changes. The answer's
+   `conflicts` lists the scheduled appointments still blocking the request (`RequestConflicts.attachTo`), which an
+   edit that keeps its employee and time can leave.
 
 Events, in the booking transaction:
 
@@ -112,8 +114,9 @@ flowchart TD
     Created --> ClientActor
     Moved -- No --> ClientActor{"client is the caller, or date, employee and services - ids counted, order ignored - all unchanged?"}
     ClientActor -- No --> Updated[eventProducer.send AppointmentEvent.RequestUpdated clientUserId requestId businessId from to timeZone businessName serviceNames previousFrom servicesChanged employeeChanged]
-    ClientActor -- Yes --> R200
-    Updated --> R200([200 Edited request])
+    ClientActor -- Yes --> Conflicts
+    Updated --> Conflicts[RequestConflicts.attachTo - AppointmentDataSource.getBlocking, break included]
+    Conflicts --> R200([200 Edited request with conflicts])
 ```
 
 **Consumed by:** `AppointmentEvent.ClientVisitBooked` → [business](../business/on-client-visit-booked.md),

@@ -30,11 +30,15 @@ internal class GetBookingByReferenceImplTest {
         val appointmentDataSource = mockk<AppointmentDataSource>()
         val requestDataSource = mockk<AppointmentRequestDataSource>()
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
+        val requestConflicts = mockk<RequestConflicts> {
+            coEvery { attachTo(any<AppointmentRequest>()) } answers { firstArg() }
+        }
         val transactionManager = mockk<TransactionManager>()
         val sut = GetBookingByReferenceImpl(
             appointmentDataSource,
             requestDataSource,
             appointmentPermissionDataSource,
+            requestConflicts,
             transactionManager,
         )
     }
@@ -106,6 +110,30 @@ internal class GetBookingByReferenceImplTest {
 
         then()
         assertEquals(BookingByReference(emptyList(), listOf(request)), result.getOrThrow())
+    }
+
+    @Test
+    fun `should return the request with the appointments blocking it`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val reference = 4_829_137
+        val request = AppointmentRequest.stub(businessId = businessId, reference = reference)
+        val blocked = request.copy(conflicts = listOf(Appointment.stub(businessId = businessId)))
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { appointmentPermissionDataSource.getPermission(userId, businessId) } returns VIEW
+            coEvery { appointmentDataSource.getByReference(businessId, reference) } returns null
+            coEvery { requestDataSource.getByReference(businessId, reference) } returns request
+            coEvery { requestConflicts.attachTo(request) } returns blocked
+        }
+
+        whenn()
+        val result = fixture.sut(userId, businessId, reference)
+
+        then()
+        assertEquals(BookingByReference(emptyList(), listOf(blocked)), result.getOrThrow())
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.bookk.appointments.microservice.route.api
 
+import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.operation.GetAppointmentRequest
 import com.bookk.appointments.microservice.route.AppointmentsRouting.Api
@@ -73,6 +74,22 @@ internal class GetAppointmentRequestTest {
         then()
         assertEquals(HttpStatusCode.OK, response.status)
         assertEquals(request, response.body<AppointmentRequest>())
+    }
+
+    @Test
+    fun `should return the appointments blocking the request`() = routeTest {
+        given()
+        val useCase: GetAppointmentRequest = mockk()
+        val userId = Uuid.random()
+        val request = AppointmentRequest.stub().copy(conflicts = listOf(Appointment.stub(), Appointment.stub()))
+        coEvery { useCase.invoke(userId, request.id) } returns Result.success(request)
+        signedInAs(userId, useCase)
+
+        whenn()
+        val response = createTestClient().get(Api.Appointment.RequestId(id = request.id))
+
+        then()
+        assertEquals(request.conflicts, response.body<AppointmentRequest>().conflicts)
     }
 
     @Test

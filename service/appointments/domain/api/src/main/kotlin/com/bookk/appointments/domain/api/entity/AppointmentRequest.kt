@@ -25,6 +25,7 @@ data class AppointmentRequest(
     @ProtoNumber(13) val resolvedAt: Instant?,
     @ProtoNumber(14) val editedAt: Instant?,
     @ProtoNumber(15) val reference: Int = 0,
+    @ProtoNumber(16) val conflicts: List<Appointment> = emptyList(),
 ) : AppointmentRepresentation {
 
     @Transient
@@ -50,6 +51,10 @@ data class AppointmentRequest(
     fun bookingDiffersFrom(other: AppointmentRequest): Boolean {
         val movesEmployee = employee.id != other.employee.id
         return movesEmployee || date != other.date || servicesDifferFrom(other)
+    }
+
+    fun isAwaitingAnswer(now: Instant): Boolean {
+        return status == AppointmentRequestStatus.PENDING && dateEnd > now
     }
 
     fun isBlockedBy(appointment: Appointment, gap: Duration): Boolean {

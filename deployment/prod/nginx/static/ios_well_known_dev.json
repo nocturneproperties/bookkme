@@ -18,7 +18,8 @@
   },
   "webcredentials": {
     "apps": [
-      "HP9WP2QQG8.me.bookk.ios.dev"
+      "HP9WP2QQG8.me.bookk.ios.dev",
+      "HP9WP2QQG8.me.bookk.ios.stage"
     ]
   }
 }

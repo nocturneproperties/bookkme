@@ -1,5 +1,6 @@
 package com.bookk.appointments.domain.impl.operation
 
+import com.bookk.appointments.domain.api.entity.Appointment
 import com.bookk.appointments.domain.api.entity.AppointmentRequest
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatus
 import com.bookk.appointments.domain.api.entity.AppointmentRequestStatusError
@@ -64,6 +65,9 @@ internal class UpdateAppointmentRequestImplTest {
         val settingsDataSource = mockk<AppointmentSettingsDataSource>()
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
         val subscriptionDataSource = mockk<AppointmentSubscriptionDataSource>()
+        val requestConflicts = mockk<RequestConflicts> {
+            coEvery { attachTo(any<AppointmentRequest>()) } answers { firstArg() }
+        }
         val businessClient = mockk<BusinessClient>()
         val transactionManager = mockk<TransactionManager>()
         val eventProducer = mockk<StandardEventProducer>()
@@ -77,6 +81,7 @@ internal class UpdateAppointmentRequestImplTest {
             settingsDataSource,
             appointmentPermissionDataSource,
             subscriptionDataSource,
+            requestConflicts,
             businessClient,
             transactionManager,
             eventProducer,
@@ -162,6 +167,26 @@ internal class UpdateAppointmentRequestImplTest {
         assertEquals(stored.services, edited.services)
         assertEquals(AppointmentRequestStatus.PENDING, edited.status)
         coVerify(exactly = 1) { fixture.requestDataSource.update(edited) }
+    }
+
+    @Test
+    fun `should return the edited request with the appointments still blocking it`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = pending()
+        val blocking = Appointment.stub(businessId = stored.businessId)
+        with(fixture) {
+            givenValidUpdate(userId, stored)
+            coEvery { requestConflicts.attachTo(stored) } returns stored.copy(conflicts = listOf(blocking))
+        }
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored, date = stored.date))
+
+        then()
+        assertEquals(listOf(blocking), result.getOrThrow().conflicts)
+        coVerify(exactly = 1) { fixture.requestDataSource.update(stored) }
     }
 
     @Test

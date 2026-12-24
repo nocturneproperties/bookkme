@@ -17,6 +17,7 @@ internal class GetAppointmentRequestHistoryImpl(
     private val requestDataSource: AppointmentRequestDataSource,
     private val appointmentPermissionDataSource: AppointmentPermissionDataSource,
     private val settingsDataSource: AppointmentSettingsDataSource,
+    private val requestConflicts: RequestConflicts,
     private val transactionManager: TransactionManager,
 ) : GetAppointmentRequestHistory {
     override suspend fun invoke(
@@ -28,10 +29,14 @@ internal class GetAppointmentRequestHistoryImpl(
     ): Result<AppointmentRequestPage> {
         val page = PageRequest.of(limit, cursor).getOrElse { return Result.failure(it) }
         if (!filter.dates.isValid) return Result.failure(HistoryFilterError.DateRangeInvalid())
+
         return transactionManager.transaction {
             appointmentPermissionDataSource.getPermission(userId, businessId).assert(PermissionAction.VIEW)
+
             val starts = settingsDataSource.startBounds(businessId, filter.dates)
-            AppointmentRequestPage.of(requestDataSource.getHistoryPage(businessId, filter, starts, page))
+            val found = requestDataSource.getHistoryPage(businessId, filter, starts, page)
+            val requests = requestConflicts.attachTo(businessId, found.items)
+            AppointmentRequestPage(data = requests, nextCursor = found.nextCursor)
         }
     }
 }
