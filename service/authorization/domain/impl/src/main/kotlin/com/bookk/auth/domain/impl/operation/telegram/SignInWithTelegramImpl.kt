@@ -12,6 +12,7 @@ import com.bookk.auth.domain.api.token.operation.GenerateAuthToken.Source
 import com.bookk.auth.domain.datasource.AccountDataSource
 import com.bookk.auth.domain.datasource.DeviceDataSource
 import com.bookk.auth.domain.datasource.TelegramIdentityDataSource
+import com.bookk.auth.domain.impl.operation.DeviceSignIn
 import com.bookk.auth.domain.impl.telegram.TelegramInitDataVerifier
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
@@ -35,6 +36,7 @@ internal class SignInWithTelegramImpl(
     private val accountDataSource: AccountDataSource,
     private val deviceDataSource: DeviceDataSource,
     private val userClient: UserClient,
+    private val deviceSignIn: DeviceSignIn,
     private val generateAuthToken: GenerateAuthToken,
     private val eventProducer: StandardEventProducer,
     private val transactionManager: TransactionManager,
@@ -63,19 +65,7 @@ internal class SignInWithTelegramImpl(
         deviceInfo: DeviceInfo,
         language: Language,
     ): AuthTokens = transactionManager.transactionOrThrow {
-        val newDeviceId = deviceDataSource.insertDevice(
-            authId = account.id,
-            uuid = deviceInfo.deviceUUID,
-            name = deviceInfo.deviceName,
-            language = language,
-        )
-        if (newDeviceId != null) {
-            eventProducer.send(AuthEvent.DeviceCreated(account.id, account.userId, deviceInfo.deviceUUID, language))
-        } else {
-            deviceDataSource.updateLanguage(account.id, deviceInfo.deviceUUID, language)
-            eventProducer.send(AuthEvent.DeviceLanguageUpdated(deviceInfo.deviceUUID, language, authId = account.id))
-        }
-        generateAuthToken(Source.InitialAuthentication(account.id, deviceInfo.deviceUUID)).getOrThrow()
+        deviceSignIn.signIn(account, deviceInfo.deviceUUID, deviceInfo.deviceName, language)
     }
 
     private suspend fun storeUsername(account: Authentication, telegramUser: TelegramUser) {

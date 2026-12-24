@@ -9,6 +9,7 @@ import com.bookk.auth.domain.api.token.operation.GenerateAuthToken
 import com.bookk.auth.domain.datasource.AccountDataSource
 import com.bookk.auth.domain.datasource.DeviceDataSource
 import com.bookk.auth.domain.datasource.TelegramIdentityDataSource
+import com.bookk.auth.domain.impl.operation.DeviceSignIn
 import com.bookk.auth.domain.impl.telegram.TelegramInitDataVerifier
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -53,6 +54,7 @@ internal class SignInWithTelegramImplTest {
             accountDataSource,
             deviceDataSource,
             userClient,
+            DeviceSignIn(deviceDataSource, generateAuthToken, eventProducer),
             generateAuthToken,
             eventProducer,
             transactionManager,

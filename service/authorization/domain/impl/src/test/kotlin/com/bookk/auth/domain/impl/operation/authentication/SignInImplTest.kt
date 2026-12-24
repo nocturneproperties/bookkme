@@ -7,6 +7,7 @@ import com.bookk.auth.domain.api.identification.entity.PasskeyCredential
 import com.bookk.auth.domain.api.token.entity.AuthTokens
 import com.bookk.auth.domain.api.token.operation.GenerateAuthToken
 import com.bookk.auth.domain.datasource.DeviceDataSource
+import com.bookk.auth.domain.impl.operation.DeviceSignIn
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
@@ -33,7 +34,8 @@ internal class SignInImplTest {
         val deviceDataSource = mockk<DeviceDataSource>(relaxed = true)
         val transactionManager = mockk<TransactionManager>()
         val producer = mockk<StandardEventProducer>(relaxed = true)
-        val sut = SignInImpl(finishAssertion, generateAuthToken, deviceDataSource, transactionManager, producer)
+        val deviceSignIn = DeviceSignIn(deviceDataSource, generateAuthToken, producer)
+        val sut = SignInImpl(finishAssertion, deviceSignIn, transactionManager)
     }
 
     private fun makeRequest(deviceId: Uuid = Uuid.random()): VerifySignInRequest = VerifySignInRequest(

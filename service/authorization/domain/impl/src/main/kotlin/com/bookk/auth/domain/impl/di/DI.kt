@@ -39,6 +39,7 @@ import com.bookk.auth.domain.impl.event.AuthEventHandler
 import com.bookk.auth.domain.impl.operation.AccountEraser
 import com.bookk.auth.domain.impl.operation.CancelAccountDeletionImpl
 import com.bookk.auth.domain.impl.operation.DeleteAccountImpl
+import com.bookk.auth.domain.impl.operation.DeviceSignIn
 import com.bookk.auth.domain.impl.operation.DeviceSignOut
 import com.bookk.auth.domain.impl.operation.GetAccountDeletionImpl
 import com.bookk.auth.domain.impl.operation.HandleScheduledAccountDeletionsImpl
@@ -100,6 +101,7 @@ fun authDomainModule(environment: (String) -> String? = System::getenv) = module
         scopedOf(::SignOutImpl) bind SignOut::class
         scopedOf(::AccountEraser)
         scopedOf(::DeviceSignOut)
+        scopedOf(::DeviceSignIn)
         scopedOf(::HandleDormantAccountsImpl) bind HandleDormantAccounts::class
         scopedOf(::DeleteAccountImpl) bind DeleteAccount::class
         scopedOf(::GetAccountDeletionImpl) bind GetAccountDeletion::class
