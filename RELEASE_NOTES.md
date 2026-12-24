@@ -115,6 +115,7 @@ Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointment
 - Deploy with `make infra tags=nginx,vpn,monitoring` and then `make deploy v=0.24.0`: nginx moves the API and the `/.well-known/` files, dnsmasq resolves `app.bookkme.app`, and the app takes `bookkme.com` as its domain. Access tokens issued for `bookkme.app` are refused once, and clients refresh.
 - Release an app version with the recovery screens (bookkme-client#314) right after this server, within the 7 days; later, support opens recovery person by person, and people whose mailbox is lost still need support.
 - During those 7 days anyone who can read an account's mailbox can recover it without support; if you self-host and kept your domain, close it after the deploy with `UPDATE authorization.authentication SET recovery_allowed_until = NULL;`.
+- nginx limits the three recovery routes like the other email code routes; the `make infra tags=nginx` run above applies it, and self-hosted servers should copy the new `deployment/selfhost/nginx.conf`.
 - If Google Play re-signs the Android app (Play App Signing), add Play's certificate to `android_well_known.json` and `RelyingPartyFactory.kt` before publishing there, or passkeys fail in the Play version.
 
 ## 0.23.0
