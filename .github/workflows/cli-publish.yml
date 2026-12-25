@@ -1,4 +1,4 @@
-name: Publish the CLI
+name: CLI
 permissions:
   contents: read
 
@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - develop
+      - main
     paths:
       - 'cli/**'
       - '.github/workflows/cli-publish.yml'
@@ -18,12 +19,8 @@ jobs:
     name: Build for ${{ matrix.platform }}
     strategy:
       matrix:
-        include:
-          - platform: macos-arm64
-            runner: macos-15
-          - platform: linux-x64
-            runner: ubuntu-24.04
-    runs-on: ${{ matrix.runner }}
+        platform: ${{ fromJSON(github.base_ref == 'develop' && '["linux-x64"]' || '["linux-x64", "macos-arm64"]') }}
+    runs-on: ${{ matrix.platform == 'macos-arm64' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -62,18 +59,22 @@ jobs:
         with:
           cache-read-only: true
 
-      - name: Test and build the binary
+      - name: Test the code and build the binary
         run: ./gradlew :cli:test :cli:nativeCompile -Pcli.release=${{ github.ref_type == 'tag' }}
 
       - name: Try the binary
+        if: github.base_ref != 'develop'
         shell: bash
         run: |
           python="$(command -v python3)"
           env -i HOME="$HOME" PATH=/usr/bin:/bin "$python" cli/smoke-test/smoke-test.py cli/build/native/nativeCompile/bookkme
-          mkdir release
-          cp cli/build/native/nativeCompile/bookkme "release/bookkme-${{ matrix.platform }}"
 
-      - name: Upload the binary
+      - name: Name the binary after its platform
+        if: github.ref_type == 'tag'
+        run: mkdir release && cp cli/build/native/nativeCompile/bookkme "release/bookkme-${{ matrix.platform }}"
+
+      - name: Hand the binary to the release job
+        if: github.ref_type == 'tag'
         uses: actions/upload-artifact@v7
         with:
           name: bookkme-${{ matrix.platform }}

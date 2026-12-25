@@ -79,7 +79,7 @@ A change to nginx, an alert, a playbook or anything else in `deployment/prod`, `
 
 1. Raise `version` in `cli/build.gradle.kts` and describe the change in `cli/RELEASE_NOTES.md`, in the same pull request as the change.
 2. After the merge, push the tag `bookkme-cli/<version>`.
-3. The `Publish the CLI` workflow tests, builds and publishes it within a few minutes. It refuses a tag that differs from the version or has no release notes, and it never connects to production.
+3. The `CLI` workflow tests, builds and publishes it within a few minutes. It refuses a tag that differs from the version or has no release notes, and it never connects to production.
 4. Run the install script again.
 
 To try a change before releasing it, build it from a checkout with [GraalVM](https://www.graalvm.org) 25 in `GRAALVM_HOME`. Such a build only works in check mode:
