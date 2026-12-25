@@ -1,0 +1,10 @@
+- name: Prove that the embedded playbook runs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Would create a file that check mode never creates
+      ansible.builtin.copy:
+        content: "written by the playbook\n"
+        dest: "{{ playbook_dir }}/created-by-playbook.txt"
+        mode: "0600"

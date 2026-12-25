@@ -101,3 +101,6 @@ include(":service:notifications:client")
 
 // Debug, runs only in dev
 include(":service:debug:microservice")
+
+// Operator command-line tool, released on its own
+include(":cli")
