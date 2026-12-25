@@ -1,5 +1,7 @@
 package com.bookk.cli.command
 
+import com.bookk.cli.command.deploy.DeployFrontend
+import com.bookk.cli.command.deploy.DeployServer
 import com.bookk.cli.command.infra.InfraApply
 import com.bookk.cli.command.infra.InfraBootstrap
 import com.bookk.cli.command.infra.InfraCheck
@@ -13,9 +15,22 @@ import com.github.ajalt.clikt.core.subcommands
 internal fun commandsOf(environment: Environment, operations: Operations): CoreCliktCommand {
     val root = CommandGroup(name = "bookkme ${environment.word}", summary = "Commands for ${environment.title}")
     return when (environment) {
-        Environment.PROD -> root.subcommands(infra(operations), vault(operations))
+        Environment.PROD -> root.subcommands(
+            deploy(operations),
+            infra(operations),
+            vault(operations),
+        )
+
         Environment.DEV -> root
     }
+}
+
+private fun deploy(operations: Operations): CoreCliktCommand {
+    return CommandGroup(name = "deploy", summary = "The versions production runs").subcommands(
+        DeployServer(operations.playbooks, operations.serverReleases),
+        DeployFrontend(name = "site", title = "website", operations.playbooks),
+        DeployFrontend(name = "webapp", title = "web app", operations.playbooks),
+    )
 }
 
 private fun infra(operations: Operations): CoreCliktCommand {

@@ -4,6 +4,7 @@ import com.bookk.cli.CommandRefused
 import com.bookk.cli.ansible.Playbook
 import com.bookk.cli.ansible.Playbooks
 import com.bookk.cli.release.CliBuild
+import com.bookk.cli.server.ServerReleases
 import com.bookk.cli.system.FakeConsole
 import com.bookk.cli.vault.Vault
 import com.bookk.core.test.given
@@ -25,10 +26,11 @@ internal class BookkmeCliTest {
         val console = FakeConsole(answers)
         val playbooks = mockk<Playbooks>()
         val vault = mockk<Vault>()
+        val serverReleases = mockk<ServerReleases>()
         val sut = BookkmeCli(
             build = CliBuild(version = "1.2.3", isRelease = isRelease),
             console = console,
-            operations = Operations(playbooks, vault),
+            operations = Operations(playbooks, vault, serverReleases),
         )
 
         fun verifyNothingRan() {
@@ -254,6 +256,105 @@ internal class BookkmeCliTest {
             fixture.playbooks.apply(playbook, match { "PRODUCTION" in it }, hasPreview = false)
         }
         verify(exactly = 1) { fixture.playbooks.check(playbook) }
+    }
+
+    @Test
+    fun `should deploy each app with its own playbook`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.playbooks.apply(any(), any()) } returns 0
+        every { fixture.serverReleases.requireSupported("0.25.0") } returns Unit
+        val playbooks = mapOf("server" to "deploy.yml", "site" to "deploy-site.yml", "webapp" to "deploy-webapp.yml")
+
+        whenn()
+        val exitCodes = playbooks.keys.map { fixture.sut.run(listOf("prod", "deploy", it, "0.25.0")) }
+
+        then()
+        assertEquals(listOf(0, 0, 0), exitCodes)
+        playbooks.values.forEach { file ->
+            verify(exactly = 1) {
+                fixture.playbooks.apply(
+                    Playbook(file, variables = mapOf("version" to "0.25.0")),
+                    match { "0.25.0" in it && "PRODUCTION" in it },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `should create a stack or stop the old server first only when asked`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val variables = mapOf("version" to "0.25.0", "allow_new_stacks" to "true")
+        every { fixture.playbooks.apply(any(), any()) } returns 0
+        every { fixture.serverReleases.requireSupported("0.25.0") } returns Unit
+
+        whenn()
+        fixture.sut.run(listOf("prod", "deploy", "server", "0.25.0", "--first", "--stop-first"))
+        fixture.sut.run(listOf("prod", "deploy", "site", "0.25.0", "--first"))
+        val refused = fixture.sut.run(listOf("prod", "deploy", "site", "0.25.0", "--stop-first"))
+
+        then()
+        verify(exactly = 1) {
+            fixture.playbooks.apply(
+                Playbook("deploy.yml", variables = variables + ("stop_first" to "true")),
+                match { "stopping the old one first" in it },
+            )
+        }
+        verify(exactly = 1) {
+            fixture.playbooks.apply(Playbook("deploy-site.yml", variables = variables), any())
+        }
+        assertFalse(refused == 0)
+    }
+
+    @Test
+    fun `should only check a deploy with --check`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.playbooks.check(any()) } returns 2
+        every { fixture.serverReleases.requireSupported("0.25.0") } returns Unit
+
+        whenn()
+        val exitCodes = listOf("server", "site", "webapp").map { app ->
+            fixture.sut.run(listOf("prod", "deploy", app, "0.25.0", "--check"))
+        }
+
+        then()
+        assertEquals(listOf(2, 2, 2), exitCodes)
+        verify(exactly = 3) { fixture.playbooks.check(match { it.variables == mapOf("version" to "0.25.0") }) }
+        verify(exactly = 0) { fixture.playbooks.apply(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should not deploy or check a server version that needs a newer bookkme`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.serverReleases.requireSupported("0.30.0") } throws CommandRefused("needs bookkme 1.3.0")
+
+        whenn()
+        val deployed = fixture.sut.run(listOf("prod", "deploy", "server", "0.30.0"))
+        val checked = fixture.sut.run(listOf("prod", "deploy", "server", "0.30.0", "--check"))
+
+        then()
+        assertEquals(listOf(1, 1), listOf(deployed, checked))
+        fixture.verifyNothingRan()
+    }
+
+    @Test
+    fun `should refuse a missing or malformed version`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val versions = listOf(emptyList(), listOf(""), listOf("1.0.0 stop_first=true"), listOf("../main"))
+
+        whenn()
+        val exitCodes = listOf("server", "site", "webapp").flatMap { app ->
+            versions.map { fixture.sut.run(listOf("prod", "deploy", app) + it) }
+        }
+
+        then()
+        assertTrue(exitCodes.none { it == 0 })
+        fixture.verifyNothingRan()
+        verify(exactly = 0) { fixture.serverReleases.requireSupported(any()) }
     }
 
     @Test
