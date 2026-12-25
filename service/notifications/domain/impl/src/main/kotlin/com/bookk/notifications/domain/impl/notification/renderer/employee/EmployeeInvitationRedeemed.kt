@@ -12,7 +12,6 @@ import com.bookk.notifications.domain.impl.notification.renderer.EMPLOYEE_PUSH_K
 import com.bookk.notifications.domain.impl.notification.renderer.message
 import com.bookk.notifications.domain.impl.notification.renderer.pushSubject
 import com.bookk.server.business.client.api.event.BusinessEvent
-import kotlin.uuid.Uuid
 
 private const val KEY_PREFIX = "employee.invitation_redeemed"
 
@@ -23,7 +22,7 @@ internal val BusinessEvent.EmployeeInvitationRedeemed.notification: Notification
             PushNotification(
                 title = message(language, "$KEY_PREFIX.push.title"),
                 body = message(language, "$KEY_PREFIX.push.body", employeeName, businessName),
-                subject = employeeId?.let { employeePushSubject(it) },
+                subject = employeePushSubject(),
             )
         },
         email = { language ->
@@ -37,7 +36,7 @@ internal val BusinessEvent.EmployeeInvitationRedeemed.notification: Notification
         },
     )
 
-private fun BusinessEvent.EmployeeInvitationRedeemed.employeePushSubject(employeeId: Uuid): PushSubject {
+private fun BusinessEvent.EmployeeInvitationRedeemed.employeePushSubject(): PushSubject {
     return pushSubject(
         key = "$EMPLOYEE_PUSH_KEY_PREFIX$employeeId",
         type = KEY_PREFIX,

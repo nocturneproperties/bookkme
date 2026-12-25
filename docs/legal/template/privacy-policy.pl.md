@@ -45,7 +45,7 @@ Przetwarzamy dane osobowe zgodnie z {{DATA_PROTECTION_LAW}}, w tym RODO, gdy ma 
 
 ## <a id="section-2"></a>2. Jakie dane zbieramy
 
-**Konto.** Twoje imię i nazwisko (przechowujemy je w dwóch osobnych polach), adres e-mail (potwierdzony jednorazowym kodem przed utworzeniem konta) oraz numer telefonu, jeśli go dodasz.[ Z logowaniem przez Telegram: Konto utworzone przez Telegram otrzymuje zamiast tego zastępczy adres e-mail, na który nigdy nie wysyłamy wiadomości, dopóki nie zmienisz go na prawdziwy.]
+**Konto.** Twoje imię i nazwisko (przechowujemy je w dwóch osobnych polach), adres e-mail (potwierdzony jednorazowym kodem przed utworzeniem konta) oraz numer telefonu, jeśli go dodasz.[ Z logowaniem przez Telegram: Konto utworzone przez Telegram otrzymuje zamiast tego zastępczy adres e-mail, na który nigdy nie wysyłamy wiadomości, dopóki nie zmienisz go na prawdziwy.][ Z kontami demo: Aby uruchomić konto demo, nie podajesz imienia ani adresu e-mail: dopóki nie zmienisz go w pełne konto, nosi ono nazwę „Demo” i ma zastępczy adres e-mail, na który nigdy nie wysyłamy wiadomości.]
 
 **Logowanie.** Korzystamy z kluczy dostępu (passkeys) zamiast haseł[; możesz też logować się przez naszą miniaplikację w Telegramie]. Przechowujemy klucz publiczny i identyfikator klucza dostępu, ale nigdy odcisku palca, obrazu twarzy ani kodu PIN urządzenia — pozostają one na urządzeniu. Dla każdego urządzenia, na którym się logujesz, przechowujemy identyfikator tworzony przez aplikację podczas instalacji, nazwę urządzenia podawaną przez system (zwykle model), tokeny logowania i czas ostatniego logowania. Zapisujemy datę ostatniej aktywności, aby usuwać nieużywane konta ([punkt 7](#section-7)).
 
@@ -57,7 +57,7 @@ Przetwarzamy dane osobowe zgodnie z {{DATA_PROTECTION_LAW}}, w tym RODO, gdy ma 
 
 **Wsparcie.** Gdy piszesz do nas e-mailem, otrzymujemy Twój adres, treść wiadomości i dołączone pliki, na przykład dzienniki użytkowania.
 
-**Twój rekord klienta i wizyty.** Twoje imię i nazwisko, telefon i e-mail, wizyty i prośby o rezerwację (usługi, pracownik, termin, cena, status, notatka, powody anulowania i odrzucenia, informacje o zakończeniu oraz zmiany ceny z uzasadnieniami), a także opisy dodane do rekordu klienta przez pracowników oraz liczba Twoich wizyt u nas i nieobecności na wizytach. Pracownicy mogą też dodać Twoją nazwę użytkownika Telegrama do rekordu klienta, aby się z Tobą kontaktować; gdy zarezerwujesz wizytę z własnego konta, zastąpi ją nazwa użytkownika z Twojego profilu albo zostanie usunięta, jeśli profil jej nie ma. Po zmianie imienia i nazwiska, telefonu lub e-maila w profilu aktualizujemy rekord klienta i profil pracownika; jeśli mamy inny rekord z nowym potwierdzonym e-mailem, scalamy go z Twoim.
+**Twój rekord klienta i wizyty.** Twoje imię i nazwisko, telefon i e-mail, wizyty i prośby o rezerwację (usługi, pracownik, termin, cena, status, notatka, powody anulowania i odrzucenia, informacje o zakończeniu oraz zmiany ceny z uzasadnieniami), a także opisy dodane do rekordu klienta przez pracowników liczba Twoich wizyt u nas i nieobecności na wizytach oraz informacja, czy i od kiedy nie przyjmujemy od Ciebie rezerwacji online. Pracownicy mogą też dodać Twoją nazwę użytkownika Telegrama do rekordu klienta, aby się z Tobą kontaktować; gdy zarezerwujesz wizytę z własnego konta, zastąpi ją nazwa użytkownika z Twojego profilu albo zostanie usunięta, jeśli profil jej nie ma. Po zmianie imienia i nazwiska, telefonu lub e-maila w profilu aktualizujemy rekord klienta i profil pracownika; jeśli mamy inny rekord z nowym potwierdzonym e-mailem, scalamy go z Twoim.
 
 **Źródła.** Otrzymujemy informacje od Ciebie, pracowników tworzących rekordy klientów lub pracowników, osoby rezerwującej wizytę dla Ciebie oraz z wybranych kontaktów urządzenia zgodnie z prawem importowanych przez pracowników. Osobom bez konta przekazujemy informacje o prywatności przez {{INDIRECT_NOTICE_METHOD}}, w terminach wymaganych prawem.
 
@@ -69,11 +69,11 @@ Przetwarzamy dane osobowe zgodnie z {{DATA_PROTECTION_LAW}}, w tym RODO, gdy ma 
 
 [Jeśli Twoja wersja aplikacji zawiera Firebase Crashlytics, jak klient BookkMe: **Raporty o awariach.** Gdy aplikacja ulegnie awarii, wysyła do Firebase Crashlytics dane techniczne błędu i urządzenia (model, wersję systemu i aplikacji, identyfikator instalacji i czas awarii), abyśmy mogli naprawić problem. Nie dołączamy celowo identyfikatora konta, imienia i nazwiska, e-maila ani dokumentacji firmy lub klientów. Ślady awarii mogą zawierać komunikaty wyjątków, więc nie gwarantujemy anonimowości raportów. Raporty o awariach są domyślnie wyłączone i są wysyłane tylko wtedy, gdy włączysz je w Ustawienia → Konto → Prywatność. W każdej chwili możesz je tam wyłączyć, co usuwa również raporty jeszcze niewysłane.]
 
-**Na urządzeniu.** Aplikacja przechowuje na urządzeniu kopię wyświetlanych danych, aby szybciej się otwierać. Kopia jest usuwana po wylogowaniu.[ Z Telegramem: W naszej miniaplikacji w Telegramie kopia, tokeny logowania i wybrany język są przechowywane w pamięci, którą wbudowana przeglądarka Telegrama udostępnia naszej aplikacji internetowej; nie ma tam wylogowania, więc pozostają tam, dopóki nie wyczyścisz danych tej przeglądarki w Telegramie.] Jeśli włączysz odblokowanie biometryczne, weryfikacja odbywa się na urządzeniu i nie otrzymujemy jej danych.
+**Na urządzeniu.** Aplikacja przechowuje na urządzeniu kopię wyświetlanych danych, aby szybciej się otwierać. Kopia jest usuwana po wylogowaniu.[ Z Telegramem: W naszej miniaplikacji w Telegramie kopia i wybrany język są przechowywane w pamięci, którą wbudowana przeglądarka Telegrama udostępnia naszej aplikacji internetowej; nie ma tam wylogowania, więc pozostają tam, dopóki nie wyczyścisz danych tej przeglądarki w Telegramie. Tokeny logowania są tam przechowywane tylko w pamięci operacyjnej, gdy miniaplikacja jest otwarta, a przy każdym jej otwarciu logowanie przez Telegram odbywa się ponownie.] Jeśli włączysz odblokowanie biometryczne, weryfikacja odbywa się na urządzeniu i nie otrzymujemy jej danych.
 
 **Dane techniczne.** Twój adres IP i szczegóły żądań przechodzą przez nasze serwery w celu kierowania ruchem i ochrony przed nadużyciami. Dzienniki serwera mogą zawierać adres IP, identyfikatory konta i szczegóły błędów.
 
-Nie uzyskujemy przez {{SERVICE_NAME}} dostępu do lokalizacji ani zdjęć; aplikacja nie używa narzędzi analitycznych ani identyfikatorów reklamowych; nasze e-maile nie śledzą otwarć ani kliknięć; nie wykorzystujemy Twoich danych do reklamy i ich nie sprzedajemy.
+Nie uzyskujemy przez {{SERVICE_NAME}} dostępu do lokalizacji ani zdjęć, z wyjątkiem obrazu, który wybierzesz jako logo firmy; aplikacja nie używa narzędzi analitycznych ani identyfikatorów reklamowych; nasze e-maile nie śledzą otwarć ani kliknięć; nie wykorzystujemy Twoich danych do reklamy i ich nie sprzedajemy.
 
 ---
 
@@ -81,11 +81,11 @@ Nie uzyskujemy przez {{SERVICE_NAME}} dostępu do lokalizacji ani zdjęć; aplik
 
 | Cel | Dane | Podstawa |
 |---|---|---|
-| Utworzenie i obsługa konta, logowanie, utrzymanie sesji na urządzeniach | Konto, logowanie | Wykonanie umowy z Tobą (Regulamin) |
+| Utworzenie i obsługa konta, logowanie, utrzymanie sesji na urządzeniach, odzyskanie dostępu za pomocą kodu wysłanego na Twój e-mail, jeśli utracisz klucze dostępu | Konto, logowanie | Wykonanie umowy z Tobą (Regulamin) |
 | Rezerwowanie, zmienianie i anulowanie wizyt oraz świadczenie zarezerwowanych usług | Konto, rekord klienta, wizyty | Wykonanie umowy z Tobą |
 | Prowadzenie dokumentacji klientów i wizyt | Rekord klienta, wizyty | Nasz prawnie uzasadniony interes w prowadzeniu firmy [oraz, gdy ma zastosowanie, prawny obowiązek prowadzenia dokumentacji: {{RECORD_KEEPING_LAW}}] |
 | Wysyłanie powiadomień o wizytach i koncie przez push oraz e-mail[ lub Telegram], jeśli je włączysz | Powiadomienia, wizyty | Wykonanie umowy z Tobą |
-| Wysyłanie informacji o koncie (usunięcie nieużywanego konta, zlecone przez Ciebie usunięcie konta, przypomnienia o nim i jego anulowanie, gotowy eksport danych) e-mailem[ lub przez Telegram, jeśli konto nie ma prawdziwego adresu e-mail] | Konto | Wykonanie umowy z Tobą |
+| Wysyłanie informacji o koncie (usunięcie nieużywanego konta, zlecone przez Ciebie usunięcie konta, przypomnienia o nim i jego anulowanie, gotowy eksport danych, możliwość odzyskania dostępu do konta i jego odzyskanie) e-mailem[ lub przez Telegram, jeśli konto nie ma prawdziwego adresu e-mail] | Konto | Wykonanie umowy z Tobą |
 | Jeśli u nas pracujesz, informowanie naszych pracowników zarządzających wizytami o zleconym przez Ciebie usunięciu konta i jego dacie albo o jego anulowaniu, aby Twoje wizyty można było przekazać innemu pracownikowi | Konto, rekordy pracowników | Wykonanie umowy z Tobą |
 | Organizacja pracy personelu: grafiki, usługi, uprawnienia | Profil pracownika | Twoja umowa o pracę lub o świadczenie usług zawarta z nami |
 | Dokumentowanie akceptacji regulaminu i otrzymania informacji o prywatności | Dokumentacja prawna | Nasz prawnie uzasadniony interes w dokumentowaniu umowy i przekazanych informacji o prywatności |
@@ -96,7 +96,7 @@ Nie uzyskujemy przez {{SERVICE_NAME}} dostępu do lokalizacji ani zdjęć; aplik
 
 Potwierdzenie zapoznania się z polityką dokumentuje otrzymanie informacji, a nie zgodę na każdą czynność przetwarzania. Gdy wymagana jest zgoda, należy uzyskać ją odrębnie dla konkretnego celu; można ją wycofać przez [{{PRIVACY_EMAIL}}](mailto:{{PRIVACY_EMAIL}}) lub odpowiednie ustawienie bez usuwania konta. Wycofanie nie wpływa na wcześniejsze zgodne z prawem przetwarzanie.
 
-**Dane wymagane.** Do utworzenia konta potrzebujemy imienia i nazwiska, potwierdzenia e-maila i utworzenia klucza dostępu[ albo, zamiast e-maila i klucza dostępu, logowania przez Telegram]; bez nich nie możemy utworzyć konta. Usunięcie konta i eksport danych potwierdza się kluczem dostępu[ albo, w miniaplikacji, przez wiadomość od naszego bota w Telegramie]. Telefon, notatka do rezerwacji i powiadomienia[ oraz raporty o awariach] są opcjonalne.
+**Dane wymagane.** Do utworzenia konta potrzebujemy imienia i nazwiska, potwierdzenia e-maila i utworzenia klucza dostępu[ albo, zamiast e-maila i klucza dostępu, logowania przez Telegram]; bez nich nie możemy utworzyć konta.[ Konto demo tego nie wymaga.] Usunięcie konta i eksport danych potwierdza się kluczem dostępu[ albo, w miniaplikacji, przez wiadomość od naszego bota w Telegramie]. Telefon, notatka do rezerwacji i powiadomienia[ oraz raporty o awariach] są opcjonalne.
 
 **Automatyzacja.** Nie profilujemy Cię ani nie stosujemy automatycznej oceny w celu ustalania uprawnień do korzystania z usługi, cen lub reklamy. Usuwanie po upływie okresów przechowywania i z powodu nieaktywności odbywa się automatycznie, jak opisano w [punkcie 7](#section-7), w tym usunięcie nieużywanego konta po trzech ostrzeżeniach. Jeśli uważasz automatyczne usunięcie za błędne, napisz na [{{PRIVACY_EMAIL}}](mailto:{{PRIVACY_EMAIL}}).
 
@@ -143,6 +143,7 @@ Kraje, odbiorcy i zabezpieczenia każdego przekazania, w tym dostępu zdalnego, 
 | Dane | Okres |
 |---|---|
 | Twoje konto | Do usunięcia przez Ciebie; usunięcie zlecone w aplikacji następuje 7 dni później, a zlecone e-mailem po Twoim potwierdzeniu ([punkt 9](#section-9)). Konto nieużywane przez 3 lata jest usuwane; ostrzegamy 60, 30 i 7 dni wcześniej. Konto właściciela pozostaje aktywne, jeśli w tym czasie był aktywny inny członek firmy. |
+| [Z kontami demo] Konto demo | 14 dni i jeszcze 7 dni, w których możesz je zachować, zmieniając je w pełne konto; w przeciwnym razie jest usuwane razem z firmą. |
 | Urządzenie, na którym się logujesz | Usuwane po 30 dniach bez użycia. Jego token powiadomień push jest usuwany po wylogowaniu. |
 | [Z Telegramem] Twój identyfikator i nazwa użytkownika Telegrama | Do usunięcia konta. Zmieniona lub usunięta nazwa użytkownika zastępuje poprzednią przy następnym logowaniu przez Telegram. |
 | Kody potwierdzające e-mail | 10 minut. |

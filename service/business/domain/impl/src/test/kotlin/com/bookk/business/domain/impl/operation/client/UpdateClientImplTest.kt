@@ -60,6 +60,7 @@ internal class UpdateClientImplTest {
         email: String? = null,
         description: String? = null,
         telegramUsername: String? = null,
+        suspended: Boolean? = null,
     ) = ClientUpdateModel(
         id = id,
         name = name,
@@ -68,6 +69,7 @@ internal class UpdateClientImplTest {
         email = email,
         description = description,
         telegramUsername = telegramUsername,
+        suspended = suspended,
     )
 
     @Test
@@ -535,7 +537,7 @@ internal class UpdateClientImplTest {
 
         then()
         assertTrue(result.isSuccess)
-        val expected = BusinessEvent.ClientUpdated(businessId, clientId, null, ClientDetails.of(updated)!!)
+        val expected = BusinessEvent.ClientUpdated(businessId, clientId, null, ClientDetails.of(updated))
         assertEquals(listOf(expected), sent.map { it.copy(idempotencyKey = expected.idempotencyKey) })
     }
 
@@ -558,5 +560,54 @@ internal class UpdateClientImplTest {
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 0) { fixture.eventProducer.send(any<BusinessEvent.ClientUpdated>(), any()) }
+    }
+
+    @Test
+    fun `should suspend a detached or integrated client without announcing new details`() = runUnitTest {
+        given()
+        val requested = updateModel(suspended = true)
+        val suspendedAt = Instant.fromEpochMilliseconds(1)
+        val clients = listOf(
+            Client.Detached.stub(id = clientId) to Client.Detached.stub(id = clientId, suspendedAt = suspendedAt),
+            Uuid.random().let { userId ->
+                Client.Integrated.stub(id = clientId, userId = userId) to
+                    Client.Integrated.stub(id = clientId, userId = userId, suspendedAt = suspendedAt)
+            },
+        )
+
+        clients.forEach { (existing, updated) ->
+            val fixture = SutFixture()
+            with(fixture) {
+                transactionManager.mockTransaction()
+                coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns existing
+                coEvery { clientDataSource.updateClient(businessId, requested) } returns updated
+            }
+
+            whenn()
+            val result = fixture.sut(requestUserId, businessId, requested)
+
+            then()
+            assertEquals(suspendedAt, result.getOrNull()?.suspendedAt)
+            coVerify(exactly = 0) { fixture.eventProducer.send(any<BusinessEvent.ClientUpdated>(), any()) }
+        }
+    }
+
+    @Test
+    fun `should not suspend a client without the permission to update clients`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        with(fixture) {
+            grantPermission(ResourcePermission(view = true, update = false, delete = false))
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.getClientForUpdate(businessId, clientId) } returns
+                Client.Detached.stub(id = clientId)
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, updateModel(suspended = true))
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+        coVerify(exactly = 0) { fixture.clientDataSource.updateClient(any(), any()) }
     }
 }

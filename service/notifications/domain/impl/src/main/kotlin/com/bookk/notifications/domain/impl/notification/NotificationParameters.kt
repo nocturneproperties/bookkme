@@ -17,7 +17,7 @@ internal val FREE_CHANNELS = setOf(CommunicationChannel.PUSH_NOTIFICATIONS, Comm
 internal class PushNotification(
     val title: String,
     val body: String,
-    val subject: PushSubject? = null,
+    val subject: PushSubject,
 )
 
 internal class PushSubject(

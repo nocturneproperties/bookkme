@@ -174,4 +174,26 @@ internal class GetStaffBookingContextImplTest {
         assertTrue(result.exceptionOrNull() is GetStaffBookingContext.Error.EmptyServiceList)
         coVerify(exactly = 0) { fixture.employeeDataSource.getEmployee(any(), any()) }
     }
+
+    @Test
+    fun `should let staff book a suspended client`() = runUnitTest {
+        given()
+        val businessId = Uuid.random()
+        val employee = Employee.stub(businessId = businessId)
+        val client = Client.Integrated.stub(suspendedAt = Instant.fromEpochMilliseconds(1))
+        val service = Service.stub(businessId = businessId)
+        val fixture = SutFixture()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { employeeDataSource.getEmployee(businessId, employee.id) } returns employee
+            coEvery { clientDataSource.getClientById(businessId, client.id) } returns client
+            coEvery { serviceDataSource.getServicesByIds(listOf(service.id)) } returns listOf(service)
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(businessId, employee.id, client.id, listOf(service.id))
+
+        then()
+        assertEquals(client.id, result.getOrThrow().client.id)
+    }
 }

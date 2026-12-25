@@ -64,6 +64,7 @@ internal class ClientDataSourceImplDetailsTest {
             phone: String? = null,
             description: String? = null,
             telegramUsername: String? = null,
+            suspended: Boolean? = null,
         ): ClientUpdateModel {
             return ClientUpdateModel(
                 id = id,
@@ -73,6 +74,7 @@ internal class ClientDataSourceImplDetailsTest {
                 email = null,
                 description = description,
                 telegramUsername = telegramUsername,
+                suspended = suspended,
             )
         }
     }

@@ -37,8 +37,9 @@ internal class GetAppointmentBookingContextImpl(
             val employee = employeeDataSource.getEmployee(businessId, employeeId) ?: throw Error.EmployeeNotFound()
             if (employee.isSuspended) throw Error.EmployeeSuspended()
             if (employee.isLeaving) throw Error.EmployeeLeaving()
-
             val client = clientDataSource.getClientByUserId(businessId, userId) ?: attachClient(businessId, userId)
+            if (client.isSuspended) throw Error.ClientSuspended()
+
             val services = getServices(businessId, serviceIds)
             AppointmentBookingContext.of(employee, client, services)
         }

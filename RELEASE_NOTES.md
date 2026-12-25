@@ -1,5 +1,27 @@
 # Release notes
 
+## 0.25.0
+
+Changes since `monolith/0.24.0`. Lets a business suspend a client from booking online.
+
+### Clients
+
+- `ClientRemote` has `suspendedAt` (field 10, null when not suspended) and `ClientUpdateModel` takes `suspended` (field 8, null keeps the value); `PATCH /api/business/{businessId}/clients/{id}` sets and clears it with the clients update grant, for clients with and without an account.
+- `POST /api/appointments/request` from a suspended client answers 422 `BUSINESS_CLIENT_SUSPENDED` (200079), with automatic approval too, and also for someone who signs up with a suspended client's email; staff can still book them, and their existing requests and appointments stay.
+- The personal and business data exports carry `suspendedAt` on client records (`ClientRecordExport` field 10).
+
+### Operators
+
+- **Migrations:** business `V26` (`client.suspended_at`; `client.details_updated_at` is filled from `created_at` where empty and becomes `NOT NULL`) and notifications `V10` (`notification_email_targets.source_updated_at`, the same way); neither can fail on existing data.
+- Appointment and invitation events written before 0.22.0 can no longer be decoded, since the ids they lack are now required.
+
+### Upgrade
+
+- Upgrade from 0.22.0 or later. Before deploying, `SELECT COUNT(*) FROM notifications.exhausted_event WHERE original_topic IN ('appointment.request_created', 'appointment.request_approved', 'appointment.request_rejected', 'appointment.cancelled', 'appointment.cancelled_for_deleted_client', 'business.employee_invitation_redeemed')` must return 0 for rows parked before the 0.22.0 deploy; replay or delete them first.
+- With separate microservices, update business before appointments.
+- Release an app version that suspends clients and explains `BUSINESS_CLIENT_SUSPENDED` (bookkme-client#312); older apps show a plain error.
+- Publish a new version of the BookkMe privacy policy and DPA, which now say that a business can stop taking online bookings from a client.
+
 ## 0.24.0
 
 Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, stops sending every push twice to a phone that got a new device id, stores a business logo, lets a business pause online booking and limit how far ahead clients book, lets employees follow the business hours, lets a business and its employees open single extra working days, tells staff which booking or working hours block a booking, gives every booking a seven-digit reference to quote and search by, lets people who lost their passkeys back into their account with an email code, and moves prod's API and passkeys to `app.bookkme.com` and `bookkme.com`.

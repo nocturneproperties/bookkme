@@ -147,7 +147,8 @@ erDiagram
         string phone_index "nullable; HMAC of the phone's digits; indexed with business_id (search)"
         uuid user_id "logical FK -> user.profile.id, nullable; UK with business_id"
         timestamp last_activity_at "latest booked visit end, or create/edit/takeover time; indexed with business_id; the business-deleteInactiveClients job deletes the row once it is older than the business retention period"
-        timestamp details_updated_at "nullable; when name, lastname, phone or email last changed (creation, staff edit, takeover, profile sync); sent with BusinessEvent.ClientUpdated, ClientLinked and the booking context so appointments applies only newer details; NULL for rows not changed since 0.23.0"
+        timestamp details_updated_at "when name, lastname, phone or email last changed (creation, staff edit, takeover, profile sync); sent with BusinessEvent.ClientUpdated, ClientLinked and the booking context so appointments applies only newer details; creation time for rows not changed since"
+        timestamp suspended_at "nullable; set by staff = suspended, the client's own booking requests are refused; kept on takeover, the earlier one on merge"
         boolean deletion_hold "default false; set by staff on the owner's instruction, business-deleteInactiveClients skips the row"
         timestamp source_updated_at
         timestamp created_at "indexed with business_id; sort key of the paged client list, newest first"

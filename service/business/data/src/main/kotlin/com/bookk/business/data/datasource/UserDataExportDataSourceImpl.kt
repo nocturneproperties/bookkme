@@ -116,6 +116,7 @@ internal class UserDataExportDataSourceImpl(
             description = contact.description,
             lastActivityAt = lastActivityAt,
             telegramUsername = contact.telegramUsername,
+            suspendedAt = suspendedAt,
         )
     }
 

@@ -39,6 +39,14 @@ interface GetAppointmentBookingContext {
             ),
             Error
 
+        class ClientSuspended :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BusinessErrorCodes.BUSINESS_CLIENT_SUSPENDED,
+                message = "This business does not take online bookings from this client",
+            ),
+            Error
+
         class ServiceNotFound :
             BusinessError(
                 statusCode = HttpStatusCode.UnprocessableEntity.value,

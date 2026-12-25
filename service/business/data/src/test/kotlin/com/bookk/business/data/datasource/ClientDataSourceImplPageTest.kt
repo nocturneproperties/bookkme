@@ -117,6 +117,7 @@ internal class ClientDataSourceImplPageTest {
             email = null,
             description = description,
             telegramUsername = null,
+            suspended = null,
         )
     }
 

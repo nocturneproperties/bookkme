@@ -9,6 +9,7 @@ import com.bookk.notifications.domain.impl.notification.EmailNotification
 import com.bookk.notifications.domain.impl.notification.NotificationParameters
 import com.bookk.notifications.domain.impl.notification.NotificationType
 import com.bookk.notifications.domain.impl.notification.PushNotification
+import com.bookk.notifications.domain.impl.notification.PushSubject
 import com.bookk.notifications.domain.impl.notification.TextNotification
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -22,7 +23,7 @@ internal class NotificationEmailTest {
         email: (Language) -> EmailNotification = { EmailNotification(subject = "Subject", body = "Body") },
     ) = NotificationParameters(
         type = type,
-        push = { PushNotification(title = "Title", body = "Body") },
+        push = { PushNotification("Title", "Body", PushSubject("key", emptyMap())) },
         email = email,
         text = { TextNotification(text = "Text") },
     )

@@ -25,6 +25,13 @@ The context carries the client's `details_updated_at`
 client snapshot, so a `ClientUpdated` older than the booked details is
 never applied over them.
 
+A client the business suspended (`client.suspended_at` set) is refused with 422
+`BUSINESS_CLIENT_SUSPENDED`, whatever the business's approval setting. The
+check runs on the resolved row, so a person who signs up with the email of a
+suspended detached client is refused too; the takeover rolls back with the
+transaction and the row stays detached and suspended. Staff bookings ([Get
+staff booking context](get-staff-booking-context.md)) don't check it.
+
 Only the email is matched, because only the email is verified: sign-up
 proves the address with a code, so the takeover goes to the person who
 owns it. A phone is never verified and is not unique per business, so a
@@ -41,15 +48,17 @@ flowchart TD
     Emp -- suspended --> R422s([422 BUSINESS_EMPLOYEE_SUSPENDED 200033])
     Emp -- leavesAt set, account deletion scheduled --> R422l([422 BUSINESS_EMPLOYEE_LEAVING 200062 - any date])
     Emp -- ok --> Own[ClientDataSource.getClientByUserId businessId userId]
-    Own -- found --> Services
+    Own -- found --> ClientSuspended
     Own -- none --> Profile[UserClient.getUserById userId - name, email, phone, telegramUsername]
     Profile --> Match[ClientDataSource.getClientsByEmails businessId email - detached only]
     Match -- none --> Create[ClientDataSource.getOrCreateIntegratedClient businessId profile]
     Match -- found --> TakeOver[ClientDataSource.takeOverClient businessId detached.id profile]
     TakeOver -- ok --> Linked["eventProducer.send BusinessEvent.ClientLinked businessId detached.id userId details mergedClientIds = empty"]
     TakeOver -- taken over concurrently --> Create
-    Linked --> Services
-    Create --> Services[ServiceDataSource.getServicesByIds - expanded per requested count]
+    Linked --> ClientSuspended
+    Create --> ClientSuspended{client.isSuspended?}
+    ClientSuspended -- Yes --> R422c([422 BUSINESS_CLIENT_SUSPENDED 200079 - rolled back, no takeover or new client])
+    ClientSuspended -- No --> Services[ServiceDataSource.getServicesByIds - expanded per requested count]
     Services -- missing --> R422n([422 BUSINESS_QUOTE_SERVICE_NOT_FOUND 200013])
     Services -- ok --> R200([200 AppointmentBookingContext - with clientDetailsUpdatedAt])
 ```

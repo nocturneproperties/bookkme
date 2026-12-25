@@ -47,7 +47,7 @@ internal class FirebaseNotificationSenderTest {
         val sut = FirebaseNotificationSender(transactionManager, deviceDataSource, firebaseMessaging)
     }
 
-    private fun notificationParams(subject: PushSubject? = null): NotificationParameters {
+    private fun notificationParams(subject: PushSubject = PushSubject("key", emptyMap())): NotificationParameters {
         return NotificationParameters(
             type = NotificationType.PERSONAL_APPOINTMENT,
             push = { language ->
@@ -165,31 +165,6 @@ internal class FirebaseNotificationSenderTest {
     }
 
     @Test
-    fun `should send a push without a subject with only its title and body`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        val userId = Uuid.random()
-        val device = Device.stub(userId = userId, notificationToken = "fcm-token-abc")
-        val sent = slot<Message>()
-        with(fixture) {
-            transactionManager.mockTransaction()
-            coEvery { deviceDataSource.getByUserId(userId) } returns listOf(device)
-            every { firebaseMessaging.send(capture(sent)) } returns "message-id"
-        }
-
-        whenn()
-        val result = fixture.sut.send(userId, notificationParams())
-
-        then()
-        assertTrue(result.isSuccess)
-        val message = sent.captured.json()
-        assertNull(message["android"])
-        assertNull(message["apns"])
-        assertNull(message["data"])
-        assertEquals("Subtitle-EN", message["notification"]?.jsonObject?.get("body")?.jsonPrimitive?.content)
-    }
-
-    @Test
     fun `should send push notification to all devices with tokens`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -226,8 +201,10 @@ internal class FirebaseNotificationSenderTest {
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { deviceDataSource.getByUserId(userId) } returns listOf(englishDevice, ukrainianDevice)
-            every { pushRenderer(Language.EN) } returns PushNotification(title = "Title-EN", body = "Subtitle-EN")
-            every { pushRenderer(Language.UK) } returns PushNotification(title = "Title-UK", body = "Subtitle-UK")
+            every { pushRenderer(Language.EN) } returns
+                PushNotification("Title-EN", "Subtitle-EN", PushSubject("key", emptyMap()))
+            every { pushRenderer(Language.UK) } returns
+                PushNotification("Title-UK", "Subtitle-UK", PushSubject("key", emptyMap()))
             every { firebaseMessaging.send(any()) } returns "message-id"
         }
 
