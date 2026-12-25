@@ -155,6 +155,7 @@ The published image is built for x86-64. For an ARM server, build it yourself (s
 | Security measures, privacy and GDPR, and what stays your responsibility as the data controller | [`docs/security-and-privacy.md`](docs/security-and-privacy.md) |
 | Running the five services separately with Kafka, and how they communicate | [`docs/microservices.md`](docs/microservices.md) |
 | Legal texts: templates, publishing a version, acceptance | [`docs/legal-documents.md`](docs/legal-documents.md), [`docs/legal/README.md`](docs/legal/README.md) |
+| Operating our production with the `bookkme` command-line tool | [`docs/operator-guide.md`](docs/operator-guide.md) |
 | What each push notification carries | [`docs/push-notifications.md`](docs/push-notifications.md) |
 | Database diagrams and a diagram of every operation | [`docs/database`](docs/database/README.md), [`docs/operations`](docs/operations/README.md) |
 | What changed in each release | [`RELEASE_NOTES.md`](RELEASE_NOTES.md) |

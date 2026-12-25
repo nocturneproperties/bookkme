@@ -21,6 +21,16 @@ OPTIONAL_KEYS = {
     "vault_telegram_bot_username": "",
 }
 REQUIRED_STACK_ENV = ["CLOUDFLARE_DNS_API_TOKEN", "EMAIL_DOMAIN_NAME"]
+NEW_VAULT_STACK_ENV = [
+    "DOMAIN_NAME",
+    "VPN_PASSWORD_HASH",
+    "EAB_KID",
+    "EAB_HMAC",
+    "GRAFANA_USER",
+    "GRAFANA_PASSWORD",
+    "GRAFANA_SMTP_USER",
+    "GRAFANA_SMTP_PASS",
+]
 RETIRED_KEYS = ["vault_service_env", "vault_postmark_server_token"]
 RETIRED_SWARM_SECRETS = ["jwt_master_key", "jwt_quote_key"]
 PROMETHEUS_USER = "admin"
@@ -145,7 +155,7 @@ def import_from_files():
         "vault_hosts": {"manager-1": swarm_manager_host()},
         "vault_registry_username": None,
         "vault_registry_password": None,
-        "vault_stack_env": stack_env or {},
+        "vault_stack_env": dict.fromkeys(NEW_VAULT_STACK_ENV) | (stack_env or {}),
         "vault_dozzle_users": read_text(PROD_DIR / "orchestrator/dozzle/users.actual.yaml"),
         "vault_alertmanager_config": read_text(PROD_DIR / "monitoring/alertmanager/config.yml"),
     }
@@ -227,7 +237,7 @@ def main():
 
     missing = placeholders(vault)
     if missing:
-        print("Left as CHANGE_ME, fill in with 'make vault-edit':", file=sys.stderr)
+        print("Left as CHANGE_ME, to fill in by editing the vault:", file=sys.stderr)
         for item in missing:
             print(f"  - {item}", file=sys.stderr)
 

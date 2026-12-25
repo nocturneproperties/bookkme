@@ -1,4 +1,5 @@
 [versions]
+clikt = "5.2.1"
 apache-common-pool = "2.13.1"
 h2 = "2.3.232"
 testcontainers = "1.21.4"
@@ -28,6 +29,7 @@ spotless = "8.10.4"
 serialization = "1.12.0"
 
 [libraries]
+clikt-core = { module = "com.github.ajalt.clikt:clikt-core", version.ref = "clikt" }
 flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 flyway-mysql = { module = "org.flywaydb:flyway-mysql", version.ref = "flyway" }
 hikari-cp = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }

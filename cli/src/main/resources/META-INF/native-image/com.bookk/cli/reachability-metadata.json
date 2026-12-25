@@ -1,0 +1,6 @@
+{
+  "resources": [
+    { "glob": "deployment.zip" },
+    { "glob": "version.properties" }
+  ]
+}
