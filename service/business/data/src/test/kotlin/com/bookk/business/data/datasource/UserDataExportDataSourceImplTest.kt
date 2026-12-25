@@ -220,6 +220,8 @@ internal class UserDataExportDataSourceImplTest {
             )
         }
         val clientId = suspendTransaction { fixture.clientSut.getClientByUserId(salon.id, fixture.userId) }!!.id
+        val suspendedAt = Instant.fromEpochMilliseconds(1_600_000_000_000)
+        suspendTransaction { fixture.clientSut.suspendClients(mapOf(clientId to suspendedAt)) }
         val lastActivityAt = Instant.fromEpochMilliseconds(1_700_000_000_000)
         suspendTransaction {
             ClientTable.update({ ClientTable.id eq clientId }) {
@@ -249,6 +251,7 @@ internal class UserDataExportDataSourceImplTest {
                     description = "allergic to latex",
                     lastActivityAt = lastActivityAt,
                     telegramUsername = "olena_k",
+                    suspendedAt = suspendedAt,
                 ),
             ),
             export.clientRecords,

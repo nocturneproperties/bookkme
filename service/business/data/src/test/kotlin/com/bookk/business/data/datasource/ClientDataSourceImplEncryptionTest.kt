@@ -86,6 +86,7 @@ internal class ClientDataSourceImplEncryptionTest {
             email = null,
             description = null,
             telegramUsername = null,
+            suspended = null,
         )
     }
 
@@ -112,6 +113,7 @@ internal class ClientDataSourceImplEncryptionTest {
             email = email,
             description = null,
             telegramUsername = null,
+            suspended = null,
         )
     }
 
@@ -258,6 +260,7 @@ internal class ClientDataSourceImplEncryptionTest {
                     email = null,
                     description = null,
                     telegramUsername = null,
+                    suspended = null,
                 ),
             )
         }
@@ -553,6 +556,9 @@ internal class ClientDataSourceImplEncryptionTest {
         }
 
         then()
-        assertEquals(listOf(ClientMerge(fixture.businessId, detached.id, integrated.id)), merges)
+        assertEquals(
+            listOf(ClientMerge(fixture.businessId, detached.id, integrated.id, fromClientSuspendedAt = null)),
+            merges,
+        )
     }
 }

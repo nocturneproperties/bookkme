@@ -24,7 +24,9 @@ finds those rows (only through integrated rows the event is newer than,
 the same `source_updated_at` guard the update uses), each one is deleted
 as a duplicate, and one `BusinessEvent.ClientLinked` per kept client lists
 the duplicates merged into it, so appointments moves their history onto
-the user's client and records the account on it. The duplicates are
+the user's client and records the account on it. A suspended duplicate
+leaves the kept client suspended (`suspendClients`), since the earlier of the
+two times when both were, so a merge never lifts a suspension. The duplicates are
 deleted before the update applies the new values, so the new email doesn't
 hit the unique index, and the links are sent after it, carrying the kept
 client's new details.
@@ -47,7 +49,8 @@ flowchart TD
     Dedup -- Yes --> Skip([Skip - already handled])
     Dedup -- No --> Find[ClientDataSource.findClientMergesForUser userId email updatedAt]
     Find --> Merge["ClientDataSource.deleteClients every fromClientId - one DELETE, none without merges"]
-    Merge --> UpdClients["ClientDataSource.updateIntegratedClients userId name lastName email phone telegramUsername updatedAt - returns the rows whose name, lastName, phone or email changed, details_updated_at = now"]
+    Merge --> Suspend["ClientDataSource.suspendClients every toClientId whose merged duplicate was suspended - suspended_at = the earlier of the two, no query without them"]
+    Suspend --> UpdClients["ClientDataSource.updateIntegratedClients userId name lastName email phone telegramUsername updatedAt - returns the rows whose name, lastName, phone or email changed, details_updated_at = now"]
     UpdClients --> UpdEmployees[EmployeeDataSource.updateIntegratedEmployees userId name lastName email phone updatedAt]
     UpdEmployees --> Link["per kept client - eventProducer.send BusinessEvent.ClientLinked businessId toClientId userId details mergedClientIds"]
     Link --> Updated["per other changed row - eventProducer.send BusinessEvent.ClientUpdated businessId clientId userId details"]

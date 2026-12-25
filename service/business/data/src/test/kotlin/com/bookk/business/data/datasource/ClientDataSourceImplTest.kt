@@ -372,6 +372,7 @@ internal class ClientDataSourceImplTest {
             email = "grant2@test.com",
             description = "Allergic to nut-based products",
             telegramUsername = null,
+            suspended = null,
         )
 
         whenn()
@@ -401,6 +402,7 @@ internal class ClientDataSourceImplTest {
             email = null,
             description = "New notes",
             telegramUsername = null,
+            suspended = null,
         )
 
         whenn()
@@ -427,6 +429,7 @@ internal class ClientDataSourceImplTest {
                 email = null,
                 description = "notes",
                 telegramUsername = null,
+                suspended = null,
             )
 
         whenn()
@@ -455,6 +458,7 @@ internal class ClientDataSourceImplTest {
                 email = null,
                 description = "notes",
                 telegramUsername = null,
+                suspended = null,
             )
 
         whenn()
@@ -940,6 +944,7 @@ internal class ClientDataSourceImplTest {
                     email = null,
                     description = "Prefers mornings",
                     telegramUsername = null,
+                    suspended = null,
                 ),
             )
         }
@@ -1334,7 +1339,7 @@ internal class ClientDataSourceImplTest {
 
         then()
         assertEquals(
-            listOf(ClientMerge(fixture.businessId, fromClientId = byEmail.id, toClientId = integrated.id)),
+            listOf(ClientMerge(fixture.businessId, byEmail.id, integrated.id, fromClientSuspendedAt = null)),
             merges,
         )
     }
@@ -1446,6 +1451,7 @@ internal class ClientDataSourceImplTest {
                         email = "taken@client.com",
                         description = null,
                         telegramUsername = null,
+                        suspended = null,
                     ),
                 )
             }
@@ -1480,6 +1486,7 @@ internal class ClientDataSourceImplTest {
                     email = "own@client.com",
                     description = "notes",
                     telegramUsername = null,
+                    suspended = null,
                 ),
             )
         }
@@ -1520,6 +1527,7 @@ internal class ClientDataSourceImplTest {
                 email = null,
                 description = "notes",
                 telegramUsername = null,
+                suspended = null,
             )
 
         whenn()
@@ -1761,6 +1769,7 @@ internal class ClientDataSourceImplTest {
             email = null,
             description = null,
             telegramUsername = null,
+            suspended = null,
         )
 
         whenn()

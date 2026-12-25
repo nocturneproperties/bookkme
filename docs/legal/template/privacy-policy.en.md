@@ -45,7 +45,7 @@ We process personal data under {{DATA_PROTECTION_LAW}}, including GDPR where it 
 
 ## <a id="section-2"></a>2. What data we collect
 
-**Account.** Your name, which we store as a first and last name, your email address (confirmed with a one-time code before the account is created), and, if you add it, your phone number.[ With Telegram sign-in: An account created through Telegram gets a placeholder email address instead, which we never send email to, until you change it to a real one.]
+**Account.** Your name, which we store as a first and last name, your email address (confirmed with a one-time code before the account is created), and, if you add it, your phone number.[ With Telegram sign-in: An account created through Telegram gets a placeholder email address instead, which we never send email to, until you change it to a real one.][ With demo accounts: You don't give a name or an email address to start a demo account: until you make it a full account, it is named “Demo” and has a placeholder email address, which we never send email to.]
 
 **Sign-in.** We use passkeys instead of passwords[, and you can also sign in through our mini app in Telegram]. We store your passkey's public key and identifier, never your fingerprint, face or device PIN, which stay on your device. For each device you sign in on we store an identifier the app creates when it is installed, the device name the system reports (usually its model), sign-in tokens, and when you last signed in. We record the date you were last active so that we can delete unused accounts ([section 7](#section-7)).
 
@@ -57,7 +57,7 @@ We process personal data under {{DATA_PROTECTION_LAW}}, including GDPR where it 
 
 **Support.** If you contact us by email, we receive your email address, the contents of your message and anything you attach, such as usage logs.
 
-**Your client record and appointments.** Your name, phone and email, appointments and appointment requests (services, employee, time, price, status, the note you write, cancellation and decline reasons, completion details and price adjustments with their reasons), any description our staff add to your client record, and how many appointments you had with us and how many you missed. Our staff may also add your Telegram username to your client record so they can reach you; once you book from your own account, the username from your profile replaces it, or it is removed if your profile has none. When you change your name, phone or email in your profile, your client record and employee profile are updated to match; if we already had another client record with your new confirmed email, it is merged into yours.
+**Your client record and appointments.** Your name, phone and email, appointments and appointment requests (services, employee, time, price, status, the note you write, cancellation and decline reasons, completion details and price adjustments with their reasons), any description our staff add to your client record, how many appointments you had with us and how many you missed, and whether and since when we have stopped taking online bookings from you. Our staff may also add your Telegram username to your client record so they can reach you; once you book from your own account, the username from your profile replaces it, or it is removed if your profile has none. When you change your name, phone or email in your profile, your client record and employee profile are updated to match; if we already had another client record with your new confirmed email, it is merged into yours.
 
 **Sources.** We receive information from you, our staff who create client or employee records, the person booking for you, and selected device contacts our staff lawfully import. We provide privacy information to people who do not have an account through {{INDIRECT_NOTICE_METHOD}}, within the applicable legal deadlines.
 
@@ -69,11 +69,11 @@ We process personal data under {{DATA_PROTECTION_LAW}}, including GDPR where it 
 
 [If your app build includes Firebase Crashlytics, as the BookkMe client does: **Crash reports.** When the app crashes, it sends Firebase Crashlytics technical details about the error and your device (model, operating system and app version, an installation identifier, and the time of the crash), so we can fix it. We do not deliberately attach your account identifier, name, email or business/client records. Crash traces can include exception messages, so reports are not guaranteed to be anonymous. Crash reports are off by default and are sent only if you turn them on in Settings → Account → Privacy. You can turn them off there at any time, which also deletes reports not yet sent.]
 
-**On your device.** The app keeps a copy of the data you see on your device so it opens quickly. The copy is deleted when you sign out.[ With Telegram: In our mini app in Telegram, the copy, your sign-in tokens and your language choice are kept in the storage Telegram's in-app browser gives our web app; there is no sign-out there, so they stay until you clear that browser data in Telegram.] If you turn on biometric unlock, the check happens on your device and we receive nothing.
+**On your device.** The app keeps a copy of the data you see on your device so it opens quickly. The copy is deleted when you sign out.[ With Telegram: In our mini app in Telegram, the copy and your language choice are kept in the storage Telegram's in-app browser gives our web app; there is no sign-out there, so they stay until you clear that browser data in Telegram. Your sign-in tokens are kept there only in memory while the mini app is open, and you are signed in through Telegram again each time you open it.] If you turn on biometric unlock, the check happens on your device and we receive nothing.
 
 **Technical data.** Your IP address and request details pass through our servers to route requests and protect the service against abuse. Our server logs may contain your IP address, account identifiers and error details.
 
-We do not access your location or photos through {{SERVICE_NAME}}, the app uses no analytics or advertising identifiers, our emails do not track whether you open them or click their links, we do not use your data for advertising, and we do not sell it.
+We do not access your location or photos through {{SERVICE_NAME}}, except an image you choose as a business's logo; the app uses no analytics or advertising identifiers, our emails do not track whether you open them or click their links, we do not use your data for advertising, and we do not sell it.
 
 ---
 
@@ -81,11 +81,11 @@ We do not access your location or photos through {{SERVICE_NAME}}, the app uses 
 
 | Purpose | Data | Basis |
 |---|---|---|
-| Create and run your account, sign you in, keep your devices signed in | Account, sign-in | Performing our contract with you (the Terms of Service) |
+| Create and run your account, sign you in, keep your devices signed in, and restore your access with a code sent to your email if you lose your passkeys | Account, sign-in | Performing our contract with you (the Terms of Service) |
 | Book, change and cancel your appointments and provide the booked services | Account, client record, appointments | Performing our contract with you |
 | Keep a record of our clients and their visits | Client record, appointments | Our legitimate interest in running our business [and, where it applies, our legal duty to keep records: {{RECORD_KEEPING_LAW}}] |
 | Send booking and account notifications by push, and by email[ or Telegram] if you turn them on | Notifications, appointments | Performing our contract with you |
-| Send account notices (deletion of an unused account, a deletion you requested, its reminders and its cancellation, a data export being ready) by email[, or by Telegram if your account has no real email address] | Account | Performing our contract with you |
+| Send account notices (deletion of an unused account, a deletion you requested, its reminders and its cancellation, a data export being ready, how to restore access to your account, and that it was restored) by email[, or by Telegram if your account has no real email address] | Account | Performing our contract with you |
 | If you work for us, tell our staff who manage appointments that you asked to delete your account, and on what date, or that you cancelled the deletion, so that your appointments can be given to someone else | Account, employee records | Performing our contract with you |
 | Organise our staff's work: schedules, services, permissions | Employee profile | Your employment or service contract with us |
 | Record terms acceptance and receipt of privacy information | Legal document records | Our legitimate interest in documenting the agreement and the privacy information provided |
@@ -96,7 +96,7 @@ We do not access your location or photos through {{SERVICE_NAME}}, the app uses 
 
 Acknowledging this policy records that you received the information; it is not consent to every processing activity. Where consent is required, it must be requested separately for a specific purpose and can be withdrawn through [{{PRIVACY_EMAIL}}](mailto:{{PRIVACY_EMAIL}}) or the relevant setting, without deleting your account. Withdrawal does not affect earlier lawful processing.
 
-**What you must give us.** To create an account you need to give your name, confirm your email address and create a passkey[, or instead of the email address and passkey sign in through Telegram]; without them we cannot create the account. Deleting the account and exporting your data are confirmed with a passkey[ or, in the mini app, through a message from our Telegram bot]. Your phone number, a note on a booking and notifications[ and crash reports] are optional.
+**What you must give us.** To create an account you need to give your name, confirm your email address and create a passkey[, or instead of the email address and passkey sign in through Telegram]; without them we cannot create the account.[ A demo account needs none of these.] Deleting the account and exporting your data are confirmed with a passkey[ or, in the mini app, through a message from our Telegram bot]. Your phone number, a note on a booking and notifications[ and crash reports] are optional.
 
 **Automation.** We do not profile you or use automated scoring for eligibility, pricing or advertising. Retention and dormancy deletions run automatically as described in [section 7](#section-7), including deletion of an unused account after three warnings. Contact [{{PRIVACY_EMAIL}}](mailto:{{PRIVACY_EMAIL}}) if you believe an automatic deletion is incorrect.
 
@@ -143,6 +143,7 @@ The countries, recipients and safeguards for each transfer, including remote acc
 | Data | How long |
 |---|---|
 | Your account | Until you delete it; a deletion you request in the app takes effect 7 days later, and one you request by email once you confirm it ([section 9](#section-9)). An account not used for 3 years is deleted; we warn you 60, 30 and 7 days before. An owner's account is kept while another member of the business has been active within that time. |
+| [With demo accounts] A demo account | 14 days, then 7 more days in which you can keep it by making it a full account; otherwise it is deleted with its business. |
 | A device you signed in on | Deleted after 30 days without use. Its push notification token is removed when you sign out. |
 | [With Telegram] Your Telegram user ID and username | Until your account is deleted. A changed or removed username replaces the old one the next time you sign in through Telegram. |
 | Email confirmation codes | 10 minutes. |

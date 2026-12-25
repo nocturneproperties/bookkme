@@ -44,6 +44,7 @@ internal class SyncUserProfileImplTest {
         init {
             coEvery { clientDataSource.findClientMergesForUser(any(), any(), any()) } returns emptyList()
             coEvery { clientDataSource.deleteClients(any()) } returns Unit
+            coEvery { clientDataSource.suspendClients(any()) } returns Unit
         }
     }
 
@@ -362,5 +363,33 @@ internal class SyncUserProfileImplTest {
 
         then()
         coVerify(exactly = 0) { fixture.eventProducer.send(any<BusinessEvent.ClientUpdated>(), any()) }
+    }
+
+    @Test
+    fun `should suspend the kept client only where a merged duplicate was suspended`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val suspendedAt = Instant.fromEpochMilliseconds(500)
+        val suspendedMerge = ClientMerge.stub(fromClientSuspendedAt = suspendedAt)
+        val activeMerge = ClientMerge.stub(fromClientSuspendedAt = null)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { clientDataSource.findClientMergesForUser(userId, any(), any()) } returns
+                listOf(suspendedMerge, activeMerge)
+            coEvery {
+                clientDataSource.updateIntegratedClients(userId, any(), any(), any(), any(), any(), any())
+            } returns emptyList()
+            coEvery { employeeDataSource.updateIntegratedEmployees(userId, any(), any(), any(), any(), any()) } returns
+                0
+        }
+
+        whenn()
+        fixture.sut(userId, "John", "Doe", "john@doe.com", null, null, Instant.fromEpochMilliseconds(1000))
+
+        then()
+        coVerify(exactly = 1) {
+            fixture.clientDataSource.suspendClients(mapOf(suspendedMerge.toClientId to suspendedAt))
+        }
     }
 }

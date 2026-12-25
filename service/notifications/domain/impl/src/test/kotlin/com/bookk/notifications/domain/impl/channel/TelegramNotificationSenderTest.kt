@@ -18,6 +18,7 @@ import com.bookk.notifications.domain.impl.notification.EmailNotification
 import com.bookk.notifications.domain.impl.notification.NotificationParameters
 import com.bookk.notifications.domain.impl.notification.NotificationType
 import com.bookk.notifications.domain.impl.notification.PushNotification
+import com.bookk.notifications.domain.impl.notification.PushSubject
 import com.bookk.notifications.domain.impl.notification.TextNotification
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -46,7 +47,7 @@ internal class TelegramNotificationSenderTest {
 
     private fun notificationParams() = NotificationParameters(
         type = NotificationType.PERSONAL_APPOINTMENT,
-        push = { PushNotification(title = "Title", body = "Subtitle") },
+        push = { PushNotification("Title", "Subtitle", PushSubject("key", emptyMap())) },
         email = { EmailNotification(subject = "Subject", body = "Body") },
         text = { language -> TextNotification(text = "Text $language") },
     )

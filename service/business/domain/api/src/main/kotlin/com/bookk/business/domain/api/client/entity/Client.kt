@@ -16,6 +16,7 @@ class ClientRemote(
     @ProtoNumber(7) val description: String?,
     @ProtoNumber(8) val createdAt: Instant?,
     @ProtoNumber(9) val telegramUsername: String?,
+    @ProtoNumber(10) val suspendedAt: Instant?,
 ) {
     companion object {
         fun stub(
@@ -28,6 +29,7 @@ class ClientRemote(
             description: String? = null,
             createdAt: Instant? = Instant.fromEpochMilliseconds(0),
             telegramUsername: String? = null,
+            suspendedAt: Instant? = null,
         ): ClientRemote {
             return ClientRemote(
                 id = id,
@@ -39,6 +41,7 @@ class ClientRemote(
                 description = description,
                 createdAt = createdAt,
                 telegramUsername = telegramUsername,
+                suspendedAt = suspendedAt,
             )
         }
     }
@@ -54,6 +57,12 @@ sealed interface Client {
     val createdAt: Instant?
     val telegramUsername: String?
     val detailsUpdatedAt: Instant?
+    val suspendedAt: Instant?
+    val isSuspended: Boolean get() = suspendedAt != null
+
+    fun requireDetailsUpdatedAt(): Instant {
+        return checkNotNull(detailsUpdatedAt) { "The client $id is not stored yet" }
+    }
 
     data class Detached(
         override val id: Uuid,
@@ -65,6 +74,7 @@ sealed interface Client {
         override val createdAt: Instant? = null,
         override val telegramUsername: String? = null,
         override val detailsUpdatedAt: Instant? = null,
+        override val suspendedAt: Instant? = null,
     ) : Client {
         companion object {
             fun stub(
@@ -76,7 +86,8 @@ sealed interface Client {
                 description: String? = null,
                 createdAt: Instant? = null,
                 telegramUsername: String? = null,
-                detailsUpdatedAt: Instant? = null,
+                detailsUpdatedAt: Instant? = Instant.fromEpochMilliseconds(0),
+                suspendedAt: Instant? = null,
             ): Detached {
                 return Detached(
                     id = id,
@@ -88,6 +99,7 @@ sealed interface Client {
                     createdAt = createdAt,
                     telegramUsername = telegramUsername,
                     detailsUpdatedAt = detailsUpdatedAt,
+                    suspendedAt = suspendedAt,
                 )
             }
         }
@@ -104,6 +116,7 @@ sealed interface Client {
         override val createdAt: Instant? = null,
         override val telegramUsername: String? = null,
         override val detailsUpdatedAt: Instant? = null,
+        override val suspendedAt: Instant? = null,
     ) : Client {
         companion object {
             fun stub(
@@ -116,7 +129,8 @@ sealed interface Client {
                 description: String? = null,
                 createdAt: Instant? = null,
                 telegramUsername: String? = null,
-                detailsUpdatedAt: Instant? = null,
+                detailsUpdatedAt: Instant? = Instant.fromEpochMilliseconds(0),
+                suspendedAt: Instant? = null,
             ): Integrated {
                 return Integrated(
                     id = id,
@@ -129,6 +143,7 @@ sealed interface Client {
                     createdAt = createdAt,
                     telegramUsername = telegramUsername,
                     detailsUpdatedAt = detailsUpdatedAt,
+                    suspendedAt = suspendedAt,
                 )
             }
         }
@@ -150,6 +165,7 @@ fun Client.toRemote(): ClientRemote {
         description = description,
         createdAt = createdAt,
         telegramUsername = telegramUsername,
+        suspendedAt = suspendedAt,
     )
 }
 

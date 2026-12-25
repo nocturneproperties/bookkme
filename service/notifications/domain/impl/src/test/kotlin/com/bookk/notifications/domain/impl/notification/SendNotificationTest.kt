@@ -50,14 +50,14 @@ internal class SendNotificationTest {
 
     private fun notificationParams() = NotificationParameters(
         type = NotificationType.PERSONAL_APPOINTMENT,
-        push = { PushNotification(title = "Title", body = "Subtitle") },
+        push = { PushNotification("Title", "Subtitle", PushSubject("key", emptyMap())) },
         email = { EmailNotification(subject = "Subject", body = "Body") },
         text = { TextNotification(text = "Text") },
     )
 
     private fun notificationThatNeedsRealEmail() = NotificationParameters(
         type = NotificationType.ACCOUNT,
-        push = { PushNotification(title = "Title", body = "Subtitle") },
+        push = { PushNotification("Title", "Subtitle", PushSubject("key", emptyMap())) },
         email = { EmailNotification(subject = "Subject", body = "Body") },
         text = { TextNotification(text = "Text") },
         needsRealEmail = true,
@@ -743,7 +743,7 @@ internal class SendNotificationTest {
     private fun priorityNotification(): NotificationParameters {
         return NotificationParameters(
             type = NotificationType.PERSONAL_REMINDER,
-            push = { PushNotification(title = "Title", body = "Subtitle") },
+            push = { PushNotification("Title", "Subtitle", PushSubject("key", emptyMap())) },
             email = { EmailNotification(subject = "Subject", body = "Body") },
             text = { TextNotification(text = "Text") },
             priorityChannels = FREE_CHANNELS,

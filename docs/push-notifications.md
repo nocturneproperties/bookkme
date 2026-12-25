@@ -70,12 +70,6 @@ employee's schedule in that business. The thing a push points to
 may be gone by the time the user taps it (an appointment of a client the
 business removed, an employee removed again), so the app handles a 404 there.
 
-An event published by an older server has no id for its push, which then goes
-out without a subject: the new-request push from a server older than 0.21.0,
-and the approved, declined, cancelled and employee-joined pushes from a server
-older than 0.22.0. A new-request push from a 0.21.0 server has its
-`appointmentRequestId` but no `businessId`.
-
 A `type` is the push's message key in the server's translation files, the same
 name its title and body come from, so renaming a message key changes the
 `type` and needs the apps changed too. The app tells a shown push from a

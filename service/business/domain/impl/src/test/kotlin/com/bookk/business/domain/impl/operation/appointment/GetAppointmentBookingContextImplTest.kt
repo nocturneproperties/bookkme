@@ -162,7 +162,9 @@ internal class GetAppointmentBookingContextImplTest {
         with(fixture) {
             bookingByNewClient(businessId, employeeId, user, service)
             coEvery { clientDataSource.getClientsByEmails(businessId, listOf(user.email)) } returns emptyList()
-            coEvery { clientDataSource.getOrCreateIntegratedClient(businessId, any()) } answers { secondArg() }
+            coEvery { clientDataSource.getOrCreateIntegratedClient(businessId, any()) } answers {
+                secondArg<Client.Integrated>().copy(detailsUpdatedAt = Instant.fromEpochMilliseconds(0))
+            }
         }
 
         whenn()
@@ -191,7 +193,9 @@ internal class GetAppointmentBookingContextImplTest {
             bookingByNewClient(businessId, employeeId, user, service)
             coEvery { clientDataSource.getClientsByEmails(businessId, listOf("user@test.com")) } returns
                 listOf(detached)
-            coEvery { clientDataSource.takeOverClient(businessId, detached.id, any()) } answers { thirdArg() }
+            coEvery { clientDataSource.takeOverClient(businessId, detached.id, any()) } answers {
+                thirdArg<Client.Integrated>().copy(detailsUpdatedAt = Instant.fromEpochMilliseconds(0))
+            }
         }
 
         whenn()
@@ -580,5 +584,79 @@ internal class GetAppointmentBookingContextImplTest {
         then()
         assertEquals(created.id, result.getOrThrow().client.id)
         coVerify(exactly = 0) { fixture.eventProducer.send(any<BusinessEvent.ClientLinked>(), any()) }
+    }
+
+    @Test
+    fun `should refuse a client the business suspended`() = runUnitTest {
+        given()
+        val businessId = Uuid.random()
+        val employeeId = Uuid.random()
+        val user = UserSnapshot.stub(id = Uuid.random())
+        val service = Service.stub(businessId = businessId)
+        val fixture = SutFixture()
+        with(fixture) {
+            bookingByNewClient(businessId, employeeId, user, service)
+            coEvery { clientDataSource.getClientByUserId(businessId, user.id) } returns
+                Client.Integrated.stub(userId = user.id, suspendedAt = Instant.fromEpochMilliseconds(1))
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(businessId, employeeId, user.id, listOf(service.id))
+
+        then()
+        assertTrue(result.exceptionOrNull() is GetAppointmentBookingContext.Error.ClientSuspended)
+    }
+
+    @Test
+    fun `should refuse a new user whose email belongs to a suspended detached client`() = runUnitTest {
+        given()
+        val businessId = Uuid.random()
+        val employeeId = Uuid.random()
+        val user = UserSnapshot.stub(id = Uuid.random(), email = "user@test.com")
+        val service = Service.stub(businessId = businessId)
+        val detached = Client.Detached.stub(email = "user@test.com", suspendedAt = Instant.fromEpochMilliseconds(1))
+        val fixture = SutFixture()
+        with(fixture) {
+            bookingByNewClient(businessId, employeeId, user, service)
+            coEvery { clientDataSource.getClientsByEmails(businessId, listOf("user@test.com")) } returns
+                listOf(detached)
+            coEvery { clientDataSource.takeOverClient(businessId, detached.id, any()) } returns
+                Client.Integrated.stub(
+                    id = detached.id,
+                    userId = user.id,
+                    suspendedAt = Instant.fromEpochMilliseconds(1),
+                )
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(businessId, employeeId, user.id, listOf(service.id))
+
+        then()
+        assertTrue(result.exceptionOrNull() is GetAppointmentBookingContext.Error.ClientSuspended)
+        coVerify(exactly = 0) { fixture.clientDataSource.getOrCreateIntegratedClient(any(), any()) }
+    }
+
+    @Test
+    fun `should still serve a user at another business than the one that suspended them`() = runUnitTest {
+        given()
+        val suspendingBusinessId = Uuid.random()
+        val otherBusinessId = Uuid.random()
+        val employeeId = Uuid.random()
+        val user = UserSnapshot.stub(id = Uuid.random())
+        val service = Service.stub(businessId = otherBusinessId)
+        val fixture = SutFixture()
+        with(fixture) {
+            bookingByNewClient(otherBusinessId, employeeId, user, service)
+            coEvery { clientDataSource.getClientByUserId(suspendingBusinessId, user.id) } returns
+                Client.Integrated.stub(userId = user.id, suspendedAt = Instant.fromEpochMilliseconds(1))
+            coEvery { clientDataSource.getClientByUserId(otherBusinessId, user.id) } returns
+                Client.Integrated.stub(userId = user.id)
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(otherBusinessId, employeeId, user.id, listOf(service.id))
+
+        then()
+        assertTrue(result.isSuccess)
     }
 }

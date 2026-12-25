@@ -14,18 +14,18 @@ data class AppointmentBookingContext(
     @ProtoNumber(1) val employee: Employee,
     @ProtoNumber(2) val client: ClientRemote,
     @ProtoNumber(3) val services: List<Service>,
-    @ProtoNumber(4) val clientDetailsUpdatedAt: Instant?,
+    @ProtoNumber(4) val clientDetailsUpdatedAt: Instant,
 ) {
     companion object {
         fun of(employee: Employee, client: Client, services: List<Service>): AppointmentBookingContext {
-            return AppointmentBookingContext(employee, client.toRemote(), services, client.detailsUpdatedAt)
+            return AppointmentBookingContext(employee, client.toRemote(), services, client.requireDetailsUpdatedAt())
         }
 
         fun stub(
             employee: Employee = Employee.stub(),
             client: ClientRemote = ClientRemote.stub(),
             services: List<Service> = listOf(Service.stub(businessId = employee.businessId)),
-            clientDetailsUpdatedAt: Instant? = null,
+            clientDetailsUpdatedAt: Instant = Instant.fromEpochMilliseconds(0),
         ) = AppointmentBookingContext(
             employee = employee,
             client = client,

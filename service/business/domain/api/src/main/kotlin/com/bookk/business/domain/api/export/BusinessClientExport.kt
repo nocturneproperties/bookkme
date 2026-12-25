@@ -15,6 +15,7 @@ data class BusinessClientExport(
     val hasAccount: Boolean,
     val lastActivityAt: Instant,
     val telegramUsername: String?,
+    val suspendedAt: Instant?,
 ) {
     companion object {
         fun stub(
@@ -27,6 +28,7 @@ data class BusinessClientExport(
             hasAccount: Boolean = false,
             lastActivityAt: Instant = Instant.fromEpochMilliseconds(0),
             telegramUsername: String? = null,
+            suspendedAt: Instant? = null,
         ): BusinessClientExport {
             return BusinessClientExport(
                 id,
@@ -38,6 +40,7 @@ data class BusinessClientExport(
                 hasAccount,
                 lastActivityAt,
                 telegramUsername,
+                suspendedAt,
             )
         }
     }
