@@ -27,6 +27,6 @@ fun main(args: Array<String>) {
 
     exitProcess(
         BookkmeCli(build, console, operations)
-            .run(args.toList())
+            .run(args.toList()),
     )
 }

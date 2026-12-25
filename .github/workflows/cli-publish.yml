@@ -16,7 +16,7 @@ on:
 
 jobs:
   build:
-    name: Build for ${{ matrix.platform }}
+    name: Test and build the ${{ matrix.platform }} binary
     strategy:
       matrix:
         platform: ${{ fromJSON(github.base_ref == 'develop' && '["linux-x64"]' || '["linux-x64", "macos-arm64"]') }}
