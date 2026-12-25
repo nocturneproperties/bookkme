@@ -1,0 +1,127 @@
+import json
+import os
+import pty
+import select
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+TIMEOUT_SECONDS = 30
+FAKE_ANSIBLE_PLAYBOOK = f"""#!{sys.executable}
+import json, os, signal, sys, time
+from pathlib import Path
+if sys.argv[1:] == ["--version"]:
+    print("ansible-playbook [core 2.21.5]")
+    sys.exit()
+folder = Path.cwd()
+Path(os.environ["HOME"], "run.json").write_text(json.dumps({{
+    "folder": str(folder),
+    "arguments": sys.argv[1:],
+    "vault": (folder / "inventory/group_vars/all/vault.yml").read_text(),
+    "vault password script runs": os.access(folder / "scripts/vault-pass.sh", os.X_OK),
+    "folder mode": oct(folder.parent.stat().st_mode & 0o777),
+    "embedded config": os.path.samefile(os.environ["ANSIBLE_CONFIG"], folder / "ansible.cfg"),
+    "local setting": os.environ.get("ANSIBLE_INVENTORY"),
+}}))
+if "wait" in sys.argv:
+    signal.signal(signal.SIGINT, lambda *_: sys.exit(130))
+    print("WAITING", flush=True)
+    time.sleep({TIMEOUT_SECONDS})
+sys.exit(4)
+"""
+FAKE_ANSIBLE_GALAXY = """#!/bin/sh
+echo '{"ansible.posix": {}, "community.docker": {}, "community.general": {}}'
+"""
+
+
+class Terminal:
+    def __init__(self, binary, environment):
+        self.output = ""
+        self.deadline = time.monotonic() + TIMEOUT_SECONDS
+        self.pid, self.terminal = pty.fork()
+        if self.pid == 0:
+            os.execve(binary, [binary, "prod"], environment)
+
+    def wait_for(self, text):
+        seen = len(self.output)
+        while text not in self.output[seen:]:
+            if not self.read():
+                sys.exit(f"the program ended before {text!r}, got:\n{self.output}")
+
+    def read(self):
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0 or not select.select([self.terminal], [], [], remaining)[0]:
+            sys.exit(f"timed out, got:\n{self.output}")
+        try:
+            chunk = os.read(self.terminal, 4096)
+        except OSError:
+            return False
+        self.output += chunk.decode(errors="replace")
+        return bool(chunk)
+
+    def type(self, text):
+        os.write(self.terminal, text.encode())
+
+    def exit_code(self):
+        while self.read():
+            pass
+        return os.waitstatus_to_exitcode(os.waitpid(self.pid, 0)[1])
+
+
+def main():
+    binary = os.path.abspath(sys.argv[1])
+    home = Path(tempfile.mkdtemp())
+    programs = home / "programs"
+    programs.mkdir()
+    for name, script in {"ansible-playbook": FAKE_ANSIBLE_PLAYBOOK, "ansible-galaxy": FAKE_ANSIBLE_GALAXY}.items():
+        (programs / name).write_text(script)
+        (programs / name).chmod(0o755)
+    (home / ".bookkme").mkdir()
+    (home / ".bookkme/vault.yml").write_text("the vault")
+    environment = {"HOME": str(home), "PATH": f"{programs}:/usr/bin:/bin", "TERM": "xterm", "ANSIBLE_INVENTORY": "/tmp/hosts"}
+
+    def run(*arguments):
+        return subprocess.run([binary, *arguments], env=environment, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+
+    checks = {}
+    version = run("--version")
+    checks["it starts without Java and shows its version"] = version.returncode == 0 and version.stdout.startswith("bookkme ")
+
+    refused = run("infra", "check")
+    checks["a command without prod or dev is refused"] = (
+        refused.returncode == 2 and "bookkme prod infra check" in refused.stderr and not (home / "run.json").exists()
+    )
+
+    check = run("prod", "infra", "check", "--tags", "nginx")
+    result = json.loads((home / "run.json").read_text())
+    folder = Path(result["folder"])
+    checks["it returns Ansible's exit code"] = check.returncode == 4
+    checks["it runs the embedded playbook in check mode"] = (
+        result["arguments"] == ["playbooks/site.yml", "--check", "--diff", "--tags", "nginx"]
+    )
+    checks["it uses the operator's vault"] = result["vault"] == "the vault" and result["vault password script runs"]
+    checks["only the operator can read the folder"] = result["folder mode"] == "0o700"
+    checks["it ignores local Ansible settings"] = result["embedded config"] and result["local setting"] is None
+    checks["the folder is gone afterwards"] = not folder.parent.exists()
+
+    menu = Terminal(binary, environment)
+    menu.wait_for("PRODUCTION")
+    if "> " not in menu.output:
+        menu.wait_for("> ")
+    menu.type("infra check --tags wait\n")
+    menu.wait_for("WAITING")
+    menu.type("\x03")
+    menu.wait_for("> ")
+    folder = Path(json.loads((home / "run.json").read_text())["folder"])
+    checks["Ctrl-C stops the run, removes the folder and returns to the menu"] = not folder.parent.exists()
+    menu.type("exit\n")
+    checks["exit leaves the menu"] = menu.exit_code() == 0
+
+    for name, passed in checks.items():
+        print(("ok    " if passed else "FAIL  ") + name)
+    sys.exit(0 if all(checks.values()) else 1)
+
+
+main()

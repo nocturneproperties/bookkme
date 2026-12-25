@@ -1,0 +1,262 @@
+package com.bookk.cli.command
+
+import com.bookk.cli.CommandRefused
+import com.bookk.cli.ansible.PlaybookRun
+import com.bookk.cli.ansible.Playbooks
+import com.bookk.cli.release.CliBuild
+import com.bookk.cli.system.FakeConsole
+import com.bookk.cli.vault.Vault
+import com.bookk.core.test.given
+import com.bookk.core.test.runUnitTest
+import com.bookk.core.test.then
+import com.bookk.core.test.whenn
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import kotlin.io.path.Path
+
+internal class BookkmeCliTest {
+
+    private class SutFixture(answers: List<String> = emptyList(), isRelease: Boolean = true) {
+        val console = FakeConsole(answers)
+        val playbooks = mockk<Playbooks>()
+        val vault = mockk<Vault>()
+        val sut = BookkmeCli(CliBuild(version = "1.2.3", isRelease = isRelease), console, Operations(playbooks, vault))
+
+        fun verifyNothingRan() {
+            verify(exactly = 0) { playbooks.run(any()) }
+            verify(exactly = 0) { vault.create(any()) }
+        }
+    }
+
+    @Test
+    fun `should show the installed version`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("--version"))
+
+        then()
+        assertEquals(0, exitCode)
+        assertEquals("bookkme 1.2.3", fixture.console.output)
+    }
+
+    @Test
+    fun `should say when it was built from a checkout`() = runUnitTest {
+        given()
+        val fixture = SutFixture(isRelease = false)
+
+        whenn()
+        fixture.sut.run(listOf("--version"))
+
+        then()
+        assertEquals("bookkme 1.2.3 (from a checkout, check mode only)", fixture.console.output)
+    }
+
+    @Test
+    fun `should refuse a command without an environment and show both full commands`() = runUnitTest {
+        given()
+        val commands = listOf(
+            listOf("infra", "check", "--tags", "nginx"),
+            listOf("--tags", "nginx", "infra", "check"),
+            listOf("production", "infra", "check"),
+            listOf("infra", "check", "prod"),
+        )
+
+        whenn()
+        val runs = commands.map { command ->
+            val fixture = SutFixture()
+            Triple(command.joinToString(" "), fixture, fixture.sut.run(command))
+        }
+
+        then()
+        runs.forEach { (command, fixture, exitCode) ->
+            assertEquals(2, exitCode)
+            assertTrue("  bookkme prod $command\n" in fixture.console.errors)
+            assertTrue("  bookkme dev $command" in fixture.console.errors)
+            fixture.verifyNothingRan()
+        }
+    }
+
+    @Test
+    fun `should ask for an environment when started alone`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val exitCode = fixture.sut.run(emptyList())
+
+        then()
+        assertEquals(2, exitCode)
+        assertTrue("  bookkme prod\n  bookkme dev" in fixture.console.errors)
+        fixture.verifyNothingRan()
+    }
+
+    @Test
+    fun `should check the infrastructure in check mode with the given tags`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.playbooks.run(any()) } returns 0
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("prod", "infra", "check", "--tags", "nginx,vpn"))
+
+        then()
+        assertEquals(0, exitCode)
+        verify(exactly = 1) {
+            fixture.playbooks.run(PlaybookRun(playbook = "site.yml", isCheck = true, tags = "nginx,vpn"))
+        }
+    }
+
+    @Test
+    fun `should check the whole infrastructure without tags`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.playbooks.run(any()) } returns 0
+
+        whenn()
+        fixture.sut.run(listOf("prod", "infra", "check"))
+
+        then()
+        verify(exactly = 1) {
+            fixture.playbooks.run(PlaybookRun(playbook = "site.yml", isCheck = true, tags = null))
+        }
+    }
+
+    @Test
+    fun `should fail with the exit code of the playbook`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.playbooks.run(any()) } returns 4
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("prod", "infra", "check"))
+
+        then()
+        assertEquals(4, exitCode)
+    }
+
+    @Test
+    fun `should show why a command was refused`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.playbooks.run(any()) } throws CommandRefused("Ansible isn't installed")
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("prod", "infra", "check"))
+
+        then()
+        assertEquals(1, exitCode)
+        assertEquals("Ansible isn't installed", fixture.console.errors)
+    }
+
+    @Test
+    fun `should create a new vault or take over an existing one`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.vault.create(any()) } returns Unit
+
+        whenn()
+        val created = fixture.sut.run(listOf("prod", "vault", "create"))
+        val takenOver = fixture.sut.run(listOf("prod", "vault", "create", "--from", "old/vault.yml"))
+
+        then()
+        assertEquals(listOf(0, 0), listOf(created, takenOver))
+        verify(exactly = 1) { fixture.vault.create(null) }
+        verify(exactly = 1) { fixture.vault.create(Path("old/vault.yml")) }
+    }
+
+    @Test
+    fun `should fail with the exit code of the vault editor`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.vault.edit(null) } returns 5
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("prod", "vault", "edit"))
+
+        then()
+        assertEquals(5, exitCode)
+    }
+
+    @Test
+    fun `should edit the vault in the given editor, from the command line and the menu`() = runUnitTest {
+        given()
+        val fixture = SutFixture(answers = listOf("vault edit code --wait", "vault edit nano"))
+        every { fixture.vault.edit(any()) } returns 0
+
+        whenn()
+        fixture.sut.run(listOf("prod", "vault", "edit", "code", "--wait"))
+        fixture.sut.run(listOf("prod"))
+
+        then()
+        verify(exactly = 2) { fixture.vault.edit("code --wait") }
+        verify(exactly = 1) { fixture.vault.edit("nano") }
+    }
+
+    @Test
+    fun `should refuse infrastructure commands on dev`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("dev", "infra", "check"))
+
+        then()
+        assertEquals(2, exitCode)
+        assertEquals("infra exists only for prod", fixture.console.errors)
+        fixture.verifyNothingRan()
+    }
+
+    @Test
+    fun `should refuse an unknown command`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("prod", "infra", "destroy"))
+
+        then()
+        assertFalse(exitCode == 0)
+        assertTrue("destroy" in fixture.console.errors)
+        fixture.verifyNothingRan()
+    }
+
+    @Test
+    fun `should open a menu that names production and runs the same commands until it is left`() = runUnitTest {
+        given()
+        val fixture =
+            SutFixture(answers = listOf("", "infra check --tags nginx", "infra destroy", "exit", "infra check"))
+        every { fixture.playbooks.run(any()) } returns 1
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("prod"))
+
+        then()
+        assertEquals(0, exitCode)
+        assertTrue("BookkMe · PRODUCTION · bookkme 1.2.3" in fixture.console.output)
+        assertTrue(Regex("""Infra\s+check""").containsMatchIn(fixture.console.output))
+        assertTrue("destroy" in fixture.console.errors)
+        verify(exactly = 1) {
+            fixture.playbooks.run(PlaybookRun(playbook = "site.yml", isCheck = true, tags = "nginx"))
+        }
+    }
+
+    @Test
+    fun `should leave the menu when the input ends`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("prod"))
+
+        then()
+        assertEquals(0, exitCode)
+        fixture.verifyNothingRan()
+    }
+}

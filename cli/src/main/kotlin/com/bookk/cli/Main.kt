@@ -1,46 +1,32 @@
 package com.bookk.cli
 
-import com.github.ajalt.clikt.core.CoreCliktCommand
-import com.github.ajalt.clikt.core.ProgramResult
-import com.github.ajalt.clikt.core.main
-import com.github.ajalt.clikt.core.subcommands
-import com.github.ajalt.clikt.parameters.options.versionOption
-import java.util.Properties
+import com.bookk.cli.ansible.Ansible
+import com.bookk.cli.ansible.AnsiblePlaybooks
+import com.bookk.cli.command.BookkmeCli
+import com.bookk.cli.command.Operations
+import com.bookk.cli.release.CliBuild
+import com.bookk.cli.release.EmbeddedDeployment
+import com.bookk.cli.system.OperatorFolder
+import com.bookk.cli.system.SystemConsole
+import com.bookk.cli.system.SystemPrograms
+import com.bookk.cli.vault.OperatorVault
+import kotlin.io.path.Path
+import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
-    Bookkme()
-        .subcommands(GraalvmTest())
-        .main(args)
-}
+    val build = CliBuild.installed()
+    val console = SystemConsole()
+    val environment = System.getenv()
+    val operatorFolder = OperatorFolder(home = Path(environment.getValue("HOME")))
+    val programs = SystemPrograms()
+    val ansible = Ansible(EmbeddedDeployment(), programs, environment)
+    val operations = Operations(
+        playbooks = AnsiblePlaybooks(build, operatorFolder, ansible, programs),
+        vault = OperatorVault(build, operatorFolder, ansible, programs, console),
+    )
 
-private class Bookkme : CoreCliktCommand(name = "bookkme") {
-    init {
-        versionOption(installedVersion())
-    }
-
-    override fun run() = Unit
-
-    private fun installedVersion(): String {
-        val properties = Properties()
-        javaClass.getResourceAsStream("/version.properties").use(properties::load)
-        return properties.getProperty("version")
-    }
-}
-
-private class GraalvmTest : CoreCliktCommand(name = "graalvm-test") {
-    override fun run() {
-        val console = requireNotNull(System.console()) { "Run this in a terminal" }
-        val name = console.readLine("Name: ")
-        val secret = console.readPassword("Email (hidden): ")
-        echo("Read $name and ${secret.size} hidden characters")
-
-        val exitCode = EmbeddedDeployment().unpacked { folder ->
-            ProcessBuilder("ansible-playbook", "-i", "localhost,", "playbooks/graalvm-test.yml", "--check", "--diff")
-                .directory(folder.toFile())
-                .inheritIO()
-                .start()
-                .waitFor()
-        }
-        if (exitCode != 0) throw ProgramResult(exitCode)
-    }
+    exitProcess(
+        BookkmeCli(build, console, operations)
+            .run(args.toList())
+    )
 }
