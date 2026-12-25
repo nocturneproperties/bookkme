@@ -3,6 +3,7 @@ package com.bookk.cli.ansible
 import com.bookk.cli.CommandRefused
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.release.EmbeddedDeployment
+import com.bookk.cli.system.FakeConsole
 import com.bookk.cli.system.OperatorFolder
 import com.bookk.cli.system.Place
 import com.bookk.cli.system.Programs
@@ -19,15 +20,22 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
+import kotlin.io.path.getPosixFilePermissions
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 internal class AnsiblePlaybooksTest {
 
-    private class SutFixture(isRelease: Boolean = true, environment: Map<String, String> = emptyMap()) {
+    private class SutFixture(
+        isRelease: Boolean = true,
+        environment: Map<String, String> = emptyMap(),
+        answers: List<String> = emptyList(),
+    ) {
         val home: Path = Files.createTempDirectory("home")
+        val console = FakeConsole(answers)
         val operatorFolder = OperatorFolder(home)
         val programs = mockk<Programs>()
         val sut = AnsiblePlaybooks(
@@ -35,7 +43,17 @@ internal class AnsiblePlaybooksTest {
             operatorFolder = operatorFolder,
             ansible = Ansible(EmbeddedDeployment(), programs, environment),
             programs = programs,
+            console = console,
         )
+
+        fun ansibleAnswers(vararg exitCodes: Int): List<List<String>> {
+            val commands = mutableListOf<List<String>>()
+            every { programs.run(any(), any()) } answers {
+                commands += firstArg<List<String>>()
+                exitCodes[commands.lastIndex]
+            }
+            return commands
+        }
 
         fun saveVault() {
             operatorFolder.vault.parent.createDirectories()
@@ -66,7 +84,7 @@ internal class AnsiblePlaybooksTest {
         }
 
         whenn()
-        val exitCode = fixture.sut.run(PlaybookRun(playbook = "site.yml", isCheck = true, tags = "nginx"))
+        val exitCode = fixture.sut.check(Playbook("site.yml", tags = "nginx"))
 
         then()
         assertEquals(3, exitCode)
@@ -103,7 +121,7 @@ internal class AnsiblePlaybooksTest {
         }
 
         whenn()
-        fixture.sut.run(PlaybookRun(playbook = "site.yml", isCheck = true, tags = null))
+        fixture.sut.check(Playbook("site.yml"))
 
         then()
         val expected = mapOf(
@@ -117,35 +135,133 @@ internal class AnsiblePlaybooksTest {
     @Test
     fun `should only run in check mode from a checkout`() = runUnitTest {
         given()
-        val fixture = SutFixture(isRelease = false)
+        val fixture = SutFixture(isRelease = false, answers = listOf("y", "y"))
         fixture.programs.installAnsible()
         fixture.saveVault()
 
         whenn()
-        val result = runCatching {
-            fixture.sut.run(PlaybookRun(playbook = "site.yml", isCheck = false, tags = null))
-        }
+        val run = runCatching { fixture.sut.run(Playbook("site.yml")) }
+        val applied = runCatching { fixture.sut.apply(Playbook("site.yml"), QUESTION) }
 
         then()
-        assertTrue(result.exceptionOrNull() is CommandRefused)
+        assertTrue(run.exceptionOrNull() is CommandRefused)
+        assertTrue(applied.exceptionOrNull() is CommandRefused)
+        assertEquals(emptyList<String>(), fixture.console.questions)
         fixture.verifyNothingRan()
     }
 
     @Test
-    fun `should run outside check mode from a release`() = runUnitTest {
+    fun `should run a playbook with its variables`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.programs.installAnsible()
+        fixture.saveVault()
+        val commands = fixture.ansibleAnswers(0)
+        val playbook = Playbook("deploy.yml", variables = mapOf("version" to "1.2.3", "stop_first" to "true"))
+
+        whenn()
+        fixture.sut.run(playbook)
+
+        then()
+        val variables = listOf("--extra-vars", "version=1.2.3", "--extra-vars", "stop_first=true")
+        assertEquals(listOf(listOf("ansible-playbook", "playbooks/deploy.yml") + variables), commands)
+    }
+
+    @Test
+    fun `should show what would change before asking and then apply the same`() = runUnitTest {
+        given()
+        val fixture = SutFixture(answers = listOf("y"))
+        fixture.programs.installAnsible()
+        fixture.saveVault()
+        val commands = fixture.ansibleAnswers(0, 4)
+
+        whenn()
+        val exitCode = fixture.sut.apply(Playbook("site.yml", tags = "nginx"), QUESTION)
+
+        then()
+        val applied = listOf("ansible-playbook", "playbooks/site.yml", "--tags", "nginx")
+        val checked = listOf("ansible-playbook", "playbooks/site.yml", "--check", "--diff", "--tags", "nginx")
+        assertEquals(listOf(checked, applied), commands)
+        assertEquals("$QUESTION [y/N] ", fixture.console.questions.single())
+        assertEquals(4, exitCode)
+    }
+
+    @Test
+    fun `should change nothing without a confirmation`() = runUnitTest {
+        given()
+        val fixture = SutFixture(answers = listOf(""))
+        fixture.programs.installAnsible()
+        fixture.saveVault()
+        val commands = fixture.ansibleAnswers(0)
+
+        whenn()
+        val result = runCatching { fixture.sut.apply(Playbook("site.yml"), QUESTION) }
+
+        then()
+        assertTrue(result.exceptionOrNull() is CommandRefused)
+        assertTrue("--check" in commands.single())
+    }
+
+    @Test
+    fun `should neither ask nor change anything when the check fails`() = runUnitTest {
+        given()
+        val fixture = SutFixture(answers = listOf("y"))
+        fixture.programs.installAnsible()
+        fixture.saveVault()
+        val commands = fixture.ansibleAnswers(2)
+
+        whenn()
+        val exitCode = fixture.sut.apply(Playbook("site.yml"), QUESTION)
+
+        then()
+        assertEquals(2, exitCode)
+        assertTrue("--check" in commands.single())
+        assertEquals(emptyList<String>(), fixture.console.questions)
+        assertTrue("nothing was changed" in fixture.console.errors)
+    }
+
+    @Test
+    fun `should ask without a check first when there is no preview`() = runUnitTest {
+        given()
+        val fixture = SutFixture(answers = listOf("y"))
+        fixture.programs.installAnsible()
+        fixture.saveVault()
+        val commands = fixture.ansibleAnswers(0)
+
+        whenn()
+        fixture.sut.apply(Playbook("site.yml"), QUESTION, hasPreview = false)
+
+        then()
+        assertEquals(listOf(listOf("ansible-playbook", "playbooks/site.yml")), commands)
+        assertEquals("$QUESTION [y/N] ", fixture.console.questions.single())
+    }
+
+    @Test
+    fun `should keep the fetched backups and VPN configs after the run`() = runUnitTest {
         given()
         val fixture = SutFixture()
         with(fixture) {
             programs.installAnsible()
             saveVault()
-            every { programs.run(any(), any()) } returns 0
+            every { programs.run(any(), any()) } answers {
+                val folder = secondArg<Place>().folder
+                folder.resolve("backups/dump").writeText("a dump")
+                folder.resolve("vpn-clients/admin-2.conf").writeText("a config")
+                0
+            }
         }
 
         whenn()
-        fixture.sut.run(PlaybookRun(playbook = "site.yml", isCheck = false, tags = null))
+        repeat(2) { fixture.sut.run(Playbook("fetch-backups.yml")) }
 
         then()
-        verify(exactly = 1) { fixture.programs.run(listOf("ansible-playbook", "playbooks/site.yml"), any()) }
+        val operator = fixture.home.resolve(".bookkme")
+        assertEquals("a dump", operator.resolve("backups/dump").readText())
+        assertEquals("a config", operator.resolve("vpn-clients/admin-2.conf").readText())
+        listOf("backups", "vpn-clients").forEach { folder ->
+            val permissions = PosixFilePermissions.toString(operator.resolve(folder).getPosixFilePermissions())
+            assertEquals("rwx------", permissions)
+        }
     }
 
     @Test
@@ -156,7 +272,7 @@ internal class AnsiblePlaybooksTest {
         every { fixture.programs.read(any()) } returns null
 
         whenn()
-        val result = runCatching { fixture.sut.run(PlaybookRun("site.yml", isCheck = true, tags = null)) }
+        val result = runCatching { fixture.sut.check(Playbook("site.yml")) }
 
         then()
         assertTrue("brew install ansible" in requireNotNull(result.exceptionOrNull()?.message))
@@ -171,7 +287,7 @@ internal class AnsiblePlaybooksTest {
         fixture.saveVault()
 
         whenn()
-        val result = runCatching { fixture.sut.run(PlaybookRun("site.yml", isCheck = true, tags = null)) }
+        val result = runCatching { fixture.sut.check(Playbook("site.yml")) }
 
         then()
         val message = requireNotNull(result.exceptionOrNull()?.message)
@@ -188,7 +304,7 @@ internal class AnsiblePlaybooksTest {
         fixture.saveVault()
 
         whenn()
-        val result = runCatching { fixture.sut.run(PlaybookRun("site.yml", isCheck = true, tags = null)) }
+        val result = runCatching { fixture.sut.check(Playbook("site.yml")) }
 
         then()
         val message = requireNotNull(result.exceptionOrNull()?.message)
@@ -204,12 +320,16 @@ internal class AnsiblePlaybooksTest {
         fixture.programs.installAnsible()
 
         whenn()
-        val result = runCatching { fixture.sut.run(PlaybookRun("site.yml", isCheck = true, tags = null)) }
+        val result = runCatching { fixture.sut.check(Playbook("site.yml")) }
 
         then()
         val message = requireNotNull(result.exceptionOrNull()?.message)
         assertTrue("${fixture.home}/.bookkme/vault.yml" in message)
         assertTrue("bookkme prod vault create" in message)
         fixture.verifyNothingRan()
+    }
+
+    private companion object {
+        const val QUESTION = "Apply this to PRODUCTION?"
     }
 }

@@ -21,7 +21,7 @@ fun main(args: Array<String>) {
     val programs = SystemPrograms()
     val ansible = Ansible(EmbeddedDeployment(), programs, environment)
     val operations = Operations(
-        playbooks = AnsiblePlaybooks(build, operatorFolder, ansible, programs),
+        playbooks = AnsiblePlaybooks(build, operatorFolder, ansible, programs, console),
         vault = OperatorVault(build, operatorFolder, ansible, programs, console),
     )
 

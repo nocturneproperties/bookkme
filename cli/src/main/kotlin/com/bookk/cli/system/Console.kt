@@ -1,5 +1,7 @@
 package com.bookk.cli.system
 
+import com.bookk.cli.CommandRefused
+
 internal interface Console {
     fun show(message: String)
 
@@ -9,5 +11,9 @@ internal interface Console {
 
     fun confirm(question: String): Boolean {
         return ask("$question [y/N] ")?.trim()?.lowercase() in setOf("y", "yes")
+    }
+
+    fun requireConfirmation(question: String) {
+        if (!confirm(question)) throw CommandRefused("Nothing was changed.")
     }
 }

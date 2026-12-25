@@ -1,7 +1,7 @@
 package com.bookk.cli.command
 
 import com.bookk.cli.CommandRefused
-import com.bookk.cli.ansible.PlaybookRun
+import com.bookk.cli.ansible.Playbook
 import com.bookk.cli.ansible.Playbooks
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.system.FakeConsole
@@ -25,9 +25,15 @@ internal class BookkmeCliTest {
         val console = FakeConsole(answers)
         val playbooks = mockk<Playbooks>()
         val vault = mockk<Vault>()
-        val sut = BookkmeCli(CliBuild(version = "1.2.3", isRelease = isRelease), console, Operations(playbooks, vault))
+        val sut = BookkmeCli(
+            build = CliBuild(version = "1.2.3", isRelease = isRelease),
+            console = console,
+            operations = Operations(playbooks, vault),
+        )
 
         fun verifyNothingRan() {
+            verify(exactly = 0) { playbooks.check(any()) }
+            verify(exactly = 0) { playbooks.apply(any(), any(), any()) }
             verify(exactly = 0) { playbooks.run(any()) }
             verify(exactly = 0) { vault.create(any()) }
         }
@@ -101,7 +107,7 @@ internal class BookkmeCliTest {
     fun `should check the infrastructure in check mode with the given tags`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        every { fixture.playbooks.run(any()) } returns 0
+        every { fixture.playbooks.check(any()) } returns 0
 
         whenn()
         val exitCode = fixture.sut.run(listOf("prod", "infra", "check", "--tags", "nginx,vpn"))
@@ -109,7 +115,7 @@ internal class BookkmeCliTest {
         then()
         assertEquals(0, exitCode)
         verify(exactly = 1) {
-            fixture.playbooks.run(PlaybookRun(playbook = "site.yml", isCheck = true, tags = "nginx,vpn"))
+            fixture.playbooks.check(Playbook("site.yml", tags = "nginx,vpn"))
         }
     }
 
@@ -117,14 +123,14 @@ internal class BookkmeCliTest {
     fun `should check the whole infrastructure without tags`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        every { fixture.playbooks.run(any()) } returns 0
+        every { fixture.playbooks.check(any()) } returns 0
 
         whenn()
         fixture.sut.run(listOf("prod", "infra", "check"))
 
         then()
         verify(exactly = 1) {
-            fixture.playbooks.run(PlaybookRun(playbook = "site.yml", isCheck = true, tags = null))
+            fixture.playbooks.check(Playbook("site.yml", tags = null))
         }
     }
 
@@ -132,7 +138,7 @@ internal class BookkmeCliTest {
     fun `should fail with the exit code of the playbook`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        every { fixture.playbooks.run(any()) } returns 4
+        every { fixture.playbooks.check(any()) } returns 4
 
         whenn()
         val exitCode = fixture.sut.run(listOf("prod", "infra", "check"))
@@ -145,7 +151,7 @@ internal class BookkmeCliTest {
     fun `should show why a command was refused`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        every { fixture.playbooks.run(any()) } throws CommandRefused("Ansible isn't installed")
+        every { fixture.playbooks.check(any()) } throws CommandRefused("Ansible isn't installed")
 
         whenn()
         val exitCode = fixture.sut.run(listOf("prod", "infra", "check"))
@@ -200,6 +206,41 @@ internal class BookkmeCliTest {
     }
 
     @Test
+    fun `should apply the infrastructure after asking about production`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.playbooks.apply(any(), any()) } returns 4
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("prod", "infra", "apply", "--tags", "nginx"))
+
+        then()
+        assertEquals(4, exitCode)
+        verify(exactly = 1) {
+            fixture.playbooks.apply(Playbook("site.yml", tags = "nginx"), match { "nginx to PRODUCTION" in it })
+        }
+    }
+
+    @Test
+    fun `should bootstrap without a preview, since new servers can't be checked`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val playbook = Playbook("site.yml", tags = "backup", variables = mapOf("allow_new_stacks" to "true"))
+        every { fixture.playbooks.apply(any(), any(), any()) } returns 0
+        every { fixture.playbooks.check(any()) } returns 0
+
+        whenn()
+        fixture.sut.run(listOf("prod", "infra", "bootstrap", "--tags", "backup"))
+        fixture.sut.run(listOf("prod", "infra", "bootstrap", "--tags", "backup", "--check"))
+
+        then()
+        verify(exactly = 1) {
+            fixture.playbooks.apply(playbook, match { "PRODUCTION" in it }, hasPreview = false)
+        }
+        verify(exactly = 1) { fixture.playbooks.check(playbook) }
+    }
+
+    @Test
     fun `should refuse infrastructure commands on dev`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -232,7 +273,7 @@ internal class BookkmeCliTest {
         given()
         val fixture =
             SutFixture(answers = listOf("", "infra check --tags nginx", "infra destroy", "exit", "infra check"))
-        every { fixture.playbooks.run(any()) } returns 1
+        every { fixture.playbooks.check(any()) } returns 1
 
         whenn()
         val exitCode = fixture.sut.run(listOf("prod"))
@@ -243,7 +284,7 @@ internal class BookkmeCliTest {
         assertTrue(Regex("""Infra\s+check""").containsMatchIn(fixture.console.output))
         assertTrue("destroy" in fixture.console.errors)
         verify(exactly = 1) {
-            fixture.playbooks.run(PlaybookRun(playbook = "site.yml", isCheck = true, tags = "nginx"))
+            fixture.playbooks.check(Playbook("site.yml", tags = "nginx"))
         }
     }
 

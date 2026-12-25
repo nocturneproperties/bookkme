@@ -1,37 +1,66 @@
 package com.bookk.cli.ansible
 
 import com.bookk.cli.release.CliBuild
+import com.bookk.cli.system.Console
 import com.bookk.cli.system.OperatorFolder
 import com.bookk.cli.system.Programs
-import kotlin.io.path.createSymbolicLinkPointingTo
 
 internal class AnsiblePlaybooks(
     private val build: CliBuild,
     private val operatorFolder: OperatorFolder,
     private val ansible: Ansible,
     private val programs: Programs,
+    private val console: Console,
 ) : Playbooks {
 
-    override fun run(run: PlaybookRun): Int {
-        if (!run.isCheck) build.requireRelease()
+    override fun check(playbook: Playbook): Int {
+        return start(playbook, CHECK_MODE)
+    }
+
+    override fun apply(playbook: Playbook, question: String, hasPreview: Boolean): Int {
+        build.requireRelease()
+
+        val checked = if (hasPreview) preview(playbook) else SUCCESS
+        if (checked != SUCCESS) return checked
+
+        console.requireConfirmation(question)
+        return run(playbook)
+    }
+
+    override fun run(playbook: Playbook): Int {
+        build.requireRelease()
+
+        return start(playbook)
+    }
+
+    private fun preview(playbook: Playbook): Int {
+        console.show("Checking what this changes. You are asked before anything happens.")
+        val exitCode = check(playbook)
+        if (exitCode != SUCCESS) console.showError("The check failed, so nothing was changed.")
+        return exitCode
+    }
+
+    private fun start(playbook: Playbook, mode: List<String> = emptyList()): Int {
         operatorFolder.requireVault()
 
         return ansible.prepared { place ->
-            place.folder.resolve(VAULT).createSymbolicLinkPointingTo(operatorFolder.vault)
-            programs.run(commandOf(run), place)
+            operatorFolder.linkInto(place.folder)
+            programs.run(commandOf(playbook, mode), place)
         }
     }
 
-    private fun commandOf(run: PlaybookRun): List<String> {
+    private fun commandOf(playbook: Playbook, mode: List<String>): List<String> {
         return buildList {
             add("ansible-playbook")
-            add("playbooks/${run.playbook}")
-            if (run.isCheck) addAll(listOf("--check", "--diff"))
-            if (run.tags != null) addAll(listOf("--tags", run.tags))
+            add("playbooks/${playbook.file}")
+            addAll(mode)
+            if (playbook.tags != null) addAll(listOf("--tags", playbook.tags))
+            playbook.variables.forEach { (name, value) -> addAll(listOf("--extra-vars", "$name=$value")) }
         }
     }
 
     private companion object {
-        const val VAULT = "inventory/group_vars/all/vault.yml"
+        const val SUCCESS = 0
+        val CHECK_MODE = listOf("--check", "--diff")
     }
 }
