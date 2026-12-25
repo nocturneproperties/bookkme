@@ -1,5 +1,8 @@
 package com.bookk.cli.command
 
+import com.bookk.cli.command.backup.BackupDrill
+import com.bookk.cli.command.backup.BackupFetch
+import com.bookk.cli.command.backup.BackupRehearse
 import com.bookk.cli.command.deploy.DeployFrontend
 import com.bookk.cli.command.deploy.DeployServer
 import com.bookk.cli.command.infra.InfraApply
@@ -18,6 +21,7 @@ internal fun commandsOf(environment: Environment, operations: Operations): CoreC
         Environment.PROD -> root.subcommands(
             deploy(operations),
             infra(operations),
+            backup(operations),
             vault(operations),
         )
 
@@ -38,6 +42,14 @@ private fun infra(operations: Operations): CoreCliktCommand {
         InfraCheck(operations.playbooks),
         InfraApply(operations.playbooks),
         InfraBootstrap(operations.playbooks),
+    )
+}
+
+private fun backup(operations: Operations): CoreCliktCommand {
+    return CommandGroup(name = "backup", summary = "The database backups, on this machine").subcommands(
+        BackupFetch(operations.playbooks),
+        BackupDrill(operations.backups),
+        BackupRehearse(operations.backups),
     )
 }
 

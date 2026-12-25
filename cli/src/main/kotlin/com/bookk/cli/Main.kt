@@ -2,6 +2,7 @@ package com.bookk.cli
 
 import com.bookk.cli.ansible.Ansible
 import com.bookk.cli.ansible.AnsiblePlaybooks
+import com.bookk.cli.backup.OperatorBackups
 import com.bookk.cli.command.BookkmeCli
 import com.bookk.cli.command.Operations
 import com.bookk.cli.release.CliBuild
@@ -25,6 +26,7 @@ fun main(args: Array<String>) {
     val operations = Operations(
         playbooks = AnsiblePlaybooks(build, operatorFolder, ansible, programs, console),
         vault = OperatorVault(build, operatorFolder, ansible, programs, console),
+        backups = OperatorBackups(build, operatorFolder, ansible, serverReleases, programs),
         serverReleases = serverReleases,
     )
 

@@ -3,6 +3,7 @@ package com.bookk.cli.command
 import com.bookk.cli.CommandRefused
 import com.bookk.cli.ansible.Playbook
 import com.bookk.cli.ansible.Playbooks
+import com.bookk.cli.backup.Backups
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.server.ServerReleases
 import com.bookk.cli.system.FakeConsole
@@ -26,11 +27,12 @@ internal class BookkmeCliTest {
         val console = FakeConsole(answers)
         val playbooks = mockk<Playbooks>()
         val vault = mockk<Vault>()
+        val backups = mockk<Backups>()
         val serverReleases = mockk<ServerReleases>()
         val sut = BookkmeCli(
             build = CliBuild(version = "1.2.3", isRelease = isRelease),
             console = console,
-            operations = Operations(playbooks, vault, serverReleases),
+            operations = Operations(playbooks, vault, backups, serverReleases),
         )
 
         fun verifyNothingRan() {
@@ -349,12 +351,90 @@ internal class BookkmeCliTest {
         whenn()
         val exitCodes = listOf("server", "site", "webapp").flatMap { app ->
             versions.map { fixture.sut.run(listOf("prod", "deploy", app) + it) }
-        }
+        } + versions.drop(1).map { fixture.sut.run(listOf("prod", "backup", "rehearse") + it) }
 
         then()
         assertTrue(exitCodes.none { it == 0 })
         fixture.verifyNothingRan()
         verify(exactly = 0) { fixture.serverReleases.requireSupported(any()) }
+        verify(exactly = 0) { fixture.backups.rehearseVersion(any(), any()) }
+    }
+
+    @Test
+    fun `should fetch the backups without asking, since production doesn't change`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.playbooks.run(any()) } returns 0
+
+        whenn()
+        fixture.sut.run(listOf("prod", "backup", "fetch"))
+
+        then()
+        verify(exactly = 1) { fixture.playbooks.run(Playbook("fetch-backups.yml")) }
+    }
+
+    @Test
+    fun `should drill to a moment typed on the command line or in the menu`() = runUnitTest {
+        given()
+        val fixture = SutFixture(answers = listOf("backup drill --until '2026-11-02 14:30:00'", "backup drill"))
+        every { fixture.backups.drill(any()) } returns 0
+
+        whenn()
+        fixture.sut.run(listOf("prod", "backup", "drill", "--until", "2026-11-02T14:30"))
+        fixture.sut.run(listOf("prod"))
+
+        then()
+        verify(exactly = 2) { fixture.backups.drill("2026-11-02 14:30:00") }
+        verify(exactly = 1) { fixture.backups.drill(null) }
+    }
+
+    @Test
+    fun `should refuse a moment it can't read`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("prod", "backup", "drill", "--until", "yesterday"))
+
+        then()
+        assertFalse(exitCode == 0)
+        assertTrue("YYYY-MM-DD HH:MM:SS" in fixture.console.errors)
+        verify(exactly = 0) { fixture.backups.drill(any()) }
+    }
+
+    @Test
+    fun `should rehearse either a version or a checkout`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.backups.rehearseVersion(any(), any()) } returns 0
+        every { fixture.backups.rehearseCheckout(any(), any()) } returns 0
+
+        whenn()
+        fixture.sut.run(listOf("prod", "backup", "rehearse", "0.25.0", "--until", "2026-11-02 14:30:00"))
+        fixture.sut.run(listOf("prod", "backup", "rehearse", "--checkout", "../server"))
+        val both = fixture.sut.run(listOf("prod", "backup", "rehearse", "0.25.0", "--checkout", "../server"))
+        val neither = fixture.sut.run(listOf("prod", "backup", "rehearse"))
+
+        then()
+        verify(exactly = 1) { fixture.backups.rehearseVersion("0.25.0", "2026-11-02 14:30:00") }
+        verify(exactly = 1) { fixture.backups.rehearseCheckout(Path("../server"), null) }
+        assertFalse(both == 0)
+        assertFalse(neither == 0)
+    }
+
+    @Test
+    fun `should stay in the menu after a quote that isn't closed`() = runUnitTest {
+        given()
+        val fixture = SutFixture(answers = listOf("backup drill --until '2026", "infra check"))
+        every { fixture.playbooks.check(any()) } returns 0
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("prod"))
+
+        then()
+        assertEquals(0, exitCode)
+        assertTrue(fixture.console.errors.isNotEmpty())
+        verify(exactly = 1) { fixture.playbooks.check(any()) }
     }
 
     @Test

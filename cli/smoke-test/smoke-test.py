@@ -128,6 +128,8 @@ def main():
         deploy.returncode == 4
         and result["arguments"] == ["playbooks/deploy.yml", "--check", "--diff", "--extra-vars", "version=1.0.0"]
     )
+    moment = run("prod", "backup", "drill", "--until", "yesterday")
+    checks["a moment it can't read is refused"] = moment.returncode == 1 and "YYYY-MM-DD" in moment.stderr
 
     menu = Terminal(binary, environment)
     menu.wait_for("PRODUCTION")
