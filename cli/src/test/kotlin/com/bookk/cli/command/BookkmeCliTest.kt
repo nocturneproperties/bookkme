@@ -206,6 +206,22 @@ internal class BookkmeCliTest {
     }
 
     @Test
+    fun `should update and view the vault`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.vault.update() } returns Unit
+        every { fixture.vault.view() } returns 3
+
+        whenn()
+        val updated = fixture.sut.run(listOf("prod", "vault", "update"))
+        val viewed = fixture.sut.run(listOf("prod", "vault", "view"))
+
+        then()
+        assertEquals(listOf(0, 3), listOf(updated, viewed))
+        verify(exactly = 1) { fixture.vault.update() }
+    }
+
+    @Test
     fun `should apply the infrastructure after asking about production`() = runUnitTest {
         given()
         val fixture = SutFixture()

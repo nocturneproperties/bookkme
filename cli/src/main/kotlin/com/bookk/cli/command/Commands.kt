@@ -5,6 +5,8 @@ import com.bookk.cli.command.infra.InfraBootstrap
 import com.bookk.cli.command.infra.InfraCheck
 import com.bookk.cli.command.vault.VaultCreate
 import com.bookk.cli.command.vault.VaultEdit
+import com.bookk.cli.command.vault.VaultUpdate
+import com.bookk.cli.command.vault.VaultView
 import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.subcommands
 
@@ -27,6 +29,8 @@ private fun infra(operations: Operations): CoreCliktCommand {
 private fun vault(operations: Operations): CoreCliktCommand {
     return CommandGroup(name = "vault", summary = "The encrypted file with every production secret").subcommands(
         VaultCreate(operations.vault),
+        VaultUpdate(operations.vault),
         VaultEdit(operations.vault),
+        VaultView(operations.vault),
     )
 }
