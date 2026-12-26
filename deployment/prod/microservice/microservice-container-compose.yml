@@ -1,7 +1,7 @@
-version: "3.9"
-
 networks:
   operational:
+    external: true
+  storage:
     external: true
 
 volumes:
@@ -13,23 +13,58 @@ volumes:
 secrets:
   mariadb_encryption_key:
     external: true
+  subject_master_key:
+    external: true
+  blind_index_key:
+    external: true
 
 configs:
   mariadb_encryption_config:
     file: ./db/my.cnf
+  mariadb_init_schemas:
+    file: ./db/init-schemas.sh
+
+x-templates:
+  replicated-deploy: &replicated
+    placement:
+      constraints: [ node.role == worker ]
+    replicas: 1
+    update_config:
+      parallelism: 1
+      order: start-first
+      failure_action: rollback
+      delay: 10s
+    rollback_config:
+      parallelism: 1
+      order: stop-first
+    restart_policy:
+      condition: any
+      delay: 5s
+      max_attempts: 3
+      window: 120s
+  storage-deploy: &stateful
+    <<: *replicated
+    placement:
+      constraints: [ node.labels.database == true ]
+    update_config:
+      parallelism: 1
+      order: stop-first
+      failure_action: rollback
+      delay: 10s
 
 services:
   database:
-    image: mariadb:11.5.2-ubi9
+    image: mariadb:11.8.3-ubi9
     networks:
-      operational:
+      storage:
         aliases:
           - ${APPLICATION_SERVICE_NAME}.database
     environment:
-      MARIADB_ROOT_PASSWORD: ${APPLICATION_DB_PASSWORD}
-      MARIADB_DATABASE: ${APPLICATION_SERVICE_NAME}
+      MARIADB_ROOT_PASSWORD: ${SERVICE_DB_ROOT_PASSWORD}
+      MARIADB_ROOT_HOST: localhost
       MARIADB_USER: ${APPLICATION_DB_USER}
       MARIADB_PASSWORD: ${APPLICATION_DB_PASSWORD}
+      SERVICE_DB_SCHEMA: ${SERVICE_DB_SCHEMA}
       MYSQL_TCP_PORT: ${APPLICATION_DB_PORT}
     secrets:
       - source: mariadb_encryption_key
@@ -39,29 +74,24 @@ services:
       - source: mariadb_encryption_config
         target: /etc/mysql/conf.d/encryption.cnf
         mode: 0444
+      - source: mariadb_init_schemas
+        target: /docker-entrypoint-initdb.d/init-schemas.sh
+        mode: 0444
     volumes:
       - database_volume:/var/lib/mysql
+    healthcheck:
+      test: [ "CMD", "healthcheck.sh", "--connect", "--innodb_initialized" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     logging:
       options:
         max-size: 20m
         max-file: 5
     deploy:
-      placement:
-        constraints: [ node.role == worker ]
-      replicas: 1
-      update_config:
-        parallelism: 1
-        order: start-first
-        failure_action: rollback
-        delay: 10s
-      rollback_config:
-        parallelism: 1
-        order: stop-first
-      restart_policy:
-        condition: any
-        delay: 5s
-        max_attempts: 3
-        window: 120s
+      <<: *stateful
+      endpoint_mode: dnsrr
 
   redis:
     image: valkey/valkey:8.1.11-alpine
@@ -71,6 +101,8 @@ services:
       - ${APPLICATION_REDIS_PASSWORD}
       - --appendonly
       - "yes"
+      - --maxmemory-policy
+      - noeviction
       - --rename-command
       - FLUSHDB
       - ""
@@ -80,31 +112,18 @@ services:
       - --rename-command
       - CONFIG
       - ""
-    volumes:
-      - redis_data:/data
-
     networks:
-      operational:
+      storage:
         aliases:
           - ${APPLICATION_SERVICE_NAME}.redis
-
+    volumes:
+      - redis_data:/data
+    logging:
+      options:
+        max-size: 20m
+        max-file: 5
     deploy:
-      placement:
-        constraints: [ node.role == worker ]
-      replicas: 1
-      update_config:
-        parallelism: 1
-        order: start-first
-        failure_action: rollback
-        delay: 10s
-      rollback_config:
-        parallelism: 1
-        order: stop-first
-      restart_policy:
-        condition: any
-        delay: 5s
-        max_attempts: 3
-        window: 120s
+      <<: *stateful
 
   microservice:
     image: ${APPLICATION_SERVICE_IMAGE}:${APPLICATION_SERVICE_VERSION}
@@ -112,28 +131,23 @@ services:
       operational:
         aliases:
           - ${APPLICATION_SERVICE_NAME}.service
-
-    env_file: "microservice.env"
+      storage:
+    env_file: microservice.env
     environment:
       APPLICATION_SERVICE_VERSION: ${APPLICATION_SERVICE_VERSION}
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError
+      TZ: UTC
+    secrets:
+      - subject_master_key
+      - blind_index_key
     logging:
       options:
         max-size: 100m
         max-file: 5
     deploy:
-      placement:
-        constraints: [ node.role == worker ]
-      replicas: 1
-      update_config:
-        parallelism: 1
-        order: start-first
-        failure_action: rollback
-        delay: 10s
-      rollback_config:
-        parallelism: 1
-        order: stop-first
+      <<: *replicated
       restart_policy:
         condition: any
-        delay: 5s
-        max_attempts: 3
-        window: 120s
+        delay: 10s
+        max_attempts: 5
+        window: 10m

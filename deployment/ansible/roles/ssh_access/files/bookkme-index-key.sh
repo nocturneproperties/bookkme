@@ -8,6 +8,4 @@ if [ -z "$containers" ]; then
   exit 1
 fi
 container=$(printf '%s\n' "$containers" | head -n 1)
-variables=$(timeout --kill-after=5 10 \
-  docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container")
-printf '%s\n' "$variables" | sed -n 's/^APPLICATION_BLIND_INDEX_KEY=//p'
+exec timeout --kill-after=5 10 docker exec "$container" cat /run/secrets/blind_index_key

@@ -1,7 +1,5 @@
 package com.bookk.core
 
-import java.io.File
-
 object AppLevelConstants {
     const val APP_NAME = "BookkMe"
     const val SERIALIZER = SupportedSerializers.PROTOBUF.STR
@@ -39,19 +37,9 @@ object AppLevelConstants {
     val dbPoolSize: Int
         get() = System.getenv("APPLICATION_DB_POOL_SIZE")?.toIntOrNull() ?: 10
     val signingKeyEncryptionKey: String
-        get() = readSecret("signing_key_encryption_key")
+        get() = readSecretFile("APPLICATION_SIGNING_KEY_ENCRYPTION_KEY").orEmpty()
     val firebasePrivateKey: String
-        get() = readSecret("firebase_key")
-
-    private fun readSecret(name: String): String {
-        val envVarName = "APPLICATION_${name.uppercase()}_FILE"
-        val path = System.getenv(envVarName) ?: "/run/secrets/$name"
-        return File(path)
-            .takeIf { it.exists() }
-            ?.readText()
-            ?.trim()
-            .orEmpty()
-    }
+        get() = readSecretFile("APPLICATION_FIREBASE_KEY").orEmpty()
 
     sealed interface SupportedSerializers {
         data object JSON : SupportedSerializers {

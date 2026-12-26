@@ -104,7 +104,7 @@ def email_index(key_command, email):
     result = subprocess.run(shlex.split(key_command), stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if result.returncode != 0 or not result.stdout.strip():
         sys.exit("The key that finds an account by its email address can't be read, because the app isn't running on "
-                 "this server or Docker doesn't answer. Nothing was changed.")
+                 "this server, is older than 0.25.0 or Docker doesn't answer. Nothing was changed.")
     key = base64.b64decode(result.stdout.strip(), validate=True)
     if len(key) < MIN_KEY_LENGTH_BYTES:
         sys.exit("The server's index key is too short. Nothing was changed.")

@@ -322,7 +322,11 @@ internal class OperationsProgramMariaDbTest {
         }
         keyless.forEach {
             assertEquals(1, it.exitCode)
-            assertTrue("the app isn't running on this server or Docker doesn't answer" in it.errors) { it.errors }
+            assertTrue(
+                "the app isn't running on this server, is older than 0.25.0 or Docker doesn't answer" in it.errors,
+            ) {
+                it.errors
+            }
         }
         assertFalse((stuck + keyless).any { "Traceback" in it.errors })
     }

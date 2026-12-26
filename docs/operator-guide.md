@@ -209,7 +209,7 @@ The check shows the running version next to the requested one. The check doesn't
 
 Each server version states the oldest `bookkme` that can deploy it. If yours is older, nothing happens and the command shows how to install the right one.
 
-**Undo:** deploy the previous version with the same command. Migrations that already ran stay applied.
+**Undo:** deploy the previous version with the same command. Migrations that already ran stay applied. Versions before 0.25.0 are refused, because they read their keys from environment variables: deploy one with the deployment files of its own release (tag `monolith/<version>`).
 
 ## Deploy the website or the web app
 

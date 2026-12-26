@@ -1,6 +1,6 @@
 # Configuration
 
-The server is configured through environment variables and two secret files. The self-hosting setup in `deployment/selfhost` sets all of them from its `.env` file, and `deployment/dev/service/monolith.env` is a working example for local use; never reuse its passwords and secrets in production.
+The server is configured through environment variables and secret files. The self-hosting setup in `deployment/selfhost` sets all of them from its `.env` file, and `deployment/dev/service/monolith.env` is a working example for local use; never reuse its passwords and secrets in production.
 
 - [Settings](#settings)
 - [Secret files](#secret-files)
@@ -40,14 +40,24 @@ Emails go out from the Hostinger mailbox's own address. Hostinger keeps a copy o
 
 ## Secret files
 
-Two secrets are read from files, by default as Docker secrets in `/run/secrets/`:
+Two secrets are always read from files, by default as Docker secrets in `/run/secrets/`:
 
 | Secret | Purpose |
 |---|---|
 | `signing_key_encryption_key` | Base64 of 32 random bytes (`openssl rand -base64 32`). Encrypts the keys the server signs access tokens with |
 | `firebase_key` | Firebase service account key (a JSON file), for push notifications. The server does not start without it |
 
-To read one from another path, set `APPLICATION_SIGNING_KEY_ENCRYPTION_KEY_FILE` or `APPLICATION_FIREBASE_KEY_FILE` to that path.
+These five are read from a file when their variable isn't set. Docker keeps a container's variables on the server's disk in plain text, so prefer the files in a Docker Swarm, whose secrets never reach a disk that way:
+
+| Secret | Instead of |
+|---|---|
+| `subject_master_key` | `APPLICATION_SUBJECT_MASTER_KEY` |
+| `blind_index_key` | `APPLICATION_BLIND_INDEX_KEY` |
+| `email_code_secret` | `APPLICATION_EMAIL_CODE_SECRET` |
+| `hostinger_mail_token` | `APPLICATION_HOSTINGER_MAIL_TOKEN` |
+| `telegram_bot_token` | `APPLICATION_TELEGRAM_BOT_TOKEN`; an empty line means no token |
+
+To read a secret from another path, set the variable with `_FILE` at its end to that path, such as `APPLICATION_FIREBASE_KEY_FILE` or `APPLICATION_SUBJECT_MASTER_KEY_FILE`.
 
 ## Android app passkeys
 
