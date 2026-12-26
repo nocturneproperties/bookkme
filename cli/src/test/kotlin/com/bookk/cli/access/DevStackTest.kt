@@ -2,6 +2,7 @@ package com.bookk.cli.access
 
 import com.bookk.cli.CommandRefused
 import com.bookk.cli.release.EmbeddedDeployment
+import com.bookk.cli.system.LocalDocker
 import com.bookk.cli.system.Place
 import com.bookk.cli.system.Programs
 import com.bookk.core.test.given
@@ -27,11 +28,8 @@ internal class DevStackTest {
         val remoteDocker = mapOf("DOCKER_HOST" to "ssh://root@203.0.113.10", "DOCKER_CONTEXT" to "swarm-manager")
         val sut = DevStack(
             EmbeddedDeployment(),
+            LocalDocker(programs, operatorPlace = Place(home, localPlace.environment + remoteDocker)),
             programs,
-            operatorPlace = Place(
-                home,
-                localPlace.environment + remoteDocker,
-            ),
         )
 
         fun runs(database: String?) {

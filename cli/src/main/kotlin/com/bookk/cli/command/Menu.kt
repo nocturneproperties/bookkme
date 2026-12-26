@@ -2,6 +2,7 @@ package com.bookk.cli.command
 
 import com.bookk.cli.Environment
 import com.bookk.cli.ExitCode
+import com.bookk.cli.command.base.BookkmeCommand
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.system.Console
 import com.github.ajalt.clikt.core.CliktError
@@ -25,15 +26,26 @@ internal class Menu(
     }
 
     private fun textOf(environment: Environment): String {
-        val groups = commandsOf(environment, operations).registeredSubcommands().map(::lineOf)
-        val help = "\n  Type a command, such as 'infra check --tags nginx', or 'exit'."
-        return (groups + help).joinToString("\n")
+        val commands = commandsOf(environment, operations).registeredSubcommands().map(::lineOf)
+        val help = "\n  Type a command, such as '${exampleFor(environment)}', or 'exit'."
+        return (commands + help).joinToString("\n")
     }
 
-    private fun lineOf(group: CoreCliktCommand): String {
-        val title = group.commandName.replaceFirstChar(Char::uppercase).padEnd(TITLE_WIDTH)
-        val commands = group.registeredSubcommands().joinToString(" · ") { it.commandName }
-        return "  $title$commands"
+    private fun exampleFor(environment: Environment): String {
+        return when (environment) {
+            Environment.PROD -> "infra check --tags nginx"
+            Environment.DEV -> "status"
+        }
+    }
+
+    private fun lineOf(command: CoreCliktCommand): String {
+        val title = command.commandName.replaceFirstChar(Char::uppercase).padEnd(TITLE_WIDTH)
+        val subcommands = command.registeredSubcommands().joinToString(" · ") { it.commandName }
+        return "  $title${subcommands.ifEmpty { summaryOf(command) }}"
+    }
+
+    private fun summaryOf(command: CoreCliktCommand): String {
+        return (command as? BookkmeCommand)?.summary.orEmpty()
     }
 
     private fun run(environment: Environment, answer: String) {

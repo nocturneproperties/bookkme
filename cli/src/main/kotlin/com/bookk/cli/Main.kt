@@ -11,6 +11,7 @@ import com.bookk.cli.ansible.Playbooks
 import com.bookk.cli.backup.BackupOperations
 import com.bookk.cli.command.BookkmeCli
 import com.bookk.cli.command.Operations
+import com.bookk.cli.dev.DevOperations
 import com.bookk.cli.event.EventOperations
 import com.bookk.cli.event.ParkedEvents
 import com.bookk.cli.flag.FeatureFlags
@@ -21,6 +22,8 @@ import com.bookk.cli.legal.LegalPages
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.release.EmbeddedDeployment
 import com.bookk.cli.release.ServerReleases
+import com.bookk.cli.system.LocalDocker
+import com.bookk.cli.system.LocalNetwork
 import com.bookk.cli.system.OperatorFolder
 import com.bookk.cli.system.Place
 import com.bookk.cli.system.SystemConsole
@@ -49,7 +52,8 @@ private fun installedCli(): BookkmeCli {
     val ansible = Ansible(deployment, operatorFolder, programs, environment)
     val operationsProgram = OperationsProgram(build, deployment)
     val operationsLogin = OperationsLogin(build, operationsProgram, operatorFolder, programs, place)
-    val devStack = DevStack(deployment, programs, place)
+    val localDocker = LocalDocker(programs, place)
+    val devStack = DevStack(deployment, localDocker, programs)
     val legalPages = LegalPages(programs)
 
     val operations = Operations(
@@ -74,6 +78,15 @@ private fun installedCli(): BookkmeCli {
         backups = BackupOperations(build, ansible, serverReleases, programs),
         vault = VaultOperations(build, operatorFolder, ansible, programs, console),
         checkAccess = CheckAccess(operationsLogin, operationsProgram, operatorFolder, console),
+        dev = DevOperations(
+            docker = localDocker,
+            network = LocalNetwork(),
+            operatorFolder = operatorFolder,
+            programs = programs,
+            console = console,
+            operatorPlace = place,
+            startFolder = Path("").toAbsolutePath(),
+        ),
     )
     return BookkmeCli(build, console, operations)
 }

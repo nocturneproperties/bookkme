@@ -14,6 +14,7 @@ internal class OperatorFolder(home: Path) {
     private val folder: Path = home.resolve(".bookkme")
     val vault: Path = folder.resolve("vault.yml")
     private val server: Path = folder.resolve("server")
+    private val phone: Path = folder.resolve("phone")
 
     fun requireVault() {
         if (!vault.exists()) {
@@ -44,6 +45,21 @@ internal class OperatorFolder(home: Path) {
     fun saveServer(address: String) {
         create()
         server.writeText("$address\n")
+    }
+
+    fun requirePhone(): String {
+        if (!phone.exists()) {
+            throw CommandRefused(
+                "bookkme doesn't know your phone's address yet. Name it once, and it is remembered: " +
+                    "'bookkme dev proxy --phone <address>'.",
+            )
+        }
+        return phone.readText().trim()
+    }
+
+    fun savePhone(address: String) {
+        create()
+        phone.writeText("$address\n")
     }
 
     fun linkInto(ansibleFolder: Path) {

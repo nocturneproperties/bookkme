@@ -8,8 +8,8 @@ internal class Download private constructor(val status: String, val text: String
         private val CURL = listOf("curl", "--disable", "--silent", "--show-error", "--location", "--proto", "=https") +
             listOf("--connect-timeout", "15", "--max-time", "120", "--write-out", "\\n%{http_code}")
 
-        fun read(url: String, programs: Programs): Download? {
-            return programs.read(CURL + url)?.let(::of)
+        fun read(url: String, programs: Programs, options: List<String> = emptyList()): Download? {
+            return programs.read(CURL + options + url)?.let(::of)
         }
 
         fun save(url: String, file: String, programs: Programs, place: Place): Download? {

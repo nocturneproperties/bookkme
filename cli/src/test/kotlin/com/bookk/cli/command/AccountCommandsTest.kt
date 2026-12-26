@@ -31,6 +31,7 @@ internal class AccountCommandsTest {
                 backups = mockBackupOperations(),
                 serverReleases = mockk(),
                 checkAccess = mockk(),
+                dev = mockDevOperations(),
                 accounts = mapOf(
                     Environment.PROD to AccountOperations(Environment.PROD, Accounts(prod), console),
                     Environment.DEV to AccountOperations(Environment.DEV, Accounts(dev), console),

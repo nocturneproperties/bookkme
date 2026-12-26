@@ -31,6 +31,7 @@ internal class EventCommandsTest {
                 backups = mockBackupOperations(),
                 serverReleases = mockk(),
                 checkAccess = mockk(),
+                dev = mockDevOperations(),
                 accounts = Environment.entries.associateWith { unusedAccountOperations() },
                 legal = Environment.entries.associateWith { mockLegalOperations() },
                 flags = Environment.entries.associateWith { mockFlagOperations() },

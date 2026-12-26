@@ -13,8 +13,9 @@ internal class CommandRunner(
 ) {
 
     fun run(environment: Environment, command: List<String>): Int {
-        val group = command.first()
-        if (environment != Environment.PROD && isProdOnly(group)) return refuseOutsideProd(group)
+        val name = command.first()
+        val onlyEnvironment = onlyEnvironmentWith(name)
+        if (onlyEnvironment != null && onlyEnvironment != environment) return refuseOutside(onlyEnvironment, name)
 
         val root = commandsOf(environment, operations)
         return try {
@@ -26,12 +27,14 @@ internal class CommandRunner(
         }
     }
 
-    private fun isProdOnly(group: String): Boolean {
-        return prodOnlyCommands(operations).any { it.commandName == group }
+    private fun onlyEnvironmentWith(name: String): Environment? {
+        return Environment.entries.find { environment ->
+            commandsOnlyFor(environment, operations).any { it.commandName == name }
+        }
     }
 
-    private fun refuseOutsideProd(group: String): Int {
-        console.showError("$group exists only for prod")
+    private fun refuseOutside(environment: Environment, name: String): Int {
+        console.showError("$name exists only for ${environment.word}")
         return ExitCode.WRONG_USAGE
     }
 

@@ -45,8 +45,14 @@ FAKE_SSH = """#!/bin/sh
 case "$*" in *slow.example*) echo CONNECTING >&2; exec sleep 30 ;; esac
 printf 'operator=anna\\nlevel=operations\\nrelease=255.0.0\\ndigest=another\\n'
 """
+FAKE_GOST = """#!/bin/sh
+[ "$1" = -V ] && { echo 'gost 3.3.3 (fake)'; exit; }
+echo "PROXIES $*"
+exec sleep 30
+"""
 FAKE_DOCKER = """#!/bin/sh
 case "$*" in
+  *working_dir*) printf 'c1\\tdatabase\\tUp 3 minutes\\t/work/deployment/dev\\n' ;;
   *" ps "*) echo container ;;
   *" inspect "*) echo APPLICATION_BLIND_INDEX_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8= ;;
   *bookkme_cli*) cat > /dev/null; printf 'account\\tstate\\thold\\tbusinesses\\n0f8fad5bd9cb469fa16570867728950e\\tactive\\t0\\t0\\n' ;;
@@ -94,7 +100,7 @@ def main():
     home = Path(tempfile.mkdtemp())
     programs = home / "programs"
     programs.mkdir()
-    fakes = {"ansible-playbook": FAKE_ANSIBLE_PLAYBOOK, "ansible-galaxy": FAKE_ANSIBLE_GALAXY, "curl": FAKE_CURL, "docker": FAKE_DOCKER, "ssh": FAKE_SSH}
+    fakes = {"ansible-playbook": FAKE_ANSIBLE_PLAYBOOK, "ansible-galaxy": FAKE_ANSIBLE_GALAXY, "curl": FAKE_CURL, "docker": FAKE_DOCKER, "gost": FAKE_GOST, "ssh": FAKE_SSH}
     for name, script in fakes.items():
         (programs / name).write_text(script)
         (programs / name).chmod(0o755)
@@ -170,6 +176,19 @@ def main():
     checks["an account is found by an email address that is never shown"] = (
         find.exit_code() == 0 and "0f8fad5b-d9cb-469f-a165-70867728950e" in find.output and "someone" not in find.output
     )
+
+    status = run("dev", "status")
+    checks["the dev status shows the containers and what can't be tested"] = (
+        status.returncode == 0 and "Up 3 minutes" in status.stdout and "HTTP 404 on port 80" in status.stdout and "not tested without the API" in status.stdout
+    )
+    outside = subprocess.run([binary, "dev", "rollout"], env=environment, cwd=home, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+    checks["a rollout outside a checkout is refused"] = outside.returncode == 1 and "isn't inside a checkout" in outside.stderr
+
+    proxy = Terminal(binary, environment, "dev", "proxy", "--phone", "192.168.1.16")
+    proxy.wait_for("PROXIES")
+    proxy.type("\x03")
+    proxy.exit_code()
+    checks["the proxies admit the phone and stop with Ctrl-C"] = ",192.168.1.16" in proxy.output
 
     for name, passed in checks.items():
         print(("ok    " if passed else "FAIL  ") + name)
