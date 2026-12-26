@@ -35,6 +35,13 @@ internal class OperationsProgramMariaDbTest {
         private const val PORT = 3306
         private const val ROLE = "../deployment/ansible/roles/ssh_access/files"
         private const val FAR_FUTURE = 2_524_705_445
+        private val TERMS = "document" to "TERMS_OF_SERVICE"
+        private val CHANGES = mapOf(
+            "change_en" to "New provider: Example's \\ \"Cloud\" = hosting; -- $(id)",
+            "change_uk" to "Новий постачальник: «Хмара» — хостинг.",
+            "change_pl" to "Nowy dostawca: „Chmura” – hosting.",
+        )
+        private val REACH = listOf("accounts", "email", "email_unsure", "push", "telegram", "unreached")
         private const val LEGAL_URL = "https://bookkme.com/privacy/2050-01-02"
         private val INDEX_KEY = ByteArray(32) { it.toByte() }
         private val container = GenericContainer(DockerImageName.parse("mariadb:11.8.3-ubi9"))
@@ -49,6 +56,7 @@ internal class OperationsProgramMariaDbTest {
             migrate("authorization")
             migrate("user")
             migrate("business")
+            migrate("notifications")
             repeat(2) { installProcedures() }
         }
 
@@ -106,6 +114,7 @@ internal class OperationsProgramMariaDbTest {
         val userId = Uuid.random()
         val request = (1..999_999_999).random()
         val legalVersionName = userId.toHexString().take(20)
+        val ownEffectiveTime = FAR_FUTURE + request
         private val folder: Path = Files.createTempDirectory("operations")
         private val keyFile = folder.resolve("key").apply { writeText(Base64.getEncoder().encodeToString(INDEX_KEY)) }
 
@@ -185,6 +194,72 @@ internal class OperationsProgramMariaDbTest {
         fun publishLegalVersion(vararg fields: Pair<String, Any>): Outcome {
             val change = mapOf<String, Any>("request" to request, "url" to LEGAL_URL) + fields
             return send("legal-publish", *change.toList().toTypedArray())
+        }
+
+        fun publishTerms() {
+            val published = publishLegalVersion(*legalVersion(), TERMS, "effective" to ownEffectiveTime)
+            check(published.refused == null) { published.output }
+        }
+
+        fun announcement(vararg fields: Pair<String, Any>): Map<String, String> {
+            val version = mapOf(TERMS, "version" to legalVersionName) + fields
+            val checked = send("legal-announcement", *version.toList().toTypedArray())
+            check(checked.refused == null && checked.exitCode == 0) { checked.output + checked.errors }
+            return checked.answer
+        }
+
+        fun announce(expected: Any, vararg fields: Pair<String, Any>): Outcome {
+            val change = mapOf(TERMS, "version" to legalVersionName, "request" to request, "expected" to expected)
+            return send("legal-announce", *(change + CHANGES + fields).toList().toTypedArray())
+        }
+
+        fun noticed(): List<String?> {
+            return read(
+                "SELECT `document` FROM user.legal_document_notice " +
+                    "WHERE version = '$legalVersionName' AND user_id = UNHEX('${userId.toHexString()}')",
+            )
+        }
+
+        fun insertTelegramIdentity() {
+            execute(
+                "INSERT INTO authorization.telegram_identity SET id = UNHEX(MD5('$userId')), " +
+                    "auth_id = UNHEX(MD5('$userId')), telegram_id_index = '${userId.toHexString()}', " +
+                    "created_at = NOW(6)",
+            )
+        }
+
+        fun insertNotificationTargets(
+            isPushOn: Boolean = false,
+            hasPushToken: Boolean = false,
+            hasTelegram: Boolean = false,
+        ) {
+            val owner = "createdAt = NOW(6), user_id = UNHEX('${userId.toHexString()}')"
+            val settings = "UNHEX(MD5('settings $userId'))"
+            execute("INSERT INTO notifications.notification_settings SET id = $settings, $owner")
+            listOf(false, false, isPushOn).forEachIndexed { channel, isOn ->
+                execute(
+                    "INSERT INTO notifications.notification_channels SET id = UNHEX(MD5('$channel $userId')), " +
+                        "createdAt = NOW(6), settings_id = $settings, channel = $channel, enabled = $isOn, " +
+                        "available_to_clients = TRUE",
+                )
+            }
+            execute(
+                "INSERT INTO notifications.notification_email_targets SET id = UNHEX(MD5('$userId')), $owner, " +
+                    "email_encrypted = '', source_updated_at = NOW(6)",
+            )
+            repeat(2) { device ->
+                execute(
+                    "INSERT INTO notifications.device SET id = UNHEX(MD5('$device $userId')), $owner, " +
+                        "auth_id = UNHEX(MD5('$userId')), device_uuid = UNHEX(MD5('uuid $device $userId')), " +
+                        "`language` = 0, notification_token = ${if (hasPushToken) "'token'" else "NULL"}",
+                )
+            }
+            if (hasTelegram) {
+                execute(
+                    "INSERT INTO notifications.notification_telegram_targets SET id = UNHEX(MD5('$userId')), " +
+                        "$owner, telegram_tag_encrypted = ''",
+                )
+            }
         }
 
         fun legalVersions(): List<String?> {
@@ -532,6 +607,10 @@ internal class OperationsProgramMariaDbTest {
             "SELECT * FROM business.business;",
             "SELECT * FROM user.legal_document_version;",
             "INSERT INTO user.legal_document_version (document, version, url, effective_at) VALUES ('a', 'b', 'c', NOW(6));",
+            "UPDATE user.legal_document_version SET announced_at = NULL;",
+            "SELECT * FROM user.legal_document_notice;",
+            "SELECT * FROM notifications.device;",
+            "SELECT * FROM authorization.telegram_identity;",
             "INSERT INTO authorization.erased_account (user_id, erased_at) VALUES ('', NOW(6));",
             "CREATE TABLE operations.another (id INT);",
             "DROP PROCEDURE operations.open_recovery;",
@@ -838,5 +917,157 @@ internal class OperationsProgramMariaDbTest {
             assertTrue("Nothing was changed." in outcome.refused.orEmpty()) { "$field: ${outcome.output}" }
         }
         assertEquals(emptyList<String>(), fixture.legalVersions() + fixture.records())
+    }
+
+    @Test
+    fun `should count whom a notice reaches on each channel`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        fixture.publishTerms()
+        val before = fixture.announcement()
+        val byEmailAndPush = SutFixture().apply { insertAccount() }
+        val withPushOff = SutFixture().apply { insertAccount() }
+        val telegramAccount = SutFixture().apply { insertAccount() }
+        val demo = SutFixture().apply { insertAccount(mapOf("demo_expires_at" to "NOW(6)")) }
+        val withoutSettings = SutFixture().apply { insertAccount() }
+        val erased = SutFixture().apply { insertAccount() }
+        byEmailAndPush.insertNotificationTargets(isPushOn = true, hasPushToken = true)
+        withPushOff.insertNotificationTargets(hasPushToken = true)
+        telegramAccount.insertTelegramIdentity()
+        telegramAccount.insertNotificationTargets(isPushOn = true, hasTelegram = true)
+        demo.insertNotificationTargets(isPushOn = true)
+        erased.insertNotificationTargets()
+        erased.send("account-erase-now", *erased.change(), "businesses" to 0)
+
+        whenn()
+        val after = fixture.announcement()
+
+        then()
+        val added = REACH.associateWith { after.getValue(it).toInt() - before.getValue(it).toInt() }
+        assertEquals(REACH.zip(listOf(5, 2, 1, 1, 1, 2)).toMap(), added)
+        assertEquals("${fixture.ownEffectiveTime}", after["effective"])
+        assertTrue(after.getValue("seconds_left").toLong() > 0)
+        assertNull(after["announced"])
+        assertEquals("0", after["marked"])
+        assertEquals(emptyList<String>(), withoutSettings.noticed())
+    }
+
+    @Test
+    fun `should mark every account once for a version and record it`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        fixture.insertAccount()
+        fixture.publishTerms()
+        val accounts = fixture.announcement().getValue("accounts").toInt()
+
+        whenn()
+        val outdated = fixture.announce(accounts + 1)
+        val markedTooEarly = fixture.noticed()
+        val announced = fixture.announce(accounts)
+        val again = fixture.announce(accounts)
+        val signedUpLater = SutFixture().apply { insertAccount() }
+        val afterwards = fixture.announcement()
+
+        then()
+        assertTrue("changed since" in outdated.refused.orEmpty()) { outdated.output + outdated.errors }
+        assertEquals(emptyList<String>(), markedTooEarly)
+        assertEquals("$accounts", announced.answer["marked"]) { announced.output + announced.errors }
+        assertTrue("already announced" in again.refused.orEmpty()) { again.output + again.errors }
+        assertEquals("$accounts", afterwards["marked"])
+        assertNotNull(afterwards["announced"])
+        assertEquals(listOf("TERMS_OF_SERVICE"), fixture.noticed())
+        assertEquals(emptyList<String>(), signedUpLater.noticed())
+        assertEquals(
+            listOf(
+                "anna|legal publish|TERMS_OF_SERVICE ${fixture.legalVersionName} published",
+                "anna|legal announce|TERMS_OF_SERVICE ${fixture.legalVersionName} announced to $accounts accounts",
+            ),
+            fixture.records(),
+        )
+    }
+
+    @Test
+    fun `should announce the data processing agreement only to people who own a business`() = runIntegrationTest {
+        given()
+        val agreement = "document" to "DATA_PROCESSING_AGREEMENT"
+        val owner = SutFixture().apply { insertAccount() }
+        val client = SutFixture().apply { insertAccount() }
+        repeat(2) { owner.insertBusiness() }
+        owner.publishLegalVersion(*owner.legalVersion(), agreement)
+
+        whenn()
+        val accounts = owner.announcement(agreement).getValue("accounts")
+        val announced = owner.announce(accounts, agreement)
+
+        then()
+        assertEquals(accounts, announced.answer["marked"]) { announced.output + announced.errors }
+        val marked = owner.read(
+            "SELECT LOWER(HEX(user_id)) FROM user.legal_document_notice WHERE version = '${owner.legalVersionName}'",
+        )
+        assertEquals(accounts.toInt(), marked.size)
+        assertTrue(owner.userId.toHexString() in marked)
+        assertFalse(client.userId.toHexString() in marked)
+    }
+
+    @Test
+    fun `should refuse to announce a version that isn't published or is already in effect`() = runIntegrationTest {
+        given()
+        val unpublished = SutFixture()
+        val inEffect = SutFixture()
+        inEffect.insertAccount()
+        inEffect.execute(
+            "INSERT INTO user.legal_document_version (document, version, url, effective_at) " +
+                "VALUES ('TERMS_OF_SERVICE', '${inEffect.legalVersionName}', '$LEGAL_URL', '2001-01-01 00:00:00')",
+        )
+
+        whenn()
+        val checked = unpublished.announcement()
+        val refusals = listOf(unpublished, inEffect).map { it.announce(it.announcement().getValue("accounts")) }
+
+        then()
+        assertNull(checked["effective"])
+        assertTrue("isn't published" in refusals.first().refused.orEmpty()) { refusals.first().output }
+        assertTrue("already in effect" in refusals.last().refused.orEmpty()) { refusals.last().output }
+        assertTrue(inEffect.announcement().getValue("seconds_left").toLong() < 0)
+        assertEquals(emptyList<String>(), inEffect.noticed() + unpublished.records() + inEffect.records())
+    }
+
+    @Test
+    fun `should store what changed exactly as written in every language`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        fixture.insertAccount()
+        fixture.publishTerms()
+
+        whenn()
+        val announced = fixture.announce(fixture.announcement().getValue("accounts"))
+
+        then()
+        assertNull(announced.refused)
+        val stored = CHANGES.keys.map { column ->
+            fixture.read(
+                "SELECT HEX(CONVERT($column USING utf8mb4)) FROM user.legal_document_version " +
+                    "WHERE version = '${fixture.legalVersionName}'",
+            ).single()
+        }
+        assertEquals(CHANGES.values.map { it.toByteArray().toHexString(HexFormat.UpperCase) }, stored)
+    }
+
+    @Test
+    fun `should refuse an announcement that doesn't say what changed in every language`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        fixture.insertAccount()
+        fixture.publishTerms()
+        val accounts = fixture.announcement().getValue("accounts")
+        val invalid = listOf("", "  ", "x".repeat(401), "two\tcolumns")
+
+        whenn()
+        val refusals = invalid.flatMap { text -> CHANGES.keys.map { fixture.announce(accounts, it to text) } }
+        val longest = fixture.announce(accounts, *CHANGES.keys.map { it to "„".repeat(400) }.toTypedArray())
+
+        then()
+        refusals.forEach { assertTrue("what changed" in it.refused.orEmpty()) { it.output + it.errors } }
+        assertEquals(accounts, longest.answer["marked"]) { longest.output + longest.errors }
     }
 }

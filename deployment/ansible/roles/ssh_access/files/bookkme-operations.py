@@ -15,7 +15,7 @@ RELEASE_PATH = Path("/etc/bookk/release")
 PROCEDURES_PATH = Path("/etc/bookk/procedures")
 DATABASE_COMMAND = "sudo -n /usr/local/sbin/bookkme-database"
 INDEX_KEY_COMMAND = "sudo -n /usr/local/sbin/bookkme-index-key"
-MAX_INPUT_BYTES = 4096
+MAX_INPUT_BYTES = 8192
 MIN_KEY_LENGTH_BYTES = 32
 TIMED_OUT_EXIT_CODES = {124, 137, -signal.SIGKILL}
 PLACEHOLDER_DOMAIN = "telegramundeliverable.org"
@@ -64,6 +64,13 @@ def page_address(text):
     return f"'{text}'"
 
 
+def change_text(text):
+    if not text.strip() or len(text) > 400 or re.search(r"[\x00-\x1f\x7f-\x9f]", text):
+        raise Refused("The notice needs what changed in English, Ukrainian and Polish, each in one line of at most "
+                      "400 characters. Nothing was changed.")
+    return f"_utf8mb4 X'{text.encode().hex()}'"
+
+
 def email_address(text):
     email = text.strip().lower()
     name, _, domain = email.rpartition("@")
@@ -105,6 +112,18 @@ REQUESTS = {
     "legal-publish": (
         "publish_legal_version",
         {"request": REQUEST_NUMBER, **LEGAL_VERSION, "url": page_address, "effective": EFFECTIVE_TIME},
+    ),
+    "legal-announcement": ("check_legal_announcement", LEGAL_VERSION),
+    "legal-announce": (
+        "announce_legal_version",
+        {
+            "request": REQUEST_NUMBER,
+            **LEGAL_VERSION,
+            "expected": number(1, 999_999_999),
+            "change_en": change_text,
+            "change_uk": change_text,
+            "change_pl": change_text,
+        },
     ),
 }
 

@@ -20,7 +20,15 @@ GRANT SELECT ON `authorization`.account_deletion TO 'bookkme_operations'@'localh
 GRANT SELECT (user_id, reapply_requested), INSERT (user_id, erased_at, reapply_requested)
   ON `authorization`.erased_account TO 'bookkme_operations'@'localhost';
 GRANT SELECT (user_id) ON business.business TO 'bookkme_operations'@'localhost';
-GRANT SELECT, INSERT ON `user`.legal_document_version TO 'bookkme_operations'@'localhost';
+GRANT SELECT, INSERT, UPDATE (announced_at, change_en, change_uk, change_pl) ON `user`.legal_document_version
+  TO 'bookkme_operations'@'localhost';
+GRANT SELECT, INSERT ON `user`.legal_document_notice TO 'bookkme_operations'@'localhost';
+GRANT SELECT (auth_id) ON `authorization`.telegram_identity TO 'bookkme_operations'@'localhost';
+GRANT SELECT (id, user_id) ON notifications.notification_settings TO 'bookkme_operations'@'localhost';
+GRANT SELECT (settings_id, channel, enabled) ON notifications.notification_channels TO 'bookkme_operations'@'localhost';
+GRANT SELECT (user_id, notification_token) ON notifications.device TO 'bookkme_operations'@'localhost';
+GRANT SELECT (user_id) ON notifications.notification_email_targets TO 'bookkme_operations'@'localhost';
+GRANT SELECT (user_id) ON notifications.notification_telegram_targets TO 'bookkme_operations'@'localhost';
 GRANT INSERT ON operations.operation_record TO 'bookkme_operations'@'localhost';
 GRANT EXECUTE ON operations.* TO 'bookkme_operations'@'localhost';
 
@@ -338,6 +346,101 @@ BEGIN
   COMMIT;
 
   SELECT url, FLOOR(UNIX_TIMESTAMP(effective_at)) AS effective
+  FROM `user`.legal_document_version WHERE `document` = p_document AND version = p_version;
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.check_legal_announcement(
+  IN p_document VARCHAR(32), IN p_version VARCHAR(32)
+)
+SQL SECURITY DEFINER
+BEGIN
+  WITH person AS (
+    SELECT
+      a.demo_expires_at IS NOT NULL AS is_demo,
+      t.auth_id IS NOT NULL AS uses_telegram,
+      s.id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM notifications.notification_email_targets e WHERE e.user_id = p.id
+      ) AS has_email,
+      EXISTS (
+        SELECT 1 FROM notifications.notification_channels c
+        WHERE c.settings_id = s.id AND c.channel = 2 AND c.enabled
+      ) AND EXISTS (
+        SELECT 1 FROM notifications.device d WHERE d.user_id = p.id AND d.notification_token IS NOT NULL
+      ) AS has_push,
+      s.id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM notifications.notification_telegram_targets g WHERE g.user_id = p.id
+      ) AS has_telegram
+    FROM `user`.profile p
+    JOIN `authorization`.authentication a ON a.user_id = p.id
+    LEFT JOIN `authorization`.telegram_identity t ON t.auth_id = a.id
+    LEFT JOIN notifications.notification_settings s ON s.user_id = p.id
+    WHERE NOT EXISTS (SELECT 1 FROM `authorization`.erased_account e WHERE e.user_id = p.id AND e.reapply_requested)
+      AND (p_document <> 'DATA_PROCESSING_AGREEMENT' OR EXISTS (SELECT 1 FROM business.business b WHERE b.user_id = p.id))
+  ), reach AS (
+    SELECT
+      COUNT(*) AS accounts,
+      COUNT(IF(has_email AND NOT is_demo AND NOT uses_telegram, 1, NULL)) AS email,
+      COUNT(IF(has_email AND uses_telegram, 1, NULL)) AS email_unsure,
+      COUNT(IF(has_push, 1, NULL)) AS push,
+      COUNT(IF(has_telegram, 1, NULL)) AS telegram,
+      COUNT(IF((has_email AND NOT is_demo AND NOT uses_telegram) OR has_push OR has_telegram, NULL, 1)) AS unreached
+    FROM person
+  )
+  SELECT
+    FLOOR(UNIX_TIMESTAMP(v.effective_at)) AS effective,
+    TIMESTAMPDIFF(SECOND, NOW(6), v.effective_at) AS seconds_left,
+    FLOOR(UNIX_TIMESTAMP(v.announced_at)) AS announced,
+    (SELECT COUNT(*) FROM `user`.legal_document_notice WHERE `document` = p_document AND version = p_version) AS marked,
+    (SELECT COUNT(*) FROM `user`.legal_document_notice) AS waiting,
+    r.accounts, r.email, r.email_unsure, r.push, r.telegram, r.unreached
+  FROM reach r
+  LEFT JOIN `user`.legal_document_version v ON v.`document` = p_document AND v.version = p_version;
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.announce_legal_version(
+  IN p_operator VARCHAR(31), IN p_request INT UNSIGNED,
+  IN p_document VARCHAR(32), IN p_version VARCHAR(32), IN p_expected INT UNSIGNED,
+  IN p_change_en VARCHAR(400), IN p_change_uk VARCHAR(400), IN p_change_pl VARCHAR(400)
+)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_effective_at, v_announced_at TIMESTAMP(6) DEFAULT NULL;
+  DECLARE v_marked INT;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+  START TRANSACTION;
+  SELECT effective_at, announced_at INTO v_effective_at, v_announced_at
+  FROM `user`.legal_document_version WHERE `document` = p_document AND version = p_version FOR UPDATE;
+  IF v_effective_at IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This version isn''t published. Nothing was changed.';
+  END IF;
+  IF v_announced_at IS NOT NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This version is already announced. Nothing was changed.';
+  END IF;
+  IF v_effective_at <= NOW(6) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This version is already in effect. Nothing was changed.';
+  END IF;
+
+  INSERT INTO `user`.legal_document_notice (`document`, version, user_id)
+  SELECT p_document, p_version, p.id
+  FROM `user`.profile p
+  JOIN `authorization`.authentication a ON a.user_id = p.id
+  WHERE NOT EXISTS (SELECT 1 FROM `authorization`.erased_account e WHERE e.user_id = p.id AND e.reapply_requested)
+    AND (p_document <> 'DATA_PROCESSING_AGREEMENT' OR EXISTS (SELECT 1 FROM business.business b WHERE b.user_id = p.id));
+  SET v_marked = ROW_COUNT();
+  IF v_marked <> p_expected THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The number of accounts changed since it was shown. Nothing was changed. Try again.';
+  END IF;
+
+  UPDATE `user`.legal_document_version
+  SET announced_at = NOW(6), change_en = p_change_en, change_uk = p_change_uk, change_pl = p_change_pl
+  WHERE `document` = p_document AND version = p_version;
+  INSERT INTO operations.operation_record (operator, command, request_number, result)
+  VALUES (p_operator, 'legal announce', p_request, CONCAT(p_document, ' ', p_version, ' announced to ', v_marked, ' accounts'));
+  COMMIT;
+
+  SELECT v_marked AS marked, FLOOR(UNIX_TIMESTAMP(announced_at)) AS announced
   FROM `user`.legal_document_version WHERE `document` = p_document AND version = p_version;
 END;;
 
