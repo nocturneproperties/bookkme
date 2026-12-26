@@ -23,6 +23,7 @@ GRANT SELECT (user_id) ON business.business TO 'bookkme_operations'@'localhost';
 GRANT SELECT, INSERT, UPDATE (announced_at, change_en, change_uk, change_pl) ON `user`.legal_document_version
   TO 'bookkme_operations'@'localhost';
 GRANT SELECT, INSERT ON `user`.legal_document_notice TO 'bookkme_operations'@'localhost';
+GRANT SELECT, UPDATE (enabled) ON appointments.feature_flag TO 'bookkme_operations'@'localhost';
 GRANT SELECT (auth_id) ON `authorization`.telegram_identity TO 'bookkme_operations'@'localhost';
 GRANT SELECT (id, user_id) ON notifications.notification_settings TO 'bookkme_operations'@'localhost';
 GRANT SELECT (settings_id, channel, enabled) ON notifications.notification_channels TO 'bookkme_operations'@'localhost';
@@ -442,6 +443,40 @@ BEGIN
 
   SELECT v_marked AS marked, FLOOR(UNIX_TIMESTAMP(announced_at)) AS announced
   FROM `user`.legal_document_version WHERE `document` = p_document AND version = p_version;
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.list_flags()
+SQL SECURITY DEFINER
+BEGIN
+  SELECT GROUP_CONCAT(
+    CONCAT_WS(':', name, IF(enabled, 'on', 'off'), IF(visible_to_apps, 'apps', 'server'), 'appointments') ORDER BY name
+  ) AS flags
+  FROM appointments.feature_flag;
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.set_flag(
+  IN p_operator VARCHAR(31), IN p_request INT UNSIGNED, IN p_flag VARCHAR(64), IN p_enabled BOOLEAN
+)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_enabled BOOLEAN DEFAULT NULL;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  START TRANSACTION;
+  SELECT enabled INTO v_enabled FROM appointments.feature_flag WHERE name = p_flag FOR UPDATE;
+  IF v_enabled IS NULL THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The server doesn''t know this flag. Nothing was changed.';
+  END IF;
+  IF v_enabled = p_enabled THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The flag is already in this state. Nothing was changed.';
+  END IF;
+
+  UPDATE appointments.feature_flag SET enabled = p_enabled WHERE name = p_flag;
+  INSERT INTO operations.operation_record (operator, command, request_number, result)
+  VALUES (p_operator, 'flag set', p_request, CONCAT(p_flag, IF(p_enabled, ' on', ' off')));
+  COMMIT;
+
+  CALL operations.list_flags();
 END;;
 
 CREATE USER IF NOT EXISTS 'bookkme_cli'@'localhost' IDENTIFIED VIA unix_socket AS 'mysql' WITH MAX_USER_CONNECTIONS 5;;
