@@ -4,6 +4,7 @@ import com.bookk.cli.CommandRefused
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.exists
 
 internal class OperatorFolder(home: Path) {
@@ -19,11 +20,26 @@ internal class OperatorFolder(home: Path) {
         }
     }
 
+    fun linkInto(ansibleFolder: Path) {
+        ansibleFolder.resolve(VAULT_LINK).createSymbolicLinkPointingTo(vault)
+        KEPT_FOLDERS.forEach { name ->
+            val kept = folder.resolve(name)
+            create(kept)
+            ansibleFolder.resolve(name).createSymbolicLinkPointingTo(kept)
+        }
+    }
+
     fun create() {
-        if (!folder.exists()) Files.createDirectory(folder, OPERATOR_ONLY)
+        create(folder)
+    }
+
+    private fun create(directory: Path) {
+        if (!directory.exists()) Files.createDirectory(directory, OPERATOR_ONLY)
     }
 
     private companion object {
+        const val VAULT_LINK = "inventory/group_vars/all/vault.yml"
+        val KEPT_FOLDERS = listOf("backups", "vpn-clients")
         val OPERATOR_ONLY = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))
     }
 }

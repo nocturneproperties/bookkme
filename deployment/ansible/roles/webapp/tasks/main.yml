@@ -6,6 +6,14 @@
     fail_msg: "Pass -e version=<image tag of {{ webapp.image }}>"
     quiet: true
 
+- name: Show which version runs and which one was requested
+  ansible.builtin.include_role:
+    name: stack
+    tasks_from: compare
+  vars:
+    stack: "{{ webapp.stack }}"
+    requested_image: "{{ webapp.image }}:{{ version }}"
+
 - name: "Deploy the web app {{ version }} with registry credentials"
   block:
     - name: Log the manager in to the image registry

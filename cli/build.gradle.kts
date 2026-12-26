@@ -47,6 +47,7 @@ tasks.processResources {
 
 tasks.test {
     useJUnitPlatform()
+    inputs.file(rootProject.layout.projectDirectory.file("gradle.properties"))
 }
 
 graalvmNative {

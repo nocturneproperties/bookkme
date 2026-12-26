@@ -34,6 +34,13 @@ sys.exit(4)
 FAKE_ANSIBLE_GALAXY = """#!/bin/sh
 echo '{"ansible.posix": {}, "community.docker": {}, "community.general": {}}'
 """
+FAKE_CURL = """#!/bin/sh
+case "$*" in
+  *monolith/1.0.0/*) printf 'cli.minimumVersion=0.1.0\\n200' ;;
+  *monolith/2.0.0/*) printf 'cli.minimumVersion=255.0.0\\n200' ;;
+  *) printf '404: Not Found\\n404' ;;
+esac
+"""
 
 
 class Terminal:
@@ -75,7 +82,8 @@ def main():
     home = Path(tempfile.mkdtemp())
     programs = home / "programs"
     programs.mkdir()
-    for name, script in {"ansible-playbook": FAKE_ANSIBLE_PLAYBOOK, "ansible-galaxy": FAKE_ANSIBLE_GALAXY}.items():
+    fakes = {"ansible-playbook": FAKE_ANSIBLE_PLAYBOOK, "ansible-galaxy": FAKE_ANSIBLE_GALAXY, "curl": FAKE_CURL}
+    for name, script in fakes.items():
         (programs / name).write_text(script)
         (programs / name).chmod(0o755)
     (home / ".bookkme").mkdir()
@@ -105,6 +113,23 @@ def main():
     checks["only the operator can read the folder"] = result["folder mode"] == "0o700"
     checks["it ignores local Ansible settings"] = result["embedded config"] and result["local setting"] is None
     checks["the folder is gone afterwards"] = not folder.parent.exists()
+
+    (home / "run.json").unlink()
+    newer = run("prod", "deploy", "server", "2.0.0", "--check")
+    unknown = run("prod", "deploy", "server", "3.0.0", "--check")
+    checks["a server version that needs a newer bookkme is refused"] = (
+        newer.returncode == 1 and "needs bookkme 255.0.0" in newer.stderr and not (home / "run.json").exists()
+    )
+    checks["an unknown server version is refused"] = unknown.returncode == 1 and "no server version 3.0.0" in unknown.stderr
+
+    deploy = run("prod", "deploy", "server", "1.0.0", "--check")
+    result = json.loads((home / "run.json").read_text())
+    checks["a supported server version is checked"] = (
+        deploy.returncode == 4
+        and result["arguments"] == ["playbooks/deploy.yml", "--check", "--diff", "--extra-vars", "version=1.0.0"]
+    )
+    moment = run("prod", "backup", "drill", "--until", "yesterday")
+    checks["a moment it can't read is refused"] = moment.returncode == 1 and "YYYY-MM-DD" in moment.stderr
 
     menu = Terminal(binary, environment)
     menu.wait_for("PRODUCTION")

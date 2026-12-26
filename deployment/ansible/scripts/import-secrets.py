@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import base64
+import copy
 import json
 import re
 import secrets
@@ -213,6 +214,28 @@ def placeholders(value, path=""):
     return [path] if value in (None, PLACEHOLDER) else []
 
 
+def leaves(value, path=""):
+    if isinstance(value, dict):
+        return {name: leaf for key, child in value.items() for name, leaf in leaves(child, f"{path}.{key}" if path else key).items()}
+    return {path: PLACEHOLDER if value is None else value}
+
+
+def print_changes(before, after):
+    old, new = leaves(before), leaves(after)
+    changes = {
+        "Added": [name for name in new if name not in old],
+        "Generated in place of CHANGE_ME or an empty value": [name for name in new if name in old and old[name] != new[name]],
+        "Removed, no longer used": [name for name in old if name not in new],
+    }
+    if not any(changes.values()):
+        print("The vault already has everything this version needs.", file=sys.stderr)
+    for title, names in changes.items():
+        if names:
+            print(f"{title}:", file=sys.stderr)
+            for name in names:
+                print(f"  - {name}", file=sys.stderr)
+
+
 def load_vault_yaml(stream):
     import yaml
 
@@ -228,13 +251,16 @@ def main():
     parser.add_argument("--update", action="store_true", help="read an existing decrypted vault from stdin and bring it up to date")
     args = parser.parse_args()
 
-    vault = normalize(load_vault_yaml(sys.stdin) if args.update else import_from_files())
+    existing = load_vault_yaml(sys.stdin) if args.update else None
+    vault = normalize(copy.deepcopy(existing) if args.update else import_from_files())
 
     lines = []
     for name, value in vault.items():
         emit(lines, 0, name, value)
     print("\n".join(lines))
 
+    if args.update:
+        print_changes(existing, vault)
     missing = placeholders(vault)
     if missing:
         print("Left as CHANGE_ME, to fill in by editing the vault:", file=sys.stderr)

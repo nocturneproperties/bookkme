@@ -1,5 +1,9 @@
 package com.bookk.cli.ansible
 
 internal interface Playbooks {
-    fun run(run: PlaybookRun): Int
+    fun check(playbook: Playbook): Int
+
+    fun apply(playbook: Playbook, question: String, hasPreview: Boolean = true): Int
+
+    fun run(playbook: Playbook): Int
 }

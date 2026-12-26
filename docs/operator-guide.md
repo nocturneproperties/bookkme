@@ -48,6 +48,24 @@ The first command generates every key and password and lists the values only you
 
 `vault create` never replaces a vault that is already there.
 
+### Update the vault
+
+**When:** the release notes ask for it, or a deploy says that a generated value is missing.
+
+```sh
+bookkme prod vault update
+```
+
+It adds what this release needs and removes what is no longer used. It never replaces a value that is set. It lists the names of what it adds, generates and removes, and which values only you can fill in with `vault edit`, then asks before saving. Save a copy of the vault afterwards.
+
+### Look something up
+
+```sh
+bookkme prod vault view
+```
+
+It shows the decrypted vault in your terminal. Nothing is written to a disk.
+
 ## Update or go back
 
 Run the install script again to get the newest version. Name a version to install exactly that one, for example to go back:
@@ -58,18 +76,99 @@ curl -fsSL https://raw.githubusercontent.com/nocturneproperties/bookkme/main/cli
 
 To remove `bookkme`, delete `~/.local/bin/bookkme`.
 
-## Check the infrastructure
+## Before a command changes production
 
-**When:** before applying a change to the servers, or to see whether they still match the release.
+A command that changes production first runs in check mode and shows what would change. Then it asks for confirmation, naming production again. Any answer but `y` leaves everything as it was, and so does a check that fails. To see only the check, add `--check`, or use `infra check` for the infrastructure.
+
+The commands work with the files in the installed release, not with your checkout. `bookkme --version` shows which release that is.
+
+## Deploy the server
+
+**When:** a new version is published, or the running one has to be replaced by an earlier one.
+
+**Check first:** read the version's upgrade steps in [`RELEASE_NOTES.md`](../RELEASE_NOTES.md). If it has migrations, [rehearse them](#rehearse-the-migrations-of-a-version).
+
+```sh
+bookkme prod deploy server 0.25.0 --check
+bookkme prod deploy server 0.25.0
+```
+
+The check shows the running version next to the requested one. The check doesn't start the new version, so it can't tell whether that will work.
+
+- `--stop-first` stops the old server before the new one starts. Use it only when the release notes ask for it, because the app is down in between.
+- `--first` creates the server's stack on a new installation. Without it, a stack that doesn't exist yet is refused, so a wrong name never starts a second copy.
+
+Each server version states the oldest `bookkme` that can deploy it. If yours is older, nothing happens and the command shows how to install the right one.
+
+**Undo:** deploy the previous version with the same command. Migrations that already ran stay applied.
+
+## Deploy the website or the web app
+
+```sh
+bookkme prod deploy site 1.0.0
+bookkme prod deploy webapp 1.0.0
+```
+
+`--check` and `--first` work as for the server. **Undo:** deploy the previous version.
+
+## Check and apply the infrastructure
+
+**When:** after installing a `bookkme` release that changes nginx, monitoring, the VPN or anything else around the app, or to see whether the servers still match the release.
 
 ```sh
 bookkme prod infra check
-bookkme prod infra check --tags nginx,monitoring
+bookkme prod infra apply
+bookkme prod infra apply --tags nginx,monitoring
 ```
 
-It connects to production and shows what applying this release's infrastructure would change. It changes nothing, so there is nothing to undo. The tags are listed under Commands in [`deployment/ansible/README.md`](../deployment/ansible/README.md#commands).
+`infra check` changes nothing. `infra apply` shows the same and then asks. The tags are listed under Commands in [`deployment/ansible/README.md`](../deployment/ansible/README.md#commands).
 
-It compares production with the files in the installed release, not with your checkout. `bookkme --version` shows which release that is.
+Applying the VPN saves the devices' configs in `~/.bookkme/vpn-clients`. Each holds a private key, so import it and delete the file.
+
+**Undo:** install the previous `bookkme` release and run `infra apply` again.
+
+## Set up new servers
+
+**When:** on a new installation, or when a release adds a stack that production doesn't have yet.
+
+```sh
+bookkme prod infra bootstrap
+bookkme prod infra bootstrap --tags backup
+```
+
+It does what `infra apply` does and also creates missing stacks. It asks without showing a preview, because the check can't run on a server that has no Docker yet. Once the servers are set up, `--check` shows what it would do.
+
+## Fetch the backups
+
+**When:** before a restore drill or a rehearsal.
+
+```sh
+bookkme prod backup fetch
+```
+
+It copies the encrypted backups to `~/.bookkme/backups`, removes local copies that production has already deleted, and doesn't change production. Fetch again regularly or delete the folder, so that no copy outlives the 30 days the backups are kept. If `deployment/ansible/backups` still has copies from `make fetch-backups`, delete them.
+
+## Test that the backups restore
+
+**When:** once a month, and before a real restore. It needs Docker, `gpg` and the backups' private key.
+
+```sh
+bookkme prod backup drill
+bookkme prod backup drill --until '2026-11-02 14:30:00'
+```
+
+It restores the fetched backups into a throwaway database on your machine and prints the number of rows per table. `--until` restores up to a moment in UTC. The keys come straight from the backup server and are never saved on your machine. What the output means is under Restore drill in [`deployment/ansible/README.md`](../deployment/ansible/README.md#restore-drill).
+
+## Rehearse the migrations of a version
+
+**When:** before deploying a server version with new migrations. Fetch the backups first.
+
+```sh
+bookkme prod backup rehearse 0.25.0
+bookkme prod backup rehearse --checkout ~/bookkme
+```
+
+It restores the backups like the drill, runs the version's migrations on the copy and lists every table whose number of rows changed. Each of them must have changed on purpose. The first form downloads the migrations of a published version from GitHub. A version that needs a newer `bookkme` is refused, as in a deploy. The second uses a checkout, to test migrations before they are released. Both take `--until`.
 
 ## Release a new version
 

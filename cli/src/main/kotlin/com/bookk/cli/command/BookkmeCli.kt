@@ -5,6 +5,7 @@ import com.bookk.cli.system.Console
 import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.parse
+import com.github.ajalt.clikt.parsers.CommandLineParser
 
 internal class BookkmeCli(
     private val build: CliBuild,
@@ -38,8 +39,18 @@ internal class BookkmeCli(
         while (true) {
             val answer = console.ask("> ")?.trim() ?: return 0
             if (answer in LEAVE) return 0
-            if (answer.isNotEmpty()) execute(environment, answer.split(WHITESPACE))
+            if (answer.isNotEmpty()) executeTyped(environment, answer)
         }
+    }
+
+    private fun executeTyped(environment: Environment, answer: String) {
+        val command = try {
+            CommandLineParser.tokenize(answer)
+        } catch (e: CliktError) {
+            console.showError(e.message ?: "Can't read '$answer'")
+            return
+        }
+        if (command.isNotEmpty()) execute(environment, command)
     }
 
     private fun menuOf(environment: Environment): String {
@@ -83,6 +94,5 @@ internal class BookkmeCli(
         const val WRONG_USAGE = 2
         const val GROUP_WIDTH = 12
         val LEAVE = setOf("exit", "quit")
-        val WHITESPACE = Regex("""\s+""")
     }
 }

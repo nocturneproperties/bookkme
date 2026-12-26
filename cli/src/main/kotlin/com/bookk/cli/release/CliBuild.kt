@@ -17,7 +17,20 @@ internal data class CliBuild(val version: String, val isRelease: Boolean) {
         }
     }
 
+    fun isOlderThan(other: String): Boolean {
+        return numbersOf(version) < numbersOf(other)
+    }
+
+    private fun numbersOf(version: String): KotlinVersion {
+        val numbers = VERSION.matchEntire(version)?.destructured
+            ?: throw CommandRefused("'$version' isn't a bookkme version.")
+        val (major, minor, patch) = numbers
+        return KotlinVersion(major.toInt(), minor.toInt(), patch.toInt())
+    }
+
     companion object {
+        private val VERSION = Regex("""(\d{1,3})\.(\d{1,3})\.(\d{1,3})""")
+
         fun installed(): CliBuild {
             val properties = Properties()
             CliBuild::class.java.getResourceAsStream("/version.properties").use(properties::load)

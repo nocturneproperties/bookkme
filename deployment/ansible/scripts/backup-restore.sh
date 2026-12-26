@@ -7,8 +7,7 @@ readonly flyway_image=flyway/flyway:13.1.0-alpine
 readonly schemas=(user authorization business appointments notifications)
 readonly keyed_schemas=(user business appointments notifications)
 readonly ssh_command=${BACKUP_RESTORE_SSH:-ssh}
-repo_root=$(cd "$(dirname "$0")/../../.." && pwd)
-readonly repo_root
+migrations_root=$(cd "$(dirname "$0")/../../.." && pwd)
 
 usage() {
   cat >&2 <<'EOF'
@@ -34,9 +33,10 @@ Usage:
       Restores the latest point into a throwaway MariaDB container and writes the SQL that
       asks the app to delete again every recorded deletion a restored database lacks, and
       that adds every shredded key to the restored shred ledgers.
-  backup-restore.sh rehearse <backup-dir> [--until 'YYYY-MM-DD HH:MM:SS']
-      Restores the same into a throwaway MariaDB container, runs this checkout's Flyway migrations
-      on every schema, and prints the tables whose row count they changed.
+  backup-restore.sh rehearse <backup-dir> [--until 'YYYY-MM-DD HH:MM:SS'] [--migrations-from <checkout>]
+      Restores the same into a throwaway MariaDB container, runs the Flyway migrations of this
+      checkout, or of the one given, on every schema, and prints the tables whose row count they
+      changed.
 EOF
   exit 2
 }
@@ -56,6 +56,7 @@ until_time=
 with_erasures=yes
 keys_from=
 without_keys=
+migrations_from=
 while [[ $# -gt 0 ]]; do
   case $1 in
     --keys-from)
@@ -72,6 +73,11 @@ while [[ $# -gt 0 ]]; do
       until_time=$2
       shift 2
       ;;
+    --migrations-from)
+      [[ $# -ge 2 && -n $2 ]] || usage
+      migrations_from=$2
+      shift 2
+      ;;
     --without-erasures)
       with_erasures=
       shift
@@ -81,20 +87,22 @@ while [[ $# -gt 0 ]]; do
 done
 [[ $command == sql || $command == drill || $command == rehearse || $command == erasures ]] || usage
 [[ $command != erasures || -z $until_time ]] || usage
+[[ $command == rehearse || -z $migrations_from ]] || usage
+readonly migrations_root=${migrations_from:-$migrations_root}
 if [[ $command == sql || $command == drill ]]; then
   [[ -n $keys_from && -z $without_keys || -z $keys_from && -n $without_keys ]] || usage
 else
   [[ -z $keys_from && -z $without_keys ]] || usage
 fi
-[[ -d $backup_dir/dump && -d $backup_dir/binlog ]] || fail "$backup_dir has no dump/ and binlog/, fetch the backups first (make fetch-backups)"
+[[ -d $backup_dir/dump && -d $backup_dir/binlog ]] || fail "$backup_dir has no dump/ and binlog/, fetch the backups first"
 command -v gpg > /dev/null || fail "gpg is missing: brew install gnupg pinentry-mac"
 command -v docker > /dev/null || fail "docker is missing"
 
-migration_dir() { printf '%s/service/%s/data/src/main/resources/db/migration/%s\n' "$repo_root" "$1" "$1"; }
+migration_dir() { printf '%s/service/%s/data/src/main/resources/db/migration/%s\n' "$migrations_root" "$1" "$1"; }
 
 if [[ $command == rehearse ]]; then
   for schema in "${schemas[@]}"; do
-    [[ -d $(migration_dir "$schema") ]] || fail "$(migration_dir "$schema") is missing, rehearse runs from a full checkout of the version to deploy"
+    [[ -d $(migration_dir "$schema") ]] || fail "$(migration_dir "$schema") is missing, rehearse needs a full checkout of the version to deploy"
   done
 fi
 
