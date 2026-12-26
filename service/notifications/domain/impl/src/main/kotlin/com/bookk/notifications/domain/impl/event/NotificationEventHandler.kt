@@ -83,6 +83,11 @@ internal class NotificationEventHandler(
             .registerResultReceiver(UserEvent.DataExportReady.TOPIC) { event: UserEvent.DataExportReady ->
                 sendNotification(event.userId, event.notification)
             }
+            .registerResultReceiver(
+                UserEvent.LegalDocumentAnnounced.TOPIC,
+            ) { event: UserEvent.LegalDocumentAnnounced ->
+                sendNotification(event.userId, event.notification)
+            }
             .registerResultReceiver(BusinessEvent.ExportReady.TOPIC) { event: BusinessEvent.ExportReady ->
                 sendNotification(event.ownerUserId, event.notification)
             }

@@ -25,6 +25,8 @@ import com.bookk.server.appointments.client.api.event.AppointmentEvent
 import com.bookk.server.auth.client.AuthEvent
 import com.bookk.server.business.client.api.event.BusinessEvent
 import com.bookk.server.user.client.api.event.UserEvent
+import com.bookk.user.domain.api.entity.LegalDocument
+import com.bookk.user.domain.api.entity.LegalDocumentChanges
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -569,5 +571,29 @@ internal class NotificationEventHandlerTest {
             setOf(CommunicationChannel.PUSH_NOTIFICATIONS, CommunicationChannel.TELEGRAM),
             params.captured.priorityChannels,
         )
+    }
+
+    @Test
+    fun `should tell the user about an announced legal document`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = UserEvent.LegalDocumentAnnounced(
+            userId = Uuid.random(),
+            document = LegalDocument.TERMS_OF_SERVICE,
+            version = "2027-03-01",
+            url = "https://bookkme.com/terms/2027-03-01",
+            effectiveAt = Instant.parse("2027-03-01T00:00:00Z"),
+            changes = LegalDocumentChanges.stub(),
+        )
+        val params = slot<NotificationParameters>()
+        coEvery { fixture.sendNotification.invoke(any(), capture(params)) } returns Result.success(Unit)
+        fixture.start(this)
+
+        whenn()
+        fixture.dispatch(UserEvent.LegalDocumentAnnounced.TOPIC, event)
+
+        then()
+        coVerify(exactly = 1) { fixture.sendNotification.invoke(event.userId, any()) }
+        assertEquals("legal_document:TERMS_OF_SERVICE", params.captured.push(Language.EN).subject.key)
     }
 }
