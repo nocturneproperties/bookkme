@@ -8,6 +8,7 @@ import com.bookk.cli.backup.BackupOperations
 import com.bookk.cli.backup.DrillBackups
 import com.bookk.cli.backup.RehearseCheckout
 import com.bookk.cli.backup.RehearseVersion
+import com.bookk.cli.dev.DevOperations
 import com.bookk.cli.event.EventOperations
 import com.bookk.cli.flag.FlagOperations
 import com.bookk.cli.legal.LegalOperations
@@ -71,5 +72,14 @@ internal fun mockEventOperations(): EventOperations {
     return mockk {
         every { list } returns mockk()
         every { replay } returns mockk()
+    }
+}
+
+internal fun mockDevOperations(): DevOperations {
+    return mockk {
+        every { rollOut } returns mockk()
+        every { stop } returns mockk()
+        every { showStatus } returns mockk()
+        every { runProxies } returns mockk()
     }
 }

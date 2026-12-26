@@ -25,6 +25,7 @@ Changes since `monolith/0.24.0`. Lets a business suspend a client from booking o
 - Feature flags in `appointments.feature_flag` turn a feature on or off for everyone without a restart, with `bookkme flag set` or, on a self-hosted copy, with SQL (`docs/configuration.md`).
 - Prod passes the personal data keys, the email code secret and the mail and Telegram tokens as Docker secrets instead of environment variables; the variables still work for self-hosting, and `docs/configuration.md` lists the files.
 - `deployment/prod/microservice` matches the monolith again: current secrets, the right schemas and grants, TLS and MariaDB 11.8.3.
+- **Dev only:** `rollout.sh` and `rollout-monolith.sh` stop at the first step that fails, leave the selected Docker context as it is and clean up only BookkMe's containers and images; `bookkme dev rollout` runs them.
 
 ### Upgrade
 

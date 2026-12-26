@@ -6,6 +6,7 @@ import com.bookk.cli.command.account.accountCommands
 import com.bookk.cli.command.backup.backupCommands
 import com.bookk.cli.command.base.CommandGroup
 import com.bookk.cli.command.deploy.deployCommands
+import com.bookk.cli.command.dev.devCommands
 import com.bookk.cli.command.event.eventCommands
 import com.bookk.cli.command.flag.flagCommands
 import com.bookk.cli.command.infra.infraCommands
@@ -16,16 +17,19 @@ import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.subcommands
 
 internal fun commandsOf(environment: Environment, operations: Operations): CoreCliktCommand {
-    val everywhere = commandsForEvery(environment, operations)
-    val groups = when (environment) {
-        Environment.PROD -> everywhere + prodOnlyCommands(operations)
-        Environment.DEV -> everywhere
-    }
+    val commands = commandsForEvery(environment, operations) + commandsOnlyFor(environment, operations)
     return CommandGroup(name = "bookkme ${environment.word}", summary = "Commands for ${environment.title}")
-        .subcommands(groups)
+        .subcommands(commands)
 }
 
-internal fun prodOnlyCommands(operations: Operations): List<CoreCliktCommand> {
+internal fun commandsOnlyFor(environment: Environment, operations: Operations): List<CoreCliktCommand> {
+    return when (environment) {
+        Environment.PROD -> prodOnlyCommands(operations)
+        Environment.DEV -> devCommands(operations.dev)
+    }
+}
+
+private fun prodOnlyCommands(operations: Operations): List<CoreCliktCommand> {
     return listOf(
         deployCommands(operations.playbooks, operations.serverReleases),
         infraCommands(operations.playbooks),

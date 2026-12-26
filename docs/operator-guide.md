@@ -323,6 +323,49 @@ When a command says that the connection ended without an answer, look at the acc
 
 ## Work on the dev environment
 
+The dev environment is a few containers on your own machine. These commands use only the Docker on that machine, whatever Docker context is selected, and need no confirmation. What to install and create before the first rollout is under [Try it locally](../README.md#try-it-locally).
+
+### Start and stop it
+
+```sh
+bookkme dev rollout
+bookkme dev rollout --microservices
+bookkme dev stop
+```
+
+`rollout` builds the server from the checkout you are in, as it is, and starts it with its database, cache and nginx. It runs `deployment/dev/rollout-monolith.sh`, or `rollout.sh` for the five services with Kafka, and stops at the first step that fails. Run `stop` before you switch from one to the other. `stop` works from any folder. It removes the containers and keeps their data for the next rollout.
+
+### See what is running
+
+```sh
+bookkme dev status
+```
+
+It lists the containers and then tests the way a phone takes to them. `local.bookkme.app` and `local-app.bookkme.app` send each request back to the VPN address it came from, so a phone needs all of this on your machine:
+
+| Part | Needed for |
+|---|---|
+| The VPN | Both addresses |
+| The SOCKS5 proxy on port 8889 | The mobile apps, on `local.bookkme.app` |
+| The HTTP proxy on port 8082 | The web app and the Telegram Mini App, on `local-app.bookkme.app` |
+| The web app's dev server on port 8081, from `bookkme-client` | `local-app.bookkme.app` |
+
+A missing part is only a warning, since the API still answers on `http://localhost/api/`. An address that needs it is shown as not tested. When every part is there, the command sends a request to each address through its proxy. If only the web app's address fails, check that its dev server accepts connections from outside `localhost`.
+
+### Let a phone reach it
+
+**Check first:** the phone and your machine are on the same network, and [`gost`](https://gost.run) 3 is installed (`brew install gost`).
+
+```sh
+bookkme dev proxy --phone 192.168.1.16
+```
+
+It runs both proxies and shows the address and ports to enter on the phone. `--phone` is the phone's own address, from its Wi-Fi settings. It is remembered in `~/.bookkme/phone`, so name it again only when it changes. The proxies lead into the VPN, so they refuse every device other than that phone and your machine. On another network, check the phone's address before you start them, since the remembered one may belong to someone else there.
+
+**Undo:** Ctrl+C stops both.
+
+### Use the other commands on it
+
 `bookkme dev account …`, `bookkme dev recovery …`, `bookkme dev legal …`, `bookkme dev flag …` and `bookkme dev events …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
 
 ## Update or go back

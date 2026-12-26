@@ -56,6 +56,7 @@ internal class BookkmeCliTest {
                 backups = mockBackupOperations(drillBackups, rehearseVersion, rehearseCheckout),
                 serverReleases = serverReleases,
                 checkAccess = checkAccess,
+                dev = mockDevOperations(),
                 accounts = Environment.entries.associateWith { environment ->
                     AccountOperations(environment, Accounts(FakeOperationsServer()), console)
                 },

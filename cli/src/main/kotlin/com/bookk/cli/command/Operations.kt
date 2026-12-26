@@ -5,6 +5,7 @@ import com.bookk.cli.access.CheckAccess
 import com.bookk.cli.account.AccountOperations
 import com.bookk.cli.ansible.Playbooks
 import com.bookk.cli.backup.BackupOperations
+import com.bookk.cli.dev.DevOperations
 import com.bookk.cli.event.EventOperations
 import com.bookk.cli.flag.FlagOperations
 import com.bookk.cli.legal.LegalOperations
@@ -21,4 +22,5 @@ internal class Operations(
     val backups: BackupOperations,
     val vault: VaultOperations,
     val checkAccess: CheckAccess,
+    val dev: DevOperations,
 )
