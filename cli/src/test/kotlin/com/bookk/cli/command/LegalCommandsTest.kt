@@ -46,6 +46,7 @@ internal class LegalCommandsTest {
                     Environment.DEV to unusedAccountOperations(),
                 ),
                 flags = Environment.entries.associateWith { mockFlagOperations() },
+                events = Environment.entries.associateWith { mockEventOperations() },
                 legal = mapOf(
                     Environment.PROD to legalOperations(Environment.PROD, prod),
                     Environment.DEV to legalOperations(Environment.DEV, dev),

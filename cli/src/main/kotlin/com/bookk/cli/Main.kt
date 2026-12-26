@@ -11,6 +11,8 @@ import com.bookk.cli.ansible.Playbooks
 import com.bookk.cli.backup.BackupOperations
 import com.bookk.cli.command.BookkmeCli
 import com.bookk.cli.command.Operations
+import com.bookk.cli.event.EventOperations
+import com.bookk.cli.event.ParkedEvents
 import com.bookk.cli.flag.FeatureFlags
 import com.bookk.cli.flag.FlagOperations
 import com.bookk.cli.legal.LegalDocuments
@@ -62,6 +64,10 @@ private fun installedCli(): BookkmeCli {
         flags = mapOf(
             Environment.PROD to FlagOperations(Environment.PROD, FeatureFlags(operationsLogin), console),
             Environment.DEV to FlagOperations(Environment.DEV, FeatureFlags(devStack), console),
+        ),
+        events = mapOf(
+            Environment.PROD to EventOperations(Environment.PROD, ParkedEvents(operationsLogin), console),
+            Environment.DEV to EventOperations(Environment.DEV, ParkedEvents(devStack), console),
         ),
         playbooks = Playbooks(build, ansible, programs, console),
         serverReleases = serverReleases,
