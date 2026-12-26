@@ -28,7 +28,7 @@ name therefore starts with its service's name constant and a dash
   so production (INFO) shows only failures. A frequent job that almost always finds nothing to do
   registers with `logSuccessfulRuns = false` and logs only its failures (`auth-handleRequestedDeletions`,
   `auth-reapplyErasures`, `auth-announceAccountRecovery`,
-  `business-reapplyErasures`); `<Svc>JobsTest` checks which jobs do.
+  `business-reapplyErasures`, `user-announceLegalDocuments`); `<Svc>JobsTest` checks which jobs do.
 - Job names must be unique per `Scheduler` installation (enforced at registration).
 - **No distributed lock.** If a microservice runs with more than one replica, every replica runs
   every job on its own schedule — jobs must be safe to run concurrently/redundantly (all current
@@ -144,6 +144,7 @@ Registered in `registerBusinessJobs` (`BusinessMicroservice.kt`).
 |---|---|---|---|
 | `user-buildDataExports` | 1 minute | `BuildDataExports` (`library/export`, with `PersonalDataExportAssembler`) | Builds the queued personal data exports: fails abandoned builds that used up their 3 attempts, claims each queued row with a conditional `UPDATE` and a 10-minute lease (one instance per row), gathers the user's data from every service outside a transaction, then stores the gzipped document, encrypted under a new random key (`key_id`), under the claim and sends `UserEvent.DataExportReady` in the same transaction. A failed build goes back to the queue, and is `FAILED` after the third attempt. See [Start personal data export](user/start-personal-data-export.md) and [Data export](../data-export.md). |
 | `user-deleteExpiredDataExports` | 1 hour | `DeleteExpiredDataExports` (`library/export`) | Deletes `user.data_export` rows whose `expires_at` passed (72 hours after the document was built or the export failed) and shreds their documents' keys in the same transaction. |
+| `user-announceLegalDocuments` | 10 minutes, successful runs not logged | `AnnounceLegalDocuments` | Tells the accounts marked by `bookkme legal announce` about a new legal document version, at most 12 per run, so the emails stay within the mail provider's daily limit. For each it deletes the mark (`legal_document_notice`) and sends `UserEvent.LegalDocumentAnnounced` in one transaction; a mark another instance already deleted sends nothing. See [Legal documents](../legal-documents.md#announcing-a-version). |
 
 ### Appointment reminders
 

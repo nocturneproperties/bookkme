@@ -16,7 +16,7 @@ com.bookk.cli
     base/                  BookkmeCommand, ProgramCommand, CommandGroup, Version
     <group>/               <Group>Commands.kt (the group) and one <Group><Verb>Command per command
   account/                 finding, holding and erasing an account, opening, closing and announcing recovery
-  legal/                   publishing a legal document version, and checking that its pages are live
+  legal/                   publishing a legal document version once its pages are live, and announcing it
   vault/                   creating, taking over, updating, editing and viewing the vault
   backup/                  restoring the fetched backups on the operator's machine
   access/                  checking the access, and the ways to a server: OperationsLogin (prod), DevStack (dev)

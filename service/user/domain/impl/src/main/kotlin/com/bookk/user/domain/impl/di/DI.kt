@@ -8,6 +8,7 @@ import com.bookk.server.business.client.di.businessClientModule
 import com.bookk.user.domain.api.USER_SCHEMA
 import com.bookk.user.domain.api.USER_SERVICE_NAME
 import com.bookk.user.domain.api.operation.AcceptLegalDocuments
+import com.bookk.user.domain.api.operation.AnnounceLegalDocuments
 import com.bookk.user.domain.api.operation.ChangeTelegramUsername
 import com.bookk.user.domain.api.operation.ChangeUserEmail
 import com.bookk.user.domain.api.operation.CreateUser
@@ -25,6 +26,7 @@ import com.bookk.user.domain.api.operation.UpgradeDemoProfile
 import com.bookk.user.domain.impl.event.UserEventHandler
 import com.bookk.user.domain.impl.export.PersonalDataExportAssembler
 import com.bookk.user.domain.impl.operation.AcceptLegalDocumentsImpl
+import com.bookk.user.domain.impl.operation.AnnounceLegalDocumentsImpl
 import com.bookk.user.domain.impl.operation.ChangeTelegramUsernameImpl
 import com.bookk.user.domain.impl.operation.ChangeUserEmailImpl
 import com.bookk.user.domain.impl.operation.CreateUserImpl
@@ -70,6 +72,7 @@ fun userDomainModule() = module {
         scopedOf(::GetLegalDocumentStatusImpl) bind GetLegalDocumentStatus::class
         scopedOf(::GetFounderProfileImpl) bind GetFounderProfile::class
         scopedOf(::AcceptLegalDocumentsImpl) bind AcceptLegalDocuments::class
+        scopedOf(::AnnounceLegalDocumentsImpl) bind AnnounceLegalDocuments::class
         scopedOf(::UserEventHandler) bind EventHandler::class
         scopedOf(::StartPersonalDataExportImpl) bind StartPersonalDataExport::class
         scopedOf(::GetPersonalDataExportImpl) bind GetPersonalDataExport::class

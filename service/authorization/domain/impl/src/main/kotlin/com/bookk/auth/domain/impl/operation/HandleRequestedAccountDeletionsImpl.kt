@@ -24,14 +24,12 @@ internal class HandleRequestedAccountDeletionsImpl(
         requested.map { handle(it) }.throwIfAnyFailed()
     }
 
-    private suspend fun handle(authId: Uuid): Result<Unit> = runSuspendCatching {
-        transactionManager.transactionOrThrow {
-            val requested = accountDeletionDataSource.getRequestForUpdate(authId)?.takeIf { it.isReady }
-                ?: return@transactionOrThrow
+    private suspend fun handle(authId: Uuid): Result<Unit> = transactionManager.transaction {
+        val requested = accountDeletionDataSource.getRequestForUpdate(authId)?.takeIf { it.isReady }
+            ?: return@transaction
 
-            carryOut(requested)
-            accountDeletionDataSource.clearRequest(authId)
-        }
+        carryOut(requested)
+        accountDeletionDataSource.clearRequest(authId)
     }
 
     private suspend fun carryOut(requested: RequestedAccountDeletion) {

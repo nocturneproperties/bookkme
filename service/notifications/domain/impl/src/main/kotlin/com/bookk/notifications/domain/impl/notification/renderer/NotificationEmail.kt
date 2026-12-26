@@ -8,10 +8,11 @@ import library.email.EmailContent
 internal fun NotificationParameters.emailContent(language: Language): EmailContent {
     val notification = email(language)
     val footer = message(language, type.footerKey)
+    val body = notification.body.escapedHtml().linked(notification.link).replace("\n", "<br>")
     return EmailContent(
         subject = notification.subject,
         textBody = "${notification.body}\n\n$footer",
-        htmlBody = "<p>${notification.body.escapedHtml().replace("\n", "<br>")}</p>" +
+        htmlBody = "<p>$body</p>" +
             "<p style=\"color:#6b7280;font-size:12px\">${footer.escapedHtml()}</p>",
     )
 }
@@ -28,6 +29,11 @@ private val NotificationType.footerKey: String
         NotificationType.EMPLOYEE,
         -> "email.footer.settings"
     }
+
+private fun String.linked(link: String?): String {
+    val address = link?.escapedHtml() ?: return this
+    return replace(address, "<a href=\"$address\">$address</a>")
+}
 
 private fun String.escapedHtml(): String = buildString(length) {
     this@escapedHtml.forEach { character ->

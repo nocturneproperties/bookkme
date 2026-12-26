@@ -238,6 +238,8 @@ bookkme prod legal publish privacy 2027-03-01 --effective '2027-03-01 00:00:00'
 
 Name the document (`privacy`, `terms` or `dpa`) and the version as in the address of its page, `https://bookkme.com/privacy/2027-03-01`. That address is what the apps link to. `--effective` is the moment it takes effect in UTC. The command shows the version in effect and that moment, asks for the request number and publishes after you confirm. `--check` only shows.
 
+When the version takes effect later, the command then shows whom a notice reaches, asks what changed in each language and whether to announce it now, under the same request number. If you say no, the version stays published, and you [announce it](#announce-a-legal-document-version) later with the command it names.
+
 It refuses a version:
 
 - whose page is missing in any of the three languages,
@@ -248,9 +250,30 @@ It warns when the moment is now or in the past. The version is then required at 
 
 **It can't be undone.** A published version is never edited or deleted, because it is the record of what people accepted. To correct a mistake, publish a new version.
 
+## Announce a legal document version
+
+**When:** the version is published and changes something people must know in advance, and you didn't announce it while publishing. The last person has to be told at least 15 full days before it takes effect. This is step 5 of [Updating the legal documents](legal/updating.md#6-publish).
+
+**Check first:** open the version's page once more. After the announcement its text can't change any more. Have the approved lines that say what changed ready in English, Ukrainian and Polish ([Updating the legal documents](legal/updating.md#2-draft)).
+
+```sh
+bookkme prod legal announce privacy 2027-03-01 --check
+bookkme prod legal announce privacy 2027-03-01
+```
+
+The privacy policy and the terms go to every account, the data processing agreement only to people who own a business. Accounts being erased are left out, and people who sign up later aren't told, because they accept the version at sign-up or in the app.
+
+The command shows how many people the notice reaches by email, push and Telegram, how many it can't reach, and how long the sending takes. Email goes to everyone with a real address, also when they turned email off. Whether someone who signed in with Telegram added a real address can't be read from the database, so those are counted separately as "up to". It then asks for the request number and for what changed, one line of at most 400 characters in each language. Every document needs it. The command shows the three lines again and marks the accounts after you confirm. The email and the Telegram message carry the line in the person's language; the push only names the document and the date. It sends nothing itself: the server sends at most 12 notices every 10 minutes, about 1,700 a day, to stay within the mail provider's limits.
+
+When the last person would be told less than 15 days ahead, it warns and makes you type the version instead of `y`. Only a legal obligation or an immediate danger allows that.
+
+It refuses a version that isn't published, is already in effect or was already announced. Run it with `--check` later to see how many accounts are still marked. None left means that every notice is queued. A notice whose email fails is tried 3 times and then raises the `EventsExhausted` alert ([exhausted events](exhausted-events.md)).
+
+**It can't be undone.**
+
 ## The record of operations
 
-Every change to an account and every published legal document version is recorded in the same step as the change itself: the time, the operator, the command, the request number and the result, without anything about a person. The operator's name comes from the SSH key. A change that can't be recorded doesn't happen.
+Every change to an account and every published or announced legal document version is recorded in the same step as the change itself: the time, the operator, the command, the request number and the result, without anything about a person. The operator's name comes from the SSH key. A change that can't be recorded doesn't happen.
 
 The commands can't read or edit the record. Someone with the infrastructure level reads it on the database's server:
 

@@ -5,6 +5,8 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.user.domain.api.entity.LegalDocument
+import com.bookk.user.domain.api.entity.LegalDocumentChanges
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
@@ -101,5 +103,25 @@ internal class UserEventTest {
 
         then()
         assertEquals(DataSubject.User(userId), subject)
+    }
+
+    @Test
+    fun `should key the announced legal document event by user id`() = runUnitTest {
+        given()
+        val event = UserEvent.LegalDocumentAnnounced(
+            userId = userId,
+            document = LegalDocument.PRIVACY_POLICY,
+            version = "2027-03-01",
+            url = "https://bookkme.com/privacy/2027-03-01",
+            effectiveAt = Instant.fromEpochMilliseconds(1000),
+            changes = LegalDocumentChanges.stub(),
+        )
+
+        whenn()
+        val partitionKey = event.partitionKey
+
+        then()
+        assertEquals(userId.toString(), partitionKey)
+        assertEquals(UserEvent.LegalDocumentAnnounced.TOPIC, event.topic)
     }
 }

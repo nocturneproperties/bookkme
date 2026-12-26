@@ -57,6 +57,8 @@ internal class LegalCommandsTest {
             listOf(prod, dev).forEach { server ->
                 server.answers("legal-check", *UNPUBLISHED)
                 server.answers("legal-publish", "url" to ADDRESSES.first(), "effective" to EFFECTIVE)
+                server.answers("legal-announcement", *ANNOUNCEABLE)
+                server.answers("legal-announce", "marked" to "1240", "waiting" to "1240")
             }
         }
 
@@ -87,6 +89,23 @@ internal class LegalCommandsTest {
             "superseded" to "0",
         )
 
+        const val DAY_SECONDS = 86_400
+        val CHANGES = arrayOf("New hosting provider: Example's Cloud.", "Новий постачальник хостингу.", "Nowy hosting.")
+        val CHANGE_FIELDS = listOf("change_en", "change_uk", "change_pl").zip(CHANGES).toMap()
+        const val ANNOUNCE_COMMAND = "bookkme prod legal announce privacy 2027-03-01"
+        val ANNOUNCEABLE = arrayOf(
+            "effective" to EFFECTIVE,
+            "seconds_left" to "${40 * DAY_SECONDS}",
+            "marked" to "0",
+            "waiting" to "0",
+            "accounts" to "1240",
+            "email" to "1180",
+            "email_unsure" to "35",
+            "push" to "900",
+            "telegram" to "36",
+            "unreached" to "24",
+        )
+
         fun livePage(address: String): String {
             return "<head>\n<link href=\"$address\" data-head-tag=\"\" rel=\"canonical\">\n</head>\n200"
         }
@@ -95,7 +114,7 @@ internal class LegalCommandsTest {
     @Test
     fun `should publish a version whose page is live in every language, after asking about production`() = runUnitTest {
         given()
-        val fixture = SutFixture("142", "y")
+        val fixture = SutFixture("142", "y", *CHANGES, "n")
 
         whenn()
         val exitCode = fixture.publish(options = "")
@@ -105,9 +124,9 @@ internal class LegalCommandsTest {
         assertEquals("legal-check" to VERSION, fixture.prod.requests.first())
         assertEquals(
             "legal-publish" to VERSION + mapOf("url" to ADDRESSES.first(), "request" to "142"),
-            fixture.prod.requests.last(),
+            fixture.prod.requests[1],
         )
-        assertTrue("Publish it on PRODUCTION?" in fixture.console.questions.last())
+        assertTrue("Publish it on PRODUCTION?" in fixture.console.questions[1])
         assertTrue("1 Mar 2027, 00:00 UTC" in fixture.console.output)
         assertTrue("2027-01-01 in effect" in fixture.console.output)
         assertTrue(ADDRESSES.first() in fixture.console.output)
@@ -118,15 +137,98 @@ internal class LegalCommandsTest {
     @Test
     fun `should publish on dev only`() = runUnitTest {
         given()
-        val fixture = SutFixture("y")
+        val fixture = SutFixture("y", *CHANGES, "n")
 
         whenn()
         val exitCode = fixture.publish(environment = "dev")
 
         then()
         assertEquals(0, exitCode)
-        assertEquals(listOf("legal-check", "legal-publish"), fixture.dev.requests.map { it.first })
+        assertEquals(
+            listOf("legal-check", "legal-publish", "legal-announcement"),
+            fixture.dev.requests.map { it.first },
+        )
+        assertTrue("bookkme dev legal announce privacy 2027-03-01" in fixture.console.output)
         assertTrue(fixture.prod.requests.isEmpty())
+    }
+
+    @Test
+    fun `should announce the published version under the same request when the operator agrees`() = runUnitTest {
+        given()
+        val fixture = SutFixture("142", "y", *CHANGES, "y")
+
+        whenn()
+        val exitCode = fixture.publish(options = "")
+
+        then()
+        assertEquals(0, exitCode) { fixture.console.errors }
+        assertEquals(
+            listOf("legal-check", "legal-publish", "legal-announcement", "legal-announce"),
+            fixture.sentToProd(),
+        )
+        val announced = mapOf("document" to "PRIVACY_POLICY", "version" to "2027-03-01")
+        assertEquals(
+            announced + CHANGE_FIELDS + mapOf("request" to "142", "expected" to "1240"),
+            fixture.prod.requests.last().second,
+        )
+        assertEquals(6, fixture.console.questions.size)
+        assertTrue("Announce it now to 1240 accounts on PRODUCTION?" in fixture.console.questions.last())
+        assertTrue("1240 accounts will get the notice" in fixture.console.output)
+        assertFalse("Not announced" in fixture.console.output)
+    }
+
+    @Test
+    fun `should leave the version published and name the command when the operator announces it later`() = runUnitTest {
+        given()
+        val shortNotice = arrayOf(*ANNOUNCEABLE, "seconds_left" to "$DAY_SECONDS")
+        val declined = SutFixture("y", *CHANGES, "n")
+        val mistyped = SutFixture("y", *CHANGES, "y").apply { prod.answers("legal-announcement", *shortNotice) }
+
+        whenn()
+        val exitCodes = listOf(declined, mistyped).map { it.publish() }
+
+        then()
+        assertEquals(listOf(0, 0), exitCodes)
+        listOf(declined, mistyped).forEach { fixture ->
+            assertEquals(listOf("legal-check", "legal-publish", "legal-announcement"), fixture.sentToProd())
+            assertTrue(ANNOUNCE_COMMAND in fixture.console.output) { fixture.console.output }
+            assertTrue("Not announced" in fixture.console.output)
+            assertTrue(fixture.console.errors.isEmpty()) { fixture.console.errors }
+        }
+        assertTrue("Type the version" in mistyped.console.questions.last())
+    }
+
+    @Test
+    fun `should name the announce command before anything about the announcement can fail`() = runUnitTest {
+        given()
+        val fixture = SutFixture("y", "y")
+        fixture.prod.answers("legal-announcement", "effective" to EFFECTIVE)
+
+        whenn()
+        val exitCode = fixture.publish()
+
+        then()
+        assertEquals(1, exitCode)
+        assertTrue("is published · recorded under request 142" in fixture.console.output)
+        assertTrue(ANNOUNCE_COMMAND in fixture.console.output)
+        assertFalse("Nothing was changed" in fixture.console.errors)
+    }
+
+    @Test
+    fun `should not offer to announce a version that applies at once or concerns nobody`() = runUnitTest {
+        given()
+        val atOnce = SutFixture("y", "y").apply { prod.answers("legal-check", *UNPUBLISHED, "at_once" to "1") }
+        val nobody = SutFixture("y", "y").apply { prod.answers("legal-announcement", *ANNOUNCEABLE, "accounts" to "0") }
+
+        whenn()
+        val exitCodes = listOf(atOnce, nobody).map { it.publish() }
+
+        then()
+        assertEquals(listOf(0, 0), exitCodes)
+        assertEquals(listOf("legal-check", "legal-publish"), atOnce.sentToProd())
+        assertFalse(ANNOUNCE_COMMAND in atOnce.console.output)
+        assertEquals("legal-announcement", nobody.sentToProd().last())
+        assertEquals(listOf(1, 1), listOf(atOnce, nobody).map { it.console.questions.size })
     }
 
     @Test

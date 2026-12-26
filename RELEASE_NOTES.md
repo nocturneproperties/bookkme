@@ -2,22 +2,24 @@
 
 ## 0.25.0
 
-Changes since `monolith/0.24.0`. Lets a business suspend a client from booking online.
+Changes since `monolith/0.24.0`. Lets a business suspend a client from booking online and BookkMe announce a legal document version before it takes effect.
 
 ### Clients
 
 - `ClientRemote` has `suspendedAt` (field 10, null when not suspended) and `ClientUpdateModel` takes `suspended` (field 8, null keeps the value); `PATCH /api/business/{businessId}/clients/{id}` sets and clears it with the clients update grant, for clients with and without an account.
 - `POST /api/appointments/request` from a suspended client answers 422 `BUSINESS_CLIENT_SUSPENDED` (200079), with automatic approval too, and also for someone who signs up with a suspended client's email; staff can still book them, and their existing requests and appointments stay.
+- New shown push `account.legal_document_announced` (key `legal_document:<document>`, data `document`, `version`, `url`), with email and Telegram forms; on tap, open `url`.
 - The personal and business data exports carry `suspendedAt` on client records (`ClientRecordExport` field 10).
 
 ### Operators
 
-- **Migrations:** authorization `V8` (`authentication.deletion_request`), business `V26` (`client.suspended_at`; `client.details_updated_at` is filled from `created_at` where empty and becomes `NOT NULL`) and notifications `V10` (`notification_email_targets.source_updated_at`, the same way); none can fail on existing data.
+- **Migrations:** authorization `V8` (`authentication.deletion_request`), user `V9` (`legal_document_version.announced_at`, `change_en`, `change_uk` and `change_pl`, and the table `legal_document_notice`), business `V26` (`client.suspended_at`; `client.details_updated_at` is filled from `created_at` where empty and becomes `NOT NULL`) and notifications `V10` (`notification_email_targets.source_updated_at`, the same way); none can fail on existing data.
 - Appointment and invitation events written before 0.22.0 can no longer be decoded, since the ids they lack are now required.
 - Only the SSH keys listed under `vault_operators` in the vault can log in to the servers: add every key still needed (`make vault-update`, `make vault-edit`) before the next `make infra`, which stops without the list, then run `make infra tags=ssh,monitoring`.
 - `make infra tags=ssh` also creates the schema `operations`, where `bookkme` will record changes to accounts; restore backups taken from then on only with this version's `backup-restore.sh`.
 - The statement `account-recovery-sql.py` prints to close recovery early now also drops a pending "update the app" notice, which could open recovery again.
 - New job `auth-handleRequestedDeletions` schedules an account's deletion in 7 days, or cancels one, within a minute after staff ask for it with `bookkme account erase` or `account keep`; the person gets the same notices as for a deletion in the app.
+- New job `user-announceLegalDocuments` sends the notices staff request with `bookkme legal announce`, at most 12 every 10 minutes, about 1,700 emails a day, so a mail plan needs more than that; one whose email keeps failing is parked and raises `EventsExhausted`.
 - Prod passes the personal data keys, the email code secret and the mail and Telegram tokens as Docker secrets instead of environment variables; the variables still work for self-hosting, and `docs/configuration.md` lists the files.
 - `deployment/prod/microservice` matches the monolith again: current secrets, the right schemas and grants, TLS and MariaDB 11.8.3.
 
@@ -28,6 +30,7 @@ Changes since `monolith/0.24.0`. Lets a business suspend a client from booking o
 - Prod: deploy before `make infra tags=ssh`, since the account commands read the index key from the new app. Once 0.25.0 runs well, run `docker container prune` on the worker: the stopped 0.24.0 container still has the keys on the disk.
 - To go back to 0.24.0, deploy it from the tag `monolith/0.24.0`; this version's deployment files refuse it.
 - Release an app version that suspends clients and explains `BUSINESS_CLIENT_SUSPENDED` (bookkme-client#312); older apps show a plain error.
+- Release an app version that opens the link of the push `account.legal_document_announced` before announcing a version.
 - Publish a new version of the BookkMe privacy policy and DPA, which now say that a business can stop taking online bookings from a client, and of the privacy policy and terms, where a deletion requested by email now takes effect 7 days after it is confirmed.
 
 ## 0.24.0
