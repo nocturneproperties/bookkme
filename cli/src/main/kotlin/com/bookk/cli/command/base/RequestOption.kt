@@ -1,4 +1,4 @@
-package com.bookk.cli.command.recovery
+package com.bookk.cli.command.base
 
 import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.parameters.options.help

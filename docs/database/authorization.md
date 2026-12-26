@@ -22,10 +22,11 @@ erDiagram
         timestamp last_active_at "indexed; set on every token refresh and sign-in, at most once a day"
         int dormancy_stage "ACTIVE, SENT_60_DAY_WARNING, SENT_30_DAY_WARNING, SENT_7_DAY_WARNING (days before deletion); reset to ACTIVE by activity"
         timestamp dormancy_warned_at "nullable; when the first dormancy warning went out"
-        boolean deletion_hold "default false; set by staff for a restriction or legal hold, auth-handleDormantAccounts and auth-handleScheduledDeletions skip the account"
+        boolean deletion_hold "default false; set by staff with bookkme account hold for a restriction or legal hold, auth-handleDormantAccounts and auth-handleScheduledDeletions skip the account"
         timestamp demo_expires_at "nullable, indexed; set only on a demo account (POST /api/auth/demo, 14 days), cleared by the upgrade; refresh is refused after it and auth-deleteExpiredDemoAccounts erases the account 7 days later"
         timestamp recovery_allowed_until "nullable; account recovery by email code works until then, set by staff, null again once used"
         string recovery_notice "NONE, WAITING (opened by migration V7, not told yet), REQUESTED (make announce-recovery), DONE (told, or recovered)"
+        string deletion_request "indexed; NONE, SCHEDULE (bookkme account erase) or CANCEL (bookkme account keep), carried out and cleared by auth-handleRequestedDeletions"
     }
 
     AUTH_DEVICE {
@@ -110,7 +111,7 @@ erDiagram
     ERASED_ACCOUNT {
         uuid user_id PK "logical FK -> user.profile.id of an erased account"
         timestamp erased_at "rows older than 60 days are deleted by auth-deleteExpiredErasureRecords"
-        bool reapply_requested "set only by a backup restore, cleared by auth-reapplyErasures"
+        bool reapply_requested "set by a backup restore and by bookkme account erase, cleared by auth-reapplyErasures"
     }
 
     DEMO_SETTINGS {
@@ -131,4 +132,4 @@ erDiagram
 
 `DEMO_SETTINGS` holds one row with the cap on running demo accounts, which `StartDemo` reads on every `POST /api/auth/demo`, so an operator's `UPDATE authorization.demo_settings SET max_active_accounts = …` applies to the next request without a restart. `NULL`, or a missing row, means the default in code; `0` refuses every new demo. No route writes it. NocoDB can read it and edit `max_active_accounts` (a column grant, nothing else in the row).
 
-`ERASED_ACCOUNT` records every account erasure (`AccountEraser`: requested account deletion when it is due, and dormant-account deletion), in the same transaction as the erasure, so a record exists exactly when its erasure committed. It holds the user id and the time only and is inserted once (`INSERT IGNORE`). A restore to an earlier point undoes the erasures made after it, so the restore tool reads these records from the latest backup and re-inserts them with `reapply_requested`; a record the restored database already holds is skipped. `auth-reapplyErasures` then erases those accounts again at the app's next start (see [Restoring prod](../../deployment/ansible/README.md#restoring-prod) and [Scheduled jobs](../operations/scheduled-jobs.md)). Rows live 60 days, twice the 30 days of backups. Hidden from NocoDB.
+`ERASED_ACCOUNT` records every account erasure (`AccountEraser`: requested account deletion when it is due, and dormant-account deletion), in the same transaction as the erasure, so a record exists exactly when its erasure committed. It holds the user id and the time only and is inserted once (`INSERT IGNORE`). A restore to an earlier point undoes the erasures made after it, so the restore tool reads these records from the latest backup and re-inserts them with `reapply_requested`; a record the restored database already holds is skipped. [`bookkme account erase`](../operator-guide.md#erase-an-account) inserts the same kind of row to request the erasure of an account that still exists. `auth-reapplyErasures` then erases those accounts again at the app's next start (see [Restoring prod](../../deployment/ansible/README.md#restoring-prod) and [Scheduled jobs](../operations/scheduled-jobs.md)). Rows live 60 days, twice the 30 days of backups. Hidden from NocoDB.

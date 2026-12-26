@@ -46,6 +46,7 @@ internal class OperationsProgramMariaDbTest {
             container.start()
             migrate("authorization")
             migrate("user")
+            migrate("business")
             repeat(2) { installProcedures() }
         }
 
@@ -150,6 +151,25 @@ internal class OperationsProgramMariaDbTest {
             )
         }
 
+        fun insertBusiness() {
+            execute(
+                "INSERT INTO business.business SET id = UNHEX('${Uuid.random().toHexString()}'), " +
+                    "user_id = UNHEX('${userId.toHexString()}'), name = '', description = '', address = '', " +
+                    "currency = 'UAH', timezone = 'Europe/Kyiv', created_at = NOW(6), updated_at = NOW(6)",
+            )
+        }
+
+        fun scheduleDeletion() {
+            execute(
+                "INSERT INTO authorization.account_deletion SET auth_id = UNHEX(MD5('$userId')), " +
+                    "requested_at = NOW(6), deletes_at = '2037-01-01 00:00:00'",
+            )
+        }
+
+        fun change(): Array<Pair<String, Any>> {
+            return arrayOf("email" to email, "account" to userId.toHexString(), "request" to request)
+        }
+
         private fun indexOf(email: String): String {
             val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(INDEX_KEY, "HmacSHA256")) }
             return Base64.getEncoder().encodeToString(mac.doFinal(email.toByteArray()))
@@ -192,6 +212,27 @@ internal class OperationsProgramMariaDbTest {
             ).single()
         }
 
+        fun hold(): String? {
+            return read(
+                "SELECT deletion_hold, dormancy_stage, dormancy_warned_at FROM authorization.authentication " +
+                    "WHERE user_id = UNHEX('${userId.toHexString()}')",
+            ).single()
+        }
+
+        fun deletionRequest(): String? {
+            return read(
+                "SELECT deletion_request FROM authorization.authentication " +
+                    "WHERE user_id = UNHEX('${userId.toHexString()}')",
+            ).single()
+        }
+
+        fun requestedErasures(): List<String?> {
+            return read(
+                "SELECT reapply_requested, ABS(TIMESTAMPDIFF(MINUTE, erased_at, NOW(6))) <= 1 " +
+                    "FROM authorization.erased_account WHERE user_id = UNHEX('${userId.toHexString()}')",
+            )
+        }
+
         fun records(): List<String?> {
             return read(
                 "SELECT operator, command, result FROM operations.operation_record " +
@@ -211,7 +252,12 @@ internal class OperationsProgramMariaDbTest {
 
         then()
         assertEquals(
-            mapOf("account" to fixture.userId.toHexString(), "state" to "active", "hold" to "0"),
+            mapOf(
+                "account" to fixture.userId.toHexString(),
+                "state" to "active",
+                "hold" to "0",
+                "businesses" to "0",
+            ),
             found.answer,
         )
         assertFalse(fixture.email in found.output + found.errors)
@@ -227,10 +273,8 @@ internal class OperationsProgramMariaDbTest {
         )
         val leaving = SutFixture()
         leaving.insertAccount(mapOf("recovery_allowed_until" to "'2037-01-02 03:04:05'"))
-        leaving.execute(
-            "INSERT INTO authorization.account_deletion SET auth_id = UNHEX(MD5('${leaving.userId}')), " +
-                "requested_at = NOW(6), deletes_at = '2037-01-01 00:00:00'",
-        )
+        leaving.scheduleDeletion()
+        repeat(2) { leaving.insertBusiness() }
 
         whenn()
         val answers = states.mapValues { (_, columns) ->
@@ -247,6 +291,7 @@ internal class OperationsProgramMariaDbTest {
         }
         assertEquals("1", answers.getValue("dormant")["hold"])
         assertEquals("deletion scheduled", leavingAnswer["state"])
+        assertEquals("2", leavingAnswer["businesses"])
         assertEquals("2114380800", leavingAnswer["deletes_at"])
         assertEquals("2114478245", leavingAnswer["recovery_until"])
     }
@@ -460,6 +505,8 @@ internal class OperationsProgramMariaDbTest {
             "SELECT * FROM authorization.authentication;",
             "UPDATE authorization.authentication SET recovery_allowed_until = NOW(6);",
             "SELECT * FROM user.profile;",
+            "SELECT * FROM business.business;",
+            "INSERT INTO authorization.erased_account (user_id, erased_at) VALUES ('', NOW(6));",
             "CREATE TABLE operations.another (id INT);",
             "DROP PROCEDURE operations.open_recovery;",
             "SELECT LOAD_FILE('/etc/passwd');",
@@ -511,5 +558,170 @@ internal class OperationsProgramMariaDbTest {
         }
         assertEquals("null", fixture.hoursOpen())
         assertEquals(emptyList<String>(), fixture.records())
+    }
+
+    @Test
+    fun `should hold and release an account and record both`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val another = SutFixture()
+        fixture.insertAccount(mapOf("dormancy_stage" to "2", "dormancy_warned_at" to "NOW(6)"))
+        another.insertAccount()
+
+        whenn()
+        val held = fixture.send("account-hold", *fixture.change())
+        val afterHold = fixture.hold()
+        val heldAgain = fixture.send("account-hold", *fixture.change())
+        val released = fixture.send("account-release", *fixture.change(), operator = "michael")
+        val releasedAgain = fixture.send("account-release", *fixture.change())
+
+        then()
+        assertEquals("1", held.answer["hold"]) { held.output + held.errors }
+        assertEquals("active", held.answer["state"])
+        assertEquals("1|0|null", afterHold)
+        assertTrue("already on hold" in heldAgain.refused.orEmpty())
+        assertEquals("0", released.answer["hold"]) { released.output + released.errors }
+        assertTrue("isn't on hold" in releasedAgain.refused.orEmpty())
+        assertEquals(listOf("0|0|null", "0|0|null"), listOf(fixture.hold(), another.hold()))
+        assertEquals(listOf("anna|account hold|held", "michael|account release|released"), fixture.records())
+    }
+
+    @Test
+    fun `should request the erasure the app runs itself, delete nothing and record it`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val another = SutFixture()
+        fixture.insertAccount()
+        fixture.insertBusiness()
+        fixture.scheduleDeletion()
+        another.insertAccount()
+
+        whenn()
+        val erased = fixture.send("account-erase-now", *fixture.change(), "businesses" to 1)
+        val found = fixture.send("account-find", "email" to fixture.email)
+        val erasedAgain = fixture.send("account-erase-now", *fixture.change(), "businesses" to 1)
+        val held = fixture.send("account-hold", *fixture.change())
+
+        then()
+        assertEquals(mapOf("requested" to "1"), erased.answer) { erased.output + erased.errors }
+        assertEquals("erasure requested", found.answer["state"])
+        assertTrue("already requested" in erasedAgain.refused.orEmpty())
+        assertTrue("erasure" in held.refused.orEmpty())
+        assertEquals(listOf("1|1"), fixture.requestedErasures())
+        assertEquals("0|0|null", fixture.hold())
+        assertEquals(emptyList<String>(), another.requestedErasures())
+        assertEquals(listOf("anna|account erase --now|requested"), fixture.records())
+    }
+
+    @Test
+    fun `should erase no account that is on hold or no longer the one that was shown`() = runIntegrationTest {
+        given()
+        val held = SutFixture()
+        val changed = SutFixture()
+        val another = SutFixture()
+        held.insertAccount(mapOf("deletion_hold" to "TRUE"))
+        changed.insertAccount()
+        changed.insertBusiness()
+        another.insertAccount()
+        val anothersId = "account" to another.userId.toHexString()
+        val mixed = arrayOf("email" to changed.email, anothersId, "request" to changed.request)
+
+        whenn()
+        val onHold = held.send("account-erase-now", *held.change(), "businesses" to 0)
+        val newBusiness = changed.send("account-erase-now", *changed.change(), "businesses" to 0)
+        val otherAccounts = listOf(
+            changed.send("account-erase-now", *mixed, "businesses" to 0),
+            changed.send("account-hold", *mixed),
+            changed.send("account-release", *mixed),
+        )
+
+        then()
+        assertTrue("on hold" in onHold.refused.orEmpty()) { onHold.output + onHold.errors }
+        assertTrue("businesses" in newBusiness.refused.orEmpty()) { newBusiness.output + newBusiness.errors }
+        otherAccounts.forEach { assertTrue("no longer the one" in it.refused.orEmpty()) { it.output + it.errors } }
+        listOf(held, changed, another).forEach { assertEquals(emptyList<String>(), it.requestedErasures()) }
+        assertEquals("0|0|null", another.hold())
+        assertEquals(emptyList<String>(), held.records() + changed.records())
+    }
+
+    @Test
+    fun `should request a deletion in 7 days and take the request back`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        fixture.insertAccount()
+
+        whenn()
+        val erased = fixture.send("account-erase", *fixture.change())
+        val requested = fixture.deletionRequest()
+        val erasedAgain = fixture.send("account-erase", *fixture.change())
+        val held = fixture.send("account-hold", *fixture.change())
+        val kept = fixture.send("account-keep", *fixture.change(), operator = "michael")
+        val keptAgain = fixture.send("account-keep", *fixture.change())
+
+        then()
+        assertEquals("deletion requested", erased.answer["state"]) { erased.output + erased.errors }
+        assertEquals("SCHEDULE", requested)
+        assertTrue("already" in erasedAgain.refused.orEmpty())
+        assertTrue("Try again in a minute" in held.refused.orEmpty())
+        assertEquals("active", kept.answer["state"]) { kept.output + kept.errors }
+        assertTrue("No deletion" in keptAgain.refused.orEmpty())
+        assertEquals("NONE", fixture.deletionRequest())
+        assertEquals(emptyList<String>(), fixture.requestedErasures())
+        assertEquals(
+            listOf("anna|account erase|requested in 7 days", "michael|account keep|cancellation requested"),
+            fixture.records(),
+        )
+    }
+
+    @Test
+    fun `should leave the cancelling of a scheduled deletion to the server`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        fixture.insertAccount(mapOf("deletion_hold" to "TRUE"))
+        fixture.scheduleDeletion()
+
+        whenn()
+        val kept = fixture.send("account-keep", *fixture.change())
+        val keptAgain = fixture.send("account-keep", *fixture.change())
+
+        then()
+        assertEquals("cancellation requested", kept.answer["state"]) { kept.output + kept.errors }
+        assertEquals("2114380800", kept.answer["deletes_at"])
+        assertEquals("CANCEL", fixture.deletionRequest())
+        assertTrue("already requested" in keptAgain.refused.orEmpty())
+        assertEquals(1, fixture.records().size)
+    }
+
+    @Test
+    fun `should schedule or cancel nothing for an account in another state`() = runIntegrationTest {
+        given()
+        val held = SutFixture()
+        val leaving = SutFixture()
+        val erasing = SutFixture()
+        held.insertAccount(mapOf("deletion_hold" to "TRUE"))
+        leaving.insertAccount()
+        leaving.scheduleDeletion()
+        erasing.insertAccount()
+        erasing.scheduleDeletion()
+        erasing.send("account-erase-now", *erasing.change(), "businesses" to 0)
+        val othersId = "account" to held.userId.toHexString()
+        val mixed = arrayOf("email" to leaving.email, othersId, "request" to leaving.request)
+
+        whenn()
+        val refusals = listOf(
+            held.send("account-erase", *held.change()) to "on hold",
+            leaving.send("account-erase", *leaving.change()) to "already",
+            erasing.send("account-erase", *erasing.change()) to "already",
+            erasing.send("account-keep", *erasing.change()) to "can't be cancelled",
+            leaving.send("account-erase", *mixed) to "no longer the one",
+            leaving.send("account-keep", *mixed) to "no longer the one",
+        )
+
+        then()
+        refusals.forEach { (outcome, reason) ->
+            assertTrue(reason in outcome.refused.orEmpty()) { "$reason: ${outcome.output}${outcome.errors}" }
+        }
+        assertEquals(List(3) { "NONE" }, listOf(held, leaving, erasing).map { it.deletionRequest() })
+        assertEquals(emptyList<String>(), held.records() + leaving.records())
     }
 }

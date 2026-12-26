@@ -60,13 +60,19 @@ def recoverable_address(text):
 
 
 REQUEST_NUMBER = number(1, 999_999_999)
+ACCOUNT_CHANGE = {"request": REQUEST_NUMBER, "email": email_address, "account": account_id}
 REQUESTS = {
     "account-find": ("find_account", {"email": email_address}),
+    "account-hold": ("hold_account", ACCOUNT_CHANGE),
+    "account-release": ("release_account", ACCOUNT_CHANGE),
+    "account-erase": ("erase_account", ACCOUNT_CHANGE),
+    "account-keep": ("keep_account", ACCOUNT_CHANGE),
+    "account-erase-now": ("erase_account_now", {**ACCOUNT_CHANGE, "businesses": number(0, 999_999_999)}),
     "recovery-open": (
         "open_recovery",
         {"request": REQUEST_NUMBER, "email": recoverable_address, "account": account_id, "hours": number(1, 720)},
     ),
-    "recovery-close": ("close_recovery", {"request": REQUEST_NUMBER, "email": email_address, "account": account_id}),
+    "recovery-close": ("close_recovery", ACCOUNT_CHANGE),
     "recovery-count": ("count_waiting_recoveries", {}),
     "recovery-announce": ("announce_recovery", {"request": REQUEST_NUMBER, "expected": number(1, 999_999_999)}),
 }

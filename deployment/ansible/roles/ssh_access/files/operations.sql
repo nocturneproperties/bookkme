@@ -14,8 +14,12 @@ CREATE USER IF NOT EXISTS 'bookkme_operations'@'localhost' ACCOUNT LOCK;
 ALTER USER 'bookkme_operations'@'localhost' ACCOUNT LOCK;
 REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'bookkme_operations'@'localhost';
 GRANT SELECT (id, email_index) ON `user`.profile TO 'bookkme_operations'@'localhost';
-GRANT SELECT, UPDATE (recovery_allowed_until, recovery_notice) ON `authorization`.authentication TO 'bookkme_operations'@'localhost';
+GRANT SELECT, UPDATE (recovery_allowed_until, recovery_notice, deletion_hold, dormancy_stage, dormancy_warned_at, deletion_request)
+  ON `authorization`.authentication TO 'bookkme_operations'@'localhost';
 GRANT SELECT ON `authorization`.account_deletion TO 'bookkme_operations'@'localhost';
+GRANT SELECT (user_id, reapply_requested), INSERT (user_id, erased_at, reapply_requested)
+  ON `authorization`.erased_account TO 'bookkme_operations'@'localhost';
+GRANT SELECT (user_id) ON business.business TO 'bookkme_operations'@'localhost';
 GRANT INSERT ON operations.operation_record TO 'bookkme_operations'@'localhost';
 GRANT EXECUTE ON operations.* TO 'bookkme_operations'@'localhost';
 
@@ -27,6 +31,9 @@ BEGIN
   SELECT
     LOWER(HEX(a.user_id)) AS account,
     CASE
+      WHEN e.user_id IS NOT NULL THEN 'erasure requested'
+      WHEN a.deletion_request = 'SCHEDULE' THEN 'deletion requested'
+      WHEN a.deletion_request = 'CANCEL' THEN 'cancellation requested'
       WHEN a.demo_expires_at IS NOT NULL THEN 'demo'
       WHEN d.auth_id IS NOT NULL THEN 'deletion scheduled'
       WHEN a.dormancy_stage > 0 THEN 'dormant'
@@ -34,11 +41,169 @@ BEGIN
     END AS state,
     FLOOR(UNIX_TIMESTAMP(d.deletes_at)) AS deletes_at,
     a.deletion_hold AS hold,
-    IF(a.recovery_allowed_until > NOW(6), FLOOR(UNIX_TIMESTAMP(a.recovery_allowed_until)), NULL) AS recovery_until
+    IF(a.recovery_allowed_until > NOW(6), FLOOR(UNIX_TIMESTAMP(a.recovery_allowed_until)), NULL) AS recovery_until,
+    (SELECT COUNT(b.user_id) FROM business.business b WHERE b.user_id = a.user_id) AS businesses
   FROM `user`.profile p
   JOIN `authorization`.authentication a ON a.user_id = p.id
   LEFT JOIN `authorization`.account_deletion d ON d.auth_id = a.id
+  LEFT JOIN `authorization`.erased_account e ON e.user_id = a.user_id AND e.reapply_requested
   WHERE p.email_index = p_email_index;
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.lock_account(
+  IN p_email_index CHAR(44), IN p_account CHAR(32),
+  OUT p_auth_id BINARY(16), OUT p_is_held BOOLEAN, OUT p_is_erasing BOOLEAN, OUT p_deletion_request VARCHAR(16)
+)
+SQL SECURITY DEFINER
+BEGIN
+  SELECT id, deletion_hold, deletion_request INTO p_auth_id, p_is_held, p_deletion_request
+  FROM `authorization`.authentication WHERE user_id = UNHEX(p_account) FOR UPDATE;
+  IF p_auth_id IS NULL OR NOT EXISTS (SELECT 1 FROM `user`.profile WHERE id = UNHEX(p_account) AND email_index = p_email_index) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The account is no longer the one that was shown. Nothing was changed.';
+  END IF;
+  SET p_is_erasing = EXISTS (SELECT 1 FROM `authorization`.erased_account WHERE user_id = UNHEX(p_account) AND reapply_requested);
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.hold_account(
+  IN p_operator VARCHAR(31), IN p_request INT UNSIGNED, IN p_email_index CHAR(44), IN p_account CHAR(32)
+)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_auth_id BINARY(16);
+  DECLARE v_is_held, v_is_erasing BOOLEAN;
+  DECLARE v_deletion_request VARCHAR(16);
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  START TRANSACTION;
+  CALL operations.lock_account(p_email_index, p_account, v_auth_id, v_is_held, v_is_erasing, v_deletion_request);
+  IF v_is_held THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The account is already on hold. Nothing was changed.';
+  END IF;
+  IF v_is_erasing THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The account''s erasure is already requested, so it can''t be held any more. Nothing was changed.';
+  END IF;
+  IF v_deletion_request = 'SCHEDULE' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The server is just scheduling the account''s deletion. Nothing was changed. Try again in a minute.';
+  END IF;
+
+  UPDATE `authorization`.authentication
+  SET deletion_hold = TRUE, dormancy_stage = 0, dormancy_warned_at = NULL WHERE id = v_auth_id;
+  INSERT INTO operations.operation_record (operator, command, request_number, result)
+  VALUES (p_operator, 'account hold', p_request, 'held');
+  COMMIT;
+
+  CALL operations.find_account(p_email_index);
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.release_account(
+  IN p_operator VARCHAR(31), IN p_request INT UNSIGNED, IN p_email_index CHAR(44), IN p_account CHAR(32)
+)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_auth_id BINARY(16);
+  DECLARE v_is_held, v_is_erasing BOOLEAN;
+  DECLARE v_deletion_request VARCHAR(16);
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  START TRANSACTION;
+  CALL operations.lock_account(p_email_index, p_account, v_auth_id, v_is_held, v_is_erasing, v_deletion_request);
+  IF NOT v_is_held THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The account isn''t on hold. Nothing was changed.';
+  END IF;
+
+  UPDATE `authorization`.authentication SET deletion_hold = FALSE WHERE id = v_auth_id;
+  INSERT INTO operations.operation_record (operator, command, request_number, result)
+  VALUES (p_operator, 'account release', p_request, 'released');
+  COMMIT;
+
+  CALL operations.find_account(p_email_index);
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.erase_account(
+  IN p_operator VARCHAR(31), IN p_request INT UNSIGNED, IN p_email_index CHAR(44), IN p_account CHAR(32)
+)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_auth_id BINARY(16);
+  DECLARE v_is_held, v_is_erasing BOOLEAN;
+  DECLARE v_deletion_request VARCHAR(16);
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  START TRANSACTION;
+  CALL operations.lock_account(p_email_index, p_account, v_auth_id, v_is_held, v_is_erasing, v_deletion_request);
+  IF v_is_held THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The account is on hold, so it can''t be erased. Nothing was changed.';
+  END IF;
+  IF v_is_erasing OR v_deletion_request <> 'NONE' OR EXISTS (SELECT 1 FROM `authorization`.account_deletion WHERE auth_id = v_auth_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The account''s deletion is already requested or scheduled. Nothing was changed.';
+  END IF;
+
+  UPDATE `authorization`.authentication SET deletion_request = 'SCHEDULE' WHERE id = v_auth_id;
+  INSERT INTO operations.operation_record (operator, command, request_number, result)
+  VALUES (p_operator, 'account erase', p_request, 'requested in 7 days');
+  COMMIT;
+
+  CALL operations.find_account(p_email_index);
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.erase_account_now(
+  IN p_operator VARCHAR(31), IN p_request INT UNSIGNED, IN p_email_index CHAR(44), IN p_account CHAR(32), IN p_businesses INT UNSIGNED
+)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_auth_id BINARY(16);
+  DECLARE v_is_held, v_is_erasing BOOLEAN;
+  DECLARE v_deletion_request VARCHAR(16);
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  START TRANSACTION;
+  CALL operations.lock_account(p_email_index, p_account, v_auth_id, v_is_held, v_is_erasing, v_deletion_request);
+  IF v_is_held THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The account is on hold, so it can''t be erased. Nothing was changed.';
+  END IF;
+  IF v_is_erasing THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The account''s erasure is already requested. Nothing was changed.';
+  END IF;
+  IF (SELECT COUNT(user_id) FROM business.business WHERE user_id = UNHEX(p_account)) <> p_businesses THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The account''s businesses changed since they were shown. Nothing was changed. Try again.';
+  END IF;
+
+  INSERT INTO `authorization`.erased_account (user_id, erased_at, reapply_requested) VALUES (UNHEX(p_account), NOW(6), TRUE);
+  INSERT INTO operations.operation_record (operator, command, request_number, result)
+  VALUES (p_operator, 'account erase --now', p_request, 'requested');
+  COMMIT;
+
+  SELECT COUNT(user_id) AS requested FROM `authorization`.erased_account WHERE user_id = UNHEX(p_account);
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.keep_account(
+  IN p_operator VARCHAR(31), IN p_request INT UNSIGNED, IN p_email_index CHAR(44), IN p_account CHAR(32)
+)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_auth_id BINARY(16);
+  DECLARE v_is_held, v_is_erasing BOOLEAN;
+  DECLARE v_deletion_request VARCHAR(16);
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  START TRANSACTION;
+  CALL operations.lock_account(p_email_index, p_account, v_auth_id, v_is_held, v_is_erasing, v_deletion_request);
+  IF v_is_erasing THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The account is being erased, which can''t be cancelled. Nothing was changed.';
+  END IF;
+  IF v_deletion_request = 'CANCEL' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Cancelling the deletion is already requested. Nothing was changed.';
+  END IF;
+  IF v_deletion_request = 'NONE' AND NOT EXISTS (SELECT 1 FROM `authorization`.account_deletion WHERE auth_id = v_auth_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'No deletion is scheduled for the account. Nothing was changed.';
+  END IF;
+
+  UPDATE `authorization`.authentication SET deletion_request = IF(EXISTS (SELECT 1 FROM `authorization`.account_deletion WHERE auth_id = v_auth_id), 'CANCEL', 'NONE') WHERE id = v_auth_id;
+  INSERT INTO operations.operation_record (operator, command, request_number, result)
+  VALUES (p_operator, 'account keep', p_request, 'cancellation requested');
+  COMMIT;
+
+  CALL operations.find_account(p_email_index);
 END;;
 
 CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.open_recovery(

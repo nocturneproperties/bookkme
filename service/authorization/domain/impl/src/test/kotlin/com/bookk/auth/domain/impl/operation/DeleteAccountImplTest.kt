@@ -48,8 +48,7 @@ internal class DeleteAccountImplTest {
             DeleteAccountImpl(
                 confirmationTokens.gate,
                 accountDataSource,
-                accountDeletionDataSource,
-                eventProducer,
+                AccountDeletionScheduler(accountDeletionDataSource, eventProducer),
                 transactionManager,
             )
 
