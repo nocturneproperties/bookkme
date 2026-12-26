@@ -72,7 +72,7 @@ The vault holds the list of every SSH key that may log in to the servers. A key 
 
 | Level | Can run | Login |
 |---|---|---|
-| `operations` | `account`, `recovery`, `legal` and `flag` commands, later also events | `operations`, which can only start these commands: no shell, file copy, port forwarding or Docker |
+| `operations` | `account`, `recovery`, `legal`, `flag` and `events` commands | `operations`, which can only start these commands: no shell, file copy, port forwarding or Docker |
 | `infrastructure` | The same, and deploys, `infra` and `backup` | `root` |
 
 An infrastructure key is full access to the servers, so give it to as few people as possible.
@@ -267,7 +267,7 @@ The command shows how many people the notice reaches by email, push and Telegram
 
 When the last person would be told less than 15 days ahead, it warns and makes you type the version instead of `y`. Only a legal obligation or an immediate danger allows that.
 
-It refuses a version that isn't published, is already in effect or was already announced. Run it with `--check` later to see how many accounts are still marked. None left means that every notice is queued. A notice whose email fails is tried 3 times and then raises the `EventsExhausted` alert ([exhausted events](exhausted-events.md)).
+It refuses a version that isn't published, is already in effect or was already announced. Run it with `--check` later to see how many accounts are still marked. None left means that every notice is queued. A notice whose email fails is tried 3 times and then raises the `EventsExhausted` alert ([replay it](#replay-parked-events)).
 
 **It can't be undone.**
 
@@ -289,9 +289,29 @@ The change applies at once to everyone, without a restart. The apps read the fla
 
 **Undo:** set the flag back.
 
+## Replay parked events
+
+**When:** the `EventsExhausted` alert fires, and what made the events fail is fixed. An event is parked when a service failed to handle it 3 times, for example because the mail provider was down. Until it is replayed, its work isn't done: a parked `auth.user_deleted` is an erasure that hasn't run. How parking works is in [Exhausted events](exhausted-events.md).
+
+**Check first:** why the events failed. Look in the server's log for `Error while processing event for topic`. If the cause is still there, they fail again. A fix in the code needs no command, because every start of the server replays all parked events. Before replaying `auth.device_created`, read [Device events after account scoping](exhausted-events.md#device-events-after-account-scoping).
+
+```sh
+bookkme prod events list
+bookkme prod events replay notifications appointment.cancelled --check
+bookkme prod events replay notifications appointment.cancelled
+```
+
+`events list` shows how many events are parked for each service and topic, since when, and whether their replay is already requested. It shows nothing of what an event contains, and changes and records nothing. The alert names the same service as a consumer group: `auth_group` is `authorization`, every other one is the service's name with `_group`.
+
+`events replay` takes the service and the topic as the list shows them, asks for the request number and requests the replay of all their parked events after you confirm. `--check` only shows how many that are. If their number changes after it was shown, nothing happens and you start again. The server then replays them within a minute.
+
+Run `events list` again two minutes later. Events that are gone were handled. One that is still there failed again, or this version of the server can't replay it, which its log says as `Cannot replay a parked event`. [Exhausted events](exhausted-events.md#operator-steps) says what to do then. A parked event is deleted after 30 days, replayed or not.
+
+**It can't be undone.**
+
 ## The record of operations
 
-Every change to an account or a feature flag and every published or announced legal document version is recorded in the same step as the change itself: the time, the operator, the command, the request number and the result, without anything about a person. The operator's name comes from the SSH key. A change that can't be recorded doesn't happen.
+Every change to an account or a feature flag, every published or announced legal document version and every requested replay is recorded in the same step as the change itself: the time, the operator, the command, the request number and the result, without anything about a person. The operator's name comes from the SSH key. A change that can't be recorded doesn't happen.
 
 The commands can't read or edit the record. Someone with the infrastructure level reads it on the database's server:
 
@@ -299,11 +319,11 @@ The commands can't read or edit the record. Someone with the infrastructure leve
 docker exec -it $(docker ps -qf label=com.docker.swarm.service.name=monolith_database) sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -e "SELECT * FROM operations.operation_record ORDER BY id DESC LIMIT 50"'
 ```
 
-When a command says that the connection ended without an answer, look at the account or the record before you repeat it.
+When a command says that the connection ended without an answer, look at the account, the list or the record before you repeat it.
 
 ## Work on the dev environment
 
-`bookkme dev account …`, `bookkme dev recovery …`, `bookkme dev legal …` and `bookkme dev flag …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
+`bookkme dev account …`, `bookkme dev recovery …`, `bookkme dev legal …`, `bookkme dev flag …` and `bookkme dev events …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
 
 ## Update or go back
 
