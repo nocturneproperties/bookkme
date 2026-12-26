@@ -30,11 +30,13 @@ The developer edits the drafts in `docs/legal/bookkme/`, which stay out of this 
 - the annexes of the DPA and the record of processing activities,
 - the statement table in [`README.md`](README.md).
 
+For each document that changes, also write what changed, for the notice people get: one line of at most 400 characters in each language. For a new or replaced subprocessor, name it and its service.
+
 Each document has its own versions. Change the version and the effective date in the header only of the documents that change.
 
 ## 3. Approve
 
-The director approves the Ukrainian text first, because it prevails, then compares the English and Polish ones with it.
+The director approves the Ukrainian text first, because it prevails, then compares the English and Polish ones with it, the lines for the notice included.
 
 Ask a lawyer when the change concerns a new purpose or legal basis, sensitive data, children, a transfer to another country, liability, prices, withdrawal rights, governing law or a new target country.
 
@@ -57,7 +59,7 @@ A version people were told about must stay the text they were told about, and th
 | DPA | At least 15 days. The agreement itself promises 14 for a new or replaced subprocessor |
 | Prices | At least 30 days, as section 3 of the terms promises |
 
-The 15 days come from [Regulation (EU) 2019/1150](https://eur-lex.europa.eu/eli/reg/2019/1150), Article 3(2). It covers services through which businesses offer theirs to consumers, and a change made without that notice is void. BookkMe uses one number for every document, because the DPA is part of the terms for business owners. The days start when the last person was told, so leave a spare day or two. Give more time when a business has to adapt something on its side. Only a legal obligation or an immediate security danger allows less, and the director decides that.
+The 15 days come from [Regulation (EU) 2019/1150](https://eur-lex.europa.eu/eli/reg/2019/1150), Article 3(2). It covers services through which businesses offer theirs to consumers, and a change made without that notice is void. BookkMe uses one number for every document, because the DPA is part of the terms for business owners. The days start when the last person was told, so add the days the sending takes (about 1,700 people a day) and a spare day or two. Give more time when a business has to adapt something on its side. Only a legal obligation or an immediate security danger allows less, and the director decides that.
 
 The effective date doesn't bind an existing user by itself. The privacy policy only has to be announced in time, and nobody has to accept it. A new version of the terms, or of the DPA for a business owner, applies to an existing user once they accept it in the app, and until then the version they accepted last applies.
 
@@ -77,7 +79,7 @@ The developer, in this order:
 2. Release and deploy the site (`bookkme prod deploy site <version>`).
 3. Open `https://bookkme.com/<document>/<version>` in all three languages and check the version, the date and the changed passages.
 4. Publish the version in the database: `bookkme prod legal publish` ([operator guide](../operator-guide.md#publish-a-legal-document-version)). It refuses a version whose page is missing in a language.
-5. Announce it, at least 15 full days before the effective date. The command for that doesn't exist yet ([#314](https://github.com/nocturneproperties/bookkme/issues/314)). Until it does, a change that needs notice waits.
+5. Announce it, so that the last person is told at least 15 full days before the effective date. `legal publish` asks about it right after publishing; `bookkme prod legal announce` does it later ([operator guide](../operator-guide.md#announce-a-legal-document-version)). Both show how long the sending takes and warn when too little time is left. The notice names the document, the date and the link, and says what changed with the lines from [section 2](#2-draft). The DPA promises an email that names a new or replaced subprocessor and its service, so that text has to name both.
 6. Release the server, the apps and the web app in the order section 5 gives.
 
 ## 7. Check on the effective date

@@ -27,6 +27,28 @@ VALUES ('PRIVACY_POLICY', '2026-11-03', 'https://bookkme.com/privacy/2026-11-03'
 
 A document with no row in effect is left out of both read routes and needs no acceptance at sign-up. Publishing a privacy policy or terms version makes it required for every sign-up from that moment, and publishing any version, the DPA included, makes it required for creating a business and for starting a demo from that moment, so publish it when the text is live at its link.
 
+### Announcing a version
+
+`bookkme prod legal announce` tells people about a published version before it takes effect ([operator guide](operator-guide.md#announce-a-legal-document-version)). It marks the accounts in `user.legal_document_notice` and sets the version's `announced_at` and what changed (`change_en`, `change_uk`, `change_pl`) in one transaction. The job `user-announceLegalDocuments` then takes 12 marks every 10 minutes and, for each, deletes the mark and queues the notice in one transaction. Everyone with a real email address gets it by email, whatever their settings, and by push and Telegram where those are on. See [React to an announced legal document](operations/notifications/on-legal-document-announced.md).
+
+If you run your own copy, mark the accounts yourself, once per version:
+
+```sql
+START TRANSACTION;
+INSERT INTO `user`.legal_document_notice (document, version, user_id)
+SELECT v.document, v.version, p.id
+FROM `user`.legal_document_version v JOIN `user`.profile p
+WHERE v.document = 'PRIVACY_POLICY' AND v.version = '2026-11-03'
+  AND v.announced_at IS NULL AND v.effective_at > UTC_TIMESTAMP(6);
+UPDATE `user`.legal_document_version
+SET announced_at = UTC_TIMESTAMP(6), change_en = 'What changed',
+    change_uk = 'Що змінилося', change_pl = 'Co się zmieniło'
+WHERE document = 'PRIVACY_POLICY' AND version = '2026-11-03' AND announced_at IS NULL;
+COMMIT;
+```
+
+For the DPA, add `AND EXISTS (SELECT 1 FROM business.business b WHERE b.user_id = p.id)` to the `INSERT`. The notice shows the text in the person's language, at most 400 characters, and the database refuses `announced_at` without all three. Nothing is left to send when `legal_document_notice` has no rows for the version.
+
 BookkMe's own order of steps, notice periods and approvals are in [Updating the legal documents](legal/updating.md).
 
 Never delete or edit a version once it is published. Users' acceptances reference it (the foreign key refuses to delete an accepted version), and it is the record of what they agreed to. To fix a mistake, publish a new version.
@@ -45,7 +67,7 @@ Only a published version already in effect can be accepted. Anything else is 422
 
 ## Storage and lifetime
 
-`user.legal_document_acceptance` keeps one row per user and accepted version, never updated, so it shows every version a user agreed to over time. The rows are deleted with the profile when the account is deleted (`ON DELETE CASCADE`). See the [user schema](database/user.md).
+`user.legal_document_acceptance` keeps one row per user and accepted version, never updated, so it shows every version a user agreed to over time. The rows are deleted with the profile when the account is deleted (`ON DELETE CASCADE`), and so are the marks in `user.legal_document_notice`, which otherwise last until the notice is queued. See the [user schema](database/user.md).
 
 ## Data processing agreement
 
