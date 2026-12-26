@@ -1,5 +1,6 @@
 package com.bookk.cli.command
 
+import com.bookk.cli.access.ServerAccess
 import com.bookk.cli.ansible.Playbooks
 import com.bookk.cli.backup.Backups
 import com.bookk.cli.server.ServerReleases
@@ -10,4 +11,5 @@ internal class Operations(
     val vault: Vault,
     val backups: Backups,
     val serverReleases: ServerReleases,
+    val access: ServerAccess,
 )

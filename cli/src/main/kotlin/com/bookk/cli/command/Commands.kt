@@ -1,5 +1,6 @@
 package com.bookk.cli.command
 
+import com.bookk.cli.command.access.AccessCheck
 import com.bookk.cli.command.backup.BackupDrill
 import com.bookk.cli.command.backup.BackupFetch
 import com.bookk.cli.command.backup.BackupRehearse
@@ -23,6 +24,7 @@ internal fun commandsOf(environment: Environment, operations: Operations): CoreC
             infra(operations),
             backup(operations),
             vault(operations),
+            access(operations),
         )
 
         Environment.DEV -> root
@@ -59,5 +61,11 @@ private fun vault(operations: Operations): CoreCliktCommand {
         VaultUpdate(operations.vault),
         VaultEdit(operations.vault),
         VaultView(operations.vault),
+    )
+}
+
+private fun access(operations: Operations): CoreCliktCommand {
+    return CommandGroup(name = "access", summary = "Your SSH access to the servers").subcommands(
+        AccessCheck(operations.access),
     )
 }

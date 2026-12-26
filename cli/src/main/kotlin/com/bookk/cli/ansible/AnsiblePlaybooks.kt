@@ -45,8 +45,12 @@ internal class AnsiblePlaybooks(
 
         return ansible.prepared { place ->
             operatorFolder.linkInto(place.folder)
-            programs.run(commandOf(playbook, mode), place)
+            programs.run(commandOf(playbook, mode), place.copy(environment = place.environment + release()))
         }
+    }
+
+    private fun release(): Pair<String, String> {
+        return "BOOKKME_RELEASE" to build.version
     }
 
     private fun commandOf(playbook: Playbook, mode: List<String>): List<String> {

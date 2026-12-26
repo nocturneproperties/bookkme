@@ -41,6 +41,10 @@ case "$*" in
   *) printf '404: Not Found\\n404' ;;
 esac
 """
+FAKE_SSH = """#!/bin/sh
+case "$*" in *slow.example*) echo CONNECTING >&2; exec sleep 30 ;; esac
+printf 'operator=anna\\nlevel=operations\\nrelease=255.0.0\\ndigest=another\\n'
+"""
 
 
 class Terminal:
@@ -82,7 +86,7 @@ def main():
     home = Path(tempfile.mkdtemp())
     programs = home / "programs"
     programs.mkdir()
-    fakes = {"ansible-playbook": FAKE_ANSIBLE_PLAYBOOK, "ansible-galaxy": FAKE_ANSIBLE_GALAXY, "curl": FAKE_CURL}
+    fakes = {"ansible-playbook": FAKE_ANSIBLE_PLAYBOOK, "ansible-galaxy": FAKE_ANSIBLE_GALAXY, "curl": FAKE_CURL, "ssh": FAKE_SSH}
     for name, script in fakes.items():
         (programs / name).write_text(script)
         (programs / name).chmod(0o755)
@@ -131,6 +135,9 @@ def main():
     moment = run("prod", "backup", "drill", "--until", "yesterday")
     checks["a moment it can't read is refused"] = moment.returncode == 1 and "YYYY-MM-DD" in moment.stderr
 
+    access = run("prod", "access", "check", "--server", "203.0.113.11")
+    checks["a server set up by a newer bookkme is refused"] = access.returncode == 1 and "bash -s -- 255.0.0" in access.stderr
+
     menu = Terminal(binary, environment)
     menu.wait_for("PRODUCTION")
     if "> " not in menu.output:
@@ -141,6 +148,11 @@ def main():
     menu.wait_for("> ")
     folder = Path(json.loads((home / "run.json").read_text())["folder"])
     checks["Ctrl-C stops the run, removes the folder and returns to the menu"] = not folder.parent.exists()
+    menu.type("access check --server slow.example\n")
+    menu.wait_for("CONNECTING")
+    menu.type("\x03")
+    menu.wait_for("> ")
+    checks["Ctrl-C while connecting to a server returns to the menu"] = "can't be reached" in menu.output
     menu.type("exit\n")
     checks["exit leaves the menu"] = menu.exit_code() == 0
 
