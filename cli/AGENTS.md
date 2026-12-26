@@ -16,6 +16,7 @@ com.bookk.cli
     base/                  BookkmeCommand, ProgramCommand, CommandGroup, Version
     <group>/               <Group>Commands.kt (the group) and one <Group><Verb>Command per command
   account/                 finding, holding and erasing an account, opening, closing and announcing recovery
+  legal/                   publishing a legal document version, and checking that its pages are live
   vault/                   creating, taking over, updating, editing and viewing the vault
   backup/                  restoring the fetched backups on the operator's machine
   access/                  checking the access, and the ways to a server: OperationsLogin (prod), DevStack (dev)
@@ -32,13 +33,13 @@ The layers are the server's, as packages instead of modules:
 | operation | `CreateVault`, `OpenRecovery`, `DrillBackups`, `CheckAccess` | one class per use case: guards, shows, asks, changes, reports |
 | datasource | `Accounts`, `Playbooks`, `VaultWriter`, `RestoreScript`, `ServerReleases` | runs the programs, talks to the server, touches files |
 
-**Dependencies point one way:** `command` → `account`, `vault`, `backup` → `access`, `ansible` → `release` → `system`. No package imports from `command/`, and `system/` imports only from the root package. A new import against this order means the class is in the wrong package.
+**Dependencies point one way:** `command` → `account`, `legal`, `vault`, `backup` → `access`, `ansible` → `release` → `system`. No package imports from `command/`, and `system/` imports only from the root package. A new import against this order means the class is in the wrong package.
 
 ## What differs from the server
 
 - **An operation is one class without an interface and without `Impl`,** since nothing is split into modules. An interface exists only where something real has two implementations or the edge of the machine must be replaced in tests: `Console`, `Programs`, `OperationsServer`.
 - **A refusal is thrown, not returned.** `CommandRefused(message)` replaces `Result` and `sealed interface Error`; `CommandRunner` is the only place that catches it. The message says what is wrong, that nothing was changed (only when that is certain) and what to do next.
-- **No Koin and no reflection,** for the native binary. `Main.kt` builds the shared objects, and `<Package>Operations` (`VaultOperations`, `BackupOperations`, `AccountOperations`) builds the operations of its package.
+- **No Koin and no reflection,** for the native binary. `Main.kt` builds the shared objects, and `<Package>Operations` (`VaultOperations`, `BackupOperations`, `AccountOperations`, `LegalOperations`) builds the operations of its package.
 - **Nothing suspends.** The tool does one thing at a time and waits for the programs it starts.
 
 ## Code style
@@ -49,7 +50,7 @@ The root conventions hold: block bodies, no comments, 120 columns, members in re
 - **A command holds no decision** beyond choosing the operation its options ask for (`VaultCreateCommand`: with `--from` or without). It never uses `Console` or `Programs`.
 - **A command that is one playbook needs no operation:** it builds the `Playbook` from its options and hands it to `Playbooks` (`infra`, `deploy`, `backup fetch`). `DeployServerCommand` only adds the guard `ServerReleases.requireSupported` before it.
 - **A guard two operations share is a `require…` method on the object that knows the answer** (`OperatorFolder.requireNoVault`, `CliBuild.requireRelease`), never a copied `if`.
-- **A path, program or option used twice has one home:** `VaultPrograms` for the vault's command lines, `OperationsProgram` for the server program's files, `RequestOption.kt` and `UntilOption.kt` for options.
+- **A path, program or option used twice has one home:** `VaultPrograms` for the vault's command lines, `OperationsProgram` for the server program's files, `Download` for reading a web address with `curl`, `RequestOption.kt`, `UntilOption.kt` and `Moment` for options, `OperatorQuestions` for what several commands ask.
 - **A file has one job.** A class that both decides and transports, or holds several use cases, is split.
 
 ## Recipe: new command
@@ -84,6 +85,8 @@ The root conventions hold: block bodies, no comments, 120 columns, members in re
 **The server decides who gets in, never the CLI.** `vault_operators` lists every SSH key with its operator and level, and `roles/ssh_access` writes it to the servers (`deployment/AGENTS.md`). Commands on accounts, recovery, legal documents, flags and events go through `OperationsLogin`, the restricted `operations` user, with an infrastructure key too, so they take one path and need no vault. That login starts `roles/ssh_access/files/bookkme-operations.py`, which gets the operator's name and level from the key's line in `authorized_keys`: never send or trust a name from the CLI, and refuse every request it doesn't know. `OperationsProgram` compares the digests of that program and of the installed `operations.sql` with the embedded ones before anything else, and the release that installed it (`BOOKKME_RELEASE`, `/etc/bookk/release`) only says which side is older. So a change to either file needs no version of its own, but operators can't work until `infra apply --tags ssh` has run.
 
 **An operation on production data is a stored procedure in `roles/ssh_access/files/operations.sql`, and the record is part of it.** `Accounts` talks to an `OperationsServer`: `OperationsLogin` for `prod`, `DevStack` for `dev`, which runs the same Python program and SQL against the local containers, so both paths stay one. A request is one word as the SSH command, and its values are `name=value` lines on stdin, never arguments. To add one: a procedure that takes the operator and the request number, locks the row, checks that it is still the one that was shown (`SIGNAL SQLSTATE '45000'` with a sentence for the operator otherwise), changes it and inserts into `operations.operation_record` in one transaction, then returns the state it reads back; an entry in `REQUESTS` with a strict parser per field; and the grants its owner `bookkme_operations` needs. The result text must hold nothing about a person, no ids or exact times either, since those lead back to a row. Show, ask and only then change (`requireConfirmation`, or `requireTyped` with the account id for what can't be undone), and pass what was shown (the account id, the number of rows) so the procedure can refuse when it no longer holds. A request without an answer may have changed something, so never say otherwise. `OperationsProgramMariaDbTest` runs the program against MariaDB with the real migrations; it is skipped without Docker.
+
+**A page of the website is live only when it names its own address.** The site answers 200 with an empty shell for every address it doesn't know, so a status says nothing. `LegalPages` therefore looks for `<link rel="canonical">` with exactly the address it asked for, in each language (`/`, `/uk`, `/pl`), and the page of another version or language doesn't count. A change to the site's addresses or languages changes `LegalVersion.addressIn` and `PageLanguage` too.
 
 **The way to the database needs no password.** The program runs as `operations` and may start only `bookkme-database` and `bookkme-index-key` through `sudo`, without arguments. The second prints the blind index key from the secret file inside the app's running container; it is never written to the server's disk. The first opens `mariadb --sandbox` inside the database container as the account `bookkme_cli`, which logs in over the socket as the container's user `mysql`, and may only execute the procedures of the `operations` schema. The procedures run as `bookkme_operations`, a locked account with grants on single columns, never as root. `operations.sql` is applied again on every `ssh` run and before every `dev` command, so every statement must be safe to repeat. A grant on another table or a column from a newer migration goes into the check of the app's tables in `tasks/database.yml` as well (with the count in `ssh_access_database_ready`), or `infra apply` fails on a server that hasn't migrated yet. `operations.sql` turns `sql_log_bin` off after creating the schema and table: a grant or user in the binary log would make a restore fail in a database that lacks them.
 

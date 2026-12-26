@@ -59,6 +59,7 @@ internal class BookkmeCliTest {
                 accounts = Environment.entries.associateWith { environment ->
                     AccountOperations(environment, Accounts(FakeOperationsServer()), console)
                 },
+                legal = Environment.entries.associateWith { mockLegalOperations() },
             ),
         )
 

@@ -10,7 +10,9 @@ The API calls both records “acceptance”; for a privacy policy this documents
 
 ## Publishing a version
 
-A version is a row in `user.legal_document_version`, inserted by hand. There is no admin route. In prod, insert it in NocoDB through the `user` source that logs in as `nocodb_writer`, which may only read and insert rows of this table (no `UPDATE` or `DELETE`, no other table; see NocoDB in `deployment/ansible/README.md`), or with the statement below.
+A version is a row in `user.legal_document_version`. There is no admin route. BookkMe's own versions are published with `bookkme prod legal publish`, which checks the pages first and records who published the version ([operator guide](operator-guide.md#publish-a-legal-document-version)). Until `bookkme` is released, insert the row in NocoDB through the `user` source that logs in as `nocodb_writer`, which may only read and insert rows of this table (no `UPDATE` or `DELETE`, no other table; see NocoDB in `deployment/ansible/README.md`).
+
+If you run your own copy, insert the row with this statement:
 
 ```sql
 INSERT INTO `user`.legal_document_version (document, version, url, effective_at)
@@ -24,6 +26,8 @@ VALUES ('PRIVACY_POLICY', '2026-11-03', 'https://bookkme.com/privacy/2026-11-03'
 - `effective_at` is a UTC time. The version in effect is the row with the latest `effective_at` that has passed, so a version can be published ahead and takes effect on its own. Until then, nobody can accept it and `GET /api/user/legal` still returns the previous one.
 
 A document with no row in effect is left out of both read routes and needs no acceptance at sign-up. Publishing a privacy policy or terms version makes it required for every sign-up from that moment, and publishing any version, the DPA included, makes it required for creating a business and for starting a demo from that moment, so publish it when the text is live at its link.
+
+BookkMe's own order of steps, notice periods and approvals are in [Updating the legal documents](legal/updating.md).
 
 Never delete or edit a version once it is published. Users' acceptances reference it (the foreign key refuses to delete an accepted version), and it is the record of what they agreed to. To fix a mistake, publish a new version.
 

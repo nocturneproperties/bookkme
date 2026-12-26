@@ -43,6 +43,27 @@ def account_id(text):
     return f"'{text}'"
 
 
+def one_of(*allowed):
+    def parse(text):
+        if text not in allowed:
+            raise Refused("The server doesn't know this document. Nothing was changed.")
+        return f"'{text}'"
+
+    return parse
+
+
+def document_version(text):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}", text):
+        raise Refused("That isn't the version of a document. Nothing was changed.")
+    return f"'{text}'"
+
+
+def page_address(text):
+    if len(text) > 512 or not re.fullmatch(r"https://[A-Za-z0-9.-]+/[A-Za-z0-9._/-]+", text):
+        raise Refused("That isn't the address of a page. Nothing was changed.")
+    return f"'{text}'"
+
+
 def email_address(text):
     email = text.strip().lower()
     name, _, domain = email.rpartition("@")
@@ -61,6 +82,11 @@ def recoverable_address(text):
 
 REQUEST_NUMBER = number(1, 999_999_999)
 ACCOUNT_CHANGE = {"request": REQUEST_NUMBER, "email": email_address, "account": account_id}
+LEGAL_VERSION = {
+    "document": one_of("PRIVACY_POLICY", "TERMS_OF_SERVICE", "DATA_PROCESSING_AGREEMENT"),
+    "version": document_version,
+}
+EFFECTIVE_TIME = number(1, 4_102_444_799)
 REQUESTS = {
     "account-find": ("find_account", {"email": email_address}),
     "account-hold": ("hold_account", ACCOUNT_CHANGE),
@@ -75,6 +101,11 @@ REQUESTS = {
     "recovery-close": ("close_recovery", ACCOUNT_CHANGE),
     "recovery-count": ("count_waiting_recoveries", {}),
     "recovery-announce": ("announce_recovery", {"request": REQUEST_NUMBER, "expected": number(1, 999_999_999)}),
+    "legal-check": ("check_legal_version", {**LEGAL_VERSION, "effective": EFFECTIVE_TIME}),
+    "legal-publish": (
+        "publish_legal_version",
+        {"request": REQUEST_NUMBER, **LEGAL_VERSION, "url": page_address, "effective": EFFECTIVE_TIME},
+    ),
 }
 
 

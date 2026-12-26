@@ -20,6 +20,7 @@ GRANT SELECT ON `authorization`.account_deletion TO 'bookkme_operations'@'localh
 GRANT SELECT (user_id, reapply_requested), INSERT (user_id, erased_at, reapply_requested)
   ON `authorization`.erased_account TO 'bookkme_operations'@'localhost';
 GRANT SELECT (user_id) ON business.business TO 'bookkme_operations'@'localhost';
+GRANT SELECT, INSERT ON `user`.legal_document_version TO 'bookkme_operations'@'localhost';
 GRANT INSERT ON operations.operation_record TO 'bookkme_operations'@'localhost';
 GRANT EXECUTE ON operations.* TO 'bookkme_operations'@'localhost';
 
@@ -289,6 +290,55 @@ BEGIN
 
   SELECT v_requested AS requested, COUNT(*) AS waiting FROM `authorization`.authentication
   WHERE recovery_notice = 'WAITING' AND recovery_allowed_until IS NOT NULL AND demo_expires_at IS NULL;
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.check_legal_version(
+  IN p_document VARCHAR(32), IN p_version VARCHAR(32), IN p_effective BIGINT UNSIGNED
+)
+SQL SECURITY DEFINER
+BEGIN
+  SELECT
+    (SELECT version FROM `user`.legal_document_version
+     WHERE `document` = p_document AND effective_at <= NOW(6) ORDER BY effective_at DESC LIMIT 1) AS in_effect,
+    EXISTS (SELECT 1 FROM `user`.legal_document_version WHERE `document` = p_document AND version = p_version) AS published,
+    FROM_UNIXTIME(p_effective) <= NOW(6) AS at_once,
+    EXISTS (
+      SELECT 1 FROM `user`.legal_document_version
+      WHERE `document` = p_document AND effective_at >= FROM_UNIXTIME(p_effective)
+        AND (effective_at <= NOW(6) OR effective_at = FROM_UNIXTIME(p_effective))
+    ) AS superseded;
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.publish_legal_version(
+  IN p_operator VARCHAR(31), IN p_request INT UNSIGNED,
+  IN p_document VARCHAR(32), IN p_version VARCHAR(32), IN p_url VARCHAR(512), IN p_effective BIGINT UNSIGNED
+)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  START TRANSACTION;
+  IF EXISTS (
+    SELECT 1 FROM `user`.legal_document_version WHERE `document` = p_document AND version = p_version FOR UPDATE
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This version is already published. Nothing was changed.';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM `user`.legal_document_version
+    WHERE `document` = p_document AND effective_at >= FROM_UNIXTIME(p_effective)
+      AND (effective_at <= NOW(6) OR effective_at = FROM_UNIXTIME(p_effective))
+  ) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Another version took effect later or takes effect at the same time, so this one would never apply. Nothing was changed.';
+  END IF;
+
+  INSERT INTO `user`.legal_document_version (`document`, version, url, effective_at)
+  VALUES (p_document, p_version, p_url, FROM_UNIXTIME(p_effective));
+  INSERT INTO operations.operation_record (operator, command, request_number, result)
+  VALUES (p_operator, 'legal publish', p_request, CONCAT(p_document, ' ', p_version, ' published'));
+  COMMIT;
+
+  SELECT url, FLOOR(UNIX_TIMESTAMP(effective_at)) AS effective
+  FROM `user`.legal_document_version WHERE `document` = p_document AND version = p_version;
 END;;
 
 CREATE USER IF NOT EXISTS 'bookkme_cli'@'localhost' IDENTIFIED VIA unix_socket AS 'mysql' WITH MAX_USER_CONNECTIONS 5;;

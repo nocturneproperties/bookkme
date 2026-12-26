@@ -72,7 +72,7 @@ The vault holds the list of every SSH key that may log in to the servers. A key 
 
 | Level | Can run | Login |
 |---|---|---|
-| `operations` | `account` and `recovery` commands, later also legal documents, flags and events | `operations`, which can only start these commands: no shell, file copy, port forwarding or Docker |
+| `operations` | `account`, `recovery` and `legal` commands, later also flags and events | `operations`, which can only start these commands: no shell, file copy, port forwarding or Docker |
 | `infrastructure` | The same, and deploys, `infra` and `backup` | `root` |
 
 An infrastructure key is full access to the servers, so give it to as few people as possible.
@@ -225,9 +225,32 @@ bookkme prod recovery announce
 
 It shows how many people get the notice and asks before requesting it. The server then sends the emails and pushes, at most 100 people every 5 minutes, and opens recovery for 7 days from that moment. Running it again tells nobody twice. **It can't be undone.**
 
+## Publish a legal document version
+
+**When:** a new version of the privacy policy, the terms or the data processing agreement is final in English, Polish and Ukrainian, and the site that has it is deployed. This is step 4 of [Updating the legal documents](legal/updating.md#6-publish). What a version is and whom it affects is in [`legal-documents.md`](legal-documents.md).
+
+**Check first:** open the version's page in every language, and compare the date it names with the one you publish. The command checks that the pages exist, not what they say.
+
+```sh
+bookkme prod legal publish privacy 2027-03-01 --effective '2027-03-01 00:00:00' --check
+bookkme prod legal publish privacy 2027-03-01 --effective '2027-03-01 00:00:00'
+```
+
+Name the document (`privacy`, `terms` or `dpa`) and the version as in the address of its page, `https://bookkme.com/privacy/2027-03-01`. That address is what the apps link to. `--effective` is the moment it takes effect in UTC. The command shows the version in effect and that moment, asks for the request number and publishes after you confirm. `--check` only shows.
+
+It refuses a version:
+
+- whose page is missing in any of the three languages,
+- that is already published,
+- that would never apply, because another one took effect later or takes effect at the same moment.
+
+It warns when the moment is now or in the past. The version is then required at once: the privacy policy and the terms for every sign-up, and each of the three for creating a business and starting a demo.
+
+**It can't be undone.** A published version is never edited or deleted, because it is the record of what people accepted. To correct a mistake, publish a new version.
+
 ## The record of operations
 
-Every change to an account is recorded in the same step as the change itself: the time, the operator, the command, the request number and the result, without anything about the person. The operator's name comes from the SSH key. A change that can't be recorded doesn't happen.
+Every change to an account and every published legal document version is recorded in the same step as the change itself: the time, the operator, the command, the request number and the result, without anything about a person. The operator's name comes from the SSH key. A change that can't be recorded doesn't happen.
 
 The commands can't read or edit the record. Someone with the infrastructure level reads it on the database's server:
 
@@ -239,7 +262,7 @@ When a command says that the connection ended without an answer, look at the acc
 
 ## Work on the dev environment
 
-`bookkme dev account …` and `bookkme dev recovery …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. The stack must be running, and the server must have started on its database once.
+`bookkme dev account …`, `bookkme dev recovery …` and `bookkme dev legal …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
 
 ## Update or go back
 
@@ -261,7 +284,7 @@ The commands work with the files in the installed release, not with your checkou
 
 **When:** a new version is published, or the running one has to be replaced by an earlier one.
 
-**Check first:** read the version's upgrade steps in [`RELEASE_NOTES.md`](../RELEASE_NOTES.md). If it has migrations, [rehearse them](#rehearse-the-migrations-of-a-version).
+**Check first:** read the version's upgrade steps in [`RELEASE_NOTES.md`](../RELEASE_NOTES.md). If it has migrations, [rehearse them](#rehearse-the-migrations-of-a-version). If it changes what the legal texts say, check whether it [has to wait for them](legal/updating.md#5-choose-the-effective-date).
 
 ```sh
 bookkme prod deploy server 0.25.0 --check

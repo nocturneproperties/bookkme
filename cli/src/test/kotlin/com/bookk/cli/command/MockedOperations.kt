@@ -1,9 +1,15 @@
 package com.bookk.cli.command
 
+import com.bookk.cli.Environment
+import com.bookk.cli.access.FakeOperationsServer
+import com.bookk.cli.account.AccountOperations
+import com.bookk.cli.account.Accounts
 import com.bookk.cli.backup.BackupOperations
 import com.bookk.cli.backup.DrillBackups
 import com.bookk.cli.backup.RehearseCheckout
 import com.bookk.cli.backup.RehearseVersion
+import com.bookk.cli.legal.LegalOperations
+import com.bookk.cli.system.FakeConsole
 import com.bookk.cli.vault.CreateVault
 import com.bookk.cli.vault.EditVault
 import com.bookk.cli.vault.TakeOverVault
@@ -39,4 +45,14 @@ internal fun mockBackupOperations(
     every { backups.rehearseVersion } returns rehearseVersion
     every { backups.rehearseCheckout } returns rehearseCheckout
     return backups
+}
+
+internal fun unusedAccountOperations(): AccountOperations {
+    return AccountOperations(Environment.DEV, Accounts(FakeOperationsServer()), FakeConsole())
+}
+
+internal fun mockLegalOperations(): LegalOperations {
+    return mockk {
+        every { publish } returns mockk()
+    }
 }
