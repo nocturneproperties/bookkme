@@ -6,6 +6,7 @@ import com.bookk.cli.command.account.accountCommands
 import com.bookk.cli.command.backup.backupCommands
 import com.bookk.cli.command.base.CommandGroup
 import com.bookk.cli.command.deploy.deployCommands
+import com.bookk.cli.command.flag.flagCommands
 import com.bookk.cli.command.infra.infraCommands
 import com.bookk.cli.command.legal.legalCommands
 import com.bookk.cli.command.recovery.recoveryCommands
@@ -36,5 +37,6 @@ internal fun prodOnlyCommands(operations: Operations): List<CoreCliktCommand> {
 private fun commandsForEvery(environment: Environment, operations: Operations): List<CoreCliktCommand> {
     val accounts = operations.accounts.getValue(environment)
     val legal = operations.legal.getValue(environment)
-    return listOf(accountCommands(accounts), recoveryCommands(accounts), legalCommands(legal))
+    val flags = operations.flags.getValue(environment)
+    return listOf(accountCommands(accounts), recoveryCommands(accounts), legalCommands(legal), flagCommands(flags))
 }
