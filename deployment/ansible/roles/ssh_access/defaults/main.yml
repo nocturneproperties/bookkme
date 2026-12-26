@@ -1,0 +1,5 @@
+ssh_access_operators: "{{ vault_operators | default({}, true) }}"
+ssh_access_levels: [infrastructure, operations]
+ssh_access_name_pattern: '^[a-z][a-z0-9-]{0,30}\Z'
+ssh_access_key_pattern: '^(ssh-ed25519|sk-ssh-ed25519@openssh\.com|ecdsa-sha2-nistp(256|384|521)|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/]+={0,2}( [^\r\n]*)?\s*\Z'
+ssh_access_operations_home: /var/lib/bookkme-operations
