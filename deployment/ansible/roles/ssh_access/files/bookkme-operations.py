@@ -43,10 +43,10 @@ def account_id(text):
     return f"'{text}'"
 
 
-def one_of(*allowed):
+def one_of(subject, *allowed):
     def parse(text):
         if text not in allowed:
-            raise Refused("The server doesn't know this document. Nothing was changed.")
+            raise Refused(f"The server doesn't know this {subject}. Nothing was changed.")
         return f"'{text}'"
 
     return parse
@@ -77,6 +77,12 @@ def flag_name(text):
     return f"'{text}'"
 
 
+def event_topic(text):
+    if not re.fullmatch(r"[a-z][a-z0-9._-]{0,127}", text):
+        raise Refused("That isn't the topic of an event. Nothing was changed.")
+    return f"'{text}'"
+
+
 def email_address(text):
     email = text.strip().lower()
     name, _, domain = email.rpartition("@")
@@ -96,7 +102,7 @@ def recoverable_address(text):
 REQUEST_NUMBER = number(1, 999_999_999)
 ACCOUNT_CHANGE = {"request": REQUEST_NUMBER, "email": email_address, "account": account_id}
 LEGAL_VERSION = {
-    "document": one_of("PRIVACY_POLICY", "TERMS_OF_SERVICE", "DATA_PROCESSING_AGREEMENT"),
+    "document": one_of("document", "PRIVACY_POLICY", "TERMS_OF_SERVICE", "DATA_PROCESSING_AGREEMENT"),
     "version": document_version,
 }
 EFFECTIVE_TIME = number(1, 4_102_444_799)
@@ -133,6 +139,16 @@ REQUESTS = {
     ),
     "flag-list": ("list_flags", {}),
     "flag-set": ("set_flag", {"request": REQUEST_NUMBER, "flag": flag_name, "enabled": number(0, 1)}),
+    "events-list": ("list_parked_events", {}),
+    "events-replay": (
+        "replay_parked_events",
+        {
+            "request": REQUEST_NUMBER,
+            "service": one_of("service", "appointments", "authorization", "business", "notifications", "user"),
+            "topic": event_topic,
+            "expected": number(1, 999_999_999),
+        },
+    ),
 }
 
 

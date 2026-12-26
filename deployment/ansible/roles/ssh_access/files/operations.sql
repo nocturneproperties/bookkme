@@ -24,6 +24,16 @@ GRANT SELECT, INSERT, UPDATE (announced_at, change_en, change_uk, change_pl) ON 
   TO 'bookkme_operations'@'localhost';
 GRANT SELECT, INSERT ON `user`.legal_document_notice TO 'bookkme_operations'@'localhost';
 GRANT SELECT, UPDATE (enabled) ON appointments.feature_flag TO 'bookkme_operations'@'localhost';
+GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON appointments.exhausted_event
+  TO 'bookkme_operations'@'localhost';
+GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON `authorization`.exhausted_event
+  TO 'bookkme_operations'@'localhost';
+GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON business.exhausted_event
+  TO 'bookkme_operations'@'localhost';
+GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON notifications.exhausted_event
+  TO 'bookkme_operations'@'localhost';
+GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON `user`.exhausted_event
+  TO 'bookkme_operations'@'localhost';
 GRANT SELECT (auth_id) ON `authorization`.telegram_identity TO 'bookkme_operations'@'localhost';
 GRANT SELECT (id, user_id) ON notifications.notification_settings TO 'bookkme_operations'@'localhost';
 GRANT SELECT (settings_id, channel, enabled) ON notifications.notification_channels TO 'bookkme_operations'@'localhost';
@@ -477,6 +487,64 @@ BEGIN
   COMMIT;
 
   CALL operations.list_flags();
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.list_parked_events()
+SQL SECURITY DEFINER
+BEGIN
+  WITH event AS (
+    SELECT 'appointments' AS service, original_topic, createdAt, replay_requested FROM appointments.exhausted_event
+    UNION ALL
+    SELECT 'authorization' AS service, original_topic, createdAt, replay_requested FROM `authorization`.exhausted_event
+    UNION ALL
+    SELECT 'business' AS service, original_topic, createdAt, replay_requested FROM business.exhausted_event
+    UNION ALL
+    SELECT 'notifications' AS service, original_topic, createdAt, replay_requested FROM notifications.exhausted_event
+    UNION ALL
+    SELECT 'user' AS service, original_topic, createdAt, replay_requested FROM `user`.exhausted_event
+  ), topic AS (
+    SELECT
+      service, original_topic, COUNT(createdAt) AS parked, SUM(replay_requested) AS requested,
+      FLOOR(UNIX_TIMESTAMP(MIN(createdAt))) AS since
+    FROM event GROUP BY service, original_topic
+  )
+  SELECT GROUP_CONCAT(
+    CONCAT_WS(':', service, original_topic, parked, requested, since) ORDER BY service, original_topic
+  ) AS events
+  FROM topic;
+END;;
+
+CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.replay_parked_events(
+  IN p_operator VARCHAR(31), IN p_request INT UNSIGNED,
+  IN p_service VARCHAR(16), IN p_topic VARCHAR(128), IN p_expected INT UNSIGNED
+)
+SQL SECURITY DEFINER
+BEGIN
+  DECLARE v_requested INT;
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
+
+  IF p_service NOT IN ('appointments', 'authorization', 'business', 'notifications', 'user') THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The server doesn''t know this service. Nothing was changed.';
+  END IF;
+
+  SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+  START TRANSACTION;
+  EXECUTE IMMEDIATE CONCAT(
+    'UPDATE `', p_service, '`.exhausted_event SET replay_requested = TRUE WHERE original_topic = ? AND NOT replay_requested'
+  ) USING p_topic;
+  SET v_requested = ROW_COUNT();
+  IF v_requested = 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'None of these events waits for a replay any more. Nothing was changed.';
+  END IF;
+  IF v_requested <> p_expected THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The number of parked events changed since it was shown. Nothing was changed. Try again.';
+  END IF;
+
+  INSERT INTO operations.operation_record (operator, command, request_number, result)
+  VALUES (p_operator, 'events replay', p_request, CONCAT(p_service, ' ', p_topic, ' requested for ', v_requested, ' events'));
+  COMMIT;
+
+  SELECT v_requested AS requested;
 END;;
 
 CREATE USER IF NOT EXISTS 'bookkme_cli'@'localhost' IDENTIFIED VIA unix_socket AS 'mysql' WITH MAX_USER_CONNECTIONS 5;;
