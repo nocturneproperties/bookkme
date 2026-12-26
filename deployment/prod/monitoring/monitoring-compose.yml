@@ -27,7 +27,7 @@ configs:
     name: prometheus_cfg-v3
     file: prometheus/prometheus.yml
   prometheus_alerts_cfg:
-    name: prometheus_alerts_cfg-v9
+    name: prometheus_alerts_cfg-v10
     file: prometheus/node_alerts.yml
   prometheus_security_alerts_cfg:
     name: prometheus_security_alerts_cfg-v3
