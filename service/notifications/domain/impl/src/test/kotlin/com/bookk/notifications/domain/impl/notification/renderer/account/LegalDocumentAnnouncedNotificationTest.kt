@@ -42,10 +42,10 @@ internal class LegalDocumentAnnouncedNotificationTest {
                 Language.UK to "Договір про обробку даних",
             ),
         )
-        val TIMES = mapOf(
-            Language.EN to "Mar 1, 2027 12:00 AM UTC",
-            Language.PL to "1 marca 2027, 00:00 UTC",
-            Language.UK to "1 березня 2027 р., 00:00 UTC",
+        val DATES = mapOf(
+            Language.EN to "takes effect on Mar 1, 2027. ",
+            Language.PL to "acznie obowiązywać 1 marca 2027. ",
+            Language.UK to "набуде чинності 1 березня 2027 року. ",
         )
     }
 
@@ -61,7 +61,7 @@ internal class LegalDocumentAnnouncedNotificationTest {
     }
 
     @Test
-    fun `should name the document and say when it takes effect in every form and language`() = runUnitTest {
+    fun `should name the document and say the date it takes effect in every form and language`() = runUnitTest {
         given()
         val notices = LegalDocument.entries.associateWith { announced(it).notification }
 
@@ -78,7 +78,7 @@ internal class LegalDocumentAnnouncedNotificationTest {
         then()
         forms.forEach { (document, language, text) ->
             assertTrue(TITLES.getValue(document).getValue(language) in text) { text }
-            assertTrue(TIMES.getValue(language) in text) { text }
+            assertTrue(DATES.getValue(language) in text) { text }
             assertFalse("%s" in text) { text }
         }
     }

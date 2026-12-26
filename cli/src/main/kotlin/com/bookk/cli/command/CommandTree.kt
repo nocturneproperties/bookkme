@@ -22,6 +22,11 @@ internal fun commandsOf(environment: Environment, operations: Operations): CoreC
         .subcommands(commands)
 }
 
+internal fun commandsWithoutEnvironment(operations: Operations): CoreCliktCommand {
+    return CommandGroup(name = "bookkme", summary = "Commands for bookkme itself")
+        .subcommands(UpdateCommand(operations.updateCli))
+}
+
 internal fun commandsOnlyFor(environment: Environment, operations: Operations): List<CoreCliktCommand> {
     return when (environment) {
         Environment.PROD -> prodOnlyCommands(operations)

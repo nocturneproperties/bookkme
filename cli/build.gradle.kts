@@ -47,6 +47,7 @@ val writeVersion = tasks.register<WriteProperties>("writeVersion") {
 tasks.processResources {
     from(embedDeployment)
     from(writeVersion)
+    from(layout.projectDirectory.file("install.sh"))
 }
 
 val devStackFiles = fileTree(deploymentFolder.dir("dev")) { include("*.sh", "*.yml", "service/*.env") }

@@ -14,8 +14,7 @@ The server is configured through environment variables and secret files. The sel
 | Variable | Purpose |
 |---|---|
 | `APPLICATION_DOMAIN_NAME` | Your public domain, used for passkeys and links. Passkeys only work on this domain, over HTTPS |
-| `APPLICATION_SITE_DOMAIN_NAME` | Optional. A website on another domain whose pages may use the same passkeys (it, its `www.` and the web app on its `app.`); the domain in `APPLICATION_DOMAIN_NAME` must then serve `/.well-known/webauthn` listing those origins. Leave it unset if passkeys are used only in the apps and on your public domain |
-| `APPLICATION_PASSKEY_EXTRA_ORIGINS` | Optional. More `https://` origins, separated by commas, whose pages may use the passkeys, such as a development host under your domain. Leave it unset in production |
+| `APPLICATION_PASSKEY_ORIGINS` | Every web address and Android app that may use passkeys, separated by commas; nothing else is accepted, and the server doesn't start without it. Usually `https://<your domain>`, which covers the iOS app too. Add an [Android app](#android-app-passkeys) by its certificate. For a website on another domain, add its address, and have the domain in `APPLICATION_DOMAIN_NAME` serve `/.well-known/webauthn` listing it. The self-hosting setup uses `https://<your domain>` when it is empty |
 | `APPLICATION_SERVICE_NAME` | `monolith` |
 | `APPLICATION_SERVICE_HOSTNAME` | The server's own name on the private network. The server calls itself by this name on port 80, to read its signing keys and for calls between its services, so the name must resolve to the server from inside its own container |
 | `APPLICATION_SERVICE_PORT` | The port the server listens on. Keep it `80` |
@@ -61,14 +60,13 @@ To read a secret from another path, set the variable with `_FILE` at its end to 
 
 ## Android app passkeys
 
-The server accepts a passkey from an Android app only when the app is signed with a certificate it knows, and it knows only the certificates of the official BookkMe app. To use passkeys in an Android app you build and sign yourself:
+The server accepts a passkey from an Android app only when the certificate the app is signed with is listed in `APPLICATION_PASSKEY_ORIGINS`. To use passkeys in an Android app you sign yourself:
 
-1. Turn your signing certificate's SHA-256 fingerprint into a hash: `echo <fingerprint> | tr -d ':' | xxd -r -p | base64 | tr '+/' '-_' | tr -d '='`.
-2. Replace the `android:apk-key-hash:` entries in `service/authorization/domain/impl/src/main/kotlin/com/bookk/auth/domain/impl/passkey/RelyingPartyFactory.kt` with `android:apk-key-hash:<your hash>`.
-3. Build the image (`./gradlew :publishImageToLocalRegistry`, see [Building from source](../README.md#building-from-source)) and run that image instead of the published one.
-4. List the same fingerprint in the Digital Asset Links file your domain serves at `/.well-known/assetlinks.json`.
+1. Turn your signing certificate's SHA-256 fingerprint into a hash: `echo <fingerprint> | tr -d ':' | xxd -r -p | base64 | tr '+/' '-_' | tr -d '='`. If Google Play signs the app for you (Play App Signing), also do this with Play's certificate.
+2. List it next to your domain and restart the server: `APPLICATION_PASSKEY_ORIGINS=https://<your domain>,android:apk-key-hash:<your hash>`.
+3. List the same fingerprint in the Digital Asset Links file your domain serves at `/.well-known/assetlinks.json`.
 
-The iOS app and web pages need no change to the server: they are accepted by domain.
+The iOS app needs no entry of its own: it is accepted through `https://<your domain>`.
 
 ## Telegram sign-in
 

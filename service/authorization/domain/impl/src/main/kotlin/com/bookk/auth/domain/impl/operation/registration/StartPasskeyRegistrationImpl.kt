@@ -3,6 +3,7 @@ package com.bookk.auth.domain.impl.operation.registration
 import com.bookk.auth.domain.api.registration.entity.RegistrationChallengeResponse
 import com.bookk.auth.domain.api.registration.operation.StartPasskeyRegistration
 import com.bookk.auth.domain.datasource.PassKeyDataSource
+import com.bookk.auth.domain.impl.passkey.PasskeyOrigins
 import com.bookk.auth.domain.impl.passkey.createRelyingParty
 import com.bookk.auth.domain.repository.CacheableCredentialRepository
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -18,6 +19,7 @@ internal class StartPasskeyRegistrationImpl(
     private val passKeyDataSource: PassKeyDataSource,
     private val credentialRepository: CacheableCredentialRepository,
     private val transactionManager: TransactionManager,
+    private val origins: PasskeyOrigins,
 ) : StartPasskeyRegistration {
 
     override suspend fun invoke(
@@ -42,7 +44,7 @@ internal class StartPasskeyRegistrationImpl(
         handle: YubicoByteArray,
     ): PublicKeyCredentialCreationOptions {
         credentialRepository.cacheCredentialIdsForUsername(userName)
-        return createRelyingParty(credentialRepository).startRegistration(
+        return createRelyingParty(credentialRepository, origins).startRegistration(
             StartRegistrationOptions.builder()
                 .user(
                     UserIdentity.builder()

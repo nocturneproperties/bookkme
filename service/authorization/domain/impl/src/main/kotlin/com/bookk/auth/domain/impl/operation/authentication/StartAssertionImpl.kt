@@ -3,6 +3,7 @@ package com.bookk.auth.domain.impl.operation.authentication
 import com.bookk.auth.domain.api.authentication.entity.AssertionStartResponse
 import com.bookk.auth.domain.api.authentication.operation.StartAssertion
 import com.bookk.auth.domain.datasource.PassKeyDataSource
+import com.bookk.auth.domain.impl.passkey.PasskeyOrigins
 import com.bookk.auth.domain.impl.passkey.createRelyingParty
 import com.bookk.auth.domain.repository.CacheableCredentialRepository
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -15,10 +16,11 @@ internal class StartAssertionImpl(
     private val passKeyDataSource: PassKeyDataSource,
     private val credentialsRepository: CacheableCredentialRepository,
     private val transactionManager: TransactionManager,
+    private val origins: PasskeyOrigins,
 ) : StartAssertion {
     override suspend fun invoke(): Result<AssertionStartResponse> = transactionManager.transaction {
         val requestUUID = Uuid.random().toString()
-        val request = createRelyingParty(credentialsRepository)
+        val request = createRelyingParty(credentialsRepository, origins)
             .startAssertion(
                 StartAssertionOptions
                     .builder()

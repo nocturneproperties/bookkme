@@ -12,6 +12,7 @@ import com.bookk.auth.domain.api.erasure.operation.ReapplyAccountErasures
 import com.bookk.auth.domain.api.recovery.operation.AnnounceAccountRecovery
 import com.bookk.auth.domain.impl.di.AuthScope
 import com.bookk.auth.domain.impl.di.authDomainModule
+import com.bookk.auth.domain.impl.passkey.requirePasskeyOrigins
 import com.bookk.auth.microservice.route.authRoute
 import com.bookk.core.data.cache.impl.di.cacheModule
 import com.bookk.core.data.eventstreaming.di.embeddedEventStreamingTransportModule
@@ -68,6 +69,7 @@ fun authEmbeddedModule(environment: (String) -> String? = System::getenv) = modu
 }
 
 fun main() {
+    requirePasskeyOrigins()
     startServer(diModules = listOf(authModule())) { routing ->
         with(routing.application) {
             val scope = installServiceScope(AuthScope)

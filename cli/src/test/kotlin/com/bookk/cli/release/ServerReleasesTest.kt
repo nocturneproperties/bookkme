@@ -66,7 +66,7 @@ internal class ServerReleasesTest {
         val message = requireNotNull(result.exceptionOrNull()?.message)
         assertTrue(result.exceptionOrNull() is CommandRefused)
         assertTrue("needs bookkme 0.10.0" in message)
-        assertTrue("bash -s -- 0.10.0" in message)
+        assertTrue("bookkme update 0.10.0" in message)
     }
 
     @Test

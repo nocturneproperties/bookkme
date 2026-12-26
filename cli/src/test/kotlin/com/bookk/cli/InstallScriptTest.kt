@@ -1,5 +1,8 @@
 package com.bookk.cli
 
+import com.bookk.cli.release.UpdateCli
+import com.bookk.cli.system.Place
+import com.bookk.cli.system.SystemPrograms
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -43,13 +46,22 @@ internal class InstallScriptTest {
             file.toFile().setExecutable(true)
         }
 
+        fun update(version: String? = null): Int {
+            val place = Place(home, environmentWith("$programs:/usr/bin:/bin"))
+            return UpdateCli(SystemPrograms(), place).invoke(version)
+        }
+
         fun install(vararg arguments: String, path: String = "$programs:/usr/bin:/bin"): Result {
             val builder = ProcessBuilder(listOf("/bin/bash", "install.sh") + arguments).redirectErrorStream(true)
             builder.environment().clear()
-            builder.environment().putAll(mapOf("HOME" to "$home", "PATH" to path, "RELEASES" to "$releases"))
+            builder.environment().putAll(environmentWith(path))
             val process = builder.start()
             val output = process.inputStream.bufferedReader().readText()
             return Result(exitCode = process.waitFor(), output = output)
+        }
+
+        private fun environmentWith(path: String): Map<String, String> {
+            return mapOf("HOME" to "$home", "PATH" to path, "RELEASES" to "$releases")
         }
 
         private fun sha256(text: String): String {
@@ -104,6 +116,38 @@ internal class InstallScriptTest {
         assertEquals("bookkme 0.1.0", fixture.installed.readText())
         assertEquals("vault", vault.readText())
         assertEquals("backup", backup.readText())
+    }
+
+    @Test
+    fun `should update itself to the newest version or go back to a given one`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        listOf("0.1.0", "0.2.0").forEach { fixture.release(it) }
+
+        whenn()
+        val installed = listOf(null, "0.1.0").map { version ->
+            val exitCode = fixture.update(version)
+            exitCode to fixture.installed.readText()
+        }
+
+        then()
+        assertEquals(listOf(0 to "bookkme 0.2.0", 0 to "bookkme 0.1.0"), installed)
+    }
+
+    @Test
+    fun `should fail and stay as it is when the update can't be verified`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.release("0.1.0")
+        fixture.release("0.2.0", attested = false)
+        fixture.update("0.1.0")
+
+        whenn()
+        val exitCode = fixture.update()
+
+        then()
+        assertEquals(1, exitCode)
+        assertEquals("bookkme 0.1.0", fixture.installed.readText())
     }
 
     @Test

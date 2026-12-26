@@ -41,6 +41,7 @@ internal class LegalCommandsTest {
                 backups = mockBackupOperations(),
                 serverReleases = mockk(),
                 checkAccess = mockk(),
+                updateCli = mockk(),
                 dev = mockDevOperations(),
                 accounts = mapOf(
                     Environment.PROD to unusedAccountOperations(),

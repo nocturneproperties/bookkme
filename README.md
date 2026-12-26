@@ -121,7 +121,7 @@ The [self-hosting permission](LICENSE-SELF-HOSTING.md) lets you run BookkMe to t
 
    The first start creates the database. Once the log says `Application started`, `https://<your domain>/api/user/legal` answers with status 200.
 
-5. **Build the apps** for your domain from [bookkme-client](https://github.com/nocturneproperties/bookkme-client). An Android app you sign yourself also needs its certificate added to the server, which means building your own image: see [Android app passkeys](docs/configuration.md#android-app-passkeys).
+5. **Build the apps** for your domain from [bookkme-client](https://github.com/nocturneproperties/bookkme-client). An Android app you sign yourself also needs its certificate listed in `.env`: see [Android app passkeys](docs/configuration.md#android-app-passkeys).
 
 6. **Publish your legal texts.** Fill in the templates in `docs/legal/template` for your business, have them reviewed, and publish them as described in [`docs/legal-documents.md`](docs/legal-documents.md). From then on everyone accepts the current versions when they sign up.
 

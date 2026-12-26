@@ -1,6 +1,5 @@
 package com.bookk.auth.domain.impl.passkey
 
-import com.bookk.core.AppLevelConstants
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -26,14 +25,11 @@ import com.yubico.webauthn.data.ByteArray as YubicoByteArray
 
 internal class RelyingPartyFactoryTest {
 
-    private class SutFixture(siteDomainName: String) {
+    private class SutFixture(vararg origins: String) {
         val credentialRepository = mockk<CredentialRepository>()
         val authenticator = TestPasskeyAuthenticator()
         val userHandle = Uuid.random().toByteArray()
-        val sut: RelyingParty = createRelyingParty(
-            credentialRepository,
-            passkeyOrigins(AppLevelConstants.domainName, siteDomainName, extraOrigins = ""),
-        )
+        val sut: RelyingParty = createRelyingParty(credentialRepository, PasskeyOrigins(origins.toSet()))
 
         init {
             every { credentialRepository.getCredentialIdsForUsername(any()) } returns emptySet()
@@ -79,7 +75,7 @@ internal class RelyingPartyFactoryTest {
     @Test
     fun `should verify a passkey sign-in made on the web app's origin`() = runUnitTest {
         given()
-        val fixture = SutFixture(siteDomainName = "bookkme.com")
+        val fixture = SutFixture("https://bookkme.com", "https://app.bookkme.com")
 
         whenn()
         val verified = fixture.signIn(origin = "https://app.bookkme.com")
@@ -91,7 +87,7 @@ internal class RelyingPartyFactoryTest {
     @Test
     fun `should verify a passkey created on the web app's origin`() = runUnitTest {
         given()
-        val fixture = SutFixture(siteDomainName = "bookkme.com")
+        val fixture = SutFixture("https://bookkme.com", "https://app.bookkme.com")
 
         whenn()
         val signUp = runCatching { fixture.signUp(origin = "https://app.bookkme.com") }
@@ -101,9 +97,9 @@ internal class RelyingPartyFactoryTest {
     }
 
     @Test
-    fun `should refuse a sign-in from the web app's origin when no website domain is set`() = runUnitTest {
+    fun `should refuse a sign-in from the web app's origin when it is not listed`() = runUnitTest {
         given()
-        val fixture = SutFixture(siteDomainName = "")
+        val fixture = SutFixture("https://bookkme.com")
 
         whenn()
         val refusal = { fixture.signIn(origin = "https://app.bookkme.com") }

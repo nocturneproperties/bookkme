@@ -11,7 +11,7 @@ import com.bookk.notifications.domain.impl.notification.renderer.LEGAL_DOCUMENT_
 import com.bookk.notifications.domain.impl.notification.renderer.LEGAL_DOCUMENT_PUSH_KEY_PREFIX
 import com.bookk.notifications.domain.impl.notification.renderer.LEGAL_DOCUMENT_URL_DATA_KEY
 import com.bookk.notifications.domain.impl.notification.renderer.LEGAL_DOCUMENT_VERSION_DATA_KEY
-import com.bookk.notifications.domain.impl.notification.renderer.formatLocalized
+import com.bookk.notifications.domain.impl.notification.renderer.formatLocalizedDate
 import com.bookk.notifications.domain.impl.notification.renderer.message
 import com.bookk.notifications.domain.impl.notification.renderer.pushSubject
 import com.bookk.server.user.client.api.event.UserEvent
@@ -26,7 +26,7 @@ internal val UserEvent.LegalDocumentAnnounced.notification: NotificationParamete
         push = { language ->
             PushNotification(
                 title = message(language, "$KEY_PREFIX.push.title", titleIn(language)),
-                body = message(language, "$KEY_PREFIX.push.body", effectiveTimeIn(language)),
+                body = message(language, "$KEY_PREFIX.push.body", effectiveDateIn(language)),
                 subject = subject,
             )
         },
@@ -55,7 +55,7 @@ private val UserEvent.LegalDocumentAnnounced.subject: PushSubject
     )
 
 private fun UserEvent.LegalDocumentAnnounced.descriptionIn(language: Language, key: String): String {
-    return message(language, key, titleIn(language), effectiveTimeIn(language), url, changes.textIn(language))
+    return message(language, key, titleIn(language), effectiveDateIn(language), url, changes.textIn(language))
 }
 
 private fun UserEvent.LegalDocumentAnnounced.titleIn(language: Language): String {
@@ -67,6 +67,6 @@ private fun UserEvent.LegalDocumentAnnounced.titleIn(language: Language): String
     return message(language, "legal_document.$name")
 }
 
-private fun UserEvent.LegalDocumentAnnounced.effectiveTimeIn(language: Language): String {
-    return effectiveAt.formatLocalized(TimeZone.UTC, language)
+private fun UserEvent.LegalDocumentAnnounced.effectiveDateIn(language: Language): String {
+    return effectiveAt.formatLocalizedDate(TimeZone.UTC, language)
 }

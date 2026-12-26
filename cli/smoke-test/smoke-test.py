@@ -45,6 +45,15 @@ FAKE_SSH = """#!/bin/sh
 case "$*" in *slow.example*) echo CONNECTING >&2; exec sleep 30 ;; esac
 printf 'operator=anna\\nlevel=operations\\nrelease=255.0.0\\ndigest=another\\n'
 """
+FAKE_GH = """#!/bin/sh
+case "$1 $2" in
+  "api --paginate") echo bookkme-cli/0.1.0 ;;
+  "release download") cd "$7" && echo "a newer bookkme" > "$9" && { sha256sum "$9" 2>/dev/null || shasum -a 256 "$9"; } > SHA256SUMS ;;
+esac
+"""
+FAKE_UNAME = """#!/bin/sh
+[ "$1" = -s ] && echo Linux || echo x86_64
+"""
 FAKE_GOST = """#!/bin/sh
 [ "$1" = -V ] && { echo 'gost 3.3.3 (fake)'; exit; }
 echo "PROXIES $*"
@@ -52,7 +61,7 @@ exec sleep 30
 """
 FAKE_DOCKER = """#!/bin/sh
 case "$*" in
-  *working_dir*) printf 'c1\\tdatabase\\tUp 3 minutes\\t/work/deployment/dev\\n' ;;
+  *com.bookkme.dev=true*--format*) printf 'c1\\tdatabase\\tUp 3 minutes\\n' ;;
   *" ps "*) echo container ;;
   *" inspect "*) echo APPLICATION_BLIND_INDEX_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8= ;;
   *bookkme_cli*) cat > /dev/null; printf 'account\\tstate\\thold\\tbusinesses\\n0f8fad5bd9cb469fa16570867728950e\\tactive\\t0\\t0\\n' ;;
@@ -100,7 +109,7 @@ def main():
     home = Path(tempfile.mkdtemp())
     programs = home / "programs"
     programs.mkdir()
-    fakes = {"ansible-playbook": FAKE_ANSIBLE_PLAYBOOK, "ansible-galaxy": FAKE_ANSIBLE_GALAXY, "curl": FAKE_CURL, "docker": FAKE_DOCKER, "gost": FAKE_GOST, "ssh": FAKE_SSH}
+    fakes = {"ansible-playbook": FAKE_ANSIBLE_PLAYBOOK, "ansible-galaxy": FAKE_ANSIBLE_GALAXY, "curl": FAKE_CURL, "docker": FAKE_DOCKER, "gh": FAKE_GH, "gost": FAKE_GOST, "ssh": FAKE_SSH, "uname": FAKE_UNAME}
     for name, script in fakes.items():
         (programs / name).write_text(script)
         (programs / name).chmod(0o755)
@@ -150,7 +159,13 @@ def main():
     checks["a moment it can't read is refused"] = moment.returncode == 1 and "YYYY-MM-DD" in moment.stderr
 
     access = run("prod", "access", "check", "--server", "203.0.113.11")
-    checks["a server set up by a newer bookkme is refused"] = access.returncode == 1 and "bash -s -- 255.0.0" in access.stderr
+    checks["a server set up by a newer bookkme is refused"] = access.returncode == 1 and "bookkme update 255.0.0" in access.stderr
+
+    update = run("update")
+    installed = home / ".local/bin/bookkme"
+    checks["it updates itself with the embedded install script"] = (
+        update.returncode == 0 and "Installed bookkme 0.1.0" in update.stdout and installed.read_text() == "a newer bookkme\n"
+    )
 
     menu = Terminal(binary, environment, "prod")
     menu.wait_for("PRODUCTION")

@@ -13,6 +13,7 @@ import com.bookk.cli.backup.RehearseCheckout
 import com.bookk.cli.backup.RehearseVersion
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.release.ServerReleases
+import com.bookk.cli.release.UpdateCli
 import com.bookk.cli.system.FakeConsole
 import com.bookk.cli.vault.CreateVault
 import com.bookk.cli.vault.EditVault
@@ -47,6 +48,7 @@ internal class BookkmeCliTest {
         val rehearseCheckout = mockk<RehearseCheckout>()
         val serverReleases = mockk<ServerReleases>()
         val checkAccess = mockk<CheckAccess>()
+        val updateCli = mockk<UpdateCli>()
         val sut = BookkmeCli(
             build = CliBuild(version = "1.2.3", isRelease = isRelease),
             console = console,
@@ -56,6 +58,7 @@ internal class BookkmeCliTest {
                 backups = mockBackupOperations(drillBackups, rehearseVersion, rehearseCheckout),
                 serverReleases = serverReleases,
                 checkAccess = checkAccess,
+                updateCli = updateCli,
                 dev = mockDevOperations(),
                 accounts = Environment.entries.associateWith { environment ->
                     AccountOperations(environment, Accounts(FakeOperationsServer()), console)
@@ -98,6 +101,51 @@ internal class BookkmeCliTest {
 
         then()
         assertEquals("bookkme 1.2.3 (from a checkout, check mode only)", fixture.console.output)
+    }
+
+    @Test
+    fun `should update itself without an environment, to the newest or the given version`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.updateCli(any()) } returns 0
+
+        whenn()
+        val newest = fixture.sut.run(listOf("update"))
+        val given = fixture.sut.run(listOf("update", "0.1.0"))
+
+        then()
+        assertEquals(listOf(0, 0), listOf(newest, given))
+        verify(exactly = 1) { fixture.updateCli(null) }
+        verify(exactly = 1) { fixture.updateCli("0.1.0") }
+        fixture.verifyNothingRan()
+    }
+
+    @Test
+    fun `should fail when the update fails`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.updateCli(any()) } returns 1
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("update"))
+
+        then()
+        assertEquals(1, exitCode)
+    }
+
+    @Test
+    fun `should not update when the command is wrong or only asks for help`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val tooMany = fixture.sut.run(listOf("update", "0.1.0", "0.2.0"))
+        val help = fixture.sut.run(listOf("update", "--help"))
+
+        then()
+        assertEquals(listOf(1, 0), listOf(tooMany, help))
+        assertTrue("bookkme update" in fixture.console.output)
+        verify(exactly = 0) { fixture.updateCli(any()) }
     }
 
     @Test

@@ -24,6 +24,9 @@ Changes since `monolith/0.24.0`. Lets a business suspend a client from booking o
 - NocoDB can no longer change anything: the database user `nocodb_writer` is dropped, and `bookkme recovery open` and `bookkme legal publish` replace the edits; the cap on running demos and a person's business limit now take SQL as root (`docs/configuration.md`).
 - Feature flags in `appointments.feature_flag` turn a feature on or off for everyone without a restart, with `bookkme flag set` or, on a self-hosted copy, with SQL (`docs/configuration.md`).
 - Prod passes the personal data keys, the email code secret and the mail and Telegram tokens as Docker secrets instead of environment variables; the variables still work for self-hosting, and `docs/configuration.md` lists the files.
+- Passkeys work in the Android app installed from Google Play: `bookkme.com` lists the certificate Play signs it with, next to BookkMe's own, and the server accepts it.
+- **`APPLICATION_PASSKEY_ORIGINS` is required** and lists every web address and Android certificate that may use passkeys; the server doesn't start without it, and it replaces `APPLICATION_SITE_DOMAIN_NAME` and `APPLICATION_PASSKEY_EXTRA_ORIGINS`.
+- Prod no longer accepts passkeys from the dev and stage Android apps.
 - `deployment/prod/microservice` matches the monolith again: current secrets, the right schemas and grants, TLS and MariaDB 11.8.3.
 - **Dev only:** `rollout.sh` and `rollout-monolith.sh` stop at the first step that fails, leave the selected Docker context as it is and clean up only BookkMe's containers and images; `bookkme dev rollout` runs them.
 
@@ -34,6 +37,8 @@ Changes since `monolith/0.24.0`. Lets a business suspend a client from booking o
 - Prod: deploy before `make infra tags=ssh`, since the account commands read the index key from the new app. Once 0.25.0 runs well, run `docker container prune` on the worker: the stopped 0.24.0 container still has the keys on the disk.
 - Prod: the secret `monolith-mariadb-users-init-v9` restarts the database once on this deploy (a few seconds without database). Afterwards, delete the `user` and `authorization` sources that log in as `nocodb_writer` in NocoDB, then run `make vault-update`, which removes that user's password.
 - To go back to 0.24.0, deploy it from the tag `monolith/0.24.0`; this version's deployment files refuse it. If the vault no longer has `vault_monolith_db_nocodb_writer_password`, run `make vault-update` from that tag first.
+- Self-hosting: take the new `deployment/selfhost/compose.yml`, which sets `APPLICATION_PASSKEY_ORIGINS` to your domain; if you use a website on another domain or your own Android app, list everything in `.env` (`docs/configuration.md`). Without that file, set the variable yourself.
+- Prod: run `make infra tags=nginx` and deploy 0.25.0 before publishing the Android app in Google Play, or passkeys fail in the Play version.
 - Release an app version that suspends clients and explains `BUSINESS_CLIENT_SUSPENDED` (bookkme-client#312); older apps show a plain error.
 - Release an app version that opens the link of the push `account.legal_document_announced` before announcing a version.
 - Publish a new version of the BookkMe privacy policy and DPA, which now say that a business can stop taking online bookings from a client, and of the privacy policy and terms, where a deletion requested by email now takes effect 7 days after it is confirmed.

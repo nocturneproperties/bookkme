@@ -10,6 +10,7 @@ The first release of the operator command-line tool.
 - `bookkme prod backup fetch` copies the encrypted backups to `~/.bookkme/backups`, and `backup drill` test-restores them on your machine; delete the old copies in `deployment/ansible/backups`.
 - `bookkme prod backup rehearse <version>` runs the migrations of a published server version on the fetched backups, and `--checkout <folder>` those of a checkout.
 - `bookkme prod` opens a menu with the same commands.
+- `bookkme update` installs the newest `bookkme` with the same checks as the install script, and `bookkme update <version>` a given one, for example to go back.
 - `bookkme prod vault create` generates the vault of a new installation in `~/.bookkme/vault.yml`, and `--from <file>` takes over an existing one; run it before any other command.
 - `bookkme prod vault edit` opens the vault in your editor, or in the one you name, such as `vault edit nano`.
 - `bookkme prod vault update` adds what a release needs without replacing a set value, after listing what changes, and `vault view` shows the vault.
