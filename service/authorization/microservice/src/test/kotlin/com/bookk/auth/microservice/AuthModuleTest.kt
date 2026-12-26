@@ -372,6 +372,7 @@ internal class AuthModuleTest {
             "APPLICATION_HOSTINGER_MAILBOX_ID" to "AC1a2b3c4d5e6f7g",
             "APPLICATION_EMAIL_SENDER_NAME" to "BookkMe",
             "APPLICATION_EMAIL_CODE_SECRET" to "a-secret-that-is-at-least-32-bytes-long",
+            "APPLICATION_PASSKEY_ORIGINS" to "https://bookkme.com",
         ) + KEY_ENVIRONMENT
     }
 }

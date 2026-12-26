@@ -33,6 +33,7 @@ internal class SyncUserProfileImpl(
         val merges = clientDataSource.findClientMergesForUser(userId, email, updatedAt)
         val mergedClientIds = merges.map { it.fromClientId }
         clientDataSource.deleteClients(mergedClientIds)
+        clientDataSource.suspendClients(suspensionsOfKeptClients(merges))
         val changes = clientDataSource.updateIntegratedClients(
             userId,
             name,
@@ -46,6 +47,12 @@ internal class SyncUserProfileImpl(
         val keptClientIds = announceLinks(userId, merges, changes)
         announceUpdates(changes.filterNot { it.client.id in keptClientIds })
         subjectKeys.shredAll(mergedClientIds)
+    }
+
+    private fun suspensionsOfKeptClients(merges: List<ClientMerge>): Map<Uuid, Instant> {
+        return buildMap {
+            merges.forEach { merge -> merge.fromClientSuspendedAt?.let { put(merge.toClientId, it) } }
+        }
     }
 
     private suspend fun announceLinks(
@@ -62,7 +69,7 @@ internal class SyncUserProfileImpl(
     private fun linkOf(
         userId: Uuid,
         merged: List<ClientMerge>,
-        detailsByClientId: Map<Uuid, ClientDetails?>,
+        detailsByClientId: Map<Uuid, ClientDetails>,
     ): BusinessEvent.ClientLinked {
         val kept = merged.first()
         return BusinessEvent.ClientLinked(
@@ -75,11 +82,10 @@ internal class SyncUserProfileImpl(
     }
 
     private suspend fun announceUpdates(changes: List<ClientDetailsChange>) {
-        changes.mapNotNull { it.toClientUpdated() }.forEach { eventProducer.send(it) }
+        changes.forEach { eventProducer.send(it.toClientUpdated()) }
     }
 
-    private fun ClientDetailsChange.toClientUpdated(): BusinessEvent.ClientUpdated? {
-        val details = ClientDetails.of(client) ?: return null
-        return BusinessEvent.ClientUpdated(businessId, client.id, client.userId, details)
+    private fun ClientDetailsChange.toClientUpdated(): BusinessEvent.ClientUpdated {
+        return BusinessEvent.ClientUpdated(businessId, client.id, client.userId, ClientDetails.of(client))
     }
 }

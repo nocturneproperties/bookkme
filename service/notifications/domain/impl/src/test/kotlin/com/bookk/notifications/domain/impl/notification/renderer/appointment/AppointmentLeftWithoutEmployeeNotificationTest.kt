@@ -34,14 +34,14 @@ internal class AppointmentLeftWithoutEmployeeNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("employee:0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44", subject?.key)
+        assertEquals("employee:0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44", subject.key)
         assertEquals(
             mapOf(
                 "type" to "appointment.left_without_employee",
                 "businessId" to "5f1d2a3b-8c4e-4f6a-9b7d-1e2f3a4b5c6d",
                 "employeeId" to "0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44",
             ),
-            subject?.data,
+            subject.data,
         )
     }
 

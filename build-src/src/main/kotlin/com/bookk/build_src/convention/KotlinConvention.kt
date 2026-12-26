@@ -9,6 +9,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 private val stdlibOptInMarkers = listOf(
     "kotlin.uuid.ExperimentalUuidApi",
     "kotlin.time.ExperimentalTime",
+    "kotlin.io.path.ExperimentalPathApi",
 )
 
 private val libraryOptInMarkers = mapOf(

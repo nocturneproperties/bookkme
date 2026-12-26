@@ -41,6 +41,7 @@ body:
         - [ ] `docs/database/` and `docs/operations/` diagrams updated
         - [ ] Embedded module registered in the monolith (new service only)
         - [ ] `README.md` updated
+        - [ ] Legal texts checked, and drafted if affected (`docs/legal/updating.md`)
         - [ ] Version bumped and `RELEASE_NOTES.md` entry written
     validations:
       required: true

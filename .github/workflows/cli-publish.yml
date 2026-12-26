@@ -1,0 +1,76 @@
+name: Publish CLI
+permissions:
+  contents: read
+
+on:
+  push:
+    tags:
+      - 'bookkme-cli/*'
+
+jobs:
+  check:
+    name: Check the tag
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check the tag matches the CLI version and has release notes
+        run: |
+          tag_version="${GITHUB_REF_NAME#bookkme-cli/}"
+          cli_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' cli/build.gradle.kts)
+          if [ "$tag_version" != "$cli_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version = \"$cli_version\" in cli/build.gradle.kts"
+            exit 1
+          fi
+          if ! grep -qxF "## $cli_version" cli/RELEASE_NOTES.md; then
+            echo "::error::cli/RELEASE_NOTES.md has no entry for $cli_version"
+            exit 1
+          fi
+
+  build:
+    name: Build
+    needs: check
+    uses: ./.github/workflows/cli-build.yml
+    with:
+      platforms: '["linux-x64", "macos-arm64"]'
+      try-binary: true
+      release: true
+
+  release:
+    name: Release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the binaries
+        uses: actions/download-artifact@v8
+        with:
+          pattern: bookkme-*
+          path: release
+          merge-multiple: true
+
+      - name: Attest that this workflow built them
+        uses: actions/attest@v4
+        with:
+          subject-path: release/bookkme-*
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#bookkme-cli/}"
+          awk -v heading="## $version" '$0 == heading { found = 1; next } /^## / { found = 0 } found' \
+            cli/RELEASE_NOTES.md > notes.md
+          (cd release && sha256sum bookkme-* > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --title "bookkme $version" --notes-file notes.md --latest=false --verify-tag

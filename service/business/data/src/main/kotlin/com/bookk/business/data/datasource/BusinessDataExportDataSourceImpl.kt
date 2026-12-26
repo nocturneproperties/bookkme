@@ -33,6 +33,7 @@ internal class BusinessDataExportDataSourceImpl(
                     hasAccount = entity.userId != null,
                     lastActivityAt = entity.lastActivityAt,
                     telegramUsername = contact.telegramUsername,
+                    suspendedAt = entity.suspendedAt,
                 )
             }
             .sortedWith(BY_LAST_NAME_THEN_NAME)

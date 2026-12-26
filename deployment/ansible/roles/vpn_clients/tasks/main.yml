@@ -1,7 +1,7 @@
 - name: Require the VPN panel password
   ansible.builtin.assert:
     that: vault_vpn_password | default('CHANGE_ME') not in ['', 'CHANGE_ME']
-    fail_msg: "Set vault_vpn_password with 'make vault-edit': the plain panel password that VPN_PASSWORD_HASH was made from"
+    fail_msg: "Set vault_vpn_password in the vault: the plain panel password that VPN_PASSWORD_HASH was made from"
     quiet: true
 
 - name: Require every swarm node to have a VPN client and address

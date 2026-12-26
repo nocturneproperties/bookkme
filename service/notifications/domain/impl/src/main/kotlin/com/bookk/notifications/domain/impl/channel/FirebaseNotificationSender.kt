@@ -69,7 +69,7 @@ internal class FirebaseNotificationSender(
     }
 
     private fun message(token: String, content: PushNotification): Message {
-        val builder = Message.builder()
+        return Message.builder()
             .setFid(token)
             .setNotification(
                 Notification.builder()
@@ -77,8 +77,8 @@ internal class FirebaseNotificationSender(
                     .setBody(content.body)
                     .build(),
             )
-        content.subject?.let { builder.identifiedBy(it) }
-        return builder.build()
+            .identifiedBy(content.subject)
+            .build()
     }
 
     private fun dataMessage(token: String, push: DataPush): Message {
@@ -96,18 +96,14 @@ internal class FirebaseNotificationSender(
             .build()
     }
 
-    private fun Message.Builder.identifiedBy(subject: PushSubject) {
-        putAllData(subject.data)
-        setAndroidConfig(
-            AndroidConfig.builder()
-                .setNotification(AndroidNotification.builder().setTag(subject.key).build())
-                .build(),
-        )
-        setApnsConfig(
-            ApnsConfig.builder()
-                .putHeader(APNS_COLLAPSE_ID_HEADER, subject.key)
-                .setAps(Aps.builder().build())
-                .build(),
-        )
+    private fun Message.Builder.identifiedBy(subject: PushSubject): Message.Builder {
+        val android = AndroidConfig.builder()
+            .setNotification(AndroidNotification.builder().setTag(subject.key).build())
+            .build()
+        val apns = ApnsConfig.builder()
+            .putHeader(APNS_COLLAPSE_ID_HEADER, subject.key)
+            .setAps(Aps.builder().build())
+            .build()
+        return putAllData(subject.data).setAndroidConfig(android).setApnsConfig(apns)
     }
 }

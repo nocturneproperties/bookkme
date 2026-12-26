@@ -710,6 +710,40 @@ internal class CreateAppointmentRequestTest {
     }
 
     @Test
+    fun `should return unprocessable entity when the business suspended the client`() = routeTest {
+        given()
+        val useCase: CreateAppointmentRequest = mockk()
+        val userId = Uuid.random()
+        val draft = AppointmentRequestDraft.stub()
+        coEvery { useCase.invoke(userId, any(), false) } returns
+            Result.failure(GetAppointmentBookingContext.Error.ClientSuspended())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { requests() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.post(Api.Appointment.Request()) {
+            setBody(draft)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(BusinessErrorCodes.BUSINESS_CLIENT_SUSPENDED, response.body<SimpleServerError>().errorCode)
+    }
+
+    @Test
     fun `should return unauthorized when creating appointment request without authentication`() = routeTest {
         given()
         val useCase: CreateAppointmentRequest = mockk()

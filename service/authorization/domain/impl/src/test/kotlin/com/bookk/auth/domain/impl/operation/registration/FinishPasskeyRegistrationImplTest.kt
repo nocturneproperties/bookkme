@@ -3,6 +3,7 @@ package com.bookk.auth.domain.impl.operation.registration
 import com.bookk.auth.domain.api.identification.entity.AddPasskeyRequest
 import com.bookk.auth.domain.api.registration.operation.FinishPasskeyRegistration
 import com.bookk.auth.domain.datasource.PassKeyDataSource
+import com.bookk.auth.domain.impl.passkey.PasskeyOrigins
 import com.bookk.auth.domain.impl.passkey.TestPasskeyAuthenticator
 import com.bookk.auth.domain.impl.passkey.createRelyingParty
 import com.bookk.auth.domain.repository.CacheableCredentialRepository
@@ -35,7 +36,8 @@ internal class FinishPasskeyRegistrationImplTest {
         val passKeyDataSource = mockk<PassKeyDataSource>()
         val credentialRepository = mockk<CacheableCredentialRepository>()
         val transactionManager = mockk<TransactionManager>()
-        val sut = FinishPasskeyRegistrationImpl(passKeyDataSource, credentialRepository, transactionManager)
+        val origins = PasskeyOrigins(setOf(TestPasskeyAuthenticator.ORIGIN))
+        val sut = FinishPasskeyRegistrationImpl(passKeyDataSource, credentialRepository, transactionManager, origins)
 
         val authenticator = TestPasskeyAuthenticator()
         val userHandle = Uuid.random()
@@ -44,7 +46,7 @@ internal class FinishPasskeyRegistrationImplTest {
 
         init {
             every { credentialRepository.getCredentialIdsForUsername(any()) } returns emptySet()
-            creationOptions = createRelyingParty(credentialRepository).startRegistration(
+            creationOptions = createRelyingParty(credentialRepository, origins).startRegistration(
                 StartRegistrationOptions.builder()
                     .user(
                         UserIdentity.builder()

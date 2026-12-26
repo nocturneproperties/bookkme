@@ -1,5 +1,6 @@
 package library.encryption.impl.di
 
+import com.bookk.core.readSecret
 import library.encryption.BlindIndex
 import library.encryption.KeyWrapper
 import library.encryption.MissingKeys
@@ -41,8 +42,8 @@ fun ScopeDSL.blindIndex(environment: (String) -> String? = System::getenv) {
 }
 
 private fun <T> ((String) -> String?).parse(variable: String, parse: (String) -> T): T {
-    val value = this(variable)
-        ?: throw IllegalStateException("$variable is not set, so personal data can't be encrypted")
+    val value = readSecret(variable, this)
+        ?: throw IllegalStateException("$variable and its secret file are missing, so personal data can't be encrypted")
     return runCatching { parse(value) }.getOrElse { cause ->
         throw IllegalStateException("$variable is not a valid key", cause)
     }

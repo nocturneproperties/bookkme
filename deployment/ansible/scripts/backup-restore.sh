@@ -6,9 +6,11 @@ readonly image=mariadb:11.8.3-ubi9
 readonly flyway_image=flyway/flyway:13.1.0-alpine
 readonly schemas=(user authorization business appointments notifications)
 readonly keyed_schemas=(user business appointments notifications)
+readonly record_schema=operations
 readonly ssh_command=${BACKUP_RESTORE_SSH:-ssh}
-repo_root=$(cd "$(dirname "$0")/../../.." && pwd)
-readonly repo_root
+record_sql=$(cd "$(dirname "$0")/../roles/ssh_access/files" && pwd)/operations.sql
+readonly record_sql
+migrations_root=$(cd "$(dirname "$0")/../../.." && pwd)
 
 usage() {
   cat >&2 <<'EOF'
@@ -34,9 +36,10 @@ Usage:
       Restores the latest point into a throwaway MariaDB container and writes the SQL that
       asks the app to delete again every recorded deletion a restored database lacks, and
       that adds every shredded key to the restored shred ledgers.
-  backup-restore.sh rehearse <backup-dir> [--until 'YYYY-MM-DD HH:MM:SS']
-      Restores the same into a throwaway MariaDB container, runs this checkout's Flyway migrations
-      on every schema, and prints the tables whose row count they changed.
+  backup-restore.sh rehearse <backup-dir> [--until 'YYYY-MM-DD HH:MM:SS'] [--migrations-from <checkout>]
+      Restores the same into a throwaway MariaDB container, runs the Flyway migrations of this
+      checkout, or of the one given, on every schema, and prints the tables whose row count they
+      changed.
 EOF
   exit 2
 }
@@ -56,6 +59,7 @@ until_time=
 with_erasures=yes
 keys_from=
 without_keys=
+migrations_from=
 while [[ $# -gt 0 ]]; do
   case $1 in
     --keys-from)
@@ -72,6 +76,11 @@ while [[ $# -gt 0 ]]; do
       until_time=$2
       shift 2
       ;;
+    --migrations-from)
+      [[ $# -ge 2 && -n $2 ]] || usage
+      migrations_from=$2
+      shift 2
+      ;;
     --without-erasures)
       with_erasures=
       shift
@@ -81,20 +90,22 @@ while [[ $# -gt 0 ]]; do
 done
 [[ $command == sql || $command == drill || $command == rehearse || $command == erasures ]] || usage
 [[ $command != erasures || -z $until_time ]] || usage
+[[ $command == rehearse || -z $migrations_from ]] || usage
+readonly migrations_root=${migrations_from:-$migrations_root}
 if [[ $command == sql || $command == drill ]]; then
   [[ -n $keys_from && -z $without_keys || -z $keys_from && -n $without_keys ]] || usage
 else
   [[ -z $keys_from && -z $without_keys ]] || usage
 fi
-[[ -d $backup_dir/dump && -d $backup_dir/binlog ]] || fail "$backup_dir has no dump/ and binlog/, fetch the backups first (make fetch-backups)"
+[[ -d $backup_dir/dump && -d $backup_dir/binlog ]] || fail "$backup_dir has no dump/ and binlog/, fetch the backups first"
 command -v gpg > /dev/null || fail "gpg is missing: brew install gnupg pinentry-mac"
 command -v docker > /dev/null || fail "docker is missing"
 
-migration_dir() { printf '%s/service/%s/data/src/main/resources/db/migration/%s\n' "$repo_root" "$1" "$1"; }
+migration_dir() { printf '%s/service/%s/data/src/main/resources/db/migration/%s\n' "$migrations_root" "$1" "$1"; }
 
 if [[ $command == rehearse ]]; then
   for schema in "${schemas[@]}"; do
-    [[ -d $(migration_dir "$schema") ]] || fail "$(migration_dir "$schema") is missing, rehearse runs from a full checkout of the version to deploy"
+    [[ -d $(migration_dir "$schema") ]] || fail "$(migration_dir "$schema") is missing, rehearse needs a full checkout of the version to deploy"
   done
 fi
 
@@ -175,11 +186,26 @@ for binlog in $binlogs; do
 done
 [[ $binlog_count -eq 0 ]] || log "Restoring from $dump, then $binlog_count binlog(s) from $start_file at $start_position${until_time:+ up to $until_time UTC}"
 
+set_records_aside_sql() {
+  sed '/^SET SESSION sql_log_bin/,$d' "$record_sql"
+  printf 'CREATE TABLE IF NOT EXISTS %s.operation_record_aside LIKE %s.operation_record;\n' "$record_schema" "$record_schema"
+  printf 'INSERT IGNORE INTO %s.operation_record_aside SELECT * FROM %s.operation_record;\n' "$record_schema" "$record_schema"
+  printf 'COMMIT;\nTRUNCATE TABLE %s.operation_record;\n' "$record_schema"
+}
+
+put_records_back_sql() {
+  printf 'DELIMITER ;\nSET autocommit = 1;\n'
+  printf 'INSERT IGNORE INTO %s.operation_record SELECT * FROM %s.operation_record_aside;\n' "$record_schema" "$record_schema"
+  printf 'DROP TABLE %s.operation_record_aside;\n' "$record_schema"
+}
+
 emit_sql() {
   printf 'CREATE DATABASE IF NOT EXISTS `%s_short_retention`;\n' "${keyed_schemas[@]}"
+  set_records_aside_sql
   [[ -z $key_dump ]] || "$ssh_command" "$keys_host" "cat -- '$keys_dir/$key_dump'" | gpg --quiet --decrypt | docker exec -i "$helper" zstd -q -d -c
   gpg --quiet --decrypt "$backup_dir/dump/$dump" | docker exec -i "$helper" zstd -q -d -c
   [[ $binlog_count -eq 0 ]] || docker exec "$helper" sh -c 'mariadb-binlog --start-position="$1" ${2:+--stop-datetime="$2"} /work/*' sh "$start_position" "$until_time"
+  put_records_back_sql
 }
 
 tombstone_sql() {
@@ -215,7 +241,7 @@ emit_sql | docker exec -i "$target" mariadb --binary-mode -uroot -pdrill
 
 table_counts() {
   local schema_list count_query
-  schema_list=$(printf "'%s'," "${schemas[@]}")
+  schema_list=$(printf "'%s'," "${schemas[@]}" "$record_schema")
   count_query=$(docker exec "$target" mariadb -uroot -pdrill --batch --skip-column-names -e "
     SET SESSION group_concat_max_len = 1048576;
     SELECT GROUP_CONCAT(CONCAT('SELECT ''', table_schema, '.', table_name, ''', COUNT(*) FROM \`', table_schema, '\`.\`', table_name, '\`') ORDER BY table_schema, table_name SEPARATOR ' UNION ALL ')

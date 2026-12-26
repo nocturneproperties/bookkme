@@ -1,0 +1,103 @@
+- name: Install sudo
+  ansible.builtin.apt:
+    name: sudo
+    state: present
+
+- name: Install the only ways from the operations login to the database and to the key that finds an account
+  ansible.builtin.copy:
+    src: "{{ item }}.sh"
+    dest: "/usr/local/sbin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [bookkme-database, bookkme-index-key]
+
+- name: Let the operations login start them as root, without arguments, and nothing else
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/bookkme-operations
+    content: |
+      operations ALL=(root) NOPASSWD: /usr/local/sbin/bookkme-database "", /usr/local/sbin/bookkme-index-key ""
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Find the running database container
+  ansible.builtin.command: >-
+    docker ps --quiet --filter status=running
+    --filter label=com.docker.swarm.service.name=monolith_database
+  register: ssh_access_database
+  changed_when: false
+  check_mode: false
+  failed_when: ssh_access_database.rc != 0 or ssh_access_database.stdout_lines | length > 1
+
+- name: Look for the app's tables that the account commands use
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - --interactive
+      - "{{ ssh_access_database.stdout }}"
+      - sh
+      - -c
+      - mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --batch --skip-column-names
+    stdin: >-
+      SELECT CONCAT(table_schema, '.', table_name, '.', column_name) FROM information_schema.columns
+      WHERE (table_schema, table_name, column_name) IN (
+      ('user', 'profile', 'email_index'),
+      ('user', 'legal_document_version', 'announced_at'),
+      ('user', 'legal_document_notice', 'user_id'),
+      ('appointments', 'feature_flag', 'enabled'),
+      ('appointments', 'exhausted_event', 'replay_requested'),
+      ('authorization', 'exhausted_event', 'replay_requested'),
+      ('business', 'exhausted_event', 'replay_requested'),
+      ('notifications', 'exhausted_event', 'replay_requested'),
+      ('user', 'exhausted_event', 'replay_requested'),
+      ('authorization', 'authentication', 'recovery_notice'),
+      ('authorization', 'authentication', 'deletion_request'),
+      ('authorization', 'account_deletion', 'deletes_at'),
+      ('authorization', 'erased_account', 'reapply_requested'),
+      ('authorization', 'telegram_identity', 'auth_id'),
+      ('business', 'business', 'user_id'),
+      ('notifications', 'notification_settings', 'user_id'),
+      ('notifications', 'notification_channels', 'enabled'),
+      ('notifications', 'device', 'notification_token'),
+      ('notifications', 'notification_email_targets', 'user_id'),
+      ('notifications', 'notification_telegram_targets', 'user_id'));
+  register: ssh_access_tables
+  until: ssh_access_tables.rc == 0
+  retries: 12
+  delay: 5
+  changed_when: false
+  check_mode: false
+  when: ssh_access_database.stdout_lines | length == 1
+
+- name: Say when the database can't be set up yet
+  ansible.builtin.debug:
+    msg: >-
+      The app hasn't created every table and column the account commands use in a database on {{ inventory_hostname }}
+      yet, so they don't work. Deploy the current server version, then apply the ssh part again.
+  when: not ssh_access_database_ready
+
+- name: Create the record of operations, its procedures and the users that run them
+  ansible.builtin.command:
+    argv:
+      - docker
+      - exec
+      - --interactive
+      - "{{ ssh_access_database.stdout }}"
+      - sh
+      - -c
+      - mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"
+    stdin: "{{ lookup('ansible.builtin.file', 'operations.sql', rstrip=false) }}"
+  changed_when: false
+  when: ssh_access_database_ready
+
+- name: Record which procedures the database has
+  ansible.builtin.copy:
+    dest: /etc/bookk/procedures
+    content: "{{ lookup('ansible.builtin.file', 'operations.sql', rstrip=false) | hash('sha256') }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+  when: ssh_access_database_ready

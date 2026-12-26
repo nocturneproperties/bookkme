@@ -25,9 +25,9 @@ groups:
     rules:
       - alert: SSHLogin
         expr: |
-          sum by (node, user, address) (count_over_time({source="journal", unit="ssh.service"} |~ `^Accepted ` | regexp `^Accepted \S+ for (?P<user>\S+) from (?P<address>\S+)` [5m])) > 0
+          sum by (node, user, address) (count_over_time({source="journal", unit="ssh.service"} |~ `^Accepted ` | regexp `^Accepted \S+ for (?P<user>\S+) from (?P<address>\S+)` | user != "operations" [5m])) > 0
         labels:
           severity: warning
         annotations:
           summary: "SSH login as {{ $labels.user }} on {{ $labels.node }} from {{ $labels.address }}"
-          description: "Every SSH login sends this, Ansible runs and the swarm-manager Docker context included. If no one ran one from that address, treat it as a breach: remove unknown keys from authorized_keys, rotate the deploy key and follow the breach procedure."
+          description: "Every SSH login as root sends this, Ansible runs and the swarm-manager Docker context included. The restricted operations login doesn't. If no one ran one from that address, treat it as a breach: remove the key from vault_operators in the vault, apply the ssh part, which also ends its open connections, and follow the breach procedure."

@@ -58,6 +58,7 @@ the account deletion was scheduled.
 | Account access restored | The account holder | `account_recovery` | `account.access_restored` | none |
 | Dormancy warning | The account holder | `account_dormancy` | `account.dormancy_warning` | none |
 | Final dormancy warning | The account holder | `account_dormancy` | `account.dormancy_final_warning` | none |
+| A legal document gets a new version | The account holder | `legal_document:<document>` | `account.legal_document_announced` | `document`, `version`, `url` |
 
 Ids are in their standard 36-character form, the same ids the routes return:
 `appointmentId` for `GET /api/appointments/{id}`, `appointmentRequestId` for
@@ -66,15 +67,11 @@ the request routes, `businessId` and `employeeId` for
 push, `businessId` is the business it belongs to, so a user working for several
 businesses opens it in the right one; `date` on a day summary is the
 business-local day it lists (`YYYY-MM-DD`), so the app opens that day of the
-employee's schedule in that business. The thing a push points to
+employee's schedule in that business. `document` is `PRIVACY_POLICY`,
+`TERMS_OF_SERVICE` or `DATA_PROCESSING_AGREEMENT`, and `url` the page of that
+`version`, which the app opens on tap. The thing a push points to
 may be gone by the time the user taps it (an appointment of a client the
 business removed, an employee removed again), so the app handles a 404 there.
-
-An event published by an older server has no id for its push, which then goes
-out without a subject: the new-request push from a server older than 0.21.0,
-and the approved, declined, cancelled and employee-joined pushes from a server
-older than 0.22.0. A new-request push from a 0.21.0 server has its
-`appointmentRequestId` but no `businessId`.
 
 A `type` is the push's message key in the server's translation files, the same
 name its title and body come from, so renaming a message key changes the

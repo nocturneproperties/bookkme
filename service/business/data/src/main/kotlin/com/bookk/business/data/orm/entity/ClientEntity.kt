@@ -28,6 +28,7 @@ internal class ClientEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var sourceUpdatedAt by ClientTable.sourceUpdatedAt
     var lastActivityAt by ClientTable.lastActivityAt
     var detailsUpdatedAt by ClientTable.detailsUpdatedAt
+    var suspendedAt by ClientTable.suspendedAt
 
     fun storedContact(): StoredContact {
         val encrypted = EncryptedContact(
@@ -53,6 +54,7 @@ internal class ClientEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 createdAt = createdAt,
                 telegramUsername = contact.telegramUsername,
                 detailsUpdatedAt = detailsUpdatedAt,
+                suspendedAt = suspendedAt,
             )
 
             else -> Client.Integrated(
@@ -66,6 +68,7 @@ internal class ClientEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 createdAt = createdAt,
                 telegramUsername = contact.telegramUsername,
                 detailsUpdatedAt = detailsUpdatedAt,
+                suspendedAt = suspendedAt,
             )
         }
     }

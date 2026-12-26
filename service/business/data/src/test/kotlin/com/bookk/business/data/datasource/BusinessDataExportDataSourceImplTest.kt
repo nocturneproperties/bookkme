@@ -87,6 +87,8 @@ internal class BusinessDataExportDataSourceImplTest {
                 Client.Detached.stub(phone = "+380500000000", email = "other@example.com"),
             )
         }
+        val suspendedAt = Instant.fromEpochMilliseconds(1_600_000_000_000)
+        suspendTransaction { fixture.clientSut.suspendClients(mapOf(integrated.id to suspendedAt)) }
         val lastActivityAt = Instant.fromEpochMilliseconds(1_700_000_000_000)
         suspendTransaction {
             ClientTable.update({ ClientTable.businessId eq businessId }) {
@@ -111,6 +113,7 @@ internal class BusinessDataExportDataSourceImplTest {
                     hasAccount = false,
                     lastActivityAt = lastActivityAt,
                     telegramUsername = null,
+                    suspendedAt = null,
                 ),
                 BusinessClientExport(
                     integrated.id,
@@ -122,6 +125,7 @@ internal class BusinessDataExportDataSourceImplTest {
                     hasAccount = true,
                     lastActivityAt = lastActivityAt,
                     telegramUsername = "olena_k",
+                    suspendedAt = suspendedAt,
                 ),
             ),
             clients.toSet(),

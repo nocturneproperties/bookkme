@@ -12,7 +12,6 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -59,6 +58,8 @@ internal class AppointmentEventTest {
             businessName = event.businessName,
             idempotencyKey = "key",
             topic = AppointmentEvent.CancelledForDeletedClient.TOPIC,
+            appointmentId = event.appointmentId,
+            businessId = event.businessId,
         )
 
         whenn()
@@ -68,32 +69,7 @@ internal class AppointmentEventTest {
         )
 
         then()
-        assertEquals(event.copy(idempotencyKey = "key", appointmentId = null, businessId = null), decoded)
-    }
-
-    @Test
-    fun `should decode a cancelled for deleted client event written with the removed cause`() = runUnitTest {
-        given()
-        val event = cancelledForDeletedClient()
-        val pinned = PinnedCancelledForDeletedClientBefore021(
-            employeeUserId = event.employeeUserId,
-            from = event.from,
-            to = event.to,
-            timeZone = event.timeZone,
-            businessName = event.businessName,
-            idempotencyKey = "key",
-            topic = AppointmentEvent.CancelledForDeletedClient.TOPIC,
-            cause = 2,
-        )
-
-        whenn()
-        val decoded = protoBuf.decodeFromByteArray(
-            AppointmentEvent.CancelledForDeletedClient.serializer(),
-            protoBuf.encodeToByteArray(PinnedCancelledForDeletedClientBefore021.serializer(), pinned),
-        )
-
-        then()
-        assertEquals(event.copy(idempotencyKey = "key", appointmentId = null, businessId = null), decoded)
+        assertEquals(event.copy(idempotencyKey = "key"), decoded)
     }
 
     @Test
@@ -106,8 +82,8 @@ internal class AppointmentEventTest {
             to = Instant.parse("2099-03-05T15:00:00Z"),
             timeZone = TimeZone.of("Europe/Kyiv"),
             price = "100 UAH",
-            requestId = null,
-            businessId = null,
+            requestId = Uuid.random(),
+            businessId = Uuid.random(),
             serviceNames = listOf("Haircut", "Beard trim", "Beard trim"),
         )
 
@@ -122,33 +98,46 @@ internal class AppointmentEventTest {
     }
 
     @Test
-    fun `should decode a cancelled event written before the reason kind was added as a stated reason`() = runUnitTest {
+    fun `should decode a cancelled event from its pinned field numbers`() = runUnitTest {
         given()
-        val pinned = PinnedCancelledBefore021(
+        val pinned = PinnedCancelled(
             clientUserId = Uuid.random(),
             employeeUserId = Uuid.random(),
             from = Instant.parse("2099-03-05T14:30:00Z"),
             to = Instant.parse("2099-03-05T15:00:00Z"),
             timeZone = TimeZone.of("Europe/Kyiv"),
-            address = "Main street 1",
             businessName = "Barbershop",
             price = "100 UAH",
             reason = "Staff unavailable",
             idempotencyKey = "key",
             topic = AppointmentEvent.Cancelled.TOPIC,
+            reasonKind = CancellationReasonKind.EMPLOYEE_DELETED,
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
         )
 
         whenn()
         val decoded = protoBuf.decodeFromByteArray(
             AppointmentEvent.Cancelled.serializer(),
-            protoBuf.encodeToByteArray(PinnedCancelledBefore021.serializer(), pinned),
+            protoBuf.encodeToByteArray(PinnedCancelled.serializer(), pinned),
         )
 
         then()
-        assertEquals(CancellationReasonKind.STATED, decoded.reasonKind)
-        assertEquals("Staff unavailable", decoded.reason)
-        assertNull(decoded.appointmentId)
-        assertNull(decoded.businessId)
+        val expected = AppointmentEvent.Cancelled(
+            clientUserId = pinned.clientUserId,
+            employeeUserId = pinned.employeeUserId,
+            from = pinned.from,
+            to = pinned.to,
+            timeZone = pinned.timeZone,
+            businessName = pinned.businessName,
+            price = pinned.price,
+            reason = pinned.reason,
+            appointmentId = pinned.appointmentId,
+            businessId = pinned.businessId,
+            idempotencyKey = "key",
+            reasonKind = CancellationReasonKind.EMPLOYEE_DELETED,
+        )
+        assertEquals(expected, decoded)
     }
 
     @Test
@@ -221,40 +210,40 @@ internal class AppointmentEventTest {
     }
 
     @Test
-    fun `should decode a request created event written before its unused fields were dropped`() = runUnitTest {
+    fun `should decode a request created event from its pinned field numbers`() = runUnitTest {
         given()
-        val pinned = PinnedRequestEventBefore018(
+        val pinned = PinnedRequestCreated(
             clientUserId = Uuid.random(),
-            clientName = "Alice",
             employeeUserId = Uuid.random(),
-            employeeName = "Bob",
             from = Instant.parse("2099-03-05T14:30:00Z"),
             to = Instant.parse("2099-03-05T15:00:00Z"),
             timeZone = TimeZone.of("Europe/Kyiv"),
-            businessName = "Barbershop",
-            address = "Main street 1",
             price = "100 UAH",
             idempotencyKey = "key",
             topic = AppointmentEvent.RequestCreated.TOPIC,
+            serviceNames = listOf("Haircut"),
+            requestId = Uuid.random(),
+            businessId = Uuid.random(),
         )
 
         whenn()
         val decoded = protoBuf.decodeFromByteArray(
             AppointmentEvent.RequestCreated.serializer(),
-            protoBuf.encodeToByteArray(PinnedRequestEventBefore018.serializer(), pinned),
+            protoBuf.encodeToByteArray(PinnedRequestCreated.serializer(), pinned),
         )
 
         then()
         val expected = AppointmentEvent.RequestCreated(
-            clientUserId = requireNotNull(pinned.clientUserId),
+            clientUserId = pinned.clientUserId,
             employeeUserId = pinned.employeeUserId,
             from = pinned.from,
             to = pinned.to,
             timeZone = pinned.timeZone,
             price = pinned.price,
-            requestId = null,
-            businessId = null,
+            requestId = pinned.requestId,
+            businessId = pinned.businessId,
             idempotencyKey = "key",
+            serviceNames = pinned.serviceNames,
         )
         assertEquals(expected, decoded)
     }
@@ -284,13 +273,11 @@ internal class AppointmentEventTest {
     }
 
     @Test
-    fun `should decode a request approved event written before the names were dropped`() = runUnitTest {
+    fun `should decode a request approved event from its pinned field numbers`() = runUnitTest {
         given()
-        val pinned = PinnedRequestEventBefore018(
+        val pinned = PinnedRequestApproved(
             clientUserId = Uuid.random(),
-            clientName = "Alice",
             employeeUserId = Uuid.random(),
-            employeeName = "Bob",
             from = Instant.parse("2099-03-05T14:30:00Z"),
             to = Instant.parse("2099-03-05T15:00:00Z"),
             timeZone = TimeZone.of("Europe/Kyiv"),
@@ -299,17 +286,19 @@ internal class AppointmentEventTest {
             price = "100 UAH",
             idempotencyKey = "key",
             topic = AppointmentEvent.RequestApproved.TOPIC,
+            appointmentId = Uuid.random(),
+            businessId = Uuid.random(),
         )
 
         whenn()
         val decoded = protoBuf.decodeFromByteArray(
             AppointmentEvent.RequestApproved.serializer(),
-            protoBuf.encodeToByteArray(PinnedRequestEventBefore018.serializer(), pinned),
+            protoBuf.encodeToByteArray(PinnedRequestApproved.serializer(), pinned),
         )
 
         then()
         val expected = AppointmentEvent.RequestApproved(
-            clientUserId = requireNotNull(pinned.clientUserId),
+            clientUserId = pinned.clientUserId,
             employeeUserId = pinned.employeeUserId,
             from = pinned.from,
             to = pinned.to,
@@ -317,8 +306,8 @@ internal class AppointmentEventTest {
             businessName = pinned.businessName,
             address = pinned.address,
             price = pinned.price,
-            appointmentId = null,
-            businessId = null,
+            appointmentId = pinned.appointmentId,
+            businessId = pinned.businessId,
             idempotencyKey = "key",
         )
         assertEquals(expected, decoded)
@@ -326,33 +315,32 @@ internal class AppointmentEventTest {
     }
 
     @Test
-    fun `should decode a request rejected event written before the names were dropped`() = runUnitTest {
+    fun `should decode a request rejected event from its pinned field numbers`() = runUnitTest {
         given()
-        val pinned = PinnedRequestRejectedBefore018(
+        val pinned = PinnedRequestRejected(
             clientUserId = Uuid.random(),
-            clientName = "Alice",
             employeeUserId = Uuid.random(),
-            employeeName = "Bob",
             from = Instant.parse("2099-03-05T14:30:00Z"),
             to = Instant.parse("2099-03-05T15:00:00Z"),
             timeZone = TimeZone.of("Europe/Kyiv"),
-            address = "Main street 1",
             businessName = "Barbershop",
             price = "100 UAH",
             declineReason = "Fully booked",
             idempotencyKey = "key",
             topic = AppointmentEvent.RequestRejected.TOPIC,
+            requestId = Uuid.random(),
+            businessId = Uuid.random(),
         )
 
         whenn()
         val decoded = protoBuf.decodeFromByteArray(
             AppointmentEvent.RequestRejected.serializer(),
-            protoBuf.encodeToByteArray(PinnedRequestRejectedBefore018.serializer(), pinned),
+            protoBuf.encodeToByteArray(PinnedRequestRejected.serializer(), pinned),
         )
 
         then()
         val expected = AppointmentEvent.RequestRejected(
-            clientUserId = requireNotNull(pinned.clientUserId),
+            clientUserId = pinned.clientUserId,
             employeeUserId = pinned.employeeUserId,
             from = pinned.from,
             to = pinned.to,
@@ -360,8 +348,8 @@ internal class AppointmentEventTest {
             businessName = pinned.businessName,
             price = pinned.price,
             declineReason = pinned.declineReason,
-            requestId = null,
-            businessId = null,
+            requestId = pinned.requestId,
+            businessId = pinned.businessId,
             idempotencyKey = "key",
         )
         assertEquals(expected, decoded)
@@ -710,41 +698,46 @@ private data class PinnedCancelledForDeletedClient(
     @ProtoNumber(5) val businessName: String,
     @ProtoNumber(6) val idempotencyKey: String,
     @ProtoNumber(7) val topic: String,
+    @ProtoNumber(9) val appointmentId: Uuid,
+    @ProtoNumber(10) val businessId: Uuid,
 )
 
 @Serializable
-private data class PinnedCancelledBefore021(
+private data class PinnedCancelled(
     @ProtoNumber(1) val clientUserId: Uuid?,
     @ProtoNumber(3) val employeeUserId: Uuid,
     @ProtoNumber(5) val from: Instant,
     @ProtoNumber(6) val to: Instant,
     @ProtoNumber(7) val timeZone: TimeZone,
-    @ProtoNumber(8) val address: String,
     @ProtoNumber(9) val businessName: String,
     @ProtoNumber(10) val price: String,
     @ProtoNumber(11) val reason: String,
     @ProtoNumber(12) val idempotencyKey: String,
     @ProtoNumber(13) val topic: String,
+    @ProtoNumber(14) val reasonKind: CancellationReasonKind,
+    @ProtoNumber(15) val appointmentId: Uuid,
+    @ProtoNumber(16) val businessId: Uuid,
 )
 
 @Serializable
-private data class PinnedCancelledForDeletedClientBefore021(
-    @ProtoNumber(1) val employeeUserId: Uuid,
-    @ProtoNumber(2) val from: Instant,
-    @ProtoNumber(3) val to: Instant,
-    @ProtoNumber(4) val timeZone: TimeZone,
-    @ProtoNumber(5) val businessName: String,
-    @ProtoNumber(6) val idempotencyKey: String,
-    @ProtoNumber(7) val topic: String,
-    @ProtoNumber(8) val cause: Int,
-)
-
-@Serializable
-private data class PinnedRequestEventBefore018(
-    @ProtoNumber(1) val clientUserId: Uuid?,
-    @ProtoNumber(2) val clientName: String,
+private data class PinnedRequestCreated(
+    @ProtoNumber(1) val clientUserId: Uuid,
     @ProtoNumber(3) val employeeUserId: Uuid,
-    @ProtoNumber(4) val employeeName: String,
+    @ProtoNumber(5) val from: Instant,
+    @ProtoNumber(6) val to: Instant,
+    @ProtoNumber(7) val timeZone: TimeZone,
+    @ProtoNumber(10) val price: String,
+    @ProtoNumber(11) val idempotencyKey: String,
+    @ProtoNumber(12) val topic: String,
+    @ProtoNumber(14) val serviceNames: List<String>,
+    @ProtoNumber(15) val requestId: Uuid,
+    @ProtoNumber(16) val businessId: Uuid,
+)
+
+@Serializable
+private data class PinnedRequestApproved(
+    @ProtoNumber(1) val clientUserId: Uuid,
+    @ProtoNumber(3) val employeeUserId: Uuid,
     @ProtoNumber(5) val from: Instant,
     @ProtoNumber(6) val to: Instant,
     @ProtoNumber(7) val timeZone: TimeZone,
@@ -753,23 +746,24 @@ private data class PinnedRequestEventBefore018(
     @ProtoNumber(10) val price: String,
     @ProtoNumber(11) val idempotencyKey: String,
     @ProtoNumber(12) val topic: String,
+    @ProtoNumber(13) val appointmentId: Uuid,
+    @ProtoNumber(14) val businessId: Uuid,
 )
 
 @Serializable
-private data class PinnedRequestRejectedBefore018(
-    @ProtoNumber(1) val clientUserId: Uuid?,
-    @ProtoNumber(2) val clientName: String,
+private data class PinnedRequestRejected(
+    @ProtoNumber(1) val clientUserId: Uuid,
     @ProtoNumber(3) val employeeUserId: Uuid,
-    @ProtoNumber(4) val employeeName: String,
     @ProtoNumber(5) val from: Instant,
     @ProtoNumber(6) val to: Instant,
     @ProtoNumber(7) val timeZone: TimeZone,
-    @ProtoNumber(8) val address: String,
     @ProtoNumber(9) val businessName: String,
     @ProtoNumber(10) val price: String,
     @ProtoNumber(11) val declineReason: String,
     @ProtoNumber(12) val idempotencyKey: String,
     @ProtoNumber(13) val topic: String,
+    @ProtoNumber(14) val requestId: Uuid,
+    @ProtoNumber(15) val businessId: Uuid,
 )
 
 @Serializable

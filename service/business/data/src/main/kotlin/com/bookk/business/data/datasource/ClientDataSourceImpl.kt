@@ -33,6 +33,7 @@ import org.jetbrains.exposed.v1.core.alias
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.compoundAnd
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.inSubQuery
@@ -203,7 +204,7 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
         val integratedSourceUpdatedAt = integrated[ClientTable.sourceUpdatedAt]
         val integratedIsOutdated = integratedSourceUpdatedAt.isNull() or (integratedSourceUpdatedAt less updatedAt)
         ClientTable.join(integrated, JoinType.INNER, ClientTable.businessId, integrated[ClientTable.businessId])
-            .select(ClientTable.businessId, ClientTable.id, integrated[ClientTable.id])
+            .select(ClientTable.businessId, ClientTable.id, integrated[ClientTable.id], ClientTable.suspendedAt)
             .where {
                 (integrated[ClientTable.userId] eq userId) and
                     integratedIsOutdated and
@@ -215,6 +216,7 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
                     businessId = it[ClientTable.businessId].value,
                     fromClientId = it[ClientTable.id].value,
                     toClientId = it[integrated[ClientTable.id]].value,
+                    fromClientSuspendedAt = it[ClientTable.suspendedAt],
                 )
             }
     }
@@ -248,6 +250,7 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
             phone = model.phone != null,
         )
         if (!entity.write(read, edited, reindex)) return@dbQuery null
+        model.suspended?.let { entity.suspendedAt = if (it) entity.suspendedAt ?: storedNow() else null }
         entity.lastActivityAt = Clock.System.now()
         entity.toDomain(edited)
     }
@@ -309,6 +312,18 @@ internal class ClientDataSourceImpl(private val contactCipher: ContactCipher) : 
     override suspend fun deleteClients(ids: Collection<Uuid>) {
         if (ids.isEmpty()) return
         dbQuery { ClientTable.deleteWhere { ClientTable.id inList ids } }
+    }
+
+    override suspend fun suspendClients(suspendedAtById: Map<Uuid, Instant>) {
+        if (suspendedAtById.isEmpty()) return
+        dbQuery { suspendedAtById.forEach { (id, suspendedAt) -> suspendSince(id, suspendedAt) } }
+    }
+
+    private fun suspendSince(id: Uuid, suspendedAt: Instant) {
+        val isNotSuspendedBefore = ClientTable.suspendedAt.isNull() or (ClientTable.suspendedAt greater suspendedAt)
+        ClientTable.update(where = { (ClientTable.id eq id) and isNotSuspendedBefore }) {
+            it[ClientTable.suspendedAt] = suspendedAt
+        }
     }
 
     override suspend fun recordVisit(businessId: Uuid, clientId: Uuid, visitEnd: Instant) = dbQuery<Unit> {

@@ -1,0 +1,14 @@
+secrets:
+  firebase_key:
+    external: true
+  hostinger_mail_token:
+    external: true
+  telegram_bot_token:
+    external: true
+
+services:
+  microservice:
+    secrets:
+      - firebase_key
+      - hostinger_mail_token
+      - telegram_bot_token

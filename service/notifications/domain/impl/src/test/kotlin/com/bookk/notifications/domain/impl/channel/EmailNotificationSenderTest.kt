@@ -12,6 +12,7 @@ import com.bookk.notifications.domain.impl.notification.EmailNotification
 import com.bookk.notifications.domain.impl.notification.NotificationParameters
 import com.bookk.notifications.domain.impl.notification.NotificationType
 import com.bookk.notifications.domain.impl.notification.PushNotification
+import com.bookk.notifications.domain.impl.notification.PushSubject
 import com.bookk.notifications.domain.impl.notification.TextNotification
 import com.bookk.notifications.domain.impl.notification.renderer.emailContent
 import io.mockk.coEvery
@@ -43,7 +44,7 @@ internal class EmailNotificationSenderTest {
     ): NotificationParameters {
         return NotificationParameters(
             type = type,
-            push = { PushNotification(title = "Title", body = "Subtitle") },
+            push = { PushNotification("Title", "Subtitle", PushSubject("key", emptyMap())) },
             email = { language -> EmailNotification(subject = "Subject $language", body = "Body $language") },
             text = { TextNotification(text = "Text") },
         )

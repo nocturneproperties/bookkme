@@ -5,6 +5,7 @@ import com.bookk.auth.domain.api.authentication.entity.VerifySignInRequest
 import com.bookk.auth.domain.api.authentication.operation.FinishAssertion
 import com.bookk.auth.domain.api.identification.entity.PasskeyCredential
 import com.bookk.auth.domain.datasource.PassKeyDataSource
+import com.bookk.auth.domain.impl.passkey.PasskeyOrigins
 import com.bookk.auth.domain.impl.passkey.TestPasskeyAuthenticator
 import com.bookk.auth.domain.impl.passkey.createRelyingParty
 import com.bookk.auth.domain.repository.CacheableCredentialRepository
@@ -34,14 +35,15 @@ internal class FinishAssertionImplTest {
         val passKeyDataSource = mockk<PassKeyDataSource>()
         val credentialRepository = mockk<CacheableCredentialRepository>()
         val transactionManager = mockk<TransactionManager>()
-        val sut = FinishAssertionImpl(passKeyDataSource, credentialRepository, transactionManager)
+        val origins = PasskeyOrigins(setOf(TestPasskeyAuthenticator.ORIGIN))
+        val sut = FinishAssertionImpl(passKeyDataSource, credentialRepository, transactionManager, origins)
 
         val authenticator = TestPasskeyAuthenticator()
         val authentication = Authentication.stub()
         val userHandle = authentication.uuid.toByteArray()
         val storedCredential = PasskeyCredential.stub(authInfo = authentication)
         val requestId = Uuid.random().toString()
-        val assertionRequest: AssertionRequest = createRelyingParty(credentialRepository).startAssertion(
+        val assertionRequest: AssertionRequest = createRelyingParty(credentialRepository, origins).startAssertion(
             StartAssertionOptions.builder().userVerification(UserVerificationRequirement.REQUIRED).build(),
         )
         val challenge: String = assertionRequest.publicKeyCredentialRequestOptions.challenge.base64Url

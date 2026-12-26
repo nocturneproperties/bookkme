@@ -31,7 +31,7 @@ flowchart TD
 
 - **After 30 days** a parked row is deleted (`ExhaustedEventReplayerImpl.DEFAULT_RETENTION`, checked on every tick through `deleteParkedBefore`, logged as a warning), because its payload can hold personal data. Replay or fix it within that time; its `EventsExhausted` alert resolves when it goes.
 - **On every start** the replayer marks every row parked so far for replay (retried on the next tick if the database is down), so deploying a fix replays what the bug parked.
-- **By hand**: `UPDATE exhausted_event SET replay_requested = TRUE WHERE …` in the consumer's schema. The next tick, within a minute, replays it. Every instance runs the loop, and the row lock makes each row replay once.
+- **On request**: `replay_requested = TRUE` on the rows in the consumer's schema, set by `bookkme prod events replay` or by hand with SQL ([Operator steps](#operator-steps)). The next tick, within a minute, replays it. Every instance runs the loop, and the row lock makes each row replay once.
 - **Personal data**: a parked `PersonalEvent`'s whole payload is sealed with the consumer's own subject key (`personal_data_encrypted = true`) and opened when the row is locked for replay. Both happen in `library/outbox` (`SealingExhaustedEventDataSource` around the plain rows, with the scope's `PersonalDataCipher`), so the consumers in core only see the outcome (`Parked`, `ParkedPayload`); a parked event whose data subject was erased since is dropped on replay (`replay` returns `true`, so the row is deleted), one whose payload can't be opened is refused like an undecodable one, and one whose subject was already erased when it failed is not parked at all. Every other row, including those parked before 0.18.0, replays as stored.
 - **`consumer.replay(event)`** publishes the event to *this* consumer group's DLT topic with attempt 0 and a new random key, so it gets every attempt again and no other service sees it. Kafka re-sends the stored payload (`DltEvent`). The embedded transport decodes it with the receiver's type and publishes an `EmbeddedDltEvent`. It returns `false`, and the row is kept with its request cleared, when this consumer has no receiver for the topic any more, when the payload no longer decodes, or (embedded) when the consumer hasn't started yet. `startEventHandling` starts the replayers after every `EventHandler`, so the embedded subscriptions exist before the first replay.
 - **An event that fails again** is parked again as a new row under its new key. The replayed row was already deleted when the replay committed, and the new row isn't requested, so a poison event costs three attempts per start, not a loop.
@@ -45,10 +45,14 @@ flowchart TD
 
 1. Find the failure in the logs: `Error while processing event for topic: <topic>` in the consumer's service.
 2. Fix the cause. A bug fix replays by itself on deploy. For a cause outside the code (a provider outage, bad data fixed by hand), request the replay:
-   ```sql
-   UPDATE <schema>.exhausted_event SET replay_requested = TRUE WHERE original_topic = '<topic>';
-   ```
-   The schema is the consumer's service: `auth_group` → `authorization`, every other `<service>_group` → `<service>`.
+   - **BookkMe's prod:** `bookkme prod events replay <service> <topic>`, described in the [operator guide](operator-guide.md#replay-parked-events). `bookkme prod events list` shows what is parked.
+   - **Self-hosting:**
+     ```sql
+     SELECT original_topic, COUNT(*), MIN(createdAt) FROM <service>.exhausted_event GROUP BY original_topic;
+     UPDATE <service>.exhausted_event SET replay_requested = TRUE WHERE original_topic = '<topic>';
+     ```
+
+   The service is the consumer's, which is also its schema: `auth_group` → `authorization`, every other `<service>_group` → `<service>`.
 3. The alert clears within a minute or two once the replay succeeds. If the event fails again, it is parked again and the alert stays.
 4. A row logged as `Cannot replay a parked event` can't be replayed by this version. Handle it by hand, then `DELETE` it, or the alert stays.
 

@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test
 import org.koin.core.qualifier.named
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
+import java.nio.file.Files
+import kotlin.io.path.writeText
 
 internal class EmailModuleTest {
 
@@ -107,6 +109,23 @@ internal class EmailModuleTest {
             then()
             assertTrue(cleanup is HostingerDeleteExpiredSentEmails) { cleanup.toString() }
         }
+
+    @Test
+    fun `should read the API token and the code secret from files when their variables aren't set`() = runUnitTest {
+        given()
+        val secrets = listOf("APPLICATION_HOSTINGER_MAIL_TOKEN", "APPLICATION_EMAIL_CODE_SECRET")
+        val files = secrets.associate { variable ->
+            val file = Files.createTempFile("secret", ".txt").apply { writeText("${CONFIGURED[variable]}\n") }
+            "${variable}_FILE" to "$file"
+        }
+        val fixture = SutFixture(CONFIGURED - secrets.toSet() + files)
+
+        whenn()
+        val resolved = runCatching { fixture.scope.get<EmailSender>() to fixture.scope.get<EmailCodeIssuer>() }
+
+        then()
+        assertTrue(resolved.isSuccess) { resolved.toString() }
+    }
 
     @Test
     fun `should name the missing API token variable`() = runUnitTest {

@@ -170,6 +170,7 @@ data class BusinessUserDataExport(
         @ProtoNumber(7) val description: String?,
         @ProtoNumber(8) val lastActivityAt: Instant,
         @ProtoNumber(9) val telegramUsername: String?,
+        @ProtoNumber(10) val suspendedAt: Instant?,
     ) {
         companion object {
             fun stub(
@@ -182,6 +183,7 @@ data class BusinessUserDataExport(
                 description: String? = null,
                 lastActivityAt: Instant = Instant.fromEpochMilliseconds(0),
                 telegramUsername: String? = null,
+                suspendedAt: Instant? = null,
             ): ClientRecordExport {
                 return ClientRecordExport(
                     businessId,
@@ -193,6 +195,7 @@ data class BusinessUserDataExport(
                     description,
                     lastActivityAt,
                     telegramUsername,
+                    suspendedAt,
                 )
             }
         }

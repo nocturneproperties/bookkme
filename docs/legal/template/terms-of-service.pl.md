@@ -39,7 +39,7 @@ Jeśli dla nas pracujesz, korzystanie z {{SERVICE_NAME}} w pracy podlega równie
 - Musisz mieć co najmniej {{MINIMUM_AGE}} lat oraz zdolność do zawarcia umowy lub ważne upoważnienie przedstawiciela ustawowego wymagane przez właściwe prawo. Minimalny wiek sam w sobie nie nadaje zdolności do zawierania umów.
 - Jedno konto należy do jednej osoby. Podawaj prawdziwe imię i nazwisko i aktualizuj dane kontaktowe; używamy ich do kontaktu w sprawie wizyt.
 - Logujesz się kluczami dostępu przechowywanymi na urządzeniach[ lub przez naszą miniaplikację w Telegramie, który potwierdza nam Twoje konto w Telegramie; korzystanie z {{SERVICE_NAME}} w Telegramie podlega również regulaminowi Telegrama]. Zabezpiecz urządzenia i skontaktuj się z nami, jeśli stracisz do nich dostęp. Podejmuj rozsądne działania zapobiegające nieuprawnionemu użyciu. Odpowiedzialność za nieuprawnione działania określa właściwe prawo, w tym nasze obowiązki w zakresie bezpieczeństwa.
-- Możesz w każdej chwili usunąć konto w aplikacji; potwierdzasz to kluczem dostępu[ albo, w miniaplikacji, przez wiadomość od naszego bota w Telegramie]. Usunięcie zlecone w aplikacji następuje 7 dni później, a do tego czasu możesz je anulować w aplikacji; zlecone e-mailem następuje po Twoim potwierdzeniu ([Polityka prywatności]({{PRIVACY_POLICY_URL}}#section-9)). Jeśli jesteś właścicielem firmy, usuwa to firmę z pracownikami, klientami, usługami i wizytami, także po usunięciu nieużywanego konta właściciela. Najpierw wyeksportuj potrzebne rekordy. Jeśli pracujesz w firmie, dowiaduje się ona, gdy zlecasz usunięcie konta i jeśli je anulujesz, a Twoje przyszłe wizyty pozostają w firmie, aby mogła przekazać je innemu pracownikowi; dopóki usunięcie oczekuje, nie możesz dołączyć do firmy jako pracownik.
+- Możesz w każdej chwili usunąć konto w aplikacji; potwierdzasz to kluczem dostępu[ albo, w miniaplikacji, przez wiadomość od naszego bota w Telegramie]. Usunięcie zlecone w aplikacji następuje 7 dni później, a do tego czasu możesz je anulować w aplikacji; zlecone e-mailem następuje 7 dni po Twoim potwierdzeniu, a do tego czasu możesz je też anulować, pisząc do nas ([Polityka prywatności]({{PRIVACY_POLICY_URL}}#section-9)). Jeśli jesteś właścicielem firmy, usuwa to firmę z pracownikami, klientami, usługami i wizytami, także po usunięciu nieużywanego konta właściciela. Najpierw wyeksportuj potrzebne rekordy. Jeśli pracujesz w firmie, dowiaduje się ona, gdy zlecasz usunięcie konta i jeśli je anulujesz, a Twoje przyszłe wizyty pozostają w firmie, aby mogła przekazać je innemu pracownikowi; dopóki usunięcie oczekuje, nie możesz dołączyć do firmy jako pracownik.
 
 ---
 
@@ -95,15 +95,21 @@ Wyłącznie wobec użytkowników działających w ramach działalności gospodar
 
 ## <a id="section-9"></a>9. Zakończenie umowy
 
-Możesz zakończyć umowę w dowolnym momencie, usuwając konto; umowa wygasa, gdy usunięcie staje się skuteczne: 7 dni po żądaniu złożonym w aplikacji albo po potwierdzeniu żądania wysłanego e-mailem. Możemy rozwiązać umowę w przypadku konta naruszającego regulamin lub nieużywanego przez 3 lata, jak opisano w [Polityce prywatności]({{PRIVACY_POLICY_URL}}#section-7). Po zakończeniu umowy usuwamy dane zgodnie z [Polityką prywatności]({{PRIVACY_POLICY_URL}}#section-7).
+Możesz zakończyć umowę w dowolnym momencie, usuwając konto; umowa wygasa, gdy usunięcie staje się skuteczne: 7 dni po żądaniu złożonym w aplikacji albo 7 dni po potwierdzeniu żądania wysłanego e-mailem. Możemy rozwiązać umowę w przypadku konta naruszającego regulamin lub nieużywanego przez 3 lata, jak opisano w [Polityce prywatności]({{PRIVACY_POLICY_URL}}#section-7). Po zakończeniu umowy usuwamy dane zgodnie z [Polityką prywatności]({{PRIVACY_POLICY_URL}}#section-7).
 
 ---
 
 ## <a id="section-10"></a>10. Zmiany usługi i regulaminu
 
-Możemy zmieniać usługę lub regulamin w celu przestrzegania prawa, usuwania zagrożeń bezpieczeństwa, utrzymania zgodności technicznej lub ulepszania usługi. Zmiany wykraczające poza konieczne do zachowania zgodności usługi z umową wymagają uzasadnionej przyczyny i spełnienia warunków prawnych. Publikujemy datowaną wersję i zachowujemy poprzednie. Przekazujemy wymagane uprzednie zawiadomienie w formie możliwej do zapisania oraz wyjaśniamy istotne skutki i prawa do rozwiązania umowy. Nie pobieramy opłaty za taką zmianę bez Twojej zgody.
+Możemy zmieniać usługę, aby przestrzegać prawa lub decyzji organu; naprawić błędy, usunąć zagrożenia bezpieczeństwa lub zapobiec nadużyciom; zachować zgodność z innymi systemami, takimi jak systemy operacyjne, sklepy z aplikacjami, przeglądarki i nasi dostawcy; dodać lub ulepszyć funkcje; albo zastąpić lub wycofać funkcję, z której korzysta niewiele osób lub której nie możemy już w rozsądnym zakresie utrzymywać. Taka zmiana nie wiąże się dla Ciebie z dodatkowymi kosztami.
 
-Aplikacja może poprosić o akceptację nowej wersji. Akceptacja nie oznacza zrzeczenia się obowiązkowych praw ani upoważnienia do nowego przetwarzania wymagającego odrębnej zgody. Jeśli się nie zgadzasz, możesz zakończyć umowę i zażądać swoich danych; zachowany jest dostęp potrzebny do wykonywania praw ustawowych. Istotne zmiany nie działają wstecz bez podstawy prawnej.
+Jasno informujemy, co się zmienia. Jeśli zmiana może pogorszyć Twój dostęp do usługi lub korzystanie z niej, z wyprzedzeniem przekazujemy też, w formie możliwej do zapisania, informację o tym, co się zmieni, kiedy i jakie masz prawa. Jeśli takie pogorszenie jest więcej niż nieznaczne, możesz bezpłatnie rozwiązać umowę w ciągu 30 dni od otrzymania naszego zawiadomienia lub od dnia zmiany, w zależności od tego, co nastąpi później. Nie ogranicza to prawa do zakończenia umowy w dowolnym momencie ([punkt 9](#section-9)) ani obowiązkowych praw do usługi zgodnej z umową.
+
+Możemy zmienić regulamin, gdy zmieniają się prawo, wymogi bezpieczeństwa, technologia lub usługa. Publikujemy datowaną wersję i zachowujemy poprzednie. O nowej wersji informujemy z odpowiednim wyprzedzeniem przed jej wejściem w życie, w formie możliwej do zapisania, i wyjaśniamy jej przyczyny oraz to, co oznacza dla Ciebie.
+
+Nowa wersja obowiązuje Cię dopiero po jej zaakceptowaniu w aplikacji. Milczenie ani dalsze korzystanie nie oznacza akceptacji. Gdy wersja wejdzie w życie, aplikacja poprosi o jej akceptację i może poprosić o dokonanie wyboru, zanim przejdziesz dalej. Do czasu akceptacji obowiązuje wersja zaakceptowana przez Ciebie ostatnio. Jeśli się nie zgadzasz, możesz bezpłatnie zakończyć umowę ([punkt 9](#section-9)); pobranie danych i usunięcie konta jest możliwe także bez akceptacji.
+
+Akceptacja nie oznacza zrzeczenia się obowiązkowych praw ani upoważnienia do nowego przetwarzania wymagającego odrębnej zgody. Nowa wersja nie dotyczy zdarzeń sprzed jej akceptacji.
 
 ---
 

@@ -55,7 +55,7 @@ vault-import:
 
 vault-update:
 	ansible-vault view $(VAULT) | $(ANSIBLE_PYTHON) scripts/import-secrets.py --update | ansible-vault encrypt --output $(VAULT).new
-	mv $(VAULT).new $(VAULT)
+	mv $(VAULT).new "$(realpath $(VAULT))"
 
 vault-edit:
 	ansible-vault edit $(VAULT)

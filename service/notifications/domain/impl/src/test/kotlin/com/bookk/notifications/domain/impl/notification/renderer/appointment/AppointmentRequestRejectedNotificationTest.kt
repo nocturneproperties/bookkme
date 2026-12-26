@@ -9,7 +9,6 @@ import com.bookk.notifications.domain.impl.notification.renderer.formatLocalized
 import com.bookk.server.appointments.client.api.event.AppointmentEvent
 import kotlinx.datetime.TimeZone
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Instant
@@ -19,8 +18,8 @@ internal class AppointmentRequestRejectedNotificationTest {
 
     private fun event(
         declineReason: String = "Fully booked",
-        requestId: Uuid? = Uuid.random(),
-        businessId: Uuid? = Uuid.random(),
+        requestId: Uuid = Uuid.random(),
+        businessId: Uuid = Uuid.random(),
     ) = AppointmentEvent.RequestRejected(
         clientUserId = Uuid.random(),
         employeeUserId = Uuid.random(),
@@ -46,27 +45,15 @@ internal class AppointmentRequestRejectedNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("appointment_request:0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44", subject?.key)
+        assertEquals("appointment_request:0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44", subject.key)
         assertEquals(
             mapOf(
                 "type" to "appointment.request_rejected",
                 "appointmentRequestId" to "0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44",
                 "businessId" to "5f1d2a3b-8c4e-4f6a-9b7d-1e2f3a4b5c6d",
             ),
-            subject?.data,
+            subject.data,
         )
-    }
-
-    @Test
-    fun `should leave the push unidentified for an event without the request id`() = runUnitTest {
-        given()
-        val event = event(requestId = null)
-
-        whenn()
-        val subject = event.notification.push(Language.EN).subject
-
-        then()
-        assertNull(subject)
     }
 
     @Test

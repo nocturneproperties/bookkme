@@ -66,7 +66,7 @@ fun Route.clientCrud() {
          * Create client
          *
          * Summary: Create client
-         * Description: Create a new detached client within the business. userId in the body is ignored, a client is linked to an app user only by that user's own first booking with the business. telegramUsername is optional and stored without a leading @, a blank one is stored as none. When the client is later linked to an app user, the Telegram username of their profile replaces it, even when the profile has none
+         * Description: Create a new detached client within the business. suspendedAt in the body is ignored, a new client is never suspended. userId in the body is ignored, a client is linked to an app user only by that user's own first booking with the business. telegramUsername is optional and stored without a leading @, a blank one is stored as none. When the client is later linked to an app user, the Telegram username of their profile replaces it, even when the profile has none
          * Tag: business
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.business.domain.api.client.entity.ClientRemote]
@@ -201,7 +201,7 @@ fun Route.clientCrud() {
          * Update client
          *
          * Summary: Update client
-         * Description: Partially update a client's personal info and notes. Personal info (name, last name, phone, email, Telegram username) can only be changed for non-integrated (detached) clients<br>an integrated client's personal info is synced from its linked user profile, only its description can be edited. An absent telegramUsername keeps the stored one, a blank one removes it, and the stored value has no leading @
+         * Description: Partially update a client's personal info and notes. Personal info (name, last name, phone, email, Telegram username) can only be changed for non-integrated (detached) clients<br>an integrated client's personal info is synced from its linked user profile, only its description and suspended can be edited. An absent telegramUsername keeps the stored one, a blank one removes it, and the stored value has no leading @. suspended refuses the client's own booking requests at this business (BUSINESS_CLIENT_SUSPENDED 200079) until it is set to false, for clients with and without an account, an absent one keeps the stored value, and staff can still book a suspended client. The client's suspendedAt says since when, null for a client who isn't suspended, and suspending a suspended client again keeps it
          * Tag: business
          * Security: jwt
          * Body: application/x-protobuf [com.bookk.business.domain.api.client.entity.ClientUpdateModel] Non-null fields will be updated

@@ -17,6 +17,11 @@ internal const val BUSINESS_DATA_EXPORT_PUSH_KEY_PREFIX = "business_data_export:
 internal const val EMPLOYEE_PUSH_KEY_PREFIX = "employee:"
 internal const val EMPLOYEE_ID_DATA_KEY = "employeeId"
 
+internal const val LEGAL_DOCUMENT_PUSH_KEY_PREFIX = "legal_document:"
+internal const val LEGAL_DOCUMENT_DATA_KEY = "document"
+internal const val LEGAL_DOCUMENT_VERSION_DATA_KEY = "version"
+internal const val LEGAL_DOCUMENT_URL_DATA_KEY = "url"
+
 internal const val DATA_EXPORT_PUSH_KEY = "data_export"
 internal const val ACCOUNT_DELETION_PUSH_KEY = "account_deletion"
 internal const val ACCOUNT_RECOVERY_PUSH_KEY = "account_recovery"

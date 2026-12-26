@@ -1,0 +1,62 @@
+- name: Require a name, a level and valid keys for every operator
+  ansible.builtin.assert:
+    that:
+      - ssh_access_operators is mapping
+      - ssh_access_operators | length > 0
+      - ssh_access_operators.keys() | reject('match', ssh_access_name_pattern) | length == 0
+      - ssh_access_operators.values() | rejectattr('level', 'defined') | length == 0
+      - ssh_access_operators.values() | map(attribute='level') | difference(ssh_access_levels) | length == 0
+      - ssh_access_operators.values() | rejectattr('ssh_keys', 'defined') | length == 0
+      - ssh_access_operators.values() | map(attribute='ssh_keys') | reject('sequence') | length == 0
+      - ssh_access_operators.values() | map(attribute='ssh_keys') | select('string') | length == 0
+      - ssh_access_operators.values() | map(attribute='ssh_keys') | select('equalto', []) | length == 0
+      - ssh_access_operators.values() | map(attribute='ssh_keys') | flatten | reject('match', ssh_access_key_pattern) | length == 0
+    fail_msg: >-
+      vault_operators in the vault must give every operator a name in lowercase letters, digits and dashes,
+      a level ({{ ssh_access_levels | join(' or ') }}) and at least one public key under ssh_keys, as in
+      vault.example.yml. Nothing was changed.
+    quiet: true
+
+- name: Read the fingerprint of every listed key
+  ansible.builtin.command:
+    argv: [ssh-keygen, -l, -f, "-"]
+    stdin: "{{ lookup('ansible.builtin.template', 'listed_keys.j2') }}"
+  register: ssh_access_listed
+  changed_when: false
+  check_mode: false
+
+- name: Require every listed key to be readable and to belong to one operator
+  ansible.builtin.assert:
+    that:
+      - ssh_access_fingerprints | length == ssh_access_operators.values() | map(attribute='ssh_keys') | flatten | length
+      - ssh_access_fingerprints | unique | length == ssh_access_fingerprints | length
+    fail_msg: >-
+      vault_operators holds a key that isn't valid, or the same key twice. The server takes the operator's name
+      from the key, so each key belongs to one operator. Nothing was changed.
+    quiet: true
+  vars:
+    ssh_access_fingerprints: "{{ ssh_access_listed.stdout_lines | map('regex_search', 'SHA256:\\S+') | list }}"
+
+- name: Read which key this run is connected with
+  ansible.builtin.command:
+    argv: [python3, "-", connected-key]
+    stdin: "{{ lookup('ansible.builtin.file', 'ssh-logins.py') }}"
+  register: ssh_access_connected
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Refuse a list without the infrastructure key this run is connected with
+  ansible.builtin.assert:
+    that:
+      - ssh_access_connected.rc == 0
+      - ssh_access_connected.stdout in ssh_access_infrastructure
+    fail_msg: >-
+      {{ ssh_access_connected.stdout or ssh_access_connected.stderr }}: the key this run is connected with on
+      {{ inventory_hostname }} isn't an infrastructure key in vault_operators, so applying the list would lock
+      you out. Nothing was changed.
+    quiet: true
+  vars:
+    ssh_access_infrastructure: >-
+      {{ ssh_access_listed.stdout_lines | select('search', ' infrastructure \(')
+         | map('regex_search', 'SHA256:\S+') | list }}

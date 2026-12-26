@@ -49,7 +49,7 @@ internal class DeleteAccountImplTest {
                 confirmationTokens.gate,
                 accountDataSource,
                 accountDeletionDataSource,
-                eventProducer,
+                AccountDeletionScheduler(accountDeletionDataSource, eventProducer),
                 transactionManager,
             )
 
@@ -59,6 +59,9 @@ internal class DeleteAccountImplTest {
                 calls += "lock"
                 tokenSpentWhenLocking += confirmationTokens.isSpent(TOKEN_ID)
                 LockedAccount(authId, deletionHold = false)
+            }
+            coEvery { accountDeletionDataSource.clearRequest(authId) } coAnswers {
+                calls += "clearRequest"
             }
             coEvery { accountDeletionDataSource.get(authId) } coAnswers {
                 calls += "get"
@@ -105,7 +108,7 @@ internal class DeleteAccountImplTest {
     }
 
     @Test
-    fun `should lock the account before reading its pending deletion`() = runUnitTest {
+    fun `should lock the account and drop the unhandled staff request before scheduling`() = runUnitTest {
         given()
         val fixture = SutFixture()
 
@@ -113,7 +116,7 @@ internal class DeleteAccountImplTest {
         fixture.sut(fixture.userId, fixture.token())
 
         then()
-        assertEquals(listOf("lock", "get", "schedule"), fixture.calls)
+        assertEquals(listOf("lock", "clearRequest", "get", "schedule"), fixture.calls)
     }
 
     @Test
@@ -141,6 +144,7 @@ internal class DeleteAccountImplTest {
 
         then()
         assertEquals(pending.deletesAt, result.getOrThrow().deletesAt)
+        coVerify(exactly = 1) { fixture.accountDeletionDataSource.clearRequest(fixture.authId) }
         coVerify(exactly = 0) { fixture.accountDeletionDataSource.schedule(any(), any(), any()) }
         assertTrue(fixture.events.isEmpty())
     }
@@ -157,6 +161,7 @@ internal class DeleteAccountImplTest {
 
         then()
         assertTrue(result.exceptionOrNull() is DeleteAccount.Error.DeletionOnHold)
+        coVerify(exactly = 0) { fixture.accountDeletionDataSource.clearRequest(any()) }
         coVerify(exactly = 0) { fixture.accountDeletionDataSource.schedule(any(), any(), any()) }
         assertTrue(fixture.events.isEmpty())
         assertFalse(fixture.confirmationTokens.isSpent(TOKEN_ID))

@@ -24,7 +24,7 @@ WHERE p.email_index = '{index}' AND a.demo_expires_at IS NULL;
 
 -- To close it early:
 UPDATE authorization.authentication a JOIN user.profile p ON p.id = a.user_id
-SET a.recovery_allowed_until = NULL
+SET a.recovery_allowed_until = NULL, a.recovery_notice = 'DONE'
 WHERE p.email_index = '{index}';"""
 
 

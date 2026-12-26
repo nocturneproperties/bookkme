@@ -61,6 +61,23 @@ internal class DateTimeFormattingTest {
     }
 
     @Test
+    fun `should format only the date in each language`() = runUnitTest {
+        given()
+        val instant = Instant.parse("2026-03-05T07:05:00Z")
+
+        whenn()
+        val formatted = Language.entries.associateWith { instant.formatLocalizedDate(TimeZone.UTC, it) }
+
+        then()
+        val expected = mapOf(
+            Language.EN to "Mar 5, 2026",
+            Language.UK to "5 березня 2026 року",
+            Language.PL to "5 marca 2026",
+        )
+        assertEquals(expected, formatted)
+    }
+
+    @Test
     fun `should format only the time of day in each language`() = runUnitTest {
         given()
         val instant = Instant.parse("2026-03-05T07:05:00Z")

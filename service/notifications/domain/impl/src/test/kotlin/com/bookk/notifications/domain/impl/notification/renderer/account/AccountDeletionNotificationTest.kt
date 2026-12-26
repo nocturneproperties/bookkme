@@ -33,8 +33,8 @@ internal class AccountDeletionNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("account_deletion", subject?.key)
-        assertEquals(mapOf("type" to "account.deletion_scheduled"), subject?.data)
+        assertEquals("account_deletion", subject.key)
+        assertEquals(mapOf("type" to "account.deletion_scheduled"), subject.data)
     }
 
     @Test
@@ -46,8 +46,8 @@ internal class AccountDeletionNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("account_deletion", subject?.key)
-        assertEquals(mapOf("type" to "account.deletion_reminder"), subject?.data)
+        assertEquals("account_deletion", subject.key)
+        assertEquals(mapOf("type" to "account.deletion_reminder"), subject.data)
     }
 
     @Test
@@ -59,8 +59,8 @@ internal class AccountDeletionNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("account_deletion", subject?.key)
-        assertEquals(mapOf("type" to "account.deletion_cancelled"), subject?.data)
+        assertEquals("account_deletion", subject.key)
+        assertEquals(mapOf("type" to "account.deletion_cancelled"), subject.data)
     }
 
     @Test

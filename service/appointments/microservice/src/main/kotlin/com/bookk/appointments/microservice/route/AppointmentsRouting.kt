@@ -70,6 +70,9 @@ object AppointmentsRouting {
             @Resource("/slots")
             class Slots(val parent: Appointment = Appointment())
 
+            @Resource("/flags")
+            class Flags(val parent: Appointment = Appointment())
+
             @Resource("/booking-info/{businessId}")
             class BookingInfo(val parent: Appointment = Appointment(), val businessId: Uuid)
 

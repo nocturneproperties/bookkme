@@ -166,6 +166,7 @@ Reactions to cross-service events (all handled by the same
 | `AuthEvent.AccountRecovered` | [React to a recovered account](notifications/on-account-recovered.md) |
 | `AuthEvent.AccountRecoveryOpened` | [React to an announced account recovery](notifications/on-account-recovery-opened.md) |
 | `UserEvent.DataExportReady` | [React to a ready personal data export](notifications/on-data-export-ready.md) |
+| `UserEvent.LegalDocumentAnnounced` | [React to an announced legal document](notifications/on-legal-document-announced.md) |
 | `BusinessEvent.ExportReady` | [React to a ready business data export](notifications/on-business-export-ready.md) |
 | `AuthEvent.DeviceDeleted` | [React to device deletion](notifications/on-device-deleted.md) |
 | `AuthEvent.DeviceSignedOut` | [React to device sign-out](notifications/on-device-signed-out.md) |
@@ -234,8 +235,8 @@ the operation committed, and reaches its consumers at least once. See
 | `AuthEvent.AccountRecovered` | [Finish an account recovery](authorization/finish-account-recovery.md) | [notifications](notifications/on-account-recovered.md) |
 | `AuthEvent.AccountRecoveryOpened` | [`auth-announceAccountRecovery` job](scheduled-jobs.md) | [notifications](notifications/on-account-recovery-opened.md) |
 | `AuthEvent.AccountDormancyWarning` | [`auth-handleDormantAccounts` job](scheduled-jobs.md) | [notifications](notifications/on-account-dormancy-warning.md) |
-| `AuthEvent.AccountDeletionScheduled` | [Delete account](authorization/delete-account.md), [`auth-handleScheduledDeletions` job](scheduled-jobs.md) (reminders) | [business](business/on-account-deletion-scheduled.md), [notifications](notifications/on-account-deletion-scheduled.md) |
-| `AuthEvent.AccountDeletionCancelled` | [Cancel account deletion](authorization/cancel-account-deletion.md) | [business](business/on-account-deletion-cancelled.md), [notifications](notifications/on-account-deletion-cancelled.md) |
+| `AuthEvent.AccountDeletionScheduled` | [Delete account](authorization/delete-account.md), [`auth-handleRequestedDeletions` job](scheduled-jobs.md) (requested by staff), [`auth-handleScheduledDeletions` job](scheduled-jobs.md) (reminders) | [business](business/on-account-deletion-scheduled.md), [notifications](notifications/on-account-deletion-scheduled.md) |
+| `AuthEvent.AccountDeletionCancelled` | [Cancel account deletion](authorization/cancel-account-deletion.md), [`auth-handleRequestedDeletions` job](scheduled-jobs.md) (requested by staff) | [business](business/on-account-deletion-cancelled.md), [notifications](notifications/on-account-deletion-cancelled.md) |
 | `AuthEvent.TelegramActionConfirmed` | [Confirm an action through Telegram](authorization/telegram-confirm-action.md) | [notifications](notifications/on-telegram-action-confirmed.md) |
 | `BusinessEvent.Updated` | [Update business](business/update-business.md) | [appointments](appointments/on-business-updated.md) |
 | `BusinessEvent.Deleted` | [React to user deletion (business)](business/on-user-deleted.md) | [appointments](appointments/on-business-deleted.md) |
@@ -250,6 +251,7 @@ the operation committed, and reaches its consumers at least once. See
 | `UserEvent.Updated` | [Create user (internal)](user/create-user-internal.md), [Update user](user/update-user.md), [Confirm an email change](authorization/confirm-email-change.md) through [Store a verified email](user/change-user-email-internal.md), [Sign in with Telegram](authorization/telegram-sign-in.md) through [Store the Telegram username](user/change-telegram-username-internal.md), [Upgrade a demo account](authorization/demo-upgrade.md) through [Replace a demo profile](user/upgrade-demo-profile-internal.md) | [business](business/on-user-updated.md), [notifications](notifications/on-user-updated.md) |
 | `BusinessEvent.ExportReady` | [Start business data export](business/start-business-data-export.md) (`business-buildDataExports` job) | [notifications](notifications/on-business-export-ready.md) |
 | `UserEvent.DataExportReady` | [Start personal data export](user/start-personal-data-export.md) (`user-buildDataExports` job) | [notifications](notifications/on-data-export-ready.md) |
+| `UserEvent.LegalDocumentAnnounced` | [`user-announceLegalDocuments` job](scheduled-jobs.md) | [notifications](notifications/on-legal-document-announced.md) |
 | `AppointmentEvent.RequestCreated` | [Create appointment request](appointments/create-appointment-request.md), [Edit appointment request](appointments/update-appointment-request.md), [Move an employee's bookings](appointments/reassign-employee-bookings.md) | [notifications](notifications/on-appointment-request-created.md) |
 | `AppointmentEvent.RequestApproved` | [Create appointment from a pending request](appointments/create-appointment-from-request.md), [Create appointment request](appointments/create-appointment-request.md) (auto-approval) | [notifications](notifications/on-appointment-request-approved.md) |
 | `AppointmentEvent.RequestRejected` | [Decline appointment request](appointments/decline-appointment-request.md) | [notifications](notifications/on-appointment-request-rejected.md) |

@@ -39,7 +39,7 @@ If you work for us, your use of {{SERVICE_NAME}} for work is also governed by yo
 - You must be at least {{MINIMUM_AGE}} years old and have the legal capacity or valid guardian authorisation required by the law that applies to you. The minimum age does not by itself give you contractual capacity.
 - One account belongs to one person. Give your real name and keep your contact details current; we use them to reach you about your appointments.
 - You sign in with passkeys stored on your devices[ or through our mini app in Telegram, which confirms your Telegram account to us; using {{SERVICE_NAME}} in Telegram is also subject to Telegram's terms]. Keep those devices secure, and contact us if you lose access to them. Take reasonable steps to prevent unauthorised use. Responsibility for unauthorised activity is determined by applicable law, including our own security duties.
-- You can delete your account at any time in the app; this is confirmed with a passkey[ or, in the mini app, through a message from our Telegram bot]. A deletion requested in the app takes effect 7 days later, and until then you can cancel it in the app; one requested by email takes effect once you confirm it ([Privacy Policy]({{PRIVACY_POLICY_URL}}#section-9)). If you own the business, this deletes the business and its employees, clients, services and appointments, including when the owner's unused account is deleted. Export necessary records before deletion. If you work for the business, it is told when you ask to delete your account and if you cancel, and your upcoming appointments stay with the business so that it can give them to another employee; you can't join the business as an employee while a deletion is pending.
+- You can delete your account at any time in the app; this is confirmed with a passkey[ or, in the mini app, through a message from our Telegram bot]. A deletion requested in the app takes effect 7 days later, and until then you can cancel it in the app; one requested by email takes effect 7 days after you confirm it, and until then you can also cancel it by writing to us ([Privacy Policy]({{PRIVACY_POLICY_URL}}#section-9)). If you own the business, this deletes the business and its employees, clients, services and appointments, including when the owner's unused account is deleted. Export necessary records before deletion. If you work for the business, it is told when you ask to delete your account and if you cancel, and your upcoming appointments stay with the business so that it can give them to another employee; you can't join the business as an employee while a deletion is pending.
 
 ---
 
@@ -95,15 +95,21 @@ For business users acting in a business capacity only, and to the extent permitt
 
 ## <a id="section-9"></a>9. Ending the agreement
 
-You can end this agreement at any time by deleting your account; it ends when the deletion takes effect: 7 days after a request in the app, or once you confirm a request made by email. We may end it for an account that breaks these terms, or for an account unused for 3 years, as described in the [Privacy Policy]({{PRIVACY_POLICY_URL}}#section-7). After the agreement ends, we delete your data as the [Privacy Policy]({{PRIVACY_POLICY_URL}}#section-7) describes.
+You can end this agreement at any time by deleting your account; it ends when the deletion takes effect: 7 days after a request in the app, or 7 days after you confirm a request made by email. We may end it for an account that breaks these terms, or for an account unused for 3 years, as described in the [Privacy Policy]({{PRIVACY_POLICY_URL}}#section-7). After the agreement ends, we delete your data as the [Privacy Policy]({{PRIVACY_POLICY_URL}}#section-7) describes.
 
 ---
 
 ## <a id="section-10"></a>10. Changes to the service and these terms
 
-We may change the service or these terms to comply with law, address security risks, maintain compatibility or improve the service. Changes beyond those needed to keep the service in conformity require a valid reason and must meet applicable legal conditions. We publish a dated version and keep previous versions available. We give any required advance notice in a form you can save and explain material effects and termination rights. We do not charge for such a change without your agreement.
+We may change the service to comply with law or a decision of an authority; to fix errors, address security risks or prevent abuse; to keep it working with other systems, such as operating systems, app stores, browsers and our providers; to add or improve features; or to replace or retire a feature that few people use or that we can no longer reasonably maintain. Such a change costs you nothing extra.
 
-The app may ask you to accept a new version. Acceptance does not waive mandatory rights or authorise new processing that requires separate consent. If you do not agree, you can end the agreement and request your data; access needed to exercise statutory rights remains available. Material changes are not applied retroactively without a lawful basis.
+We tell you clearly what changes. If a change may make your access to the service or your use of it worse, we also tell you in advance, in a form you can save, what changes, when, and what rights you have. If such a change is more than minor, you can end this agreement free of charge within 30 days of receiving our notice or of the change, whichever is later. This does not limit your right to end it at any time ([section 9](#section-9)) or your mandatory rights to a service that conforms to the agreement.
+
+We may change these terms when the law, security requirements, technology or the service changes. We publish a dated version and keep previous versions available. We tell you about a new version in good time before it takes effect, in a form you can save, and explain the reasons for it and what it means for you.
+
+A new version applies to you only after you accept it in the app. Silence or continued use is not acceptance. Once the version is in effect, the app asks you to accept it and may ask you to choose before you continue. Until you accept, the version you accepted last applies. If you do not agree, you can end the agreement free of charge ([section 9](#section-9)); you can still download your data and delete your account without accepting.
+
+Acceptance does not waive mandatory rights or authorise new processing that requires separate consent. A new version does not apply to anything that happened before you accepted it.
 
 ---
 

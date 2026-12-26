@@ -47,7 +47,7 @@ erDiagram
         uuid id PK
         uuid user_id UK "logical FK -> user.profile.id"
         bytes email_encrypted
-        timestamp source_updated_at
+        timestamp source_updated_at "when the profile change that set the email was made; older ones are ignored"
         timestamp createdAt
         timestamp updatedAt
     }

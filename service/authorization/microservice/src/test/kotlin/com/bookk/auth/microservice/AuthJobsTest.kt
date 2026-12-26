@@ -1,6 +1,7 @@
 package com.bookk.auth.microservice
 
 import com.bookk.auth.domain.api.authentication.operation.HandleDormantAccounts
+import com.bookk.auth.domain.api.delete_account.operation.HandleRequestedAccountDeletions
 import com.bookk.auth.domain.api.delete_account.operation.HandleScheduledAccountDeletions
 import com.bookk.auth.domain.api.demo.operation.DeleteExpiredDemoAccounts
 import com.bookk.auth.domain.api.device.operation.DeleteInactiveDevices
@@ -37,6 +38,7 @@ internal class AuthJobsTest {
         val deleteInactiveDevices = mockk<DeleteInactiveDevices>()
         val handleDormantAccounts = mockk<HandleDormantAccounts>()
         val handleScheduledAccountDeletions = mockk<HandleScheduledAccountDeletions>()
+        val handleRequestedAccountDeletions = mockk<HandleRequestedAccountDeletions>()
         val reapplyAccountErasures = mockk<ReapplyAccountErasures>()
         val deleteExpiredErasureRecords = mockk<DeleteExpiredErasureRecords>()
         val deleteExpiredSentEmails = mockk<DeleteExpiredSentEmails>()
@@ -50,6 +52,7 @@ internal class AuthJobsTest {
                 scoped { deleteInactiveDevices }
                 scoped { handleDormantAccounts }
                 scoped { handleScheduledAccountDeletions }
+                scoped { handleRequestedAccountDeletions }
                 scoped { reapplyAccountErasures }
                 scoped { deleteExpiredErasureRecords }
                 scoped { deleteExpiredSentEmails }
@@ -75,6 +78,7 @@ internal class AuthJobsTest {
                 "auth-deleteInactiveDevices" to 1.days,
                 "auth-handleDormantAccounts" to 1.days,
                 "auth-handleScheduledDeletions" to 1.hours,
+                "auth-handleRequestedDeletions" to 1.minutes,
                 "auth-deleteExpiredDemoAccounts" to 1.days,
                 "auth-reapplyErasures" to 1.minutes,
                 "auth-deleteExpiredErasureRecords" to 1.days,
@@ -95,7 +99,7 @@ internal class AuthJobsTest {
 
         then()
         assertEquals(
-            setOf("auth-reapplyErasures", "auth-announceAccountRecovery"),
+            setOf("auth-handleRequestedDeletions", "auth-reapplyErasures", "auth-announceAccountRecovery"),
             fixture.scheduler.jobsWithoutSuccessLogging(),
         )
     }
@@ -327,6 +331,35 @@ internal class AuthJobsTest {
 
         whenn()
         val result = runCatching { fixture.scheduler.runJob("auth-deleteExpiredDemoAccounts") }
+
+        then()
+        assertSame(error, result.exceptionOrNull())
+    }
+
+    @Test
+    fun `should handle the deletions staff requested`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.handleRequestedAccountDeletions.invoke() } returns Result.success(Unit)
+        fixture.registerJobs(this)
+
+        whenn()
+        fixture.scheduler.runJob("auth-handleRequestedDeletions")
+
+        then()
+        coVerify(exactly = 1) { fixture.handleRequestedAccountDeletions.invoke() }
+    }
+
+    @Test
+    fun `should surface a failed run of the requested deletions`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        val error = RuntimeException("scheduling failed")
+        coEvery { fixture.handleRequestedAccountDeletions.invoke() } returns Result.failure(error)
+        fixture.registerJobs(this)
+
+        whenn()
+        val result = runCatching { fixture.scheduler.runJob("auth-handleRequestedDeletions") }
 
         then()
         assertSame(error, result.exceptionOrNull())

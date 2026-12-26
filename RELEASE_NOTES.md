@@ -1,5 +1,48 @@
 # Release notes
 
+## 0.25.0
+
+Changes since `monolith/0.24.0`. Lets a business suspend a client from booking online, BookkMe announce a legal document version before it takes effect, and operators turn features on and off while the server runs.
+
+### Clients
+
+- `ClientRemote` has `suspendedAt` (field 10, null when not suspended) and `ClientUpdateModel` takes `suspended` (field 8, null keeps the value); `PATCH /api/business/{businessId}/clients/{id}` sets and clears it with the clients update grant, for clients with and without an account.
+- `POST /api/appointments/request` from a suspended client answers 422 `BUSINESS_CLIENT_SUSPENDED` (200079), with automatic approval too, and also for someone who signs up with a suspended client's email; staff can still book them, and their existing requests and appointments stay.
+- New shown push `account.legal_document_announced` (key `legal_document:<document>`, data `document`, `version`, `url`), with email and Telegram forms; on tap, open `url`.
+- New public route `GET /api/appointments/flags` returns the appointments service's feature flags meant for the apps (`FeatureFlagState` with `name` and `enabled`), the same for everyone; treat a missing flag as off and skip a name the app doesn't know. The first flag, `booking_subscription`, is off and nothing uses it yet.
+- The personal and business data exports carry `suspendedAt` on client records (`ClientRecordExport` field 10).
+
+### Operators
+
+- **Migrations:** authorization `V8` (`authentication.deletion_request`), user `V9` (`legal_document_version.announced_at`, `change_en`, `change_uk` and `change_pl`, and the table `legal_document_notice`), business `V26` (`client.suspended_at`; `client.details_updated_at` is filled from `created_at` where empty and becomes `NOT NULL`), appointments `V18` (the table `feature_flag`) and notifications `V10` (`notification_email_targets.source_updated_at`, the same way); none can fail on existing data.
+- Appointment and invitation events written before 0.22.0 can no longer be decoded, since the ids they lack are now required.
+- Only the SSH keys listed under `vault_operators` in the vault can log in to the servers: add every key still needed (`make vault-update`, `make vault-edit`) before the next `make infra`, which stops without the list, then run `make infra tags=ssh,monitoring`.
+- `make infra tags=ssh` also creates the schema `operations`, where `bookkme` will record changes to accounts; restore backups taken from then on only with this version's `backup-restore.sh`.
+- The statement `account-recovery-sql.py` prints to close recovery early now also drops a pending "update the app" notice, which could open recovery again.
+- New job `auth-handleRequestedDeletions` schedules an account's deletion in 7 days, or cancels one, within a minute after staff ask for it with `bookkme account erase` or `account keep`; the person gets the same notices as for a deletion in the app.
+- New job `user-announceLegalDocuments` sends the notices staff request with `bookkme legal announce`, at most 12 every 10 minutes, about 1,700 emails a day, so a mail plan needs more than that; one whose email keeps failing is parked and raises `EventsExhausted`.
+- NocoDB can no longer change anything: the database user `nocodb_writer` is dropped, and `bookkme recovery open` and `bookkme legal publish` replace the edits; the cap on running demos and a person's business limit now take SQL as root (`docs/configuration.md`).
+- Feature flags in `appointments.feature_flag` turn a feature on or off for everyone without a restart, with `bookkme flag set` or, on a self-hosted copy, with SQL (`docs/configuration.md`).
+- Prod passes the personal data keys, the email code secret and the mail and Telegram tokens as Docker secrets instead of environment variables; the variables still work for self-hosting, and `docs/configuration.md` lists the files.
+- Passkeys work in the Android app installed from Google Play: `bookkme.com` lists the certificate Play signs it with, next to BookkMe's own, and the server accepts it.
+- **`APPLICATION_PASSKEY_ORIGINS` is required** and lists every web address and Android certificate that may use passkeys; the server doesn't start without it, and it replaces `APPLICATION_SITE_DOMAIN_NAME` and `APPLICATION_PASSKEY_EXTRA_ORIGINS`.
+- Prod no longer accepts passkeys from the dev and stage Android apps.
+- `deployment/prod/microservice` matches the monolith again: current secrets, the right schemas and grants, TLS and MariaDB 11.8.3.
+- **Dev only:** `rollout.sh` and `rollout-monolith.sh` stop at the first step that fails, leave the selected Docker context as it is and clean up only BookkMe's containers and images; `bookkme dev rollout` runs them.
+
+### Upgrade
+
+- Upgrade from 0.22.0 or later. Before deploying, `SELECT COUNT(*) FROM notifications.exhausted_event WHERE original_topic IN ('appointment.request_created', 'appointment.request_approved', 'appointment.request_rejected', 'appointment.cancelled', 'appointment.cancelled_for_deleted_client', 'business.employee_invitation_redeemed')` must return 0 for rows parked before the 0.22.0 deploy; replay or delete them first.
+- With separate microservices, update business before appointments.
+- Prod: deploy before `make infra tags=ssh`, since the account commands read the index key from the new app. Once 0.25.0 runs well, run `docker container prune` on the worker: the stopped 0.24.0 container still has the keys on the disk.
+- Prod: the secret `monolith-mariadb-users-init-v9` restarts the database once on this deploy (a few seconds without database). Afterwards, delete the `user` and `authorization` sources that log in as `nocodb_writer` in NocoDB, then run `make vault-update`, which removes that user's password.
+- To go back to 0.24.0, deploy it from the tag `monolith/0.24.0`; this version's deployment files refuse it. If the vault no longer has `vault_monolith_db_nocodb_writer_password`, run `make vault-update` from that tag first.
+- Self-hosting: take the new `deployment/selfhost/compose.yml`, which sets `APPLICATION_PASSKEY_ORIGINS` to your domain; if you use a website on another domain or your own Android app, list everything in `.env` (`docs/configuration.md`). Without that file, set the variable yourself.
+- Prod: run `make infra tags=nginx` and deploy 0.25.0 before publishing the Android app in Google Play, or passkeys fail in the Play version.
+- Release an app version that suspends clients and explains `BUSINESS_CLIENT_SUSPENDED` (bookkme-client#312); older apps show a plain error.
+- Release an app version that opens the link of the push `account.legal_document_announced` before announcing a version.
+- Publish a new version of the BookkMe privacy policy and DPA, which now say that a business can stop taking online bookings from a client, and of the privacy policy and terms, where a deletion requested by email now takes effect 7 days after it is confirmed.
+
 ## 0.24.0
 
 Changes since `monolith/0.23.0`. Keeps a deleted employee's upcoming appointments and pending requests for reassignment instead of cancelling them, tells the business about them, tells the client and both employees when an appointment is reassigned, tells the client when the business moves their appointment or changes its services, lets staff edit pending requests, read one request and list the pending requests an appointment blocks, moves all of an employee's upcoming bookings to another employee at once, tells the business when an employee asks to delete their account, hiding them from clients until then, refuses to suspend an employee who still has upcoming bookings, refuses to join a business while one's own account deletion is scheduled, lets the web app keep a browser session in a cookie with a per-device cache key, stops sending every push twice to a phone that got a new device id, stores a business logo, lets a business pause online booking and limit how far ahead clients book, lets employees follow the business hours, lets a business and its employees open single extra working days, tells staff which booking or working hours block a booking, gives every booking a seven-digit reference to quote and search by, lets people who lost their passkeys back into their account with an email code, and moves prod's API and passkeys to `app.bookkme.com` and `bookkme.com`.

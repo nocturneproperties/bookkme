@@ -200,6 +200,7 @@ internal class ClientCrudTest {
         email: String? = null,
         description: String? = null,
         telegramUsername: String? = null,
+        suspended: Boolean? = null,
     ) = ClientUpdateModel(
         id = id,
         name = name,
@@ -208,6 +209,7 @@ internal class ClientCrudTest {
         email = email,
         description = description,
         telegramUsername = telegramUsername,
+        suspended = suspended,
     )
 
     @Test
@@ -936,5 +938,39 @@ internal class ClientCrudTest {
             BusinessErrorCodes.BUSINESS_CLIENT_TELEGRAM_USERNAME_INVALID,
             response.body<SimpleServerError>().errorCode,
         )
+    }
+
+    @Test
+    fun `should suspend a client and return since when`() = routeTest {
+        given()
+        val useCase: UpdateClient = mockk()
+        val id = Uuid.random()
+        val body = updateModel(id = id, suspended = true)
+        coEvery { useCase.invoke(userId, businessId, body) } returns
+            Result.success(ClientRemote.stub(id = id, suspendedAt = Instant.fromEpochMilliseconds(1_000)))
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { it.principal(AppPrincipal(Uuid.random(), userId, Uuid.random())) }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { clientCrud() },
+        )
+
+        whenn()
+        val httpClient = createTestClient()
+        val response = httpClient.patch(
+            BusinessRouting.Api.Clients.Id(BusinessRouting.Api.Clients(businessId = businessId), id),
+        ) {
+            setBody(body)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(Instant.fromEpochMilliseconds(1_000), response.body<ClientRemote>().suspendedAt)
     }
 }

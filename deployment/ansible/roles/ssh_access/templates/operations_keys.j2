@@ -1,0 +1,3 @@
+{% for operator, key in ssh_access_operators | dict2items | subelements('value.ssh_keys') %}
+restrict,command="/usr/local/bin/bookkme-operations --operator {{ operator.key }} --level {{ operator.value.level }}" {{ key.split()[:2] | join(' ') }} {{ operator.key }}
+{% endfor %}

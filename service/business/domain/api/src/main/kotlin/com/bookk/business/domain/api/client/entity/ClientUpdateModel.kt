@@ -13,4 +13,5 @@ data class ClientUpdateModel(
     @ProtoNumber(5) val email: String?,
     @ProtoNumber(6) val description: String?,
     @ProtoNumber(7) val telegramUsername: String?,
+    @ProtoNumber(8) val suspended: Boolean?,
 )

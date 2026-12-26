@@ -1968,4 +1968,42 @@ internal class CreateAppointmentRequestImplTest {
         then()
         assertTrue(result.isSuccess)
     }
+
+    @Test
+    fun `should book nothing for a suspended client, whether or not the business approves automatically`() =
+        runUnitTest {
+            given()
+            val userId = Uuid.random()
+            val businessId = Uuid.random()
+            val context = bookingContext(businessId, Uuid.random(), Uuid.random(), Uuid.random())
+            val draft = draftFor(context, businessId, futureDate)
+
+            listOf(true, false).forEach { approvesAutomatically ->
+                val fixture = SutFixture()
+                with(fixture) {
+                    transactionManager.mockTransaction()
+                    mockValidToken(draft, totalOf(context.services), durationOf(context.services))
+                    coEvery { settingsDataSource.getForUpdate(businessId) } returns openSettings().also {
+                        every { it.automaticApproval } returns approvesAutomatically
+                    }
+                    coEvery {
+                        businessClient.getAppointmentBookingContext(
+                            businessId,
+                            draft.employeeId,
+                            userId,
+                            distinctIds(draft),
+                        )
+                    } returns Result.failure(GetAppointmentBookingContext.Error.ClientSuspended())
+                }
+
+                whenn()
+                val result = fixture.sut.invoke(userId, draft, isDemo = false)
+
+                then()
+                assertTrue(result.exceptionOrNull() is GetAppointmentBookingContext.Error.ClientSuspended)
+                coVerify(exactly = 0) { fixture.requestDataSource.create(any()) }
+                coVerify(exactly = 0) { fixture.createAppointment.createBypassingPermissions(any(), any()) }
+                coVerify(exactly = 1) { fixture.requestDataSource.releaseOfferToken("token") }
+            }
+        }
 }

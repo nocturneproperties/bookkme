@@ -1,6 +1,7 @@
 package com.bookk.auth.domain.impl.operation
 
 import com.bookk.auth.domain.api.delete_account.entity.DeletionReminder
+import com.bookk.auth.domain.api.delete_account.entity.DeletionRequest
 import com.bookk.auth.domain.api.delete_account.entity.PendingAccountDeletion
 import com.bookk.auth.domain.datasource.AccountDataSource
 import com.bookk.auth.domain.datasource.AccountDeletionDataSource
@@ -300,6 +301,23 @@ internal class HandleScheduledAccountDeletionsImplTest {
 
         then()
         coVerify(exactly = 0) { fixture.accountEraser.erase(any(), any()) }
+    }
+
+    @Test
+    fun `should leave the account alone when staff asked to cancel its deletion after it was listed`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val deletion = PendingAccountDeletion.stub(deletesAt = now() - 1.minutes)
+        fixture.pending(deletion)
+        coEvery { fixture.accountDeletionDataSource.get(deletion.authId) } returns
+            deletion.copy(request = DeletionRequest.CANCEL)
+
+        whenn()
+        fixture.sut()
+
+        then()
+        coVerify(exactly = 0) { fixture.accountEraser.erase(any(), any()) }
+        assertTrue(fixture.reminders.isEmpty())
     }
 
     @Test

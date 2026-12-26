@@ -57,6 +57,8 @@ include(":library:email:api")
 include(":library:email:impl")
 include(":library:encryption:api")
 include(":library:encryption:impl")
+include(":library:featureflag:api")
+include(":library:featureflag:impl")
 include(":library:outbox")
 
 // Authorization
@@ -101,3 +103,6 @@ include(":service:notifications:client")
 
 // Debug, runs only in dev
 include(":service:debug:microservice")
+
+// Operator command-line tool, released on its own
+include(":cli")

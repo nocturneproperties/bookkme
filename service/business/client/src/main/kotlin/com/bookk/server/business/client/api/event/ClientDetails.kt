@@ -14,9 +14,14 @@ data class ClientDetails(
     @ProtoNumber(5) val updatedAt: Instant,
 ) {
     companion object {
-        fun of(client: Client): ClientDetails? {
-            val updatedAt = client.detailsUpdatedAt ?: return null
-            return ClientDetails(client.name, client.lastName, client.phone, client.email, updatedAt)
+        fun of(client: Client): ClientDetails {
+            return ClientDetails(
+                client.name,
+                client.lastName,
+                client.phone,
+                client.email,
+                client.requireDetailsUpdatedAt(),
+            )
         }
 
         fun stub(

@@ -1,0 +1,23 @@
+name: CLI
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+    paths:
+      - 'cli/**'
+      - 'deployment/dev/**'
+      - '.github/workflows/cli-build.yml'
+      - '.github/workflows/cli-pull-request.yml'
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/cli-build.yml
+    with:
+      platforms: ${{ github.base_ref == 'develop' && '["linux-x64"]' || '["linux-x64", "macos-arm64"]' }}
+      try-binary: ${{ github.base_ref != 'develop' }}
+      release: false

@@ -104,10 +104,9 @@ internal class UpdateClientImpl(
 
     private suspend fun announceDetailsChange(businessId: Uuid, existing: Client, updated: Client) {
         if (updated.detailsUpdatedAt == existing.detailsUpdatedAt) return
-        val details = ClientDetails.of(updated) ?: return
 
         val userId = (updated as? Client.Integrated)?.userId
-        eventProducer.send(BusinessEvent.ClientUpdated(businessId, updated.id, userId, details))
+        eventProducer.send(BusinessEvent.ClientUpdated(businessId, updated.id, userId, ClientDetails.of(updated)))
     }
 
     private companion object {

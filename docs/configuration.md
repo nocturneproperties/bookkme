@@ -1,6 +1,6 @@
 # Configuration
 
-The server is configured through environment variables and two secret files. The self-hosting setup in `deployment/selfhost` sets all of them from its `.env` file, and `deployment/dev/service/monolith.env` is a working example for local use; never reuse its passwords and secrets in production.
+The server is configured through environment variables and secret files. The self-hosting setup in `deployment/selfhost` sets all of them from its `.env` file, and `deployment/dev/service/monolith.env` is a working example for local use; never reuse its passwords and secrets in production.
 
 - [Settings](#settings)
 - [Secret files](#secret-files)
@@ -14,8 +14,7 @@ The server is configured through environment variables and two secret files. The
 | Variable | Purpose |
 |---|---|
 | `APPLICATION_DOMAIN_NAME` | Your public domain, used for passkeys and links. Passkeys only work on this domain, over HTTPS |
-| `APPLICATION_SITE_DOMAIN_NAME` | Optional. A website on another domain whose pages may use the same passkeys (it, its `www.` and the web app on its `app.`); the domain in `APPLICATION_DOMAIN_NAME` must then serve `/.well-known/webauthn` listing those origins. Leave it unset if passkeys are used only in the apps and on your public domain |
-| `APPLICATION_PASSKEY_EXTRA_ORIGINS` | Optional. More `https://` origins, separated by commas, whose pages may use the passkeys, such as a development host under your domain. Leave it unset in production |
+| `APPLICATION_PASSKEY_ORIGINS` | Every web address and Android app that may use passkeys, separated by commas; nothing else is accepted, and the server doesn't start without it. Usually `https://<your domain>`, which covers the iOS app too. Add an [Android app](#android-app-passkeys) by its certificate. For a website on another domain, add its address, and have the domain in `APPLICATION_DOMAIN_NAME` serve `/.well-known/webauthn` listing it. The self-hosting setup uses `https://<your domain>` when it is empty |
 | `APPLICATION_SERVICE_NAME` | `monolith` |
 | `APPLICATION_SERVICE_HOSTNAME` | The server's own name on the private network. The server calls itself by this name on port 80, to read its signing keys and for calls between its services, so the name must resolve to the server from inside its own container |
 | `APPLICATION_SERVICE_PORT` | The port the server listens on. Keep it `80` |
@@ -40,25 +39,34 @@ Emails go out from the Hostinger mailbox's own address. Hostinger keeps a copy o
 
 ## Secret files
 
-Two secrets are read from files, by default as Docker secrets in `/run/secrets/`:
+Two secrets are always read from files, by default as Docker secrets in `/run/secrets/`:
 
 | Secret | Purpose |
 |---|---|
 | `signing_key_encryption_key` | Base64 of 32 random bytes (`openssl rand -base64 32`). Encrypts the keys the server signs access tokens with |
 | `firebase_key` | Firebase service account key (a JSON file), for push notifications. The server does not start without it |
 
-To read one from another path, set `APPLICATION_SIGNING_KEY_ENCRYPTION_KEY_FILE` or `APPLICATION_FIREBASE_KEY_FILE` to that path.
+These five are read from a file when their variable isn't set. Docker keeps a container's variables on the server's disk in plain text, so prefer the files in a Docker Swarm, whose secrets never reach a disk that way:
+
+| Secret | Instead of |
+|---|---|
+| `subject_master_key` | `APPLICATION_SUBJECT_MASTER_KEY` |
+| `blind_index_key` | `APPLICATION_BLIND_INDEX_KEY` |
+| `email_code_secret` | `APPLICATION_EMAIL_CODE_SECRET` |
+| `hostinger_mail_token` | `APPLICATION_HOSTINGER_MAIL_TOKEN` |
+| `telegram_bot_token` | `APPLICATION_TELEGRAM_BOT_TOKEN`; an empty line means no token |
+
+To read a secret from another path, set the variable with `_FILE` at its end to that path, such as `APPLICATION_FIREBASE_KEY_FILE` or `APPLICATION_SUBJECT_MASTER_KEY_FILE`.
 
 ## Android app passkeys
 
-The server accepts a passkey from an Android app only when the app is signed with a certificate it knows, and it knows only the certificates of the official BookkMe app. To use passkeys in an Android app you build and sign yourself:
+The server accepts a passkey from an Android app only when the certificate the app is signed with is listed in `APPLICATION_PASSKEY_ORIGINS`. To use passkeys in an Android app you sign yourself:
 
-1. Turn your signing certificate's SHA-256 fingerprint into a hash: `echo <fingerprint> | tr -d ':' | xxd -r -p | base64 | tr '+/' '-_' | tr -d '='`.
-2. Replace the `android:apk-key-hash:` entries in `service/authorization/domain/impl/src/main/kotlin/com/bookk/auth/domain/impl/passkey/RelyingPartyFactory.kt` with `android:apk-key-hash:<your hash>`.
-3. Build the image (`./gradlew :publishImageToLocalRegistry`, see [Building from source](../README.md#building-from-source)) and run that image instead of the published one.
-4. List the same fingerprint in the Digital Asset Links file your domain serves at `/.well-known/assetlinks.json`.
+1. Turn your signing certificate's SHA-256 fingerprint into a hash: `echo <fingerprint> | tr -d ':' | xxd -r -p | base64 | tr '+/' '-_' | tr -d '='`. If Google Play signs the app for you (Play App Signing), also do this with Play's certificate.
+2. List it next to your domain and restart the server: `APPLICATION_PASSKEY_ORIGINS=https://<your domain>,android:apk-key-hash:<your hash>`.
+3. List the same fingerprint in the Digital Asset Links file your domain serves at `/.well-known/assetlinks.json`.
 
-The iOS app and web pages need no change to the server: they are accepted by domain.
+The iOS app needs no entry of its own: it is accepted through `https://<your domain>`.
 
 ## Telegram sign-in
 
@@ -92,3 +100,20 @@ The server caps how much one business or one person can create. A request over a
 | Passkeys | 10 | each account | fixed |
 
 Every column is empty by default, which means the default value. Set it to raise or lower the limit for one business or person, for example `UPDATE business.business SET max_clients = 50000 WHERE id = UNHEX(REPLACE('<business id>', '-', ''));`, and set it back to `NULL` to return to the default. A person gets their `business.user_limits` row the first time they create a business; for someone who has none yet, insert it (`INSERT INTO business.user_limits (user_id, max_businesses, created_at) VALUES (UNHEX(REPLACE('<user id>', '-', '')), 40, UTC_TIMESTAMP(6));`). Clients who book through the app are never refused, so a business can go past its client limit that way. Reinstating a suspended employee is refused while the business is full, and a client frees a place by withdrawing a pending request.
+
+## Feature flags
+
+A feature flag turns a feature on or off for everyone while the server runs, without a restart. A flag that is off, or that your version doesn't have, means the feature is off. The apps read the flags meant for them from `GET /api/appointments/flags` when they start.
+
+| Flag | Turns on | Used by |
+|---|---|---|
+| `booking_subscription` | A paid subscription for online booking. Not built yet, so the flag does nothing. | apps and server |
+
+Every flag is off by default. To see and change them, use the database:
+
+```sql
+SELECT name, enabled FROM appointments.feature_flag;
+UPDATE appointments.feature_flag SET enabled = TRUE WHERE name = 'booking_subscription';
+```
+
+Only change `enabled`. Updates of the server add and remove the flags themselves.

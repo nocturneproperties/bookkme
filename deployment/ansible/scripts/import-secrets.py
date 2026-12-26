@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import base64
+import copy
 import json
 import re
 import secrets
@@ -14,14 +15,24 @@ PROD_DIR = DEPLOYMENT_DIR / "prod"
 INVENTORY = DEPLOYMENT_DIR / "ansible/inventory/prod.yml"
 RETIRED_STACK_ENV = ["RUNNER_ACCESS_TOKEN", "MOBILE_RUNNER_ACCESS_TOKEN", "RUNNER_APP_ID", "RUNNER_APP_PRIVATE_KEY", "VPN_SUBNET"]
 RETIRED_STACK_ENV_PREFIXES = ["KAFKA_"]
-REQUIRED_KEYS = ["vault_vpn_password", "vault_hostinger_mail_token", "vault_hostinger_mailbox_id"]
+REQUIRED_KEYS = ["vault_operators", "vault_vpn_password", "vault_hostinger_mail_token", "vault_hostinger_mailbox_id"]
 OPTIONAL_KEYS = {
     "vault_telegram_bot_id": "",
     "vault_telegram_bot_token": "",
     "vault_telegram_bot_username": "",
 }
 REQUIRED_STACK_ENV = ["CLOUDFLARE_DNS_API_TOKEN", "EMAIL_DOMAIN_NAME"]
-RETIRED_KEYS = ["vault_service_env", "vault_postmark_server_token"]
+NEW_VAULT_STACK_ENV = [
+    "DOMAIN_NAME",
+    "VPN_PASSWORD_HASH",
+    "EAB_KID",
+    "EAB_HMAC",
+    "GRAFANA_USER",
+    "GRAFANA_PASSWORD",
+    "GRAFANA_SMTP_USER",
+    "GRAFANA_SMTP_PASS",
+]
+RETIRED_KEYS = ["vault_service_env", "vault_postmark_server_token", "vault_monolith_db_nocodb_writer_password"]
 RETIRED_SWARM_SECRETS = ["jwt_master_key", "jwt_quote_key"]
 PROMETHEUS_USER = "admin"
 
@@ -32,7 +43,6 @@ def generated_secrets():
         "vault_monolith_db_root_password": secrets.token_urlsafe(32),
         "vault_monolith_db_exporter_password": secrets.token_urlsafe(32),
         "vault_monolith_db_nocodb_password": secrets.token_urlsafe(32),
-        "vault_monolith_db_nocodb_writer_password": secrets.token_urlsafe(32),
         "vault_monolith_db_backup_password": secrets.token_urlsafe(32),
         "vault_monolith_redis_password": secrets.token_urlsafe(32),
         "vault_dozzle_session_secret": base64.b64encode(secrets.token_bytes(32)).decode(),
@@ -145,7 +155,7 @@ def import_from_files():
         "vault_hosts": {"manager-1": swarm_manager_host()},
         "vault_registry_username": None,
         "vault_registry_password": None,
-        "vault_stack_env": stack_env or {},
+        "vault_stack_env": dict.fromkeys(NEW_VAULT_STACK_ENV) | (stack_env or {}),
         "vault_dozzle_users": read_text(PROD_DIR / "orchestrator/dozzle/users.actual.yaml"),
         "vault_alertmanager_config": read_text(PROD_DIR / "monitoring/alertmanager/config.yml"),
     }
@@ -166,6 +176,18 @@ def scalar(value):
     return "!unsafe " + json.dumps(value)
 
 
+def list_item(value):
+    return scalar(value) or "!unsafe " + json.dumps(value)
+
+
+def children(value, path):
+    if isinstance(value, dict):
+        return {f"{path}.{key}" if path else key: child for key, child in value.items()}
+    if isinstance(value, list) and value:
+        return {f"{path}[{index}]": child for index, child in enumerate(value)}
+    return None
+
+
 def emit(lines, indent, name, value):
     pad = " " * indent
     if isinstance(value, dict):
@@ -181,7 +203,7 @@ def emit(lines, indent, name, value):
             lines.append(f"{pad}{name}: []")
             return
         lines.append(f"{pad}{name}:")
-        lines.extend(f"{pad}  - {scalar(item)}" for item in value)
+        lines.extend(f"{pad}  - {list_item(item)}" for item in value)
         return
     single_line = scalar(value)
     if single_line is not None:
@@ -198,9 +220,33 @@ def emit(lines, indent, name, value):
 
 
 def placeholders(value, path=""):
-    if isinstance(value, dict):
-        return [found for key, child in value.items() for found in placeholders(child, f"{path}.{key}" if path else key)]
+    nested = children(value, path)
+    if nested is not None:
+        return [found for name, child in nested.items() for found in placeholders(child, name)]
     return [path] if value in (None, PLACEHOLDER) else []
+
+
+def leaves(value, path=""):
+    nested = children(value, path)
+    if nested is not None:
+        return {name: leaf for child_path, child in nested.items() for name, leaf in leaves(child, child_path).items()}
+    return {path: PLACEHOLDER if value is None else value}
+
+
+def print_changes(before, after):
+    old, new = leaves(before), leaves(after)
+    changes = {
+        "Added": [name for name in new if name not in old],
+        "Generated in place of CHANGE_ME or an empty value": [name for name in new if name in old and old[name] != new[name]],
+        "Removed, no longer used": [name for name in old if name not in new],
+    }
+    if not any(changes.values()):
+        print("The vault already has everything this version needs.", file=sys.stderr)
+    for title, names in changes.items():
+        if names:
+            print(f"{title}:", file=sys.stderr)
+            for name in names:
+                print(f"  - {name}", file=sys.stderr)
 
 
 def load_vault_yaml(stream):
@@ -218,16 +264,19 @@ def main():
     parser.add_argument("--update", action="store_true", help="read an existing decrypted vault from stdin and bring it up to date")
     args = parser.parse_args()
 
-    vault = normalize(load_vault_yaml(sys.stdin) if args.update else import_from_files())
+    existing = load_vault_yaml(sys.stdin) if args.update else None
+    vault = normalize(copy.deepcopy(existing) if args.update else import_from_files())
 
     lines = []
     for name, value in vault.items():
         emit(lines, 0, name, value)
     print("\n".join(lines))
 
+    if args.update:
+        print_changes(existing, vault)
     missing = placeholders(vault)
     if missing:
-        print("Left as CHANGE_ME, fill in with 'make vault-edit':", file=sys.stderr)
+        print("Left as CHANGE_ME, to fill in by editing the vault:", file=sys.stderr)
         for item in missing:
             print(f"  - {item}", file=sys.stderr)
 

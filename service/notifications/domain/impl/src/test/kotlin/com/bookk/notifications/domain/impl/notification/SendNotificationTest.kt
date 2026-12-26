@@ -17,9 +17,12 @@ import com.bookk.notifications.domain.datasource.NotificationTargetDataSource
 import com.bookk.notifications.domain.impl.channel.NotificationSender
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.mockk
+import library.email.EmailSendError
 import library.email.PlaceholderEmail
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.uuid.Uuid
@@ -50,14 +53,14 @@ internal class SendNotificationTest {
 
     private fun notificationParams() = NotificationParameters(
         type = NotificationType.PERSONAL_APPOINTMENT,
-        push = { PushNotification(title = "Title", body = "Subtitle") },
+        push = { PushNotification("Title", "Subtitle", PushSubject("key", emptyMap())) },
         email = { EmailNotification(subject = "Subject", body = "Body") },
         text = { TextNotification(text = "Text") },
     )
 
     private fun notificationThatNeedsRealEmail() = NotificationParameters(
         type = NotificationType.ACCOUNT,
-        push = { PushNotification(title = "Title", body = "Subtitle") },
+        push = { PushNotification("Title", "Subtitle", PushSubject("key", emptyMap())) },
         email = { EmailNotification(subject = "Subject", body = "Body") },
         text = { TextNotification(text = "Text") },
         needsRealEmail = true,
@@ -743,7 +746,7 @@ internal class SendNotificationTest {
     private fun priorityNotification(): NotificationParameters {
         return NotificationParameters(
             type = NotificationType.PERSONAL_REMINDER,
-            push = { PushNotification(title = "Title", body = "Subtitle") },
+            push = { PushNotification("Title", "Subtitle", PushSubject("key", emptyMap())) },
             email = { EmailNotification(subject = "Subject", body = "Body") },
             text = { TextNotification(text = "Text") },
             priorityChannels = FREE_CHANNELS,
@@ -915,5 +918,90 @@ internal class SendNotificationTest {
 
         then()
         assertTrue(pushed)
+    }
+
+    private fun notificationThatMustBeEmailed(): NotificationParameters {
+        return NotificationParameters(
+            type = NotificationType.ACCOUNT,
+            push = { PushNotification("Title", "Subtitle", PushSubject("key", emptyMap())) },
+            email = { EmailNotification(subject = "Subject", body = "Body") },
+            text = { TextNotification(text = "Text") },
+            mustBeEmailed = true,
+        )
+    }
+
+    private suspend fun SutFixture.sendMustBeEmailed(
+        emailed: Result<Unit>,
+        address: String = "user@example.com",
+    ): Result<Unit> {
+        val userId = Uuid.random()
+        val pushOnly = channelsOn(userId, CommunicationChannel.PUSH_NOTIFICATIONS)
+        coEvery { notificationDataSource.getByUserId(userId) } returns pushOnly
+        coEvery { targetDataSource.getEmail(userId) } returns address
+        coEvery { emailSender.send(userId, any()) } returns emailed
+        coEvery { telegramSender.send(userId, any()) } returns Result.success(Unit)
+        coEvery { pushSender.send(userId, any()) } returns Result.success(Unit)
+        return sut.invoke(userId, notificationThatMustBeEmailed())
+    }
+
+    @Test
+    fun `should fail before the other channels when a notice that must be emailed isn't`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val outage = IllegalStateException("mail provider unreachable")
+
+        whenn()
+        val result = fixture.sendMustBeEmailed(emailed = Result.failure(outage))
+
+        then()
+        assertSame(outage, result.exceptionOrNull())
+        coVerify(exactly = 0) { fixture.pushSender.send(any(), any()) }
+        coVerify(exactly = 0) { fixture.telegramSender.send(any(), any()) }
+    }
+
+    @Test
+    fun `should send a notice that must be emailed once per channel, by email first`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sendMustBeEmailed(emailed = Result.success(Unit))
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerifyOrder {
+            fixture.emailSender.send(any(), any())
+            fixture.pushSender.send(any(), any())
+        }
+        coVerify(exactly = 1) { fixture.emailSender.send(any(), any()) }
+        coVerify(exactly = 1) { fixture.pushSender.send(any(), any()) }
+        coVerify(exactly = 0) { fixture.telegramSender.send(any(), any()) }
+    }
+
+    @Test
+    fun `should go on with the other channels when the address can never receive the notice`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sendMustBeEmailed(emailed = Result.failure(EmailSendError.Undeliverable()))
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.pushSender.send(any(), any()) }
+    }
+
+    @Test
+    fun `should send a notice that must be emailed by push and Telegram without a real address`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sendMustBeEmailed(Result.success(Unit), address = PlaceholderEmail.forTelegramUser(1))
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.pushSender.send(any(), any()) }
+        coVerify(exactly = 1) { fixture.telegramSender.send(any(), any()) }
     }
 }

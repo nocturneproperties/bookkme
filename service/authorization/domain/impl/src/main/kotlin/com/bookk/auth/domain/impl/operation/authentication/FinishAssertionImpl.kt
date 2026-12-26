@@ -5,6 +5,7 @@ import com.bookk.auth.domain.api.authentication.operation.FinishAssertion
 import com.bookk.auth.domain.api.authentication.operation.FinishAssertion.Error
 import com.bookk.auth.domain.api.identification.entity.PasskeyCredential
 import com.bookk.auth.domain.datasource.PassKeyDataSource
+import com.bookk.auth.domain.impl.passkey.PasskeyOrigins
 import com.bookk.auth.domain.impl.passkey.createRelyingParty
 import com.bookk.auth.domain.repository.CacheableCredentialRepository
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -31,6 +32,7 @@ internal class FinishAssertionImpl(
     private val passKeyDataSource: PassKeyDataSource,
     private val credentialRepository: CacheableCredentialRepository,
     private val transactionManager: TransactionManager,
+    private val origins: PasskeyOrigins,
 ) : FinishAssertion {
     override suspend fun invoke(request: FinishAssertionRequest): Result<PasskeyCredential> = runSuspendCatching {
         val cachedRequest =
@@ -42,7 +44,7 @@ internal class FinishAssertionImpl(
             cacheRepositoryData(response.id, userHandle)
             if (!isRegistered(response.id, userHandle)) throw Error.PasskeyUnknown()
             val result: AssertionResult = runCatching {
-                createRelyingParty(credentialRepository)
+                createRelyingParty(credentialRepository, origins)
                     .finishAssertion(
                         FinishAssertionOptions.builder()
                             .request(challenge)

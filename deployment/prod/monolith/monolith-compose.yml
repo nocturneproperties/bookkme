@@ -19,8 +19,23 @@ secrets:
   firebase_key:
     external: true
   mariadb_users_init:
-    name: monolith-mariadb-users-init-v8
+    name: monolith-mariadb-users-init-v9
     file: ./db/users-init.sql
+  subject_master_key:
+    name: monolith-subject-master-key-v1
+    file: ./subject_master_key
+  blind_index_key:
+    name: monolith-blind-index-key-v1
+    file: ./blind_index_key
+  email_code_secret:
+    name: monolith-email-code-secret-${EMAIL_CODE_SECRET_REVISION}
+    file: ./email_code_secret
+  hostinger_mail_token:
+    name: monolith-hostinger-mail-token-${HOSTINGER_MAIL_TOKEN_REVISION}
+    file: ./hostinger_mail_token
+  telegram_bot_token:
+    name: monolith-telegram-bot-token-${TELEGRAM_BOT_TOKEN_REVISION}
+    file: ./telegram_bot_token
 
 configs:
   mariadb_encryption_config:
@@ -213,6 +228,11 @@ services:
     secrets:
       - signing_key_encryption_key
       - firebase_key
+      - subject_master_key
+      - blind_index_key
+      - email_code_secret
+      - hostinger_mail_token
+      - telegram_bot_token
     logging:
       options:
         max-size: 100m

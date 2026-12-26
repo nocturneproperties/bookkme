@@ -75,14 +75,14 @@ internal class AppointmentReassignedNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("appointment:$appointmentId", subject?.key)
+        assertEquals("appointment:$appointmentId", subject.key)
         assertEquals(
             mapOf(
                 "type" to "appointment.reassigned",
                 "appointmentId" to appointmentId.toString(),
                 "businessId" to businessId.toString(),
             ),
-            subject?.data,
+            subject.data,
         )
     }
 
@@ -95,14 +95,14 @@ internal class AppointmentReassignedNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("appointment:$appointmentId", subject?.key)
+        assertEquals("appointment:$appointmentId", subject.key)
         assertEquals(
             mapOf(
                 "type" to "appointment.assigned",
                 "appointmentId" to appointmentId.toString(),
                 "businessId" to businessId.toString(),
             ),
-            subject?.data,
+            subject.data,
         )
     }
 
@@ -235,8 +235,8 @@ internal class AppointmentReassignedNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("appointment:$appointmentId", subject?.key)
-        assertEquals("appointment.unassigned", subject?.data?.get("type"))
+        assertEquals("appointment:$appointmentId", subject.key)
+        assertEquals("appointment.unassigned", subject.data.get("type"))
     }
 
     @Test

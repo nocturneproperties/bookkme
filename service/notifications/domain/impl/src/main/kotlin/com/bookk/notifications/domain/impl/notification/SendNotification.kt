@@ -8,6 +8,7 @@ import com.bookk.notifications.domain.datasource.DeviceDataSource
 import com.bookk.notifications.domain.datasource.NotificationSettingsDataSource
 import com.bookk.notifications.domain.datasource.NotificationTargetDataSource
 import com.bookk.notifications.domain.impl.channel.NotificationSender
+import library.email.EmailSendError
 import library.email.PlaceholderEmail
 import org.slf4j.LoggerFactory
 import kotlin.uuid.Uuid
@@ -24,7 +25,16 @@ internal class SendNotification(
 
     suspend operator fun invoke(to: Uuid, notification: NotificationParameters): Result<Unit> = runSuspendCatching {
         val channels = transactionManager.transactionOrThrow { deliveryChannels(to, notification) }
-        channels.forEach { channel -> senders[channel]?.send(to, notification) }
+        val emailFirst = notification.mustBeEmailed && CommunicationChannel.EMAIL in channels
+        if (emailFirst) requireEmailed(to, notification)
+        val remaining = if (emailFirst) channels - CommunicationChannel.EMAIL else channels
+        remaining.forEach { channel -> senders[channel]?.send(to, notification) }
+    }
+
+    private suspend fun requireEmailed(to: Uuid, notification: NotificationParameters) {
+        senders[CommunicationChannel.EMAIL]
+            ?.send(to, notification)
+            ?.onFailure { if (it !is EmailSendError.Undeliverable) throw it }
     }
 
     private suspend fun deliveryChannels(

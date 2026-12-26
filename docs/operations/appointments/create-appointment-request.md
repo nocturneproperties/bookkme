@@ -56,7 +56,9 @@ resolution is a get-or-create keyed on `(businessId, userId)`
 profile via `UserClient.getUserById` on the very first booking with this
 business) inside the same call — so a first-time client is provisioned
 without appointments ever needing to know or store a client id itself, and
-without a second round trip to business. Only once that context is
+without a second round trip to business. A client the business suspended is
+refused there with `BUSINESS_CLIENT_SUSPENDED`, before automatic approval is
+even looked at. Only once that context is
 resolved does the operation expand it back into one `Service` per requested
 instance itself, matching each resolved distinct service against its
 `RequestedService.count` (`context.services.associateBy { it.id }`, then
@@ -175,8 +177,10 @@ flowchart TD
     LeavingCheck -- Yes --> R422lv([422 BUSINESS_EMPLOYEE_LEAVING 200062 - any date, see business/on-account-deletion-scheduled.md])
     LeavingCheck -- No --> ClientLookup{ClientDataSource.getClientByUserId businessId userId}
     ClientLookup -- none yet --> ClientCreate[UserClient.getUserById userId then ClientDataSource.getOrCreateIntegratedClient]
-    ClientLookup -- found --> ServicesResolve
-    ClientCreate --> ServicesResolve[ServiceDataSource.getServicesByIds distinct serviceIds]
+    ClientLookup -- found --> ClientSuspended
+    ClientCreate --> ClientSuspended{client.isSuspended?}
+    ClientSuspended -- Yes --> R422cs([422 BUSINESS_CLIENT_SUSPENDED 200079 - see business/update-client.md])
+    ClientSuspended -- No --> ServicesResolve[ServiceDataSource.getServicesByIds distinct serviceIds]
     ServicesResolve -- service missing --> R422g([422 BUSINESS_QUOTE_SERVICE_NOT_FOUND 200013])
     ServicesResolve -- resolved --> Expand[Expand each resolved service by its RequestedService.count]
     Expand --> BuildRequest[Build AppointmentRequest from resolved employee/client and expanded services - RequestClientSnapshot.userId = userId, the caller]

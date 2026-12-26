@@ -1,9 +1,24 @@
+- name: Check the operators' SSH keys before anything changes
+  hosts: managers:workers
+  gather_facts: false
+  any_errors_fatal: true
+  tags: [hosts, ssh]
+  tasks:
+    - name: Refuse a list that would lock this run out
+      ansible.builtin.include_role:
+        name: ssh_access
+        tasks_from: check
+        apply:
+          tags: [hosts, ssh]
+
 - name: Prepare the docker hosts
   hosts: managers:workers
   tags: [hosts]
   roles:
     - docker_host
     - role: ssh_hardening
+      tags: [ssh]
+    - role: ssh_access
       tags: [ssh]
     - role: geoblock
       tags: [geoblock]

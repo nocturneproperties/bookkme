@@ -6,9 +6,7 @@ import com.bookk.notifications.data.orm.table.NotificationTelegramTargetTable
 import com.bookk.notifications.domain.datasource.NotificationTargetDataSource
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
-import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
@@ -63,8 +61,7 @@ internal class NotificationTargetDataSourceImpl(
 
     override suspend fun updateEmail(userId: Uuid, email: String, updatedAt: Instant): Boolean = dbQuery {
         val ciphertext = targetCipher.encrypt(userId, email) ?: return@dbQuery false
-        val sourceUpdatedAt = NotificationEmailTargetTable.sourceUpdatedAt
-        val isOutdated = sourceUpdatedAt.isNull() or (sourceUpdatedAt less updatedAt)
+        val isOutdated = NotificationEmailTargetTable.sourceUpdatedAt less updatedAt
         NotificationEmailTargetTable.update(
             where = { (NotificationEmailTargetTable.userId eq userId) and isOutdated },
         ) {

@@ -15,6 +15,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - A notice when a staff member asks to delete their account, who then can't be booked by clients
 - Working hours, days off and extra working days for the business and for each staff member; a booking must fit both, and staff can follow the business weekly hours or its whole schedule
 - A client list with import, notes, search and automatic matching to client accounts
+- Suspending a client from booking online, while staff can still book them
 - Booking requests you approve, decline or edit, or instant booking, and a booking link such as `bookkme.com/my-salon`; a booking that doesn't fit says which booking or working hours are in the way
 - Pausing online booking for a while, without stopping staff from booking
 - A limit on how many days ahead clients can book online, two years at most
@@ -61,12 +62,14 @@ Keep this setup on your own machine: it also starts a debug service, where `POST
 
 This setup does not send email. It writes every message to the server log instead, verification codes included (`docker logs dev-monolith-1`), so you can sign up without a mail provider. Telegram notifications need your bot's token as `APPLICATION_TELEGRAM_BOT_TOKEN=<token>` in `deployment/dev/.env`, which git ignores.
 
-To stop everything:
+To stop everything and keep the data:
 
 ```sh
 docker compose -f monolith-compose.yml down
 docker compose -f environment-compose.yml down
 ```
+
+The operator tool `bookkme` does the same with `bookkme dev rollout` and `bookkme dev stop`, and `bookkme dev status` shows what is running ([operator guide](docs/operator-guide.md#work-on-the-dev-environment)).
 
 ## Self-hosting for your business
 
@@ -118,7 +121,7 @@ The [self-hosting permission](LICENSE-SELF-HOSTING.md) lets you run BookkMe to t
 
    The first start creates the database. Once the log says `Application started`, `https://<your domain>/api/user/legal` answers with status 200.
 
-5. **Build the apps** for your domain from [bookkme-client](https://github.com/nocturneproperties/bookkme-client). An Android app you sign yourself also needs its certificate added to the server, which means building your own image: see [Android app passkeys](docs/configuration.md#android-app-passkeys).
+5. **Build the apps** for your domain from [bookkme-client](https://github.com/nocturneproperties/bookkme-client). An Android app you sign yourself also needs its certificate listed in `.env`: see [Android app passkeys](docs/configuration.md#android-app-passkeys).
 
 6. **Publish your legal texts.** Fill in the templates in `docs/legal/template` for your business, have them reviewed, and publish them as described in [`docs/legal-documents.md`](docs/legal-documents.md). From then on everyone accepts the current versions when they sign up.
 
@@ -150,10 +153,11 @@ The published image is built for x86-64. For an ARM server, build it yourself (s
 
 | Topic | Where |
 |---|---|
-| Every setting and secret file, Android app passkeys, Telegram sign-in, demo accounts, creation limits | [`docs/configuration.md`](docs/configuration.md) |
+| Every setting and secret file, Android app passkeys, Telegram sign-in, demo accounts, creation limits, feature flags | [`docs/configuration.md`](docs/configuration.md) |
 | Security measures, privacy and GDPR, and what stays your responsibility as the data controller | [`docs/security-and-privacy.md`](docs/security-and-privacy.md) |
 | Running the five services separately with Kafka, and how they communicate | [`docs/microservices.md`](docs/microservices.md) |
 | Legal texts: templates, publishing a version, acceptance | [`docs/legal-documents.md`](docs/legal-documents.md), [`docs/legal/README.md`](docs/legal/README.md) |
+| Operating our production with the `bookkme` command-line tool | [`docs/operator-guide.md`](docs/operator-guide.md) |
 | What each push notification carries | [`docs/push-notifications.md`](docs/push-notifications.md) |
 | Database diagrams and a diagram of every operation | [`docs/database`](docs/database/README.md), [`docs/operations`](docs/operations/README.md) |
 | What changed in each release | [`RELEASE_NOTES.md`](RELEASE_NOTES.md) |
@@ -175,7 +179,7 @@ The server is written in Kotlin with Ktor, Koin, Exposed and Flyway, and speaks 
 src/            the single-server entry point that runs every service in one process
 service/        authorization, user, business, appointments, notifications, and a debug service for development only
 core/           shared server, database, event and cache code
-library/        money, permissions, validation, email, scheduling and other building blocks
+library/        money, permissions, validation, email, feature flags, scheduling and other building blocks
 build-src/      Gradle convention plugins
 deployment/     self-hosting setup, local development stack and our production setup
 docs/           guides, database and operation diagrams, legal texts

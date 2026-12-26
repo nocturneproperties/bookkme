@@ -2,6 +2,7 @@ package com.bookk.auth.data.orm.table
 
 import com.bookk.auth.domain.api.authentication.entity.DormancyStage
 import com.bookk.auth.domain.api.authentication.entity.RecoveryNotice
+import com.bookk.auth.domain.api.delete_account.entity.DeletionRequest
 import org.jetbrains.exposed.v1.core.dao.id.UuidTable
 import org.jetbrains.exposed.v1.datetime.timestamp
 import kotlin.time.Clock
@@ -19,4 +20,6 @@ internal object AuthenticationTable : UuidTable("authentication") {
     val recoveryAllowedUntil = timestamp("recovery_allowed_until").nullable()
     val recoveryNotice =
         enumerationByName("recovery_notice", 16, RecoveryNotice::class).default(RecoveryNotice.NONE)
+    val deletionRequest =
+        enumerationByName("deletion_request", 16, DeletionRequest::class).default(DeletionRequest.NONE).index()
 }

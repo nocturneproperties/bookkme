@@ -17,6 +17,10 @@ The transaction locks the caller's `authentication` row first
 erases, so a cancel that arrives while the job runs either removes the row
 before the job reads it or waits and finds the account erased.
 
+Staff cancel a deletion for someone who can't use the app with
+[`bookkme account keep`](../../operator-guide.md#erase-an-account); the
+[`auth-handleRequestedDeletions` job](../scheduled-jobs.md) then does the same.
+
 `GET /api/auth/account/deletion` (`GetAccountDeletion`) reads the pending date
 without a lock and answers 200 with `AccountDeletionStatus(deletesAt)`, empty
 when none is pending.

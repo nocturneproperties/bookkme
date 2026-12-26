@@ -173,4 +173,27 @@ internal class GetAppointmentBookingContextTest {
         then()
         assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
     }
+
+    @Test
+    fun `should return unprocessable entity when the client is suspended`() = routeTest {
+        given()
+        val useCase: GetAppointmentBookingContext = mockk()
+        val body = AppointmentBookingContextRequest.stub()
+        coEvery {
+            useCase.invoke(businessId, body.employeeId, body.userId, body.serviceIds)
+        } returns Result.failure(GetAppointmentBookingContext.Error.ClientSuspended())
+
+        setupApplication(
+            diModule = module { single { useCase } },
+            routeUnderTest = { getAppointmentBookingContext() },
+        )
+
+        whenn()
+        val client = createTestClient()
+        val response = client.post(resource()) { setBody(body) }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(BusinessErrorCodes.BUSINESS_CLIENT_SUSPENDED, response.body<SimpleServerError>().errorCode)
+    }
 }

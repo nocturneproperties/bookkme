@@ -9,6 +9,7 @@ import com.bookk.notifications.domain.impl.notification.EmailNotification
 import com.bookk.notifications.domain.impl.notification.NotificationParameters
 import com.bookk.notifications.domain.impl.notification.NotificationType
 import com.bookk.notifications.domain.impl.notification.PushNotification
+import com.bookk.notifications.domain.impl.notification.PushSubject
 import com.bookk.notifications.domain.impl.notification.TextNotification
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -22,7 +23,7 @@ internal class NotificationEmailTest {
         email: (Language) -> EmailNotification = { EmailNotification(subject = "Subject", body = "Body") },
     ) = NotificationParameters(
         type = type,
-        push = { PushNotification(title = "Title", body = "Body") },
+        push = { PushNotification("Title", "Body", PushSubject("key", emptyMap())) },
         email = email,
         text = { TextNotification(text = "Text") },
     )
@@ -100,5 +101,20 @@ internal class NotificationEmailTest {
         then()
         assertTrue(content.htmlBody.contains("<p>First &lt;line&gt;<br>Second</p>"))
         assertTrue(content.textBody.startsWith("First <line>\nSecond"))
+    }
+
+    @Test
+    fun `should make only the notice's own link clickable`() = runUnitTest {
+        given()
+        val link = "https://bookkme.com/privacy/2027-03-01"
+        val body = "Read it at $link. Not https://example.com"
+        val params = notification(email = { EmailNotification(subject = "Subject", body = body, link = link) })
+
+        whenn()
+        val content = params.emailContent(Language.EN)
+
+        then()
+        assertTrue(content.htmlBody.contains("<p>Read it at <a href=\"$link\">$link</a>. Not https://example.com</p>"))
+        assertTrue(content.textBody.startsWith(body))
     }
 }

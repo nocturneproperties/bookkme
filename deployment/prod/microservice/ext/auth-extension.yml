@@ -1,9 +1,14 @@
 secrets:
-  jwt_master_key:
+  signing_key_encryption_key:
+    external: true
+  email_code_secret:
+    external: true
+  hostinger_mail_token:
     external: true
 
 services:
   microservice:
-    image: ${APPLICATION_SERVICE_IMAGE}:${APPLICATION_SERVICE_VERSION}
     secrets:
-      - jwt_master_key
+      - signing_key_encryption_key
+      - email_code_secret
+      - hostinger_mail_token
