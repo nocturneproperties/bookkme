@@ -8,6 +8,8 @@ Smallest schema — the canonical user profile and the legal documents users acc
 erDiagram
     PROFILE ||--o{ LEGAL_DOCUMENT_ACCEPTANCE : "accepts (cascade delete)"
     LEGAL_DOCUMENT_VERSION ||--o{ LEGAL_DOCUMENT_ACCEPTANCE : "accepted as"
+    LEGAL_DOCUMENT_VERSION ||--o{ LEGAL_DOCUMENT_NOTICE : "still to be announced"
+    PROFILE ||--o{ LEGAL_DOCUMENT_NOTICE : "still to be told (cascade delete)"
 
     PROFILE {
         uuid id PK
@@ -28,6 +30,16 @@ erDiagram
         string version PK
         string url
         timestamp effective_at
+        timestamp announced_at "nullable; when the accounts were marked for the notice, set once"
+        string change_en "nullable; what changed, shown in the notice; required once announced_at is set"
+        string change_uk "nullable; the same in Ukrainian"
+        string change_pl "nullable; the same in Polish"
+    }
+
+    LEGAL_DOCUMENT_NOTICE {
+        string document PK, FK
+        string version PK, FK "(document, version) references LEGAL_DOCUMENT_VERSION"
+        uuid user_id PK, FK
     }
 
     LEGAL_DOCUMENT_ACCEPTANCE {
@@ -86,7 +98,9 @@ erDiagram
 
 `PROFILE` holds the name, last name, email, phone and, for an account created through Telegram sign-in, the Telegram user id encrypted under the user's own key (`*_encrypted`, `library/encryption`, keyed by `id`), so deleting the account and shredding that key leaves nothing readable in backups. Email and phone stay unique and the email searchable through `email_index` and `phone_index`, keyed HMACs of the trimmed, lowercased value. 0.19.0 dropped the plaintext columns that rows written before 0.18.0 had.
 
-`LEGAL_DOCUMENT_VERSION` holds the published versions of each legal document; the operator inserts them by hand (see [Legal documents](../legal-documents.md)), and the current version of a document is its row with the latest `effective_at` that has passed. `LEGAL_DOCUMENT_ACCEPTANCE` is append-only: one row per user and version accepted, never updated (a repeat is ignored, keeping the first time), deleted with the profile. A version that someone accepted can't be deleted (`ON DELETE RESTRICT`).
+`LEGAL_DOCUMENT_VERSION` holds the published versions of each legal document; the operator publishes them with `bookkme legal publish`, or by hand on a self-hosted copy (see [Legal documents](../legal-documents.md)), and the current version of a document is its row with the latest `effective_at` that has passed. `LEGAL_DOCUMENT_ACCEPTANCE` is append-only: one row per user and version accepted, never updated (a repeat is ignored, keeping the first time), deleted with the profile. A version that someone accepted can't be deleted (`ON DELETE RESTRICT`).
+
+`LEGAL_DOCUMENT_NOTICE` marks the accounts that still have to be told about a version before it takes effect. `bookkme legal announce` inserts one row per account together with `announced_at`, and the job `user-announceLegalDocuments` deletes a row in the transaction that queues that person's notice, so an empty table means everything is queued.
 
 `DATA_EXPORT` holds the user's personal data export (one row per user) from the moment it is requested until 72 hours after its document was built. It is the shared `library/export` table, so it has no foreign key to `PROFILE`; account deletion deletes the row in the same transaction as the profile. It holds a copy of the user's data from every service, so it is not readable in NocoDB, and the document is encrypted under a random key of its own (`key_id`), shredded when the row loses its document. See [Data export](../data-export.md).
 

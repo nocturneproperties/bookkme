@@ -3,6 +3,8 @@ package com.bookk.server.user.client.api.event
 import com.bookk.core.data.eventstreaming.DataSubject
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.PersonalEvent
+import com.bookk.user.domain.api.entity.LegalDocument
+import com.bookk.user.domain.api.entity.LegalDocumentChanges
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 import kotlin.time.Instant
@@ -43,6 +45,25 @@ sealed interface UserEvent : EventStreaming.Event<String> {
 
         companion object {
             const val TOPIC = "user.data_export_ready"
+        }
+    }
+
+    @Serializable
+    data class LegalDocumentAnnounced(
+        @ProtoNumber(1) val userId: Uuid,
+        @ProtoNumber(2) val document: LegalDocument,
+        @ProtoNumber(3) val version: String,
+        @ProtoNumber(4) val url: String,
+        @ProtoNumber(5) val effectiveAt: Instant,
+        @ProtoNumber(8) val changes: LegalDocumentChanges,
+        @ProtoNumber(6) override val idempotencyKey: String = Uuid.random().toString(),
+    ) : UserEvent {
+        @ProtoNumber(7)
+        override val topic: String = TOPIC
+        override val partitionKey: String get() = userId.toString()
+
+        companion object {
+            const val TOPIC = "user.legal_document_announced"
         }
     }
 }
