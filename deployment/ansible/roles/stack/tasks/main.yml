@@ -12,6 +12,12 @@
       If it runs under another name, fix the name in inventory/group_vars/all/main.yml; otherwise create it with bootstrap (an infrastructure stack) or by deploying it with first.
     quiet: true
 
+- name: "Check the configs of stack {{ stack.name }}"
+  ansible.builtin.include_tasks: configs.yml
+  loop: "{{ stack.compose }}"
+  loop_control:
+    loop_var: compose_file
+
 - name: "Create the directory for stack {{ stack.name }}"
   ansible.builtin.file:
     path: "{{ remote_stacks_dir }}/{{ stack.name }}"
@@ -47,8 +53,6 @@
   register: stack_files_copy
 
 - name: "Deploy stack {{ stack.name }} with its secret files"
-  vars:
-    stack_secret_files: "{{ (stack.files | default({})) | combine(stack_files) }}"
   block:
     - name: "Write the secret files of stack {{ stack.name }}"
       ansible.builtin.copy:

@@ -39,7 +39,7 @@ jobs:
       release: true
 
   release:
-    name: Release
+    name: Attach the binaries to the release
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -48,9 +48,6 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
       - name: Download the binaries
         uses: actions/download-artifact@v8
         with:
@@ -63,14 +60,11 @@ jobs:
         with:
           subject-path: release/bookkme-*
 
-      - name: Publish the release
+      - name: Attach the binaries and their checksums
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          version="${GITHUB_REF_NAME#bookkme-cli/}"
-          awk -v heading="## $version" '$0 == heading { found = 1; next } /^## / { found = 0 } found' \
-            cli/RELEASE_NOTES.md > notes.md
           (cd release && sha256sum bookkme-* > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" release/* \
-            --title "bookkme $version" --notes-file notes.md --latest=false --verify-tag
+          gh release upload "$GITHUB_REF_NAME" release/* --clobber

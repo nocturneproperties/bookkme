@@ -486,9 +486,9 @@ The first release waits until `bookkme` covers every operation, so that nobody h
 A change to nginx, an alert, a playbook or anything else in `deployment/prod`, `deployment/adminpanel` or `deployment/ansible` reaches `bookkme` only through a release. The version is independent of the server's.
 
 1. Raise `version` in `cli/build.gradle.kts` and describe the change in `cli/RELEASE_NOTES.md`, in the same pull request as the change.
-2. After the merge, push the tag `bookkme-cli/<version>`.
-3. The `Publish CLI` workflow tests, builds and publishes it within a few minutes. It refuses a tag that differs from the version or has no release notes, and it never connects to production.
-4. Run `bookkme update`.
+2. After the merge, create a release on GitHub with the new tag `bookkme-cli/<version>` and write its notes. Don't mark it as the latest release, which stays the server's.
+3. The `Publish CLI` workflow tests and builds the binaries and attaches them to the release. Until it finishes, installing or updating to this version fails. It refuses a tag that differs from the version or has no release notes, and it never connects to production.
+4. When the workflow is done, run `bookkme update`.
 
 To try a change before releasing it, build it from a checkout with [GraalVM](https://www.graalvm.org) 25 in `GRAALVM_HOME`. Such a build only works in check mode:
 

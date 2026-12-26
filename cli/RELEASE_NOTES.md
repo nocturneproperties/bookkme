@@ -1,5 +1,12 @@
 # bookkme release notes
 
+## 0.1.1
+
+Fixes applying the monitoring stack, which 0.1.0 can't do.
+
+- `bookkme prod infra apply --tags monitoring` no longer fails with `only updates to Labels are allowed`; run it after updating, so the alerts get their new texts.
+- `infra check`, `--check` and every deploy stop before changing a stack when one of its Docker configs changed without a new name.
+
 ## 0.1.0
 
 The first release of the operator command-line tool.
