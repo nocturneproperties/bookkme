@@ -148,7 +148,7 @@ internal class CheckAccessTest {
         messages.forEach { refused ->
             assertTrue(refused is CommandRefused)
             assertTrue("bookkme prod infra apply --tags ssh" in refused?.message.orEmpty())
-            assertFalse("install.sh" in refused?.message.orEmpty())
+            assertFalse("bookkme update" in refused?.message.orEmpty())
         }
     }
 
@@ -164,8 +164,8 @@ internal class CheckAccessTest {
         then()
         val message = refused?.message.orEmpty()
         assertTrue(refused is CommandRefused)
-        assertTrue("install.sh | bash\n" in message)
-        assertTrue(message.indexOf("install.sh") < message.indexOf("bookkme prod infra apply --tags ssh"))
+        assertTrue("\n  bookkme update\n" in message)
+        assertTrue(message.indexOf("bookkme update") < message.indexOf("bookkme prod infra apply --tags ssh"))
         assertFalse("0.0.0" in message)
     }
 
@@ -180,7 +180,7 @@ internal class CheckAccessTest {
 
         then()
         assertTrue(refused is CommandRefused)
-        assertTrue("install.sh | bash -s -- 1.3.0" in refused?.message.orEmpty())
+        assertTrue("bookkme update 1.3.0" in refused?.message.orEmpty())
         assertFalse("infra apply" in refused?.message.orEmpty())
     }
 

@@ -10,6 +10,7 @@ import com.bookk.cli.event.EventOperations
 import com.bookk.cli.flag.FlagOperations
 import com.bookk.cli.legal.LegalOperations
 import com.bookk.cli.release.ServerReleases
+import com.bookk.cli.release.UpdateCli
 import com.bookk.cli.vault.VaultOperations
 
 internal class Operations(
@@ -23,4 +24,5 @@ internal class Operations(
     val vault: VaultOperations,
     val checkAccess: CheckAccess,
     val dev: DevOperations,
+    val updateCli: UpdateCli,
 )

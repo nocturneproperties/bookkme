@@ -15,6 +15,7 @@ internal class BookkmeCli(
 
     fun run(args: List<String>): Int {
         if (args == listOf("--version")) return showVersion()
+        if (runner.needsNoEnvironment(args)) return runner.runWithoutEnvironment(args)
         val environment = Environment.of(args.firstOrNull()) ?: return refuseWithoutEnvironment(args)
 
         val command = args.drop(1)

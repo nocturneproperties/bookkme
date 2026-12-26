@@ -1,6 +1,7 @@
 {
   "resources": [
     { "glob": "deployment.zip" },
+    { "glob": "install.sh" },
     { "glob": "version.properties" }
   ]
 }

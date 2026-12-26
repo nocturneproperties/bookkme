@@ -16,7 +16,7 @@ internal class ServerReleases(private val build: CliBuild, private val programs:
         if (build.isOlderThan(minimum)) {
             throw CommandRefused(
                 "Server $version needs bookkme $minimum or newer, and this is ${build.version}. Nothing was changed. " +
-                    "Install it with:\n\n  ${InstallScript.commandFor(minimum)}",
+                    "Install it with:\n\n  ${UpdateCli.commandFor(minimum)}",
             )
         }
     }

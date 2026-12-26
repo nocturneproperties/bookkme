@@ -3,7 +3,7 @@ package com.bookk.cli.access
 import com.bookk.cli.CommandRefused
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.release.EmbeddedDeployment
-import com.bookk.cli.release.InstallScript
+import com.bookk.cli.release.UpdateCli
 import java.security.MessageDigest
 import kotlin.io.path.readBytes
 
@@ -31,13 +31,13 @@ internal class OperationsProgram(
 
     private fun updateEitherSide(): String {
         return "The server wasn't set up by a released bookkme, so either side can be older. Nothing was " +
-            "changed. Update bookkme first:\n\n  ${InstallScript.NEWEST}\n\nIf you have the newest one, " +
+            "changed. Update bookkme first:\n\n  ${UpdateCli.COMMAND}\n\nIf you have the newest one, " +
             "someone with the infrastructure level has to run 'bookkme prod infra apply --tags ssh'."
     }
 
     private fun updateBookkme(serverRelease: String): String {
         return "The server was set up by bookkme $serverRelease, and this is ${build.version}. Nothing was " +
-            "changed. Update bookkme with:\n\n  ${InstallScript.commandFor(serverRelease)}"
+            "changed. Update bookkme with:\n\n  ${UpdateCli.commandFor(serverRelease)}"
     }
 
     private fun updateServer(): String {

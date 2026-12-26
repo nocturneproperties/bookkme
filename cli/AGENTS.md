@@ -11,6 +11,7 @@ com.bookk.cli
   command/                 what the operator types, the CLI's routes
     BookkmeCli             the first word: --version, the environment, then the menu or one command
     Menu, CommandRunner    the interactive menu, and running one command
+    UpdateCommand          the one command without an environment
     CommandTree            which groups exist for prod and dev
     Operations             everything the commands may call
     base/                  BookkmeCommand, ProgramCommand, CommandGroup, Version
@@ -24,7 +25,7 @@ com.bookk.cli
   dev/                     starting, stopping and checking the dev stack, and the proxies for a phone
   access/                  checking the access, and the ways to a server: OperationsLogin (prod), DevStack (dev)
   ansible/                 running the embedded playbooks
-  release/                 what this build is, which files it embeds, what a server release needs
+  release/                 what this build is, which files it embeds, what a server release needs, updating the tool
   system/                  the operator's machine: terminal, programs, ~/.bookkme
 ```
 
@@ -75,7 +76,7 @@ The root conventions hold: block bodies, no comments, 120 columns, members in re
 
 ## Rules
 
-**The environment is a word in every command.** `BookkmeCli` reads `prod` or `dev` from the first argument itself, before Clikt parses anything, and refuses a command without it. Never give it a default, a setting or an environment variable. The module uses `clikt-core`, which reads no environment variables or argument files unless told to; don't switch to `clikt` or set `readEnvvar`. `clikt-core` doesn't exit the process either, so `BookkmeCli.run` returns the exit code and `main` exits with it.
+**The environment is a word in every command.** `BookkmeCli` reads `prod` or `dev` from the first argument itself, before Clikt parses anything, and refuses a command without it. The exceptions are `--version` and what `commandsWithoutEnvironment` lists (`update`), which only concern the program on the operator's own machine; a command that reaches a server or the dev stack never goes there. Never give it a default, a setting or an environment variable. The module uses `clikt-core`, which reads no environment variables or argument files unless told to; don't switch to `clikt` or set `readEnvvar`. `clikt-core` doesn't exit the process either, so `BookkmeCli.run` returns the exit code and `main` exits with it.
 
 **The menu is built from the command tree** (`commandsOf(environment, …)`) and runs the same commands through `CommandRunner`, so a new command needs nothing else. Throw `CommandRefused(message)` for anything the operator must fix first. A command that hands over to a program extends `ProgramCommand` and returns that program's exit code. A version typed by the operator is checked with `Version.isValid`, since it becomes part of an Ansible variable and a URL.
 
@@ -109,4 +110,4 @@ The root conventions hold: block bodies, no comments, 120 columns, members in re
 
 **Native build.** `:cli:nativeCompile` needs GraalVM 25 in `GRAALVM_HOME`; every other task, the tests included, runs on JDK 21. The `org.graalvm.buildtools.native` plugin comes with the Ktor plugin and must be applied without a version. A new classpath resource must be listed in `META-INF/native-image/com.bookk/cli/reachability-metadata.json`, or the binary can't find it while the JVM tests still pass. `cli/smoke-test/smoke-test.py <binary>` tests the binary itself in a terminal with a fake Ansible; run it after a native build.
 
-**Releases.** A `bookkme-cli/<version>` tag runs `.github/workflows/cli-publish.yml`, which refuses a tag that differs from `version` in `cli/build.gradle.kts` or has no entry in `cli/RELEASE_NOTES.md` before building anything, builds with `-Pcli.release=true`, attests the binaries and creates the GitHub release with `--latest=false`, so the server's release stays the repository's latest. A pull request that touches `cli/` or `deployment/dev/`, whose scripts and compose files the CLI tests read, runs `cli-pull-request.yml`, which never publishes: into `develop` it tests the code and builds the binary on Linux only, and into `main` it tests, builds and tries the binaries on both platforms, as a tag does. Both call `cli-build.yml` for testing, building and trying the binary, so a change to those steps goes there. `cli/install.sh` accepts only a binary attested by `cli-publish.yml` from that tag, so the attesting step stays in that file's own `release` job (in a called workflow, the attestation would name the called file), and renaming the file breaks installing until the script changes too.
+**Releases.** A `bookkme-cli/<version>` tag runs `.github/workflows/cli-publish.yml`, which refuses a tag that differs from `version` in `cli/build.gradle.kts` or has no entry in `cli/RELEASE_NOTES.md` before building anything, builds with `-Pcli.release=true`, attests the binaries and creates the GitHub release with `--latest=false`, so the server's release stays the repository's latest. A pull request that touches `cli/` or `deployment/dev/`, whose scripts and compose files the CLI tests read, runs `cli-pull-request.yml`, which never publishes: into `develop` it tests the code and builds the binary on Linux only, and into `main` it tests, builds and tries the binaries on both platforms, as a tag does. Both call `cli-build.yml` for testing, building and trying the binary, so a change to those steps goes there. `cli/install.sh` accepts only a binary attested by `cli-publish.yml` from that tag, so the attesting step stays in that file's own `release` job (in a called workflow, the attestation would name the called file), and renaming the file breaks installing until the script changes too. `bookkme update` (`UpdateCli`) runs the `install.sh` embedded in the installed binary, never a downloaded one, so a release already installed keeps its old script: renaming the workflow, the tag prefix, the binaries or `SHA256SUMS` also breaks updating from every earlier release, and the release notes must then tell operators to run the install script from the operator guide.

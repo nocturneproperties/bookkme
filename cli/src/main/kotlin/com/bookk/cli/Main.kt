@@ -22,6 +22,7 @@ import com.bookk.cli.legal.LegalPages
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.release.EmbeddedDeployment
 import com.bookk.cli.release.ServerReleases
+import com.bookk.cli.release.UpdateCli
 import com.bookk.cli.system.LocalDocker
 import com.bookk.cli.system.LocalNetwork
 import com.bookk.cli.system.OperatorFolder
@@ -87,6 +88,7 @@ private fun installedCli(): BookkmeCli {
             operatorPlace = place,
             startFolder = Path("").toAbsolutePath(),
         ),
+        updateCli = UpdateCli(programs, place),
     )
     return BookkmeCli(build, console, operations)
 }

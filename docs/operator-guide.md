@@ -2,7 +2,7 @@
 
 `bookkme` is the command-line tool for operating BookkMe's production. It is one program with the Ansible playbooks, scripts and production configuration of its release inside, so it needs neither Java nor a checkout of this repository.
 
-Every command names its environment right after `bookkme`: `bookkme prod …` or `bookkme dev …`. There is no default, and no setting or environment variable can fill it in. `bookkme prod` alone opens a menu with the same commands.
+Every command names its environment right after `bookkme`: `bookkme prod …` or `bookkme dev …`. There is no default, and no setting or environment variable can fill it in. Only `bookkme update` and `bookkme --version` name none, because they are about the program itself. `bookkme prod` alone opens a menu with the same commands.
 
 **`bookkme` isn't released yet.** Until the first release, every operation stays a `make` target, described in [`deployment/ansible/README.md`](../deployment/ansible/README.md).
 
@@ -370,7 +370,14 @@ It runs both proxies and shows the address and ports to enter on the phone. `--p
 
 ## Update or go back
 
-Run the install script again to get the newest version. Name a version to install exactly that one, for example to go back:
+```sh
+bookkme update
+bookkme update 0.1.0
+```
+
+The first command installs the newest version, the second exactly the one you name, for example to go back. Both run the install script that is part of your `bookkme`, with the same checks as the first installation, so `gh` must be logged in. If something is wrong, your version stays. Your vault and backups are never touched. `bookkme` doesn't look for new versions on its own.
+
+If `bookkme update` itself doesn't work, run the [install script](#install) again. It takes a version too:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nocturneproperties/bookkme/main/cli/install.sh | bash -s -- 0.1.0
@@ -480,8 +487,8 @@ A change to nginx, an alert, a playbook or anything else in `deployment/prod`, `
 
 1. Raise `version` in `cli/build.gradle.kts` and describe the change in `cli/RELEASE_NOTES.md`, in the same pull request as the change.
 2. After the merge, push the tag `bookkme-cli/<version>`.
-3. The `CLI` workflow tests, builds and publishes it within a few minutes. It refuses a tag that differs from the version or has no release notes, and it never connects to production.
-4. Run the install script again.
+3. The `Publish CLI` workflow tests, builds and publishes it within a few minutes. It refuses a tag that differs from the version or has no release notes, and it never connects to production.
+4. Run `bookkme update`.
 
 To try a change before releasing it, build it from a checkout with [GraalVM](https://www.graalvm.org) 25 in `GRAALVM_HOME`. Such a build only works in check mode:
 
