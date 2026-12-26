@@ -33,6 +33,23 @@ internal class SystemPrograms : Programs {
         }
     }
 
+    private fun ProcessBuilder.startingIn(place: Place?): ProcessBuilder {
+        if (place == null) return this
+        environment().clear()
+        environment().putAll(place.environment)
+        return directory(place.folder.toFile())
+    }
+
+    private fun <T> leavingInterruptsToTheProgram(run: () -> T): T {
+        val interrupt = Signal("INT")
+        val previous = Signal.handle(interrupt) { }
+        try {
+            return run()
+        } finally {
+            Signal.handle(interrupt, previous)
+        }
+    }
+
     private fun readOutput(builder: ProcessBuilder, writeInput: ((Process) -> Unit)? = null): String? {
         val process = try {
             builder.start()
@@ -49,23 +66,6 @@ internal class SystemPrograms : Programs {
             outputStream.use { it.write(input.toByteArray()) }
         } catch (_: IOException) {
             return
-        }
-    }
-
-    private fun ProcessBuilder.startingIn(place: Place?): ProcessBuilder {
-        if (place == null) return this
-        environment().clear()
-        environment().putAll(place.environment)
-        return directory(place.folder.toFile())
-    }
-
-    private fun <T> leavingInterruptsToTheProgram(run: () -> T): T {
-        val interrupt = Signal("INT")
-        val previous = Signal.handle(interrupt) { }
-        try {
-            return run()
-        } finally {
-            Signal.handle(interrupt, previous)
         }
     }
 }

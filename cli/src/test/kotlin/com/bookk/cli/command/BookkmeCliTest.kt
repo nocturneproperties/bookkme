@@ -1,16 +1,24 @@
 package com.bookk.cli.command
 
 import com.bookk.cli.CommandRefused
+import com.bookk.cli.Environment
+import com.bookk.cli.access.CheckAccess
 import com.bookk.cli.access.FakeOperationsServer
-import com.bookk.cli.access.ServerAccess
+import com.bookk.cli.account.AccountOperations
 import com.bookk.cli.account.Accounts
 import com.bookk.cli.ansible.Playbook
 import com.bookk.cli.ansible.Playbooks
-import com.bookk.cli.backup.Backups
+import com.bookk.cli.backup.DrillBackups
+import com.bookk.cli.backup.RehearseCheckout
+import com.bookk.cli.backup.RehearseVersion
 import com.bookk.cli.release.CliBuild
-import com.bookk.cli.server.ServerReleases
+import com.bookk.cli.release.ServerReleases
 import com.bookk.cli.system.FakeConsole
-import com.bookk.cli.vault.Vault
+import com.bookk.cli.vault.CreateVault
+import com.bookk.cli.vault.EditVault
+import com.bookk.cli.vault.TakeOverVault
+import com.bookk.cli.vault.UpdateVault
+import com.bookk.cli.vault.ViewVault
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -29,21 +37,28 @@ internal class BookkmeCliTest {
     private class SutFixture(answers: List<String> = emptyList(), isRelease: Boolean = true) {
         val console = FakeConsole(answers)
         val playbooks = mockk<Playbooks>()
-        val vault = mockk<Vault>()
-        val backups = mockk<Backups>()
+        val createVault = mockk<CreateVault>()
+        val takeOverVault = mockk<TakeOverVault>()
+        val updateVault = mockk<UpdateVault>()
+        val editVault = mockk<EditVault>()
+        val viewVault = mockk<ViewVault>()
+        val drillBackups = mockk<DrillBackups>()
+        val rehearseVersion = mockk<RehearseVersion>()
+        val rehearseCheckout = mockk<RehearseCheckout>()
         val serverReleases = mockk<ServerReleases>()
-        val access = mockk<ServerAccess>()
+        val checkAccess = mockk<CheckAccess>()
         val sut = BookkmeCli(
             build = CliBuild(version = "1.2.3", isRelease = isRelease),
             console = console,
             operations = Operations(
                 playbooks = playbooks,
-                vault = vault,
-                backups = backups,
+                vault = mockVaultOperations(createVault, takeOverVault, updateVault, editVault, viewVault),
+                backups = mockBackupOperations(drillBackups, rehearseVersion, rehearseCheckout),
                 serverReleases = serverReleases,
-                access = access,
-                accounts = Environment.entries.associateWith { Accounts(FakeOperationsServer()) },
-                console = console,
+                checkAccess = checkAccess,
+                accounts = Environment.entries.associateWith { environment ->
+                    AccountOperations(environment, Accounts(FakeOperationsServer()), console)
+                },
             ),
         )
 
@@ -51,7 +66,8 @@ internal class BookkmeCliTest {
             verify(exactly = 0) { playbooks.check(any()) }
             verify(exactly = 0) { playbooks.apply(any(), any(), any()) }
             verify(exactly = 0) { playbooks.run(any()) }
-            verify(exactly = 0) { vault.create(any()) }
+            verify(exactly = 0) { createVault() }
+            verify(exactly = 0) { takeOverVault(any()) }
         }
     }
 
@@ -181,7 +197,8 @@ internal class BookkmeCliTest {
     fun `should create a new vault or take over an existing one`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        every { fixture.vault.create(any()) } returns Unit
+        every { fixture.createVault() } returns Unit
+        every { fixture.takeOverVault(any()) } returns Unit
 
         whenn()
         val created = fixture.sut.run(listOf("prod", "vault", "create"))
@@ -189,15 +206,15 @@ internal class BookkmeCliTest {
 
         then()
         assertEquals(listOf(0, 0), listOf(created, takenOver))
-        verify(exactly = 1) { fixture.vault.create(null) }
-        verify(exactly = 1) { fixture.vault.create(Path("old/vault.yml")) }
+        verify(exactly = 1) { fixture.createVault() }
+        verify(exactly = 1) { fixture.takeOverVault(Path("old/vault.yml")) }
     }
 
     @Test
     fun `should fail with the exit code of the vault editor`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        every { fixture.vault.edit(null) } returns 5
+        every { fixture.editVault(null) } returns 5
 
         whenn()
         val exitCode = fixture.sut.run(listOf("prod", "vault", "edit"))
@@ -210,23 +227,23 @@ internal class BookkmeCliTest {
     fun `should edit the vault in the given editor, from the command line and the menu`() = runUnitTest {
         given()
         val fixture = SutFixture(answers = listOf("vault edit code --wait", "vault edit nano"))
-        every { fixture.vault.edit(any()) } returns 0
+        every { fixture.editVault(any()) } returns 0
 
         whenn()
         fixture.sut.run(listOf("prod", "vault", "edit", "code", "--wait"))
         fixture.sut.run(listOf("prod"))
 
         then()
-        verify(exactly = 2) { fixture.vault.edit("code --wait") }
-        verify(exactly = 1) { fixture.vault.edit("nano") }
+        verify(exactly = 2) { fixture.editVault("code --wait") }
+        verify(exactly = 1) { fixture.editVault("nano") }
     }
 
     @Test
     fun `should update and view the vault`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        every { fixture.vault.update() } returns Unit
-        every { fixture.vault.view() } returns 3
+        every { fixture.updateVault() } returns Unit
+        every { fixture.viewVault() } returns 3
 
         whenn()
         val updated = fixture.sut.run(listOf("prod", "vault", "update"))
@@ -234,7 +251,7 @@ internal class BookkmeCliTest {
 
         then()
         assertEquals(listOf(0, 3), listOf(updated, viewed))
-        verify(exactly = 1) { fixture.vault.update() }
+        verify(exactly = 1) { fixture.updateVault() }
     }
 
     @Test
@@ -369,7 +386,7 @@ internal class BookkmeCliTest {
         assertTrue(exitCodes.none { it == 0 })
         fixture.verifyNothingRan()
         verify(exactly = 0) { fixture.serverReleases.requireSupported(any()) }
-        verify(exactly = 0) { fixture.backups.rehearseVersion(any(), any()) }
+        verify(exactly = 0) { fixture.rehearseVersion(any(), any()) }
     }
 
     @Test
@@ -389,15 +406,15 @@ internal class BookkmeCliTest {
     fun `should drill to a moment typed on the command line or in the menu`() = runUnitTest {
         given()
         val fixture = SutFixture(answers = listOf("backup drill --until '2026-11-02 14:30:00'", "backup drill"))
-        every { fixture.backups.drill(any()) } returns 0
+        every { fixture.drillBackups(any()) } returns 0
 
         whenn()
         fixture.sut.run(listOf("prod", "backup", "drill", "--until", "2026-11-02T14:30"))
         fixture.sut.run(listOf("prod"))
 
         then()
-        verify(exactly = 2) { fixture.backups.drill("2026-11-02 14:30:00") }
-        verify(exactly = 1) { fixture.backups.drill(null) }
+        verify(exactly = 2) { fixture.drillBackups("2026-11-02 14:30:00") }
+        verify(exactly = 1) { fixture.drillBackups(null) }
     }
 
     @Test
@@ -411,15 +428,15 @@ internal class BookkmeCliTest {
         then()
         assertFalse(exitCode == 0)
         assertTrue("YYYY-MM-DD HH:MM:SS" in fixture.console.errors)
-        verify(exactly = 0) { fixture.backups.drill(any()) }
+        verify(exactly = 0) { fixture.drillBackups(any()) }
     }
 
     @Test
     fun `should rehearse either a version or a checkout`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        every { fixture.backups.rehearseVersion(any(), any()) } returns 0
-        every { fixture.backups.rehearseCheckout(any(), any()) } returns 0
+        every { fixture.rehearseVersion(any(), any()) } returns 0
+        every { fixture.rehearseCheckout(any(), any()) } returns 0
 
         whenn()
         fixture.sut.run(listOf("prod", "backup", "rehearse", "0.25.0", "--until", "2026-11-02 14:30:00"))
@@ -428,8 +445,8 @@ internal class BookkmeCliTest {
         val neither = fixture.sut.run(listOf("prod", "backup", "rehearse"))
 
         then()
-        verify(exactly = 1) { fixture.backups.rehearseVersion("0.25.0", "2026-11-02 14:30:00") }
-        verify(exactly = 1) { fixture.backups.rehearseCheckout(Path("../server"), null) }
+        verify(exactly = 1) { fixture.rehearseVersion("0.25.0", "2026-11-02 14:30:00") }
+        verify(exactly = 1) { fixture.rehearseCheckout(Path("../server"), null) }
         assertFalse(both == 0)
         assertFalse(neither == 0)
     }
@@ -467,7 +484,7 @@ internal class BookkmeCliTest {
     fun `should check the operator's access on the named or remembered server`() = runUnitTest {
         given()
         val fixture = SutFixture(isRelease = false)
-        every { fixture.access.check(any()) } returns Unit
+        every { fixture.checkAccess(any()) } returns Unit
 
         whenn()
         val first = fixture.sut.run(listOf("prod", "access", "check", "--server", "203.0.113.11"))
@@ -476,15 +493,15 @@ internal class BookkmeCliTest {
         then()
         assertEquals(0, first)
         assertEquals(0, second)
-        verify(exactly = 1) { fixture.access.check("203.0.113.11") }
-        verify(exactly = 1) { fixture.access.check(null) }
+        verify(exactly = 1) { fixture.checkAccess("203.0.113.11") }
+        verify(exactly = 1) { fixture.checkAccess(null) }
     }
 
     @Test
     fun `should show why the server refused the operator`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        every { fixture.access.check(any()) } throws CommandRefused("refused by the server")
+        every { fixture.checkAccess(any()) } throws CommandRefused("refused by the server")
 
         whenn()
         val exitCode = fixture.sut.run(listOf("prod", "access", "check"))

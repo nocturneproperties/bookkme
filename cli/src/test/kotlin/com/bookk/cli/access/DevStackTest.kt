@@ -25,7 +25,14 @@ internal class DevStackTest {
         val programs = mockk<Programs>()
         val localPlace = Place(home, mapOf("PATH" to "/bin"))
         val remoteDocker = mapOf("DOCKER_HOST" to "ssh://root@203.0.113.10", "DOCKER_CONTEXT" to "swarm-manager")
-        val sut = DevStack(EmbeddedDeployment(), programs, Place(home, localPlace.environment + remoteDocker))
+        val sut = DevStack(
+            EmbeddedDeployment(),
+            programs,
+            operatorPlace = Place(
+                home,
+                localPlace.environment + remoteDocker,
+            ),
+        )
 
         fun runs(database: String?) {
             every { programs.read(match { "ps" in it }, localPlace) } returns "app\n$database\n"

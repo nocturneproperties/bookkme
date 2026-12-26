@@ -11,15 +11,13 @@ import kotlin.io.path.writeText
 internal class DevStack(
     private val deployment: EmbeddedDeployment,
     private val programs: Programs,
-    place: Place,
+    operatorPlace: Place,
 ) : OperationsServer {
-    private val place = place.copy(environment = place.environment - REMOTE_DOCKER)
+    private val localPlace = operatorPlace.copy(environment = operatorPlace.environment - REMOTE_DOCKER)
 
     override fun requireReady() {
-        val client = listOf("sh", "-c", "mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"")
-        val install = DOCKER + listOf("exec", "--interactive", databaseContainer()) + client
-        val procedures = deployment.unpacked { it.resolve(PROCEDURES).readText() }
-        programs.send(install, procedures, place)
+        val procedures = deployment.unpacked { it.resolve(OperationsProgram.PROCEDURES).readText() }
+        programs.send(rootClient(), procedures, localPlace)
             ?: throw CommandRefused("The dev database couldn't be prepared. Has the server started on it yet?")
     }
 
@@ -27,53 +25,62 @@ internal class DevStack(
     }
 
     override fun send(request: String, fields: Map<String, String>): Map<String, String> {
-        val text = deployment.unpacked { folder ->
-            val answering = place.copy(environment = place.environment + ("SSH_ORIGINAL_COMMAND" to request))
-            programs.send(programIn(folder), ServerAnswer.inputOf(fields), answering)
-        }
-        return ServerAnswer.read(text ?: throw CommandRefused("The dev stack gave no answer."))
+        val answer = deployment.unpacked { folder -> runProgram(folder, request, fields) }
+            ?: throw CommandRefused("The dev stack gave no answer.")
+        return ServerProtocol.answerOf(answer)
     }
 
-    private fun programIn(folder: Path): List<String> {
-        val key = folder.resolve("index-key").apply { writeText(indexKey()) }
-        return listOf(
-            "python3", "-I", "${folder.resolve(SERVER_PROGRAM)}",
-            "--operator", "dev",
-            "--level", "infrastructure",
-            "--database", (databaseClient() + listOf("mariadb") + CLIENT_OPTIONS).joinToString(" "),
-            "--index-key", "cat '$key'",
-        )
-    }
-
-    private fun databaseClient(): List<String> {
-        return DOCKER + listOf("exec", "--interactive", "--user", "mysql", databaseContainer())
+    private fun rootClient(): List<String> {
+        val client = listOf("sh", "-c", "mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\"")
+        return DOCKER + listOf("exec", "--interactive", databaseContainer()) + client
     }
 
     private fun databaseContainer(): String {
         return containers("--filter", "label=com.docker.compose.service=database").singleOrNull() ?: refuse()
     }
 
-    private fun indexKey(): String {
-        val format = "{{range .Config.Env}}{{println .}}{{end}}"
-        val variables = programs.read(DOCKER + listOf("inspect", "--format", format) + containers(), place).orEmpty()
-        return ServerAnswer.valuesOf(variables)[INDEX_KEY] ?: refuse()
-    }
-
     private fun containers(vararg filters: String): List<String> {
         val command = DOCKER + listOf("ps", "--quiet", "--filter", "label=com.docker.compose.project=dev") + filters
-        return programs.read(command, place).orEmpty().lines().filter(String::isNotBlank)
+        return programs.read(command, localPlace).orEmpty().lines().filter(String::isNotBlank)
     }
 
     private fun refuse(): Nothing {
         throw CommandRefused("The dev stack isn't running on this machine. Start it with rollout-monolith.sh.")
     }
 
+    private fun runProgram(folder: Path, request: String, fields: Map<String, String>): String? {
+        val keyFile = folder.resolve("index-key")
+        keyFile.writeText(indexKey())
+
+        val place = localPlace.copy(environment = localPlace.environment + ("SSH_ORIGINAL_COMMAND" to request))
+        return programs.send(programIn(folder, keyFile), ServerProtocol.inputOf(fields), place)
+    }
+
+    private fun indexKey(): String {
+        val format = "{{range .Config.Env}}{{println .}}{{end}}"
+        val inspect = DOCKER + listOf("inspect", "--format", format) + containers()
+        val variables = programs.read(inspect, localPlace).orEmpty()
+        return ServerProtocol.valuesOf(variables)[INDEX_KEY] ?: refuse()
+    }
+
+    private fun programIn(folder: Path, keyFile: Path): List<String> {
+        return listOf(
+            "python3", "-I", "${folder.resolve(OperationsProgram.PROGRAM)}",
+            "--operator", "dev",
+            "--level", "infrastructure",
+            "--database", operationsClient().joinToString(" "),
+            "--index-key", "cat '$keyFile'",
+        )
+    }
+
+    private fun operationsClient(): List<String> {
+        val client = listOf("mariadb", "--user=bookkme_cli", "--sandbox", "--batch", "operations")
+        return DOCKER + listOf("exec", "--interactive", "--user", "mysql", databaseContainer()) + client
+    }
+
     private companion object {
-        const val SERVER_PROGRAM = "ansible/roles/ssh_access/files/bookkme-operations.py"
-        const val PROCEDURES = "ansible/roles/ssh_access/files/operations.sql"
         const val INDEX_KEY = "APPLICATION_BLIND_INDEX_KEY"
         val DOCKER = listOf("docker", "--context", "default")
-        val CLIENT_OPTIONS = listOf("--user=bookkme_cli", "--sandbox", "--batch", "operations")
         val REMOTE_DOCKER = setOf("DOCKER_HOST", "DOCKER_CONTEXT")
     }
 }

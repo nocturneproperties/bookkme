@@ -1,19 +1,18 @@
 package com.bookk.cli.command
 
-import com.bookk.cli.access.ServerAccess
-import com.bookk.cli.account.Accounts
+import com.bookk.cli.Environment
+import com.bookk.cli.access.CheckAccess
+import com.bookk.cli.account.AccountOperations
 import com.bookk.cli.ansible.Playbooks
-import com.bookk.cli.backup.Backups
-import com.bookk.cli.server.ServerReleases
-import com.bookk.cli.system.Console
-import com.bookk.cli.vault.Vault
+import com.bookk.cli.backup.BackupOperations
+import com.bookk.cli.release.ServerReleases
+import com.bookk.cli.vault.VaultOperations
 
 internal class Operations(
+    val accounts: Map<Environment, AccountOperations>,
     val playbooks: Playbooks,
-    val vault: Vault,
-    val backups: Backups,
     val serverReleases: ServerReleases,
-    val access: ServerAccess,
-    val accounts: Map<Environment, Accounts>,
-    val console: Console,
+    val backups: BackupOperations,
+    val vault: VaultOperations,
+    val checkAccess: CheckAccess,
 )

@@ -17,6 +17,10 @@ internal class Account(
     val isDemo: Boolean = state == "demo"
 
     fun describe(): String {
+        return "\n  Found      ${describeFindings()}\n  Account    $id"
+    }
+
+    private fun describeFindings(): String {
         val hold = if (isOnHold) "on hold" else "no hold"
         val recovery = recoveryUntil?.let { "recovery open until ${textOf(it)}" } ?: "recovery closed"
         return listOf("1 account", describeState(), hold, recovery).joinToString(" · ")

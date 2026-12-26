@@ -1,6 +1,8 @@
 package com.bookk.cli.command
 
+import com.bookk.cli.Environment
 import com.bookk.cli.access.FakeOperationsServer
+import com.bookk.cli.account.AccountOperations
 import com.bookk.cli.account.Accounts
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.system.FakeConsole
@@ -25,12 +27,14 @@ internal class AccountCommandsTest {
             console = console,
             operations = Operations(
                 playbooks = mockk(),
-                vault = mockk(),
-                backups = mockk(),
+                vault = mockVaultOperations(),
+                backups = mockBackupOperations(),
                 serverReleases = mockk(),
-                access = mockk(),
-                accounts = mapOf(Environment.PROD to Accounts(prod), Environment.DEV to Accounts(dev)),
-                console = console,
+                checkAccess = mockk(),
+                accounts = mapOf(
+                    Environment.PROD to AccountOperations(Environment.PROD, Accounts(prod), console),
+                    Environment.DEV to AccountOperations(Environment.DEV, Accounts(dev), console),
+                ),
             ),
         )
 

@@ -2,15 +2,26 @@ package com.bookk.cli.ansible
 
 import com.bookk.cli.CommandRefused
 import com.bookk.cli.release.EmbeddedDeployment
+import com.bookk.cli.system.OperatorFolder
 import com.bookk.cli.system.Place
 import com.bookk.cli.system.Programs
 import java.nio.file.Path
 
 internal class Ansible(
     private val deployment: EmbeddedDeployment,
+    private val operatorFolder: OperatorFolder,
     private val programs: Programs,
     private val environment: Map<String, String>,
 ) {
+
+    fun <T> preparedWithOperatorFiles(use: (Place) -> T): T {
+        operatorFolder.requireVault()
+
+        return prepared { place ->
+            operatorFolder.linkInto(place.folder)
+            use(place)
+        }
+    }
 
     fun <T> prepared(use: (Place) -> T): T {
         requireSupportedVersion()

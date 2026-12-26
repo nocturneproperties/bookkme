@@ -2,6 +2,7 @@ package com.bookk.cli.system
 
 import com.bookk.cli.CommandRefused
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.createSymbolicLinkPointingTo
@@ -21,6 +22,19 @@ internal class OperatorFolder(home: Path) {
                     "or take over an existing one with 'bookkme prod vault create --from <file>'.",
             )
         }
+    }
+
+    fun requireNoVault() {
+        if (vault.exists(LinkOption.NOFOLLOW_LINKS)) {
+            throw CommandRefused("There is already a vault at $vault, and it is never replaced.")
+        }
+    }
+
+    fun requireServer(): String {
+        return readServer() ?: throw CommandRefused(
+            "bookkme doesn't know the server yet. Name it once, and it is remembered: " +
+                "'bookkme prod access check --server <address>'.",
+        )
     }
 
     fun readServer(): String? {
