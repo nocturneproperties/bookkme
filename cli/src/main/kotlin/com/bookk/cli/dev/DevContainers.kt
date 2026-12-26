@@ -6,11 +6,11 @@ import com.bookk.cli.system.LocalDocker
 internal class DevContainers(private val docker: LocalDocker) {
 
     fun list(): List<DevContainer> {
-        val answer = docker.read(listOf("ps", "--all", "--filter", "label=$PROJECT=dev", "--format", FORMAT))
+        val answer = docker.listDevContainers(listOf("--all", "--format", FORMAT))
             ?: throw CommandRefused("Docker doesn't answer on this machine. Start it and try again.")
         return answer.lines()
             .map { it.split("\t") }
-            .filter { it.size == COLUMNS && it.last().endsWith(FOLDER) }
+            .filter { it.size == COLUMNS }
             .map { (id, service, status) -> DevContainer(id, service, status) }
             .sortedBy(DevContainer::service)
     }
@@ -26,14 +26,11 @@ internal class DevContainers(private val docker: LocalDocker) {
     }
 
     private companion object {
-        const val PROJECT = "com.docker.compose.project"
-        const val FOLDER = "/deployment/dev"
-        const val COLUMNS = 4
+        const val COLUMNS = 3
         val FORMAT = listOf(
             "{{.ID}}",
             "{{.Label \"com.docker.compose.service\"}}",
             "{{.Status}}",
-            "{{.Label \"$PROJECT.working_dir\"}}",
         ).joinToString("\t")
     }
 }

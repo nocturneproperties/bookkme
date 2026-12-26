@@ -2,6 +2,7 @@ package com.bookk.cli.access
 
 import com.bookk.cli.CommandRefused
 import com.bookk.cli.release.EmbeddedDeployment
+import com.bookk.cli.system.FakeContainer
 import com.bookk.cli.system.LocalDocker
 import com.bookk.cli.system.Place
 import com.bookk.cli.system.Programs
@@ -32,10 +33,10 @@ internal class DevStackTest {
             programs,
         )
 
-        fun runs(database: String?) {
-            every { programs.read(match { "ps" in it }, localPlace) } returns "app\n$database\n"
-            every { programs.read(match { "service=database" in it.last() }, localPlace) } returns
-                database?.let { "$it\n" }.orEmpty()
+        fun runs(vararg containers: FakeContainer) {
+            every { programs.read(match { "ps" in it }, localPlace) } answers {
+                FakeContainer.list(containers.toList(), firstArg())
+            }
             every { programs.read(match { "inspect" in it }, localPlace) } returns
                 "PATH=/bin\nAPPLICATION_BLIND_INDEX_KEY=a2V5==\n"
         }
@@ -46,7 +47,7 @@ internal class DevStackTest {
         given()
         val fixture = SutFixture()
         val procedures = Path.of("../deployment/ansible/roles/ssh_access/files/operations.sql").readText()
-        fixture.runs(database = "db")
+        fixture.runs(APP, DATABASE)
         every { fixture.programs.send(any(), any(), any()) } returns ""
 
         whenn()
@@ -69,7 +70,7 @@ internal class DevStackTest {
         val commands = mutableListOf<List<String>>()
         val places = mutableListOf<Place>()
         val keys = mutableListOf<String>()
-        fixture.runs(database = "db")
+        fixture.runs(APP, DATABASE, OTHER_DATABASE)
         every { fixture.programs.send(capture(commands), "email=a@b.c\n", capture(places)) } answers {
             val (program, keyFile) = commands.last().last().split(" ", limit = 2)
             assertEquals("cat", program)
@@ -86,13 +87,31 @@ internal class DevStackTest {
         assertEquals(listOf("a2V5=="), keys)
         assertTrue(commands.single()[2].endsWith("bookkme-operations.py"))
         assertTrue("docker --context default exec --interactive --user mysql db mariadb" in commands.single()[8])
+        verify(exactly = 1) {
+            fixture.programs.read(match { "inspect" in it && it.takeLast(2) == listOf("app", "db") }, any())
+        }
+    }
+
+    @Test
+    fun `should never touch the database of another project's dev stack`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.runs(OTHER_DATABASE)
+
+        whenn()
+        val refused = runCatching { fixture.sut.requireReady() }.exceptionOrNull()
+
+        then()
+        assertTrue(refused is CommandRefused) { "$refused" }
+        assertTrue("isn't running" in refused?.message.orEmpty())
+        verify(exactly = 0) { fixture.programs.send(any(), any(), any()) }
     }
 
     @Test
     fun `should say when the dev stack isn't running or its database isn't ready`() = runUnitTest {
         given()
-        val stopped = SutFixture().apply { runs(database = null) }
-        val empty = SutFixture().apply { runs(database = "db") }
+        val stopped = SutFixture().apply { runs() }
+        val empty = SutFixture().apply { runs(DATABASE) }
         every { empty.programs.send(any(), any(), any()) } returns null
 
         whenn()
@@ -101,5 +120,13 @@ internal class DevStackTest {
         then()
         assertTrue(refused.all { it is CommandRefused })
         assertTrue("isn't running" in refused.first()?.message.orEmpty())
+    }
+
+    private companion object {
+        const val FOLDER = "/work/bookkme/deployment/dev"
+        val DEV_LABEL = mapOf("com.bookkme.dev" to "true")
+        val APP = FakeContainer.ofStack("app", "monolith", "Up 3 minutes", FOLDER, DEV_LABEL)
+        val DATABASE = FakeContainer.ofStack("db", "database", "Up 3 minutes", FOLDER, DEV_LABEL)
+        val OTHER_DATABASE = FakeContainer.ofStack("x1", "database", "Up 2 days", "/work/shop/deployment/dev")
     }
 }

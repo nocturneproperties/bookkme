@@ -49,9 +49,12 @@ tasks.processResources {
     from(writeVersion)
 }
 
+val devStackFiles = fileTree(deploymentFolder.dir("dev")) { include("*.sh", "*.yml", "service/*.env") }
+
 tasks.test {
     useJUnitPlatform()
     inputs.file(rootProject.layout.projectDirectory.file("gradle.properties"))
+    inputs.files(devStackFiles).withPropertyName("devStackFiles").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 graalvmNative {

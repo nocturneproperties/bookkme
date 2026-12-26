@@ -4,6 +4,7 @@ import com.bookk.cli.Environment
 import com.bookk.cli.dev.DevOperations
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.system.FakeConsole
+import com.bookk.cli.system.FakeContainer
 import com.bookk.cli.system.LocalDocker
 import com.bookk.cli.system.LocalNetwork
 import com.bookk.cli.system.NetworkAddress
@@ -70,7 +71,9 @@ internal class DevCommandsTest {
         init {
             every { network.addresses() } returns listOf(MACHINE, VPN)
             every { network.isListening(any()) } returns true
-            every { programs.read(match { "ps" in it }, any()) } returns DEV_CONTAINERS
+            every { programs.read(match { "ps" in it }, any()) } answers {
+                FakeContainer.list(CONTAINERS, firstArg())
+            }
             every { programs.read(match { it.first() == "curl" }) } returns "\n200"
             every { programs.read(listOf("gost", "-V")) } returns "gost 3.3.3 (go1.27.3 darwin/arm64)\n"
             every { programs.run(any(), any()) } returns 0
@@ -156,7 +159,7 @@ internal class DevCommandsTest {
         val fixture = SutFixture()
         val commands = mutableListOf<List<String>>()
         every { fixture.programs.read(capture(commands), fixture.dockerPlace()) } answers {
-            if ("ps" in commands.last()) DEV_CONTAINERS else "c1\nc2\n"
+            if ("ps" in commands.last()) FakeContainer.list(CONTAINERS, commands.last()) else "c1\nc2\n"
         }
 
         whenn()
@@ -173,6 +176,24 @@ internal class DevCommandsTest {
         )
         assertTrue("Its data is kept" in fixture.console.output)
         assertTrue(fixture.console.questions.isEmpty())
+    }
+
+    @Test
+    fun `should leave the dev stack of another project alone`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val otherStack = listOf(FakeContainer.ofStack("x1", "shop", "Up 2 days", "/work/shop/deployment/dev"))
+        every { fixture.programs.read(match { "ps" in it }, any()) } answers {
+            FakeContainer.list(otherStack, firstArg())
+        }
+
+        whenn()
+        val exitCode = fixture.run("dev stop")
+
+        then()
+        assertEquals(0, exitCode)
+        assertTrue("isn't running" in fixture.console.output)
+        verify(exactly = 0) { fixture.programs.read(match { "stop" in it || "rm" in it }, any()) }
     }
 
     @Test
@@ -481,11 +502,23 @@ internal class DevCommandsTest {
     private companion object {
         val MACHINE = NetworkAddress("192.168.1.12", isTunnel = false)
         val VPN = NetworkAddress("172.16.91.7", isTunnel = true)
-        val DEV_CONTAINERS =
-            listOf(
-                "c1\tdatabase\tUp 3 minutes (healthy)\t/work/bookkme/deployment/dev",
-                "c2\tmonolith\tExited (143) 2 minutes ago\t/work/bookkme/deployment/dev",
-                "x1\tshop\tUp 2 days\t/work/another-project/dev",
-            ).joinToString("\n")
+        val DEV_LABEL = mapOf("com.bookkme.dev" to "true")
+        val CONTAINERS = listOf(
+            FakeContainer.ofStack(
+                "c1",
+                "database",
+                "Up 3 minutes (healthy)",
+                "/work/bookkme/deployment/dev",
+                DEV_LABEL,
+            ),
+            FakeContainer.ofStack(
+                "c2",
+                "monolith",
+                "Exited (143) 2 minutes ago",
+                "/work/bookkme/deployment/dev",
+                DEV_LABEL,
+            ),
+            FakeContainer.ofStack("x1", "shop", "Up 2 days", "/work/shop/deployment/dev"),
+        )
     }
 }

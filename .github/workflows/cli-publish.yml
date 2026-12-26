@@ -12,6 +12,7 @@ on:
       - main
     paths:
       - 'cli/**'
+      - 'deployment/dev/**'
       - '.github/workflows/cli-publish.yml'
 
 jobs:

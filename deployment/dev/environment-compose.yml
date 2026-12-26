@@ -13,6 +13,8 @@ volumes:
 services:
   nginx:
     image: nginx:1.29.4
+    labels:
+      com.bookkme.dev: "true"
     hostname: nginx.local
     ports:
       - target: 80
@@ -31,6 +33,8 @@ services:
   kafka-volume-init:
     profiles: [kafka]
     image: busybox:1.37.0
+    labels:
+      com.bookkme.dev: "true"
     user: root
     command: sh -c "chown -R 1000:1000 /var/lib/kafka/data"
     volumes:
@@ -38,6 +42,8 @@ services:
   kafka:
     profiles: [kafka]
     image: apache/kafka-native:4.2.1
+    labels:
+      com.bookkme.dev: "true"
     hostname: kafka_local
     depends_on:
       - kafka-volume-init
@@ -72,6 +78,8 @@ services:
   kafka-ui:
     profiles: [kafka]
     image: provectuslabs/kafka-ui:v0.7.2
+    labels:
+      com.bookkme.dev: "true"
     depends_on:
       - kafka
     ports:
@@ -83,6 +91,8 @@ services:
 
   redis:
     image: valkey/valkey:8.1.11-alpine
+    labels:
+      com.bookkme.dev: "true"
     hostname: redis_local
     command:
       - valkey-server
@@ -110,6 +120,8 @@ services:
 
   redis-ui:
     image: redis/redisinsight:2.58
+    labels:
+      com.bookkme.dev: "true"
     depends_on:
       - redis
     ports:
@@ -121,6 +133,8 @@ services:
 
   database:
     image: mariadb:11.8.3-ubi9
+    labels:
+      com.bookkme.dev: "true"
     hostname: mariadb_local
     ports:
       - '127.0.0.1:3307:3307'
@@ -144,6 +158,8 @@ services:
 
   migration-database:
     image: mariadb:11.8.3-ubi9
+    labels:
+      com.bookkme.dev: "true"
     hostname: mariadb_local_migration
     ports:
       - '127.0.0.1:3308:3308'
