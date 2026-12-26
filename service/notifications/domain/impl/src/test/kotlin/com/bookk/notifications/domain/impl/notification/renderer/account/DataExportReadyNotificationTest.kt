@@ -35,8 +35,8 @@ internal class DataExportReadyNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("data_export", subject?.key)
-        assertEquals(mapOf("type" to "account.data_export_ready"), subject?.data)
+        assertEquals("data_export", subject.key)
+        assertEquals(mapOf("type" to "account.data_export_ready"), subject.data)
     }
 
     @Test
@@ -48,13 +48,13 @@ internal class DataExportReadyNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("business_data_export:5d1f3a2b-8c4e-4f6a-9b7d-1e2f3a4b5c6d", subject?.key)
+        assertEquals("business_data_export:5d1f3a2b-8c4e-4f6a-9b7d-1e2f3a4b5c6d", subject.key)
         assertEquals(
             mapOf(
                 "type" to "account.business_data_export_ready",
                 "businessId" to "5d1f3a2b-8c4e-4f6a-9b7d-1e2f3a4b5c6d",
             ),
-            subject?.data,
+            subject.data,
         )
     }
 

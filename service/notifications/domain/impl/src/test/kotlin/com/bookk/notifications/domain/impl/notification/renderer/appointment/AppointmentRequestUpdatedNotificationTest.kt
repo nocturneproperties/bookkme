@@ -63,14 +63,14 @@ internal class AppointmentRequestUpdatedNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("appointment_request:$requestId", subject?.key)
+        assertEquals("appointment_request:$requestId", subject.key)
         assertEquals(
             mapOf(
                 "type" to "appointment.request_updated",
                 "appointmentRequestId" to requestId.toString(),
                 "businessId" to businessId.toString(),
             ),
-            subject?.data,
+            subject.data,
         )
     }
 

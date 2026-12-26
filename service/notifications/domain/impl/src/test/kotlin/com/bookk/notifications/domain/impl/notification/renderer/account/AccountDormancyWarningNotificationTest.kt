@@ -31,8 +31,8 @@ internal class AccountDormancyWarningNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("account_dormancy", subject?.key)
-        assertEquals(mapOf("type" to "account.dormancy_warning"), subject?.data)
+        assertEquals("account_dormancy", subject.key)
+        assertEquals(mapOf("type" to "account.dormancy_warning"), subject.data)
     }
 
     @Test
@@ -44,8 +44,8 @@ internal class AccountDormancyWarningNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("account_dormancy", subject?.key)
-        assertEquals(mapOf("type" to "account.dormancy_final_warning"), subject?.data)
+        assertEquals("account_dormancy", subject.key)
+        assertEquals(mapOf("type" to "account.dormancy_final_warning"), subject.data)
     }
 
     @Test
