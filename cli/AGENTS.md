@@ -21,6 +21,7 @@ com.bookk.cli
   event/                   listing the parked events, requesting their replay
   vault/                   creating, taking over, updating, editing and viewing the vault
   backup/                  restoring the fetched backups on the operator's machine
+  dev/                     starting, stopping and checking the dev stack, and the proxies for a phone
   access/                  checking the access, and the ways to a server: OperationsLogin (prod), DevStack (dev)
   ansible/                 running the embedded playbooks
   release/                 what this build is, which files it embeds, what a server release needs
@@ -33,15 +34,15 @@ The layers are the server's, as packages instead of modules:
 |---|---|---|
 | route | `command/<group>/<Group><Verb>Command` | declares the options and arguments, calls one operation, nothing else |
 | operation | `CreateVault`, `OpenRecovery`, `DrillBackups`, `CheckAccess` | one class per use case: guards, shows, asks, changes, reports |
-| datasource | `Accounts`, `Playbooks`, `VaultWriter`, `RestoreScript`, `ServerReleases` | runs the programs, talks to the server, touches files |
+| datasource | `Accounts`, `Playbooks`, `VaultWriter`, `RestoreScript`, `ServerReleases`, `DevContainers` | runs the programs, talks to the server, touches files |
 
-**Dependencies point one way:** `command` → `account`, `legal`, `flag`, `event`, `vault`, `backup` → `access`, `ansible` → `release` → `system`. No package imports from `command/`, and `system/` imports only from the root package. A new import against this order means the class is in the wrong package.
+**Dependencies point one way:** `command` → `account`, `legal`, `flag`, `event`, `vault`, `backup`, `dev` → `access`, `ansible` → `release` → `system`. No package imports from `command/`, and `system/` imports only from the root package. A new import against this order means the class is in the wrong package.
 
 ## What differs from the server
 
 - **An operation is one class without an interface and without `Impl`,** since nothing is split into modules. An interface exists only where something real has two implementations or the edge of the machine must be replaced in tests: `Console`, `Programs`, `OperationsServer`.
 - **A refusal is thrown, not returned.** `CommandRefused(message)` replaces `Result` and `sealed interface Error`; `CommandRunner` is the only place that catches it. The message says what is wrong, that nothing was changed (only when that is certain) and what to do next.
-- **No Koin and no reflection,** for the native binary. `Main.kt` builds the shared objects, and `<Package>Operations` (`VaultOperations`, `BackupOperations`, `AccountOperations`, `LegalOperations`, `FlagOperations`, `EventOperations`) builds the operations of its package.
+- **No Koin and no reflection,** for the native binary. `Main.kt` builds the shared objects, and `<Package>Operations` (`VaultOperations`, `BackupOperations`, `AccountOperations`, `LegalOperations`, `FlagOperations`, `EventOperations`, `DevOperations`) builds the operations of its package.
 - **Nothing suspends.** The tool does one thing at a time and waits for the programs it starts.
 
 ## Code style
@@ -52,14 +53,14 @@ The root conventions hold: block bodies, no comments, 120 columns, members in re
 - **A command holds no decision** beyond choosing the operation its options ask for (`VaultCreateCommand`: with `--from` or without). It never uses `Console` or `Programs`.
 - **A command that is one playbook needs no operation:** it builds the `Playbook` from its options and hands it to `Playbooks` (`infra`, `deploy`, `backup fetch`). `DeployServerCommand` only adds the guard `ServerReleases.requireSupported` before it.
 - **A guard two operations share is a `require…` method on the object that knows the answer** (`OperatorFolder.requireNoVault`, `CliBuild.requireRelease`), never a copied `if`.
-- **A path, program or option used twice has one home:** `VaultPrograms` for the vault's command lines, `OperationsProgram` for the server program's files, `Download` for reading a web address with `curl`, `RequestOption.kt`, `UntilOption.kt` and `Moment` for options, `OperatorQuestions` for what several commands ask.
+- **A path, program or option used twice has one home:** `VaultPrograms` for the vault's command lines, `OperationsProgram` for the server program's files, `Download` for reading a web address with `curl`, `LocalDocker` for the Docker on this machine, `RequestOption.kt`, `UntilOption.kt` and `Moment` for options, `OperatorQuestions` for what several commands ask.
 - **A file has one job.** A class that both decides and transports, or holds several use cases, is split.
 
 ## Recipe: new command
 
 1. Write the operation's failing tests, then the operation in its package, and add it to the package's `<Package>Operations`. A new package is handed over through `Operations` and built in `Main.kt`.
 2. Add `command/<group>/<Group><Verb>Command.kt`. Extend `BookkmeCommand(name, summary)`, or `ProgramCommand` when it hands over to a program and returns that program's exit code.
-3. List it in `<Group>Commands.kt`. A new group goes into `CommandTree`: `prodOnlyCommands`, or `commandsForEvery` when `dev` has it too.
+3. List it in `<Group>Commands.kt`. A new group goes into `CommandTree`: `prodOnlyCommands`, `devCommands` for dev only, or `commandsForEvery` for both.
 4. Test the command line in `BookkmeCliTest` (options, exit code, what must not run).
 5. Update `docs/operator-guide.md` and the unreleased entry of `cli/RELEASE_NOTES.md`.
 
@@ -79,6 +80,10 @@ The root conventions hold: block bodies, no comments, 120 columns, members in re
 **The menu is built from the command tree** (`commandsOf(environment, …)`) and runs the same commands through `CommandRunner`, so a new command needs nothing else. Throw `CommandRefused(message)` for anything the operator must fix first. A command that hands over to a program extends `ProgramCommand` and returns that program's exit code. A version typed by the operator is checked with `Version.isValid`, since it becomes part of an Ansible variable and a URL.
 
 **Playbooks run only through `Playbooks`.** `check` changes nothing. `apply` is for everything that changes production: it runs the check, stops if that fails, asks the given question, which names PRODUCTION, and only then runs the playbook. `hasPreview = false` is only for `infra bootstrap`, whose check can't run on a server without Docker. `run` asks nothing and is only for playbooks that leave production as it is (`fetch-backups.yml`). `Playbooks` refuses everything but `check` when the binary was built from a checkout (`CliBuild.requireRelease`), and `Ansible.preparedWithOperatorFiles` links the operator's files. `--check` skips stack deploys, so the deploy roles print the running and the requested image themselves (`roles/stack/tasks/compare.yml`). `Ansible.prepared` checks the installed Ansible, unpacks the embedded files, drops every `ANSIBLE_*` variable except the vault password and sets `ANSIBLE_CONFIG`, so no local setting reaches production.
+
+**Every Docker command goes through `LocalDocker`,** which names the `default` context and drops `DOCKER_HOST` and `DOCKER_CONTEXT`, since the operator's selected context may be the production swarm. `DevContainers` also compares the folder the containers were started from, because Compose names every project in a folder called `dev` the same.
+
+**The proxies for a phone lead into the VPN,** so `Gost` admits only single addresses: the machine's own and the phone's, which `PhoneAddress` checks on every start, the remembered one too. Never add an option for a range or for the whole network. gost before version 3 has no `admission` setting and would let everyone in, so `requireInstalled` refuses it, and every `GOST_*` variable is dropped because one of them opens gost's own API.
 
 **The embedded files are what Git lists under `deployment/adminpanel`, `deployment/ansible` and `deployment/prod`** (tracked files plus new ones that aren't ignored), with their modes. Don't replace `EmbedFiles` with Gradle's `Zip` or `Copy`: those skip `.gitignore` files by default and would embed ignored ones such as the vault, and the stack role copies with `mode: preserve` and deletes files missing from the source, so a missing file or another mode shows up as a change on the servers. Releases are public: secrets, server addresses and the SSH key list stay in the vault (`EmbeddedDeploymentTest`).
 

@@ -62,12 +62,14 @@ Keep this setup on your own machine: it also starts a debug service, where `POST
 
 This setup does not send email. It writes every message to the server log instead, verification codes included (`docker logs dev-monolith-1`), so you can sign up without a mail provider. Telegram notifications need your bot's token as `APPLICATION_TELEGRAM_BOT_TOKEN=<token>` in `deployment/dev/.env`, which git ignores.
 
-To stop everything:
+To stop everything and keep the data:
 
 ```sh
 docker compose -f monolith-compose.yml down
 docker compose -f environment-compose.yml down
 ```
+
+The operator tool `bookkme` does the same with `bookkme dev rollout` and `bookkme dev stop`, and `bookkme dev status` shows what is running ([operator guide](docs/operator-guide.md#work-on-the-dev-environment)).
 
 ## Self-hosting for your business
 

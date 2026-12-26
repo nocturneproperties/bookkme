@@ -25,5 +25,7 @@ The first release of the operator command-line tool.
 - `bookkme prod flag list` shows the server's feature flags, and `flag set <flag> on|off` turns one on or off for everyone without a restart; it takes a request number and is recorded.
 - `bookkme prod events list` shows how many events are parked for each service and topic, and `events replay <service> <topic>` has the server handle them again within a minute; it takes a request number, is recorded and replaces the SQL.
 - `bookkme dev account`, `bookkme dev recovery`, `bookkme dev legal`, `bookkme dev flag` and `bookkme dev events` do the same on the local Docker stack.
+- `bookkme dev rollout` builds the server from the checkout you are in and starts it on the local Docker, as five services with `--microservices`; `dev stop` stops the stack and keeps its data.
+- `bookkme dev status` shows what is running and which part a phone still needs to reach it, and `dev proxy --phone <address>` lets one phone in until Ctrl+C; the proxies need `gost` 3.
 - `backup drill` and `backup rehearse` can restore a database that has the record of operations.
 - The `SSHLogin` alert no longer fires for the restricted `operations` login.
