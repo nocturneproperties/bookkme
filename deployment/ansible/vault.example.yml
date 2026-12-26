@@ -2,6 +2,16 @@ vault_hosts:
   manager-1: !unsafe "203.0.113.10"
   worker-1: !unsafe "203.0.113.11"
 
+vault_operators:
+  alex:
+    level: !unsafe "infrastructure"
+    ssh_keys:
+      - !unsafe "ssh-ed25519 CHANGE_ME"
+  anna:
+    level: !unsafe "operations"
+    ssh_keys:
+      - !unsafe "ssh-ed25519 CHANGE_ME"
+
 vault_registry_username: !unsafe "github-user"
 vault_registry_password: !unsafe "ghp_classic_token_with_read_packages"
 

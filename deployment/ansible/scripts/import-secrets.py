@@ -15,7 +15,7 @@ PROD_DIR = DEPLOYMENT_DIR / "prod"
 INVENTORY = DEPLOYMENT_DIR / "ansible/inventory/prod.yml"
 RETIRED_STACK_ENV = ["RUNNER_ACCESS_TOKEN", "MOBILE_RUNNER_ACCESS_TOKEN", "RUNNER_APP_ID", "RUNNER_APP_PRIVATE_KEY", "VPN_SUBNET"]
 RETIRED_STACK_ENV_PREFIXES = ["KAFKA_"]
-REQUIRED_KEYS = ["vault_vpn_password", "vault_hostinger_mail_token", "vault_hostinger_mailbox_id"]
+REQUIRED_KEYS = ["vault_operators", "vault_vpn_password", "vault_hostinger_mail_token", "vault_hostinger_mailbox_id"]
 OPTIONAL_KEYS = {
     "vault_telegram_bot_id": "",
     "vault_telegram_bot_token": "",
@@ -177,6 +177,18 @@ def scalar(value):
     return "!unsafe " + json.dumps(value)
 
 
+def list_item(value):
+    return scalar(value) or "!unsafe " + json.dumps(value)
+
+
+def children(value, path):
+    if isinstance(value, dict):
+        return {f"{path}.{key}" if path else key: child for key, child in value.items()}
+    if isinstance(value, list) and value:
+        return {f"{path}[{index}]": child for index, child in enumerate(value)}
+    return None
+
+
 def emit(lines, indent, name, value):
     pad = " " * indent
     if isinstance(value, dict):
@@ -192,7 +204,7 @@ def emit(lines, indent, name, value):
             lines.append(f"{pad}{name}: []")
             return
         lines.append(f"{pad}{name}:")
-        lines.extend(f"{pad}  - {scalar(item)}" for item in value)
+        lines.extend(f"{pad}  - {list_item(item)}" for item in value)
         return
     single_line = scalar(value)
     if single_line is not None:
@@ -209,14 +221,16 @@ def emit(lines, indent, name, value):
 
 
 def placeholders(value, path=""):
-    if isinstance(value, dict):
-        return [found for key, child in value.items() for found in placeholders(child, f"{path}.{key}" if path else key)]
+    nested = children(value, path)
+    if nested is not None:
+        return [found for name, child in nested.items() for found in placeholders(child, name)]
     return [path] if value in (None, PLACEHOLDER) else []
 
 
 def leaves(value, path=""):
-    if isinstance(value, dict):
-        return {name: leaf for key, child in value.items() for name, leaf in leaves(child, f"{path}.{key}" if path else key).items()}
+    nested = children(value, path)
+    if nested is not None:
+        return {name: leaf for child_path, child in nested.items() for name, leaf in leaves(child, child_path).items()}
     return {path: PLACEHOLDER if value is None else value}
 
 
