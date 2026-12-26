@@ -101,9 +101,15 @@ You can end this agreement at any time by deleting your account; it ends when th
 
 ## <a id="section-10"></a>10. Changes to the service and these terms
 
-We may change the service or these terms to comply with law, address security risks, maintain compatibility or improve the service. Changes beyond those needed to keep the service in conformity require a valid reason and must meet applicable legal conditions. We publish a dated version and keep previous versions available. We give any required advance notice in a form you can save and explain material effects and termination rights. We do not charge for such a change without your agreement.
+We may change the service to comply with law or a decision of an authority; to fix errors, address security risks or prevent abuse; to keep it working with other systems, such as operating systems, app stores, browsers and our providers; to add or improve features; or to replace or retire a feature that few people use or that we can no longer reasonably maintain. Such a change costs you nothing extra.
 
-The app may ask you to accept a new version. Acceptance does not waive mandatory rights or authorise new processing that requires separate consent. If you do not agree, you can end the agreement and request your data; access needed to exercise statutory rights remains available. Material changes are not applied retroactively without a lawful basis.
+We tell you clearly what changes. If a change may make your access to the service or your use of it worse, we also tell you in advance, in a form you can save, what changes, when, and what rights you have. If such a change is more than minor, you can end this agreement free of charge within 30 days of receiving our notice or of the change, whichever is later. This does not limit your right to end it at any time ([section 9](#section-9)) or your mandatory rights to a service that conforms to the agreement.
+
+We may change these terms when the law, security requirements, technology or the service changes. We publish a dated version and keep previous versions available. We tell you about a new version in good time before it takes effect, in a form you can save, and explain the reasons for it and what it means for you.
+
+A new version applies to you only after you accept it in the app. Silence or continued use is not acceptance. Once the version is in effect, the app asks you to accept it and may ask you to choose before you continue. Until you accept, the version you accepted last applies. If you do not agree, you can end the agreement free of charge ([section 9](#section-9)); you can still download your data and delete your account without accepting.
+
+Acceptance does not waive mandatory rights or authorise new processing that requires separate consent. A new version does not apply to anything that happened before you accepted it.
 
 ---
 

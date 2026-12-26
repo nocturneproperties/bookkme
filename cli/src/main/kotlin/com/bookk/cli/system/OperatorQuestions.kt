@@ -1,7 +1,6 @@
-package com.bookk.cli.account
+package com.bookk.cli.system
 
 import com.bookk.cli.CommandRefused
-import com.bookk.cli.system.Console
 
 internal class OperatorQuestions(private val console: Console) {
 

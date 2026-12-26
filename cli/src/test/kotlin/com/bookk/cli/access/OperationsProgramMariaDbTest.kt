@@ -34,6 +34,8 @@ internal class OperationsProgramMariaDbTest {
         private const val PASSWORD = "test-password"
         private const val PORT = 3306
         private const val ROLE = "../deployment/ansible/roles/ssh_access/files"
+        private const val FAR_FUTURE = 2_524_705_445
+        private const val LEGAL_URL = "https://bookkme.com/privacy/2050-01-02"
         private val INDEX_KEY = ByteArray(32) { it.toByte() }
         private val container = GenericContainer(DockerImageName.parse("mariadb:11.8.3-ubi9"))
             .withEnv("MARIADB_ROOT_PASSWORD", PASSWORD)
@@ -103,11 +105,13 @@ internal class OperationsProgramMariaDbTest {
         val email = "${Uuid.random()}@example.com"
         val userId = Uuid.random()
         val request = (1..999_999_999).random()
+        val legalVersionName = userId.toHexString().take(20)
         private val folder: Path = Files.createTempDirectory("operations")
         private val keyFile = folder.resolve("key").apply { writeText(Base64.getEncoder().encodeToString(INDEX_KEY)) }
 
         fun send(command: String, vararg fields: Pair<String, Any>, operator: String = "anna"): Outcome {
-            return sendText(command, fields.joinToString("") { (name, value) -> "$name=$value\n" }, operator)
+            val values = mapOf(*fields)
+            return sendText(command, values.entries.joinToString("") { (name, value) -> "$name=$value\n" }, operator)
         }
 
         fun sendText(
@@ -168,6 +172,26 @@ internal class OperationsProgramMariaDbTest {
 
         fun change(): Array<Pair<String, Any>> {
             return arrayOf("email" to email, "account" to userId.toHexString(), "request" to request)
+        }
+
+        fun legalVersion(): Array<Pair<String, Any>> {
+            return arrayOf(
+                "document" to "PRIVACY_POLICY",
+                "version" to legalVersionName,
+                "effective" to FAR_FUTURE,
+            )
+        }
+
+        fun publishLegalVersion(vararg fields: Pair<String, Any>): Outcome {
+            val change = mapOf<String, Any>("request" to request, "url" to LEGAL_URL) + fields
+            return send("legal-publish", *change.toList().toTypedArray())
+        }
+
+        fun legalVersions(): List<String?> {
+            return read(
+                "SELECT url, DATE_FORMAT(effective_at, '%Y-%m-%d %H:%i:%s') FROM user.legal_document_version " +
+                    "WHERE version = '$legalVersionName'",
+            )
         }
 
         private fun indexOf(email: String): String {
@@ -506,6 +530,8 @@ internal class OperationsProgramMariaDbTest {
             "UPDATE authorization.authentication SET recovery_allowed_until = NOW(6);",
             "SELECT * FROM user.profile;",
             "SELECT * FROM business.business;",
+            "SELECT * FROM user.legal_document_version;",
+            "INSERT INTO user.legal_document_version (document, version, url, effective_at) VALUES ('a', 'b', 'c', NOW(6));",
             "INSERT INTO authorization.erased_account (user_id, erased_at) VALUES ('', NOW(6));",
             "CREATE TABLE operations.another (id INT);",
             "DROP PROCEDURE operations.open_recovery;",
@@ -723,5 +749,94 @@ internal class OperationsProgramMariaDbTest {
         }
         assertEquals(List(3) { "NONE" }, listOf(held, leaving, erasing).map { it.deletionRequest() })
         assertEquals(emptyList<String>(), held.records() + leaving.records())
+    }
+
+    @Test
+    fun `should publish a legal document version once and record it`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val version = fixture.legalVersion()
+
+        whenn()
+        val before = fixture.send("legal-check", *version)
+        val published = fixture.publishLegalVersion(*version)
+        val after = fixture.send("legal-check", *version)
+        val again = fixture.publishLegalVersion(*version, "effective" to FAR_FUTURE + 1)
+
+        then()
+        assertEquals("0", before.answer["published"]) { before.output + before.errors }
+        assertEquals("0", before.answer["at_once"])
+        assertEquals("0", before.answer["superseded"])
+        assertEquals(mapOf("url" to LEGAL_URL, "effective" to "$FAR_FUTURE"), published.answer) {
+            published.output + published.errors
+        }
+        assertEquals("1", after.answer["published"])
+        assertTrue("already published" in again.refused.orEmpty()) { again.output + again.errors }
+        assertEquals(listOf("$LEGAL_URL|2050-01-02 03:04:05"), fixture.legalVersions())
+        assertEquals(
+            listOf("anna|legal publish|PRIVACY_POLICY ${fixture.legalVersionName} published"),
+            fixture.records(),
+        )
+    }
+
+    @Test
+    fun `should show the version in effect and refuse one that would never replace it`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val current = SutFixture()
+        val upcoming = SutFixture()
+        val terms = "document" to "TERMS_OF_SERVICE"
+        current.publishLegalVersion(*current.legalVersion(), terms, "effective" to 1_700_000_000)
+        upcoming.publishLegalVersion(*upcoming.legalVersion(), terms)
+        val times = mapOf("older" to 1_600_000_000, "same" to 1_700_000_000, "same upcoming" to FAR_FUTURE)
+
+        whenn()
+        val superseded = times.mapValues { (_, time) ->
+            val version = fixture.legalVersion() + terms + ("effective" to time)
+            fixture.send("legal-check", *version) to fixture.publishLegalVersion(*version)
+        }
+        val now = fixture.send("legal-check", *fixture.legalVersion(), terms, "effective" to 1_700_000_001)
+        val beforeUpcoming = fixture.send("legal-check", *fixture.legalVersion(), terms, "effective" to FAR_FUTURE - 1)
+
+        then()
+        superseded.forEach { (time, outcomes) ->
+            val (check, publishing) = outcomes
+            assertEquals("1", check.answer["superseded"]) { time + check.output + check.errors }
+            assertTrue("never" in publishing.refused.orEmpty()) { time + publishing.output + publishing.errors }
+        }
+        assertEquals(current.legalVersionName, now.answer["in_effect"])
+        assertEquals(listOf("1", "0"), listOf(now.answer["at_once"], now.answer["superseded"]))
+        assertEquals(listOf("0", "0"), listOf(beforeUpcoming.answer["at_once"], beforeUpcoming.answer["superseded"]))
+        assertEquals(emptyList<String>(), fixture.legalVersions() + fixture.records())
+    }
+
+    @Test
+    fun `should refuse a legal document version that isn't valid`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val invalid = listOf(
+            "document" to "COOKIE_POLICY",
+            "document" to "privacy_policy",
+            "version" to "",
+            "version" to "1' OR '1'='1",
+            "version" to "../2027-01-01",
+            "version" to "x".repeat(33),
+            "url" to "http://bookkme.com/privacy/1",
+            "url" to "https://bookkme.com/privacy/1'",
+            "url" to "https://bookkme.com/" + "x".repeat(512),
+            "effective" to "2027-01-01",
+            "effective" to "4102444800",
+            "effective" to "0",
+            "request" to "0",
+        )
+
+        whenn()
+        val outcomes = invalid.map { fixture.publishLegalVersion(*fixture.legalVersion(), it) }
+
+        then()
+        outcomes.zip(invalid).forEach { (outcome, field) ->
+            assertTrue("Nothing was changed." in outcome.refused.orEmpty()) { "$field: ${outcome.output}" }
+        }
+        assertEquals(emptyList<String>(), fixture.legalVersions() + fixture.records())
     }
 }

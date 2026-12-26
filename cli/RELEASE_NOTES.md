@@ -20,6 +20,7 @@ The first release of the operator command-line tool.
 - `bookkme prod account erase` schedules the same erasure as a deletion in the app, 7 days later and with the same notices; `--now` erases within a minute, after you type the account id.
 - `bookkme prod account keep` cancels a scheduled erasure, also one the person requested in the app.
 - `bookkme prod recovery open`, `close` and `announce` replace the SQL of `make account-recovery` and `make announce-recovery`; each takes a request number and records the change in `operations.operation_record`. Run `infra apply --tags ssh` before the first use, and again after the first deploy of a new installation.
-- `bookkme dev account` and `bookkme dev recovery` do the same on the local Docker stack.
+- `bookkme prod legal publish <privacy|terms|dpa> <version> --effective '<UTC time>'` publishes a legal document version once its page is live in English, Polish and Ukrainian; it takes a request number, is recorded, and replaces the insert in NocoDB.
+- `bookkme dev account`, `bookkme dev recovery` and `bookkme dev legal` do the same on the local Docker stack.
 - `backup drill` and `backup rehearse` can restore a database that has the record of operations.
 - The `SSHLogin` alert no longer fires for the restricted `operations` login.

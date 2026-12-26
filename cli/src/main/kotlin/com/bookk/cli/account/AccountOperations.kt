@@ -2,6 +2,7 @@ package com.bookk.cli.account
 
 import com.bookk.cli.Environment
 import com.bookk.cli.system.Console
+import com.bookk.cli.system.OperatorQuestions
 
 internal class AccountOperations(environment: Environment, accounts: Accounts, console: Console) {
     private val questions = OperatorQuestions(console)

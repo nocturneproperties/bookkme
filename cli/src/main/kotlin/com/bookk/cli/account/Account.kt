@@ -2,10 +2,8 @@ package com.bookk.cli.account
 
 import com.bookk.cli.CommandRefused
 import com.bookk.cli.Environment
+import com.bookk.cli.system.UtcTime
 import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.uuid.Uuid
 
 internal class Account(
@@ -20,7 +18,7 @@ internal class Account(
     val isErasureRequested: Boolean = state == "erasure requested"
     val isDeletionRequested: Boolean = state == "deletion requested"
     val isCancellationRequested: Boolean = state == "cancellation requested"
-    val deletionTime: String? = deletesAt?.let(::textOf)
+    val deletionTime: String? = deletesAt?.let(UtcTime::textOf)
     val isDeletionPending: Boolean = isDeletionRequested || (deletesAt != null && !isCancellationRequested)
 
     fun describe(): String {
@@ -53,7 +51,7 @@ internal class Account(
 
     private fun describeFindings(): String {
         val hold = if (isOnHold) "on hold" else "no hold"
-        val recovery = recoveryUntil?.let { "recovery open until ${textOf(it)}" } ?: "recovery closed"
+        val recovery = recoveryUntil?.let { "recovery open until ${UtcTime.textOf(it)}" } ?: "recovery closed"
         return listOf("1 account", describeState(), hold, recovery, describeBusinesses()).joinToString(" · ")
     }
 
@@ -72,7 +70,6 @@ internal class Account(
 
     companion object {
         private const val DELETION_SCHEDULED = "deletion scheduled"
-        private val TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'UTC'", Locale.ENGLISH)
 
         fun of(answer: Map<String, String>): Account {
             return Account(
@@ -84,10 +81,6 @@ internal class Account(
                 businesses = answer["businesses"]?.toIntOrNull()
                     ?: throw CommandRefused("The server's answer has no number of businesses."),
             )
-        }
-
-        fun textOf(time: Instant): String {
-            return TIME.format(time.atOffset(ZoneOffset.UTC))
         }
 
         private fun String.toInstant(): Instant {

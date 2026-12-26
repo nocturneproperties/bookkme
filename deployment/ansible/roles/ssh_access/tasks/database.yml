@@ -45,6 +45,7 @@
       SELECT CONCAT(table_schema, '.', table_name, '.', column_name) FROM information_schema.columns
       WHERE (table_schema, table_name, column_name) IN (
       ('user', 'profile', 'email_index'),
+      ('user', 'legal_document_version', 'effective_at'),
       ('authorization', 'authentication', 'recovery_notice'),
       ('authorization', 'authentication', 'deletion_request'),
       ('authorization', 'account_deletion', 'deletes_at'),

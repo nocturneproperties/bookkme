@@ -11,6 +11,9 @@ import com.bookk.cli.ansible.Playbooks
 import com.bookk.cli.backup.BackupOperations
 import com.bookk.cli.command.BookkmeCli
 import com.bookk.cli.command.Operations
+import com.bookk.cli.legal.LegalDocuments
+import com.bookk.cli.legal.LegalOperations
+import com.bookk.cli.legal.LegalPages
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.release.EmbeddedDeployment
 import com.bookk.cli.release.ServerReleases
@@ -43,11 +46,16 @@ private fun installedCli(): BookkmeCli {
     val operationsProgram = OperationsProgram(build, deployment)
     val operationsLogin = OperationsLogin(build, operationsProgram, operatorFolder, programs, place)
     val devStack = DevStack(deployment, programs, place)
+    val legalPages = LegalPages(programs)
 
     val operations = Operations(
         accounts = mapOf(
             Environment.PROD to AccountOperations(Environment.PROD, Accounts(operationsLogin), console),
             Environment.DEV to AccountOperations(Environment.DEV, Accounts(devStack), console),
+        ),
+        legal = mapOf(
+            Environment.PROD to LegalOperations(Environment.PROD, LegalDocuments(operationsLogin), legalPages, console),
+            Environment.DEV to LegalOperations(Environment.DEV, LegalDocuments(devStack), legalPages, console),
         ),
         playbooks = Playbooks(build, ansible, programs, console),
         serverReleases = serverReleases,

@@ -3,6 +3,8 @@ package com.bookk.cli.account
 import com.bookk.cli.CommandRefused
 import com.bookk.cli.Environment
 import com.bookk.cli.system.Console
+import com.bookk.cli.system.OperatorQuestions
+import com.bookk.cli.system.UtcTime
 
 internal class OpenRecovery(
     private val environment: Environment,
@@ -26,6 +28,6 @@ internal class OpenRecovery(
     private fun open(change: AccountChange, hours: Int) {
         console.requireConfirmation("Open recovery on ${environment.title} for $hours hours?")
         val until = accounts.openRecovery(change, hours)
-        console.show("✓ Recovery is open until ${Account.textOf(until)} · recorded under request ${change.request}")
+        console.show("✓ Recovery is open until ${UtcTime.textOf(until)} · recorded under request ${change.request}")
     }
 }
