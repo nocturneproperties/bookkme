@@ -33,7 +33,9 @@ field uses `@ProtoNumber(3)`; the old fields 1 and 2 are not reused.
 The transaction locks the caller's `authentication` row first
 (`AccountDataSource.lockAccountOfUser`), the same row the cancel route and the
 job lock first, so a request, a cancel and an erasure of one account never
-interleave. A successful request keeps the token spent. A failure or
+interleave. It then sets `authentication.deletion_request` back to `NONE`, so a
+`bookkme account keep` the `auth-handleRequestedDeletions` job has not carried
+out yet can't cancel the deletion the person just asked for. A successful request keeps the token spent. A failure or
 cancellation releases its reservation under `NonCancellable`, best effort, so
 the same token can be retried while it remains valid.
 
@@ -68,7 +70,8 @@ flowchart TD
     Lock -- not found --> R422([422 VERIFICATION_FAILED 4 - Invalid credentials])
     Lock -- found --> Hold{"account.deletionHold?"}
     Hold -- Yes --> R422Hold([422 ACCOUNT_DELETION_ON_HOLD 18])
-    Hold -- No --> Pending{"AccountDeletionDataSource.get authId - already pending?"}
+    Hold -- No --> Clear["AccountDeletionDataSource.clearRequest authId - UPDATE authentication deletion_request=NONE"]
+    Clear --> Pending{"AccountDeletionDataSource.get authId - already pending?"}
     Pending -- Yes --> Same([200 AccountDeletion with the stored deletesAt - nothing sent])
     Pending -- No --> Schedule["AccountDeletionDataSource.schedule authId now now+7d - INSERT IGNORE account_deletion"]
     Schedule --> Evt["eventProducer.send AuthEvent.AccountDeletionScheduled userId deletesAt reminder=false - outbox row"]
