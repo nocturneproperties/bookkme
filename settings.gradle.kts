@@ -57,6 +57,8 @@ include(":library:email:api")
 include(":library:email:impl")
 include(":library:encryption:api")
 include(":library:encryption:impl")
+include(":library:featureflag:api")
+include(":library:featureflag:impl")
 include(":library:outbox")
 
 // Authorization
