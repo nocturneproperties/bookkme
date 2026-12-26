@@ -2,6 +2,7 @@ package com.bookk.cli.server
 
 import com.bookk.cli.CommandRefused
 import com.bookk.cli.release.CliBuild
+import com.bookk.cli.release.InstallScript
 import com.bookk.cli.system.Place
 import com.bookk.cli.system.Programs
 import java.nio.file.Path
@@ -16,7 +17,7 @@ internal class ServerReleases(private val build: CliBuild, private val programs:
         if (build.isOlderThan(minimum)) {
             throw CommandRefused(
                 "Server $version needs bookkme $minimum or newer, and this is ${build.version}. Nothing was changed. " +
-                    "Install it with:\n\n  curl -fsSL $INSTALL_SCRIPT | bash -s -- $minimum",
+                    "Install it with:\n\n  ${InstallScript.commandFor(minimum)}",
             )
         }
     }
@@ -51,7 +52,6 @@ internal class ServerReleases(private val build: CliBuild, private val programs:
 
     private companion object {
         const val REPOSITORY = "nocturneproperties/bookkme"
-        const val INSTALL_SCRIPT = "https://raw.githubusercontent.com/$REPOSITORY/main/cli/install.sh"
         const val MINIMUM_CLI_VERSION = "cli.minimumVersion"
         const val FOUND = "200"
         const val NOT_FOUND = "404"

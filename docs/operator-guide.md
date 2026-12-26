@@ -66,6 +66,59 @@ bookkme prod vault view
 
 It shows the decrypted vault in your terminal. Nothing is written to a disk.
 
+## SSH keys and access levels
+
+The vault holds the list of every SSH key that may log in to the servers. A key that isn't on it is refused by the servers themselves, with `bookkme` or with plain `ssh`. Each operator has one of two levels:
+
+| Level | Can run | Login |
+|---|---|---|
+| `operations` | Account, recovery, legal document, flag and event commands, once they exist | `operations`, which can only start these commands: no shell, file copy, port forwarding or Docker |
+| `infrastructure` | The same, and deploys, `infra` and `backup` | `root` |
+
+An infrastructure key is full access to the servers, so give it to as few people as possible.
+
+### Add, change or remove an operator
+
+**Check first:** the list needs every key that is still in use, your own included. Everything else stops working, and so does every login other than `root` and `operations`.
+
+```sh
+bookkme prod vault edit
+bookkme prod infra apply --tags ssh
+```
+
+In the vault, each operator has a name in lowercase letters, a level and one or more public keys:
+
+```yaml
+vault_operators:
+  anna:
+    level: operations
+    ssh_keys:
+      - ssh-ed25519 AAAA…
+```
+
+Use a separate key for each person, since the servers take the operator's name from the key. Applying the list writes it to every server and ends the open connections of keys that lost their access. A list without the infrastructure key you are connected with is refused and changes nothing. The key only loses its access when the list is applied, not when you save the vault. Send a new operator the server's address and its host key fingerprint (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server) to compare on the first connection.
+
+**Undo:** log in through the hosting provider's browser console and restore the previous key file. Each change leaves a dated copy next to it:
+
+```sh
+ls /root/.ssh
+cp /root/.ssh/authorized_keys.<number>.<date>~ /root/.ssh/authorized_keys
+```
+
+If the login itself is refused, also delete `/etc/ssh/sshd_config.d/11-access.conf` and run `systemctl reload ssh`.
+
+### Check your own access
+
+**When:** your key was just added, or a command says that the server refuses you.
+
+```sh
+bookkme prod access check --server <address>
+```
+
+It shows the name and level the server knows your key by, and changes nothing. It needs neither the vault nor Ansible. The address is remembered in `~/.bookkme/server`, so leave out `--server` the next time.
+
+The server has its own part of `bookkme`, which `infra apply` installs. When it doesn't match yours, the command says whether to update `bookkme` or the server. After several refused attempts, newer servers ignore your address for a while, so wait a minute before trying again.
+
 ## Update or go back
 
 Run the install script again to get the newest version. Name a version to install exactly that one, for example to go back:

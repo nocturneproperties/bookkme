@@ -9,13 +9,7 @@ internal class SystemPrograms : Programs {
     override fun read(command: List<String>, place: Place?): String? {
         val builder = ProcessBuilder(command).startingIn(place)
             .redirectError(if (place == null) Redirect.DISCARD else Redirect.INHERIT)
-        val process = try {
-            builder.start()
-        } catch (_: IOException) {
-            return null
-        }
-        val output = process.inputStream.bufferedReader().readText()
-        return output.takeIf { process.waitFor() == 0 }
+        return leavingInterruptsToTheProgram { readOutput(builder) }
     }
 
     override fun run(command: List<String>, place: Place): Int {
@@ -32,6 +26,16 @@ internal class SystemPrograms : Programs {
                 .map(Process::waitFor)
                 .all { it == 0 }
         }
+    }
+
+    private fun readOutput(builder: ProcessBuilder): String? {
+        val process = try {
+            builder.start()
+        } catch (_: IOException) {
+            return null
+        }
+        val output = process.inputStream.bufferedReader().readText()
+        return output.takeIf { process.waitFor() == 0 }
     }
 
     private fun ProcessBuilder.startingIn(place: Place?): ProcessBuilder {

@@ -1,0 +1,150 @@
+- name: Create the group of the operations login
+  ansible.builtin.group:
+    name: operations
+    system: true
+
+- name: Create the operations login without a password or another group
+  ansible.builtin.user:
+    name: operations
+    group: operations
+    groups: []
+    system: true
+    password: "*"
+    shell: /bin/sh
+    home: "{{ ssh_access_operations_home }}"
+    create_home: false
+
+- name: Create its home, which only root can change
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/bookk
+    - "{{ ssh_access_operations_home }}"
+    - "{{ ssh_access_operations_home }}/.ssh"
+
+- name: Install the program the operations login starts
+  ansible.builtin.copy:
+    src: bookkme-operations.py
+    dest: /usr/local/bin/bookkme-operations
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Record which release installed it
+  ansible.builtin.copy:
+    dest: /etc/bookk/release
+    content: "{{ bookkme_release }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Allow every listed key on the operations login
+  ansible.builtin.template:
+    src: operations_keys.j2
+    dest: "{{ ssh_access_operations_home }}/.ssh/authorized_keys"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create root's SSH directory
+  ansible.builtin.file:
+    path: /root/.ssh
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Allow only the listed infrastructure keys on root
+  ansible.builtin.template:
+    src: infrastructure_keys.j2
+    dest: /root/.ssh/authorized_keys
+    owner: root
+    group: root
+    mode: "0600"
+    backup: true
+    validate: ssh-keygen -l -f %s
+
+- name: Accept only listed keys, and nothing but its program on the operations login
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/11-access.conf
+    content: |
+      AllowUsers root operations
+      AuthenticationMethods publickey
+      AuthorizedKeysFile .ssh/authorized_keys
+      AuthorizedKeysCommand none
+      TrustedUserCAKeys none
+
+      Match User operations
+        DisableForwarding yes
+        PermitTTY no
+        PermitUserRC no
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  register: ssh_access_config
+
+- name: Check the complete SSH server config with the allowed logins
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+  check_mode: false
+
+- name: Reload the SSH server, also when an interrupted run already wrote its config
+  ansible.builtin.service:
+    name: ssh
+    state: reloaded
+  changed_when: ssh_access_config is changed
+  when: not ansible_check_mode
+
+- name: Read the effective settings of both logins
+  ansible.builtin.command: "/usr/sbin/sshd -T -C user={{ item }},host=localhost,addr=127.0.0.1"
+  loop: [root, operations]
+  register: ssh_access_effective
+  changed_when: false
+  check_mode: false
+
+- name: Require the allowed logins to be in effect
+  ansible.builtin.assert:
+    that:
+      - item.stdout_lines | select('match', 'allowusers ') | sort == ['allowusers operations', 'allowusers root']
+      - ssh_access_required | difference(item.stdout_lines) | length == 0
+      - item.item == 'root' or ssh_access_restricted | difference(item.stdout_lines) | length == 0
+    fail_msg: "An earlier sshd_config or sshd_config.d file still allows other SSH logins on {{ inventory_hostname }}"
+    quiet: true
+  loop: "{{ ssh_access_effective.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  vars:
+    ssh_access_required:
+      - authenticationmethods publickey
+      - authorizedkeysfile .ssh/authorized_keys
+      - authorizedkeyscommand none
+      - trustedusercakeys none
+      - usepam yes
+    ssh_access_restricted:
+      - disableforwarding yes
+      - permittty no
+      - permituserrc no
+  when: not ansible_check_mode
+
+- name: End open connections whose key isn't on the list
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "-"
+      - end-unlisted
+      - root=/root/.ssh/authorized_keys
+      - "operations={{ ssh_access_operations_home }}/.ssh/authorized_keys"
+    stdin: "{{ lookup('ansible.builtin.file', 'ssh-logins.py') }}"
+  register: ssh_access_ended
+  changed_when: ssh_access_ended.stdout | length > 0
+  when: not ansible_check_mode
+
+- name: Show the connections that were ended
+  ansible.builtin.debug:
+    msg: "{{ ssh_access_ended.stdout_lines }}"
+  when: ssh_access_ended is changed

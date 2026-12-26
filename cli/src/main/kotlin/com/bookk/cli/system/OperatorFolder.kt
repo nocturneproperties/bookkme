@@ -6,10 +6,13 @@ import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.createSymbolicLinkPointingTo
 import kotlin.io.path.exists
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 
 internal class OperatorFolder(home: Path) {
     private val folder: Path = home.resolve(".bookkme")
     val vault: Path = folder.resolve("vault.yml")
+    private val server: Path = folder.resolve("server")
 
     fun requireVault() {
         if (!vault.exists()) {
@@ -18,6 +21,15 @@ internal class OperatorFolder(home: Path) {
                     "or take over an existing one with 'bookkme prod vault create --from <file>'.",
             )
         }
+    }
+
+    fun readServer(): String? {
+        return if (server.exists()) server.readText().trim() else null
+    }
+
+    fun saveServer(address: String) {
+        create()
+        server.writeText("$address\n")
     }
 
     fun linkInto(ansibleFolder: Path) {

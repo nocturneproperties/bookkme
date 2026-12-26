@@ -13,3 +13,6 @@ The first release of the operator command-line tool.
 - `bookkme prod vault create` generates the vault of a new installation in `~/.bookkme/vault.yml`, and `--from <file>` takes over an existing one; run it before any other command.
 - `bookkme prod vault edit` opens the vault in your editor, or in the one you name, such as `vault edit nano`.
 - `bookkme prod vault update` adds what a release needs without replacing a set value, after listing what changes, and `vault view` shows the vault.
+- Only the SSH keys listed under `vault_operators` in the vault can log in to the servers, with the level `infrastructure` or `operations`; before the first `infra apply`, run `vault update` and add every key still needed with `vault edit`, or the run stops.
+- `bookkme prod access check --server <address>` shows the name and level the server knows your key by, and which side to update when the server and `bookkme` don't match.
+- The `SSHLogin` alert no longer fires for the restricted `operations` login.

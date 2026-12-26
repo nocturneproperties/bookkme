@@ -42,8 +42,9 @@ The self-hosting setup in `deployment/selfhost` does all of the above and publis
 
 - The database and cache are reachable only from a private network, not from the reverse proxy or the internet, and traffic between hosts is encrypted.
 - Backups are encrypted with a public key before they leave the server, and kept for 30 days. The per-person encryption keys are left out of them and backed up separately every 5 minutes, kept for 7 days.
+- Only listed SSH keys can log in to the servers. Each belongs to one operator, and a key for daily operations gets no shell and no root access.
 - Secrets are passed as Docker secrets from an encrypted Ansible vault, and nothing from the vault stays on the server's disk.
-- Alerts for signs of misuse: sign-in and email code abuse, reused refresh tokens, probing of other businesses' data, unusual export and response volumes, failed database and cache logins, admin panel and SSH logins, and deleted backups.
+- Alerts for signs of misuse: sign-in and email code abuse, reused refresh tokens, probing of other businesses' data, unusual export and response volumes, failed database and cache logins, admin panel logins, SSH logins with full access (`root`), and deleted backups.
 
 Found a vulnerability? See [Support](../README.md#support) for how to report it privately.
 

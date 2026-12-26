@@ -97,7 +97,7 @@ internal class AnsiblePlaybooksTest {
     }
 
     @Test
-    fun `should ignore every Ansible setting of the machine except the vault password`() = runUnitTest {
+    fun `should pass on the release but no Ansible setting of the machine except the vault password`() = runUnitTest {
         given()
         val fixture = SutFixture(
             environment = mapOf(
@@ -105,6 +105,7 @@ internal class AnsiblePlaybooksTest {
                 "ANSIBLE_CONFIG" to "/home/operator/ansible.cfg",
                 "ANSIBLE_INVENTORY" to "/home/operator/hosts",
                 "ANSIBLE_VAULT_PASSWORD" to "password",
+                "BOOKKME_RELEASE" to "9.9.9",
             ),
         )
         var passed: Map<String, String> = emptyMap()
@@ -128,6 +129,7 @@ internal class AnsiblePlaybooksTest {
             "PATH" to "/bin",
             "ANSIBLE_VAULT_PASSWORD" to "password",
             "ANSIBLE_CONFIG" to "$folder/ansible.cfg",
+            "BOOKKME_RELEASE" to "1.2.3",
         )
         assertEquals(expected, passed)
     }

@@ -1,5 +1,6 @@
 package com.bookk.cli
 
+import com.bookk.cli.access.OperationsLogin
 import com.bookk.cli.ansible.Ansible
 import com.bookk.cli.ansible.AnsiblePlaybooks
 import com.bookk.cli.backup.OperatorBackups
@@ -9,6 +10,7 @@ import com.bookk.cli.release.CliBuild
 import com.bookk.cli.release.EmbeddedDeployment
 import com.bookk.cli.server.ServerReleases
 import com.bookk.cli.system.OperatorFolder
+import com.bookk.cli.system.Place
 import com.bookk.cli.system.SystemConsole
 import com.bookk.cli.system.SystemPrograms
 import com.bookk.cli.vault.OperatorVault
@@ -19,15 +21,18 @@ fun main(args: Array<String>) {
     val build = CliBuild.installed()
     val console = SystemConsole()
     val environment = System.getenv()
-    val operatorFolder = OperatorFolder(home = Path(environment.getValue("HOME")))
+    val home = Path(environment.getValue("HOME"))
+    val operatorFolder = OperatorFolder(home)
     val programs = SystemPrograms()
-    val ansible = Ansible(EmbeddedDeployment(), programs, environment)
+    val deployment = EmbeddedDeployment()
+    val ansible = Ansible(deployment, programs, environment)
     val serverReleases = ServerReleases(build, programs)
     val operations = Operations(
         playbooks = AnsiblePlaybooks(build, operatorFolder, ansible, programs, console),
         vault = OperatorVault(build, operatorFolder, ansible, programs, console),
         backups = OperatorBackups(build, operatorFolder, ansible, serverReleases, programs),
         serverReleases = serverReleases,
+        access = OperationsLogin(build, deployment, operatorFolder, programs, Place(home, environment), console),
     )
 
     exitProcess(

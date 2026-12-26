@@ -2,6 +2,7 @@ deployment_dir: "{{ (inventory_dir ~ '/../..') | realpath }}"
 remote_stacks_dir: /opt/bookk/stacks
 
 allow_new_stacks: false
+bookkme_release: "{{ lookup('ansible.builtin.env', 'BOOKKME_RELEASE') | default('0.0.0', true) }}"
 
 swarm_manager: "{{ groups['managers'] | first }}"
 swarm_advertise_addr: "{{ hostvars[swarm_manager]['ansible_host'] }}"

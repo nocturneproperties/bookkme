@@ -1,0 +1,3 @@
+{% for operator, key in ssh_access_operators | dict2items | subelements('value.ssh_keys') if operator.value.level == 'infrastructure' %}
+{{ key.split()[:2] | join(' ') }} {{ operator.key }}
+{% endfor %}

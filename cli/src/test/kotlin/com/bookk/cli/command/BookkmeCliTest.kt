@@ -1,6 +1,7 @@
 package com.bookk.cli.command
 
 import com.bookk.cli.CommandRefused
+import com.bookk.cli.access.ServerAccess
 import com.bookk.cli.ansible.Playbook
 import com.bookk.cli.ansible.Playbooks
 import com.bookk.cli.backup.Backups
@@ -29,10 +30,11 @@ internal class BookkmeCliTest {
         val vault = mockk<Vault>()
         val backups = mockk<Backups>()
         val serverReleases = mockk<ServerReleases>()
+        val access = mockk<ServerAccess>()
         val sut = BookkmeCli(
             build = CliBuild(version = "1.2.3", isRelease = isRelease),
             console = console,
-            operations = Operations(playbooks, vault, backups, serverReleases),
+            operations = Operations(playbooks, vault, backups, serverReleases, access),
         )
 
         fun verifyNothingRan() {
@@ -449,6 +451,37 @@ internal class BookkmeCliTest {
         assertEquals(2, exitCode)
         assertEquals("infra exists only for prod", fixture.console.errors)
         fixture.verifyNothingRan()
+    }
+
+    @Test
+    fun `should check the operator's access on the named or remembered server`() = runUnitTest {
+        given()
+        val fixture = SutFixture(isRelease = false)
+        every { fixture.access.check(any()) } returns Unit
+
+        whenn()
+        val first = fixture.sut.run(listOf("prod", "access", "check", "--server", "203.0.113.11"))
+        val second = fixture.sut.run(listOf("prod", "access", "check"))
+
+        then()
+        assertEquals(0, first)
+        assertEquals(0, second)
+        verify(exactly = 1) { fixture.access.check("203.0.113.11") }
+        verify(exactly = 1) { fixture.access.check(null) }
+    }
+
+    @Test
+    fun `should show why the server refused the operator`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.access.check(any()) } throws CommandRefused("refused by the server")
+
+        whenn()
+        val exitCode = fixture.sut.run(listOf("prod", "access", "check"))
+
+        then()
+        assertEquals(1, exitCode)
+        assertTrue("refused by the server" in fixture.console.errors)
     }
 
     @Test
