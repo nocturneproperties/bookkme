@@ -33,6 +33,7 @@ internal class FlagCommandsTest {
                 checkAccess = mockk(),
                 accounts = Environment.entries.associateWith { unusedAccountOperations() },
                 legal = Environment.entries.associateWith { mockLegalOperations() },
+                events = Environment.entries.associateWith { mockEventOperations() },
                 flags = mapOf(
                     Environment.PROD to FlagOperations(Environment.PROD, FeatureFlags(prod), console),
                     Environment.DEV to FlagOperations(Environment.DEV, FeatureFlags(dev), console),

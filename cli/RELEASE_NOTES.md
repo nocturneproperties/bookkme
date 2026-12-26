@@ -23,6 +23,7 @@ The first release of the operator command-line tool.
 - `bookkme prod legal publish <privacy|terms|dpa> <version> --effective '<UTC time>'` publishes a legal document version once its page is live in English, Polish and Ukrainian; it takes a request number, is recorded, and replaces the insert in NocoDB. For a version that takes effect later, it then asks whether to announce it.
 - `bookkme prod legal announce <privacy|terms|dpa> <version>` has the server tell people about a published version before it takes effect, with what changed in each language, once per version; `--check` shows whom it reaches, and later how many accounts are still marked.
 - `bookkme prod flag list` shows the server's feature flags, and `flag set <flag> on|off` turns one on or off for everyone without a restart; it takes a request number and is recorded.
-- `bookkme dev account`, `bookkme dev recovery`, `bookkme dev legal` and `bookkme dev flag` do the same on the local Docker stack.
+- `bookkme prod events list` shows how many events are parked for each service and topic, and `events replay <service> <topic>` has the server handle them again within a minute; it takes a request number, is recorded and replaces the SQL.
+- `bookkme dev account`, `bookkme dev recovery`, `bookkme dev legal`, `bookkme dev flag` and `bookkme dev events` do the same on the local Docker stack.
 - `backup drill` and `backup rehearse` can restore a database that has the record of operations.
 - The `SSHLogin` alert no longer fires for the restricted `operations` login.

@@ -35,6 +35,8 @@ internal class OperationsProgramMariaDbTest {
         private const val PORT = 3306
         private const val ROLE = "../deployment/ansible/roles/ssh_access/files"
         private const val FAR_FUTURE = 2_524_705_445
+        private const val PARKED_AT = FAR_FUTURE
+        private val SERVICES = listOf("appointments", "authorization", "business", "notifications", "user")
         private val TERMS = "document" to "TERMS_OF_SERVICE"
         private val CHANGES = mapOf(
             "change_en" to "New provider: Example's \\ \"Cloud\" = hosting; -- $(id)",
@@ -317,6 +319,45 @@ internal class OperationsProgramMariaDbTest {
             return read(
                 "SELECT enabled, visible_to_apps FROM appointments.feature_flag WHERE name = '$name'",
             ).singleOrNull()
+        }
+
+        fun park(service: String, vararg topics: String, isRequested: Boolean = false) {
+            topics.forEach { topic ->
+                val id = Uuid.random().toHexString()
+                execute(
+                    "INSERT INTO `$service`.exhausted_event SET id = UNHEX('$id'), idempotency_key = '$id', " +
+                        "createdAt = '2050-01-02 03:04:05', original_topic = '$topic', attempt = 3, " +
+                        "payload = '$email', replay_requested = $isRequested",
+                )
+            }
+        }
+
+        fun parkedTopic(): String {
+            return "test.topic_${userId.toHexString().take(20)}"
+        }
+
+        fun parkedEvents(): List<String> {
+            val outcome = send("events-list")
+            check(outcome.refused == null && outcome.exitCode == 0) { outcome.output + outcome.errors }
+            check(email !in outcome.output) { "The list shows an event's content" }
+            return outcome.answer["events"]?.split(",").orEmpty()
+        }
+
+        fun replay(service: String, topic: String, expected: Any): Outcome {
+            return send(
+                "events-replay",
+                "request" to request,
+                "service" to service,
+                "topic" to topic,
+                "expected" to expected,
+            )
+        }
+
+        fun requested(service: String, topic: String): List<String?> {
+            return read(
+                "SELECT replay_requested FROM `$service`.exhausted_event WHERE original_topic = '$topic' " +
+                    "ORDER BY replay_requested",
+            )
         }
 
         fun hoursOpen(): String? {
@@ -633,6 +674,9 @@ internal class OperationsProgramMariaDbTest {
             "SELECT * FROM user.legal_document_notice;",
             "SELECT * FROM appointments.feature_flag;",
             "UPDATE appointments.feature_flag SET enabled = TRUE;",
+            "SELECT * FROM notifications.exhausted_event;",
+            "UPDATE notifications.exhausted_event SET replay_requested = TRUE;",
+            "DELETE FROM notifications.exhausted_event;",
             "SELECT * FROM notifications.device;",
             "SELECT * FROM authorization.telegram_identity;",
             "INSERT INTO authorization.erased_account (user_id, erased_at) VALUES ('', NOW(6));",
@@ -1151,6 +1195,96 @@ internal class OperationsProgramMariaDbTest {
         invalid.forEach { assertTrue("Nothing was changed" in it.refused.orEmpty()) { it.output + it.errors } }
         assertEquals("0|1", fixture.flagRow(flag))
         assertNull(fixture.flagRow("${flag}_2"))
+        assertEquals(emptyList<String>(), fixture.records())
+    }
+
+    @Test
+    fun `should list the parked events of every service by topic and record nothing`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val topic = fixture.parkedTopic()
+        SERVICES.forEach { fixture.park(it, topic, topic) }
+        fixture.park("user", topic, isRequested = true)
+        fixture.park("user", "$topic.other")
+
+        whenn()
+        val parked = fixture.parkedEvents().filter { topic in it }
+
+        then()
+        assertEquals(
+            listOf(
+                "appointments:$topic:2:0:$PARKED_AT",
+                "authorization:$topic:2:0:$PARKED_AT",
+                "business:$topic:2:0:$PARKED_AT",
+                "notifications:$topic:2:0:$PARKED_AT",
+                "user:$topic:3:1:$PARKED_AT",
+                "user:$topic.other:1:0:$PARKED_AT",
+            ),
+            parked,
+        )
+        assertEquals(emptyList<String>(), fixture.records())
+    }
+
+    @Test
+    fun `should request the replay of one service's topic and record it`() = runIntegrationTest {
+        given()
+        val fixtures = SERVICES.associateWith { SutFixture() }
+        fixtures.forEach { (service, fixture) ->
+            val topic = fixture.parkedTopic()
+            SERVICES.forEach { fixture.park(it, topic) }
+            fixture.park(service, topic, "$topic.other")
+            fixture.park(service, topic, isRequested = true)
+        }
+
+        whenn()
+        val outcomes = fixtures.mapValues { (service, fixture) ->
+            fixture.replay(service, fixture.parkedTopic(), expected = 2)
+        }
+
+        then()
+        fixtures.forEach { (service, fixture) ->
+            val outcome = outcomes.getValue(service)
+            val topic = fixture.parkedTopic()
+            assertEquals("2", outcome.answer["requested"]) { outcome.output + outcome.errors }
+            assertEquals(listOf("1", "1", "1"), fixture.requested(service, topic))
+            assertEquals(listOf("0"), fixture.requested(service, "$topic.other"))
+            (SERVICES - service).forEach { assertEquals(listOf("0"), fixture.requested(it, topic)) }
+            assertEquals(listOf("anna|events replay|$service $topic requested for 2 events"), fixture.records())
+        }
+    }
+
+    @Test
+    fun `should request no replay when the parked events aren't the ones that were shown`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val topic = fixture.parkedTopic()
+        fixture.park("business", topic, topic)
+        fixture.park("user", topic, isRequested = true)
+
+        whenn()
+        val fewerShown = fixture.replay("business", topic, expected = 1)
+        val moreShown = fixture.replay("business", topic, expected = 3)
+        val alreadyRequested = fixture.replay("user", topic, expected = 1)
+        val notParked = fixture.replay("appointments", topic, expected = 1)
+        val invalid = listOf(
+            fixture.replay("mysql", topic, expected = 2),
+            fixture.replay("business`.client", topic, expected = 2),
+            fixture.replay("business", "' OR 1=1", expected = 2),
+            fixture.replay("business", "", expected = 2),
+            fixture.replay("business", topic, expected = 0),
+        )
+
+        then()
+        listOf(fewerShown, moreShown).forEach {
+            assertTrue("changed since it was shown" in it.refused.orEmpty()) { it.output + it.errors }
+        }
+        listOf(alreadyRequested, notParked).forEach {
+            assertTrue("waits for a replay any more" in it.refused.orEmpty()) { it.output + it.errors }
+        }
+        (invalid + fewerShown + notParked).forEach {
+            assertTrue("Nothing was changed" in it.refused.orEmpty()) { it.output + it.errors }
+        }
+        assertEquals(listOf("0", "0"), fixture.requested("business", topic))
         assertEquals(emptyList<String>(), fixture.records())
     }
 }

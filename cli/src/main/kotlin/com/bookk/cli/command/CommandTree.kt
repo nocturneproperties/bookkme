@@ -6,6 +6,7 @@ import com.bookk.cli.command.account.accountCommands
 import com.bookk.cli.command.backup.backupCommands
 import com.bookk.cli.command.base.CommandGroup
 import com.bookk.cli.command.deploy.deployCommands
+import com.bookk.cli.command.event.eventCommands
 import com.bookk.cli.command.flag.flagCommands
 import com.bookk.cli.command.infra.infraCommands
 import com.bookk.cli.command.legal.legalCommands
@@ -38,5 +39,12 @@ private fun commandsForEvery(environment: Environment, operations: Operations): 
     val accounts = operations.accounts.getValue(environment)
     val legal = operations.legal.getValue(environment)
     val flags = operations.flags.getValue(environment)
-    return listOf(accountCommands(accounts), recoveryCommands(accounts), legalCommands(legal), flagCommands(flags))
+    val events = operations.events.getValue(environment)
+    return listOf(
+        accountCommands(accounts),
+        recoveryCommands(accounts),
+        legalCommands(legal),
+        flagCommands(flags),
+        eventCommands(events),
+    )
 }

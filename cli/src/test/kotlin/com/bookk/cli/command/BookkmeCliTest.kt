@@ -61,6 +61,7 @@ internal class BookkmeCliTest {
                 },
                 legal = Environment.entries.associateWith { mockLegalOperations() },
                 flags = Environment.entries.associateWith { mockFlagOperations() },
+                events = Environment.entries.associateWith { mockEventOperations() },
             ),
         )
 

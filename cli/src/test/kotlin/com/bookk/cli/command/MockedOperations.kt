@@ -8,6 +8,7 @@ import com.bookk.cli.backup.BackupOperations
 import com.bookk.cli.backup.DrillBackups
 import com.bookk.cli.backup.RehearseCheckout
 import com.bookk.cli.backup.RehearseVersion
+import com.bookk.cli.event.EventOperations
 import com.bookk.cli.flag.FlagOperations
 import com.bookk.cli.legal.LegalOperations
 import com.bookk.cli.system.FakeConsole
@@ -63,5 +64,12 @@ internal fun mockFlagOperations(): FlagOperations {
     return mockk {
         every { list } returns mockk()
         every { set } returns mockk()
+    }
+}
+
+internal fun mockEventOperations(): EventOperations {
+    return mockk {
+        every { list } returns mockk()
+        every { replay } returns mockk()
     }
 }
