@@ -10,7 +10,7 @@ The API calls both records “acceptance”; for a privacy policy this documents
 
 ## Publishing a version
 
-A version is a row in `user.legal_document_version`. There is no admin route. BookkMe's own versions are published with `bookkme prod legal publish`, which checks the pages first and records who published the version ([operator guide](operator-guide.md#publish-a-legal-document-version)). Until `bookkme` is released, insert the row in NocoDB through the `user` source that logs in as `nocodb_writer`, which may only read and insert rows of this table (no `UPDATE` or `DELETE`, no other table; see NocoDB in `deployment/ansible/README.md`).
+A version is a row in `user.legal_document_version`. There is no admin route. BookkMe's own versions are published with `bookkme prod legal publish`, which checks the pages first and records who published the version ([operator guide](operator-guide.md#publish-a-legal-document-version)).
 
 If you run your own copy, insert the row with this statement:
 

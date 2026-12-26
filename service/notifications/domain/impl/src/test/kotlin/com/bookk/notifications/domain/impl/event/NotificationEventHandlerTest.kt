@@ -345,7 +345,7 @@ internal class NotificationEventHandlerTest {
 
         then()
         coVerify(exactly = 1) { fixture.sendNotification.invoke(event.userId, any()) }
-        assertEquals("account.recovery_opened", params.captured.push(Language.EN).subject?.data?.get("type"))
+        assertEquals("account.recovery_opened", params.captured.push(Language.EN).subject.data.get("type"))
     }
 
     @Test
@@ -362,7 +362,7 @@ internal class NotificationEventHandlerTest {
 
         then()
         coVerify(exactly = 1) { fixture.sendNotification.invoke(event.userId, any()) }
-        assertEquals("account.access_restored", params.captured.push(Language.EN).subject?.data?.get("type"))
+        assertEquals("account.access_restored", params.captured.push(Language.EN).subject.data.get("type"))
     }
 
     @Test

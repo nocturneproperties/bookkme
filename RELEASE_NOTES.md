@@ -21,6 +21,7 @@ Changes since `monolith/0.24.0`. Lets a business suspend a client from booking o
 - The statement `account-recovery-sql.py` prints to close recovery early now also drops a pending "update the app" notice, which could open recovery again.
 - New job `auth-handleRequestedDeletions` schedules an account's deletion in 7 days, or cancels one, within a minute after staff ask for it with `bookkme account erase` or `account keep`; the person gets the same notices as for a deletion in the app.
 - New job `user-announceLegalDocuments` sends the notices staff request with `bookkme legal announce`, at most 12 every 10 minutes, about 1,700 emails a day, so a mail plan needs more than that; one whose email keeps failing is parked and raises `EventsExhausted`.
+- NocoDB can no longer change anything: the database user `nocodb_writer` is dropped, and `bookkme recovery open` and `bookkme legal publish` replace the edits; the cap on running demos and a person's business limit now take SQL as root (`docs/configuration.md`).
 - Feature flags in `appointments.feature_flag` turn a feature on or off for everyone without a restart, with `bookkme flag set` or, on a self-hosted copy, with SQL (`docs/configuration.md`).
 - Prod passes the personal data keys, the email code secret and the mail and Telegram tokens as Docker secrets instead of environment variables; the variables still work for self-hosting, and `docs/configuration.md` lists the files.
 - `deployment/prod/microservice` matches the monolith again: current secrets, the right schemas and grants, TLS and MariaDB 11.8.3.
@@ -30,7 +31,8 @@ Changes since `monolith/0.24.0`. Lets a business suspend a client from booking o
 - Upgrade from 0.22.0 or later. Before deploying, `SELECT COUNT(*) FROM notifications.exhausted_event WHERE original_topic IN ('appointment.request_created', 'appointment.request_approved', 'appointment.request_rejected', 'appointment.cancelled', 'appointment.cancelled_for_deleted_client', 'business.employee_invitation_redeemed')` must return 0 for rows parked before the 0.22.0 deploy; replay or delete them first.
 - With separate microservices, update business before appointments.
 - Prod: deploy before `make infra tags=ssh`, since the account commands read the index key from the new app. Once 0.25.0 runs well, run `docker container prune` on the worker: the stopped 0.24.0 container still has the keys on the disk.
-- To go back to 0.24.0, deploy it from the tag `monolith/0.24.0`; this version's deployment files refuse it.
+- Prod: the secret `monolith-mariadb-users-init-v9` restarts the database once on this deploy (a few seconds without database). Afterwards, delete the `user` and `authorization` sources that log in as `nocodb_writer` in NocoDB, then run `make vault-update`, which removes that user's password.
+- To go back to 0.24.0, deploy it from the tag `monolith/0.24.0`; this version's deployment files refuse it. If the vault no longer has `vault_monolith_db_nocodb_writer_password`, run `make vault-update` from that tag first.
 - Release an app version that suspends clients and explains `BUSINESS_CLIENT_SUSPENDED` (bookkme-client#312); older apps show a plain error.
 - Release an app version that opens the link of the push `account.legal_document_announced` before announcing a version.
 - Publish a new version of the BookkMe privacy policy and DPA, which now say that a business can stop taking online bookings from a client, and of the privacy policy and terms, where a deletion requested by email now takes effect 7 days after it is confirmed.

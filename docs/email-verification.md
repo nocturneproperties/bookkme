@@ -141,10 +141,7 @@ folder with your `.env`, run
 `APPLICATION_BLIND_INDEX_KEY=$(sed -n 's/^APPLICATION_BLIND_INDEX_KEY=//p' .env) python3 <repository>/deployment/ansible/scripts/account-recovery-sql.py`.
 
 Run the statements as root in the database, the `SELECT` first. The user can
-start as soon as the `UPDATE` is committed. In BookkMe's prod, `recovery_allowed_until`
-can also still be set in NocoDB, which isn't recorded, through the
-`authorization` source that logs in as `nocodb_writer`, which may change only
-that column of the row. The time is UTC. Clear the field to close recovery.
+start as soon as the `UPDATE` is committed.
 
 Version 0.24.0 moved prod's passkeys to another domain, so its migration opened
 recovery for 7 days for every account that had a passkey and isn't a demo, and

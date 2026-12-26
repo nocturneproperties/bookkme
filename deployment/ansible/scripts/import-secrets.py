@@ -32,7 +32,7 @@ NEW_VAULT_STACK_ENV = [
     "GRAFANA_SMTP_USER",
     "GRAFANA_SMTP_PASS",
 ]
-RETIRED_KEYS = ["vault_service_env", "vault_postmark_server_token"]
+RETIRED_KEYS = ["vault_service_env", "vault_postmark_server_token", "vault_monolith_db_nocodb_writer_password"]
 RETIRED_SWARM_SECRETS = ["jwt_master_key", "jwt_quote_key"]
 PROMETHEUS_USER = "admin"
 
@@ -43,7 +43,6 @@ def generated_secrets():
         "vault_monolith_db_root_password": secrets.token_urlsafe(32),
         "vault_monolith_db_exporter_password": secrets.token_urlsafe(32),
         "vault_monolith_db_nocodb_password": secrets.token_urlsafe(32),
-        "vault_monolith_db_nocodb_writer_password": secrets.token_urlsafe(32),
         "vault_monolith_db_backup_password": secrets.token_urlsafe(32),
         "vault_monolith_redis_password": secrets.token_urlsafe(32),
         "vault_dozzle_session_secret": base64.b64encode(secrets.token_bytes(32)).decode(),

@@ -54,17 +54,17 @@ internal class EmployeeDepartureNotificationTest {
         val stayingSubject = staying.notification.push(Language.EN).subject
 
         then()
-        assertEquals("employee:0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44", leavingSubject?.key)
+        assertEquals("employee:0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44", leavingSubject.key)
         assertEquals(
             mapOf(
                 "type" to "employee.leaving",
                 "businessId" to "5f1d2a3b-8c4e-4f6a-9b7d-1e2f3a4b5c6d",
                 "employeeId" to "0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44",
             ),
-            leavingSubject?.data,
+            leavingSubject.data,
         )
-        assertEquals("employee:0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44", stayingSubject?.key)
-        assertEquals("employee.staying", stayingSubject?.data?.get("type"))
+        assertEquals("employee:0c2b6c1e-6f3a-4d0e-9a52-7a1f0b6d8e44", stayingSubject.key)
+        assertEquals("employee.staying", stayingSubject.data.get("type"))
     }
 
     @Test

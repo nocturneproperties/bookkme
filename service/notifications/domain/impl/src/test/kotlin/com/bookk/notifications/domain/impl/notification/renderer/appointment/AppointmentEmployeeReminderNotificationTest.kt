@@ -55,14 +55,14 @@ internal class AppointmentEmployeeReminderNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("appointment:$appointmentId", subject?.key)
+        assertEquals("appointment:$appointmentId", subject.key)
         assertEquals(
             mapOf(
                 "type" to "appointment.employee_reminder",
                 "appointmentId" to appointmentId.toString(),
                 "businessId" to businessId.toString(),
             ),
-            subject?.data,
+            subject.data,
         )
     }
 

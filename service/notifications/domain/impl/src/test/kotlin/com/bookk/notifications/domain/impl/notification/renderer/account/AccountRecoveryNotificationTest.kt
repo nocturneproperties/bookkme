@@ -24,8 +24,8 @@ internal class AccountRecoveryNotificationTest {
         val subject = event.notification.push(Language.EN).subject
 
         then()
-        assertEquals("account_recovery", subject?.key)
-        assertEquals(mapOf("type" to "account.access_restored"), subject?.data)
+        assertEquals("account_recovery", subject.key)
+        assertEquals(mapOf("type" to "account.access_restored"), subject.data)
     }
 
     @Test
@@ -71,8 +71,8 @@ internal class AccountRecoveryNotificationTest {
         val subject = notification.push(Language.EN).subject
 
         then()
-        assertEquals("account_recovery", subject?.key)
-        assertEquals(mapOf("type" to "account.recovery_opened"), subject?.data)
+        assertEquals("account_recovery", subject.key)
+        assertEquals(mapOf("type" to "account.recovery_opened"), subject.data)
         assertTrue(notification.needsRealEmail)
         assertEquals(NotificationType.ACCOUNT, notification.type)
     }
