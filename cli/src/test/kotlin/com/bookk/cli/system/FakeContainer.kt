@@ -1,4 +1,4 @@
-package com.bookk.cli.dev
+package com.bookk.cli.system
 
 internal class FakeContainer(
     private val id: String,
@@ -14,6 +14,7 @@ internal class FakeContainer(
     }
 
     fun lineFor(command: List<String>): String {
+        if ("--quiet" in command) return id
         return command.last()
             .replace("{{.ID}}", id)
             .replace("{{.Status}}", status)

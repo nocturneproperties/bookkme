@@ -39,8 +39,8 @@ internal class DevStack(
     }
 
     private fun containers(vararg filters: String): List<String> {
-        val command = listOf("ps", "--quiet", "--filter", "label=com.docker.compose.project=dev") + filters
-        return docker.read(command).orEmpty().lines().filter(String::isNotBlank)
+        val ids = docker.listDevContainers(listOf("--quiet") + filters).orEmpty()
+        return ids.lines().filter(String::isNotBlank)
     }
 
     private fun refuse(): Nothing {

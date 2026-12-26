@@ -6,7 +6,7 @@ import com.bookk.cli.system.LocalDocker
 internal class DevContainers(private val docker: LocalDocker) {
 
     fun list(): List<DevContainer> {
-        val answer = docker.read(listOf("ps", "--all") + ONLY_BOOKKME_DEV + listOf("--format", FORMAT))
+        val answer = docker.listDevContainers(listOf("--all", "--format", FORMAT))
             ?: throw CommandRefused("Docker doesn't answer on this machine. Start it and try again.")
         return answer.lines()
             .map { it.split("\t") }
@@ -27,8 +27,6 @@ internal class DevContainers(private val docker: LocalDocker) {
 
     private companion object {
         const val COLUMNS = 3
-        val ONLY_BOOKKME_DEV =
-            listOf("--filter", "label=com.docker.compose.project=dev", "--filter", "label=com.bookkme.dev=true")
         val FORMAT = listOf(
             "{{.ID}}",
             "{{.Label \"com.docker.compose.service\"}}",

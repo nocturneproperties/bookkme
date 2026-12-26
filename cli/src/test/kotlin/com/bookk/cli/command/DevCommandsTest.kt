@@ -2,9 +2,9 @@ package com.bookk.cli.command
 
 import com.bookk.cli.Environment
 import com.bookk.cli.dev.DevOperations
-import com.bookk.cli.dev.FakeContainer
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.system.FakeConsole
+import com.bookk.cli.system.FakeContainer
 import com.bookk.cli.system.LocalDocker
 import com.bookk.cli.system.LocalNetwork
 import com.bookk.cli.system.NetworkAddress
