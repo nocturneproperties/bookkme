@@ -72,7 +72,7 @@ The vault holds the list of every SSH key that may log in to the servers. A key 
 
 | Level | Can run | Login |
 |---|---|---|
-| `operations` | Account, recovery, legal document, flag and event commands, once they exist | `operations`, which can only start these commands: no shell, file copy, port forwarding or Docker |
+| `operations` | `account` and `recovery` commands, later also legal documents, flags and events | `operations`, which can only start these commands: no shell, file copy, port forwarding or Docker |
 | `infrastructure` | The same, and deploys, `infra` and `backup` | `root` |
 
 An infrastructure key is full access to the servers, so give it to as few people as possible.
@@ -115,9 +115,65 @@ If the login itself is refused, also delete `/etc/ssh/sshd_config.d/11-access.co
 bookkme prod access check --server <address>
 ```
 
-It shows the name and level the server knows your key by, and changes nothing. It needs neither the vault nor Ansible. The address is remembered in `~/.bookkme/server`, so leave out `--server` the next time.
+It shows the name and level the server knows your key by, and changes nothing. It needs neither the vault nor Ansible. Use the address of the server that runs the database (`worker-1` in the vault's `vault_hosts`), since account commands work only there. That address is remembered in `~/.bookkme/server`, so leave out `--server` the next time. Another server shows your level too, but isn't remembered.
 
 The server has its own part of `bookkme`, which `infra apply` installs. When it doesn't match yours, the command says whether to update `bookkme` or the server. After several refused attempts, newer servers ignore your address for a while, so wait a minute before trying again.
+
+## Find an account
+
+**When:** a request is about one person's account, and you need its id or state.
+
+```sh
+bookkme prod account find
+```
+
+It asks for the email address, which it never shows, and prints the account's id, its state (`active`, `dormant`, `demo` or `deletion scheduled`), whether it is on hold and whether recovery is open. It changes and records nothing. An `operations` key is enough, and you need neither the vault nor Ansible.
+
+## Let someone back into their account
+
+**When:** someone lost every passkey but still reads the account's mailbox. How recovery works is in [`email-verification.md`](email-verification.md#account-recovery).
+
+**Check first:** who is asking, as the request procedure says.
+
+```sh
+bookkme prod recovery open
+bookkme prod recovery open --request 142 --hours 24
+```
+
+It asks for the request number and the email address, shows the account and opens recovery for 48 hours after you confirm. `--hours` takes 1 to 720, and `--check` only shows the account. The person can start at once, and recovery closes by itself once they used it. Demo accounts, and Telegram accounts without a real address, can't be recovered this way.
+
+**Undo:** close it early.
+
+```sh
+bookkme prod recovery close
+```
+
+### Tell people to update the app
+
+**When:** once, after the app version with the new passkey domain is in the stores. It reaches the people whose recovery a server update opened and who haven't recovered yet.
+
+```sh
+bookkme prod recovery announce --check
+bookkme prod recovery announce
+```
+
+It shows how many people get the notice and asks before requesting it. The server then sends the emails and pushes, at most 100 people every 5 minutes, and opens recovery for 7 days from that moment. Running it again tells nobody twice. **It can't be undone.**
+
+## The record of operations
+
+Every change to an account is recorded in the same step as the change itself: the time, the operator, the command, the request number and the result, without anything about the person. The operator's name comes from the SSH key. A change that can't be recorded doesn't happen.
+
+The commands can't read or edit the record. Someone with the infrastructure level reads it on the database's server:
+
+```sh
+docker exec -it $(docker ps -qf label=com.docker.swarm.service.name=monolith_database) sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -e "SELECT * FROM operations.operation_record ORDER BY id DESC LIMIT 50"'
+```
+
+When a command says that the connection ended without an answer, look at the account or the record before you repeat it.
+
+## Work on the dev environment
+
+`bookkme dev account …` and `bookkme dev recovery …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. The stack must be running, and the server must have started on its database once.
 
 ## Update or go back
 
@@ -153,7 +209,7 @@ The check shows the running version next to the requested one. The check doesn't
 
 Each server version states the oldest `bookkme` that can deploy it. If yours is older, nothing happens and the command shows how to install the right one.
 
-**Undo:** deploy the previous version with the same command. Migrations that already ran stay applied.
+**Undo:** deploy the previous version with the same command. Migrations that already ran stay applied. Versions before 0.25.0 are refused, because they read their keys from environment variables: deploy one with the deployment files of its own release (tag `monolith/<version>`).
 
 ## Deploy the website or the web app
 

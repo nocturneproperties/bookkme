@@ -45,15 +45,23 @@ FAKE_SSH = """#!/bin/sh
 case "$*" in *slow.example*) echo CONNECTING >&2; exec sleep 30 ;; esac
 printf 'operator=anna\\nlevel=operations\\nrelease=255.0.0\\ndigest=another\\n'
 """
+FAKE_DOCKER = """#!/bin/sh
+case "$*" in
+  *" ps "*) echo container ;;
+  *" inspect "*) echo APPLICATION_BLIND_INDEX_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8= ;;
+  *bookkme_cli*) cat > /dev/null; printf 'account\\tstate\\thold\\n0f8fad5bd9cb469fa16570867728950e\\tactive\\t0\\n' ;;
+  *) cat > /dev/null ;;
+esac
+"""
 
 
 class Terminal:
-    def __init__(self, binary, environment):
+    def __init__(self, binary, environment, *arguments):
         self.output = ""
         self.deadline = time.monotonic() + TIMEOUT_SECONDS
         self.pid, self.terminal = pty.fork()
         if self.pid == 0:
-            os.execve(binary, [binary, "prod"], environment)
+            os.execve(binary, [binary, *arguments], environment)
 
     def wait_for(self, text):
         seen = len(self.output)
@@ -86,7 +94,7 @@ def main():
     home = Path(tempfile.mkdtemp())
     programs = home / "programs"
     programs.mkdir()
-    fakes = {"ansible-playbook": FAKE_ANSIBLE_PLAYBOOK, "ansible-galaxy": FAKE_ANSIBLE_GALAXY, "curl": FAKE_CURL, "ssh": FAKE_SSH}
+    fakes = {"ansible-playbook": FAKE_ANSIBLE_PLAYBOOK, "ansible-galaxy": FAKE_ANSIBLE_GALAXY, "curl": FAKE_CURL, "docker": FAKE_DOCKER, "ssh": FAKE_SSH}
     for name, script in fakes.items():
         (programs / name).write_text(script)
         (programs / name).chmod(0o755)
@@ -138,7 +146,7 @@ def main():
     access = run("prod", "access", "check", "--server", "203.0.113.11")
     checks["a server set up by a newer bookkme is refused"] = access.returncode == 1 and "bash -s -- 255.0.0" in access.stderr
 
-    menu = Terminal(binary, environment)
+    menu = Terminal(binary, environment, "prod")
     menu.wait_for("PRODUCTION")
     if "> " not in menu.output:
         menu.wait_for("> ")
@@ -155,6 +163,13 @@ def main():
     checks["Ctrl-C while connecting to a server returns to the menu"] = "can't be reached" in menu.output
     menu.type("exit\n")
     checks["exit leaves the menu"] = menu.exit_code() == 0
+
+    find = Terminal(binary, environment, "dev", "account", "find")
+    find.wait_for("Email")
+    find.type("someone@example.com\n")
+    checks["an account is found by an email address that is never shown"] = (
+        find.exit_code() == 0 and "0f8fad5b-d9cb-469f-a165-70867728950e" in find.output and "someone" not in find.output
+    )
 
     for name, passed in checks.items():
         print(("ok    " if passed else "FAIL  ") + name)

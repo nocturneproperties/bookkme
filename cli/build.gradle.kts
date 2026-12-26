@@ -17,6 +17,10 @@ dependencies {
     testImplementation(testFixtures(projects.core))
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.mockk)
+    testImplementation(libs.testcontainers.junit)
+    testImplementation(libs.flyway.core)
+    testRuntimeOnly(libs.flyway.mysql)
+    testRuntimeOnly(libs.mariadb.jdbc)
 }
 
 val deploymentFolder = rootProject.layout.projectDirectory.dir("deployment")

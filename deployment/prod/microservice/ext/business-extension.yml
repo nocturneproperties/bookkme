@@ -1,9 +1,8 @@
 secrets:
-  jwt_quote_key:
+  signing_key_encryption_key:
     external: true
 
 services:
   microservice:
-    image: ${APPLICATION_SERVICE_IMAGE}:${APPLICATION_SERVICE_VERSION}
     secrets:
-      - jwt_quote_key
+      - signing_key_encryption_key

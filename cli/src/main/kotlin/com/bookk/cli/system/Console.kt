@@ -9,6 +9,8 @@ internal interface Console {
 
     fun ask(prompt: String): String?
 
+    fun askHidden(prompt: String): String?
+
     fun confirm(question: String): Boolean {
         return ask("$question [y/N] ")?.trim()?.lowercase() in setOf("y", "yes")
     }

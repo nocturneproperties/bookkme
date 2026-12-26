@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
     api(projects.library.email.api)
+    implementation(projects.core)
     implementation(projects.core.domain)
     implementation(projects.core.data)
     implementation(projects.core.data.cache.api)

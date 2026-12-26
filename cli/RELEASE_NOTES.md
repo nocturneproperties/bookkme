@@ -15,4 +15,8 @@ The first release of the operator command-line tool.
 - `bookkme prod vault update` adds what a release needs without replacing a set value, after listing what changes, and `vault view` shows the vault.
 - Only the SSH keys listed under `vault_operators` in the vault can log in to the servers, with the level `infrastructure` or `operations`; before the first `infra apply`, run `vault update` and add every key still needed with `vault edit`, or the run stops.
 - `bookkme prod access check --server <address>` shows the name and level the server knows your key by, and which side to update when the server and `bookkme` don't match.
+- `bookkme prod account find` finds an account by its email address, with an `operations` key and without the vault.
+- `bookkme prod recovery open`, `close` and `announce` replace the SQL of `make account-recovery` and `make announce-recovery`; each takes a request number and records the change in `operations.operation_record`. Run `infra apply --tags ssh` before the first use, and again after the first deploy of a new installation.
+- `bookkme dev account` and `bookkme dev recovery` do the same on the local Docker stack.
+- `backup drill` and `backup rehearse` can restore a database that has the record of operations.
 - The `SSHLogin` alert no longer fires for the restricted `operations` login.

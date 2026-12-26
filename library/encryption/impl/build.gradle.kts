@@ -5,6 +5,7 @@ plugins {
 
 dependencies {
     api(projects.library.encryption.api)
+    implementation(projects.core)
     implementation(projects.core.domain)
     implementation(projects.core.data)
     implementation(libs.micrometer.core)

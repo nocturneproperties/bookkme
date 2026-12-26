@@ -37,11 +37,27 @@ Each service takes the variables from [Configuration](configuration.md), with it
 | `APPLICATION_KAFKA_HOSTS` | Kafka bootstrap servers, separated by commas |
 | `APPLICATION_<SERVICE>_SERVICE_HOSTNAME` | Where to reach the other services it calls, on port 80 |
 
-Mount `signing_key_encryption_key` into `auth` and `business`, which sign tokens, and `firebase_key` into `notifications`. `auth` and `notifications` also need the email settings, `notifications` needs `APPLICATION_TELEGRAM_BOT_TOKEN` and `APPLICATION_TELEGRAM_BOT_USERNAME` for Telegram notifications and confirmation links, and `auth` needs `APPLICATION_BLIND_INDEX_KEY` (the same value as the other services) for Telegram sign-in and `APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME` to have the bot send confirmation links.
+Each service needs these secrets, as [files](configuration.md#secret-files) or, for those that have one, as variables:
+
+| Secret | Services |
+|---|---|
+| `subject_master_key`, `blind_index_key` | All five, with the same values everywhere |
+| `signing_key_encryption_key` | `auth` and `business`, which sign tokens |
+| `hostinger_mail_token` | `auth` and `notifications` |
+| `email_code_secret` | `auth` |
+| `firebase_key`, `telegram_bot_token` | `notifications` |
+
+`auth` and `notifications` also need the other email settings, `notifications` needs `APPLICATION_TELEGRAM_BOT_USERNAME` for confirmation links, and `auth` needs `APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME` to have the bot send them.
 
 ## Images
 
 `./gradlew :service:<service>:microservice:publishImageToLocalRegistry` builds one service's image (`<service>` is `authorization`, `user`, `business`, `appointments` or `notifications`). Release images are published as `ghcr.io/nocturneproperties/bookkme-<service>:<version>`. `deployment/prod/microservice` and `deployment/prod/kafka` show a Docker Swarm setup for this mode.
+
+Deploy `deployment/prod/microservice` once per service, as its own stack. Create the secrets above with `docker secret create` first, plus `mariadb_encryption_key`, and the overlay networks `operational` and `storage`. Label the node that keeps the data `database=true`. Write the service's variables to `microservice.env`, without the secrets, and set in the shell `APPLICATION_SERVICE_IMAGE`, `APPLICATION_SERVICE_VERSION`, `APPLICATION_SERVICE_NAME`, `APPLICATION_DB_USER`, `APPLICATION_DB_PASSWORD`, `APPLICATION_DB_PORT`, `APPLICATION_REDIS_PASSWORD`, `SERVICE_DB_ROOT_PASSWORD` and `SERVICE_DB_SCHEMA` (the service's name, but `authorization` for `auth`). `auth`, `business` and `notifications` add their own file from `ext/`:
+
+```sh
+docker stack deploy -c microservice-container-compose.yml -c ext/auth-extension.yml auth
+```
 
 ## How the services communicate
 

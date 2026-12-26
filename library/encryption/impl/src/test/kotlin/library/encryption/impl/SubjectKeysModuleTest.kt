@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test
 import org.koin.core.qualifier.named
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
+import java.nio.file.Files
+import kotlin.io.path.writeText
 
 internal class SubjectKeysModuleTest {
 
@@ -27,6 +29,10 @@ internal class SubjectKeysModuleTest {
         }
         private val koin = koinApplication { modules(keys) }.koin
         val scope = koin.createScope("keys", SCOPE)
+    }
+
+    private fun fileWith(text: String): String {
+        return "${Files.createTempFile("key", ".txt").apply { writeText(text) }}"
     }
 
     private fun Result<*>.mentions(text: String): Boolean {
@@ -52,6 +58,35 @@ internal class SubjectKeysModuleTest {
             then()
             assertTrue(resolved.isSuccess) { resolved.toString() }
         }
+
+    @Test
+    fun `should read both keys from files when their variables aren't set`() = runUnitTest {
+        given()
+        val files = CONFIGURED.map { (variable, key) -> "${variable}_FILE" to fileWith("$key\n") }.toMap()
+        val fromFiles = SutFixture(files)
+        val fromVariables = SutFixture(CONFIGURED)
+
+        whenn()
+        val keys = runCatching { fromFiles.scope.get<SubjectKeys>() }
+        val index = fromFiles.scope.get<BlindIndex>().of("42")
+
+        then()
+        assertTrue(keys.isSuccess) { keys.toString() }
+        assertEquals(fromVariables.scope.get<BlindIndex>().of("42"), index)
+    }
+
+    @Test
+    fun `should prefer a variable over its file`() = runUnitTest {
+        given()
+        val another = "${BLIND_INDEX_KEY}_FILE" to fileWith(randomBase64Key())
+        val fixture = SutFixture(CONFIGURED + another)
+
+        whenn()
+        val index = fixture.scope.get<BlindIndex>().of("42")
+
+        then()
+        assertEquals(SutFixture(CONFIGURED).scope.get<BlindIndex>().of("42"), index)
+    }
 
     @Test
     fun `should name the missing master key variable`() = runUnitTest {

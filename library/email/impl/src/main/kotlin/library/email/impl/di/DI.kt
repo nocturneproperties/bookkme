@@ -1,5 +1,6 @@
 package library.email.impl.di
 
+import com.bookk.core.readSecret
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import library.email.DeleteExpiredSentEmails
@@ -33,7 +34,7 @@ fun emailModule(qualifier: Qualifier, environment: (String) -> String? = System:
     scope(qualifier) {
         scoped<HttpClient>(hostingerMailClient) { hostingerMailHttpClient(CIO.create()) }
         scoped<EmailSender> {
-            val apiToken = environment.require(HOSTINGER_MAIL_TOKEN)
+            val apiToken = environment.requireSecret(HOSTINGER_MAIL_TOKEN)
             val senderName = environment.require(EMAIL_SENDER_NAME)
             val sender = if (apiToken == LoggingEmailSender.DEVELOPMENT_API_TOKEN) {
                 LoggingEmailSender(senderName)
@@ -48,7 +49,7 @@ fun emailModule(qualifier: Qualifier, environment: (String) -> String? = System:
             PlaceholderRefusingEmailSender(sender)
         }
         scoped<DeleteExpiredSentEmails> {
-            val apiToken = environment.require(HOSTINGER_MAIL_TOKEN)
+            val apiToken = environment.requireSecret(HOSTINGER_MAIL_TOKEN)
             if (apiToken == LoggingEmailSender.DEVELOPMENT_API_TOKEN) {
                 NoSentEmailsToDelete
             } else {
@@ -71,8 +72,13 @@ fun emailModule(qualifier: Qualifier, environment: (String) -> String? = System:
 private fun ((String) -> String?).require(variable: String): String =
     this(variable) ?: throw IllegalStateException("$variable is not set, so email can't be sent")
 
+private fun ((String) -> String?).requireSecret(variable: String): String {
+    return readSecret(variable, this)
+        ?: throw IllegalStateException("$variable and its secret file are missing, so email can't be sent")
+}
+
 private fun ((String) -> String?).codeHasher(): EmailCodeHasher {
-    val secret = require(EMAIL_CODE_SECRET)
+    val secret = requireSecret(EMAIL_CODE_SECRET)
     return runCatching { EmailCodeHasher.fromSecret(secret) }
         .getOrElse { throw IllegalStateException("$EMAIL_CODE_SECRET is too short to key the email code hash", it) }
 }

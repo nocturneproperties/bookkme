@@ -1,42 +1,59 @@
 package com.bookk.cli
 
+import com.bookk.cli.access.CheckAccess
+import com.bookk.cli.access.DevStack
 import com.bookk.cli.access.OperationsLogin
+import com.bookk.cli.access.OperationsProgram
+import com.bookk.cli.account.AccountOperations
+import com.bookk.cli.account.Accounts
 import com.bookk.cli.ansible.Ansible
-import com.bookk.cli.ansible.AnsiblePlaybooks
-import com.bookk.cli.backup.OperatorBackups
+import com.bookk.cli.ansible.Playbooks
+import com.bookk.cli.backup.BackupOperations
 import com.bookk.cli.command.BookkmeCli
 import com.bookk.cli.command.Operations
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.release.EmbeddedDeployment
-import com.bookk.cli.server.ServerReleases
+import com.bookk.cli.release.ServerReleases
 import com.bookk.cli.system.OperatorFolder
 import com.bookk.cli.system.Place
 import com.bookk.cli.system.SystemConsole
 import com.bookk.cli.system.SystemPrograms
-import com.bookk.cli.vault.OperatorVault
+import com.bookk.cli.vault.VaultOperations
 import kotlin.io.path.Path
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
-    val build = CliBuild.installed()
-    val console = SystemConsole()
+    val exitCode = installedCli().run(args.toList())
+    exitProcess(exitCode)
+}
+
+private fun installedCli(): BookkmeCli {
     val environment = System.getenv()
     val home = Path(environment.getValue("HOME"))
-    val operatorFolder = OperatorFolder(home)
+    val place = Place(home, environment)
+    val console = SystemConsole()
     val programs = SystemPrograms()
-    val deployment = EmbeddedDeployment()
-    val ansible = Ansible(deployment, programs, environment)
-    val serverReleases = ServerReleases(build, programs)
-    val operations = Operations(
-        playbooks = AnsiblePlaybooks(build, operatorFolder, ansible, programs, console),
-        vault = OperatorVault(build, operatorFolder, ansible, programs, console),
-        backups = OperatorBackups(build, operatorFolder, ansible, serverReleases, programs),
-        serverReleases = serverReleases,
-        access = OperationsLogin(build, deployment, operatorFolder, programs, Place(home, environment), console),
-    )
+    val operatorFolder = OperatorFolder(home)
 
-    exitProcess(
-        BookkmeCli(build, console, operations)
-            .run(args.toList()),
+    val build = CliBuild.installed()
+    val deployment = EmbeddedDeployment()
+    val serverReleases = ServerReleases(build, programs)
+
+    val ansible = Ansible(deployment, operatorFolder, programs, environment)
+    val operationsProgram = OperationsProgram(build, deployment)
+    val operationsLogin = OperationsLogin(build, operationsProgram, operatorFolder, programs, place)
+    val devStack = DevStack(deployment, programs, place)
+
+    val operations = Operations(
+        accounts = mapOf(
+            Environment.PROD to AccountOperations(Environment.PROD, Accounts(operationsLogin), console),
+            Environment.DEV to AccountOperations(Environment.DEV, Accounts(devStack), console),
+        ),
+        playbooks = Playbooks(build, ansible, programs, console),
+        serverReleases = serverReleases,
+        backups = BackupOperations(build, ansible, serverReleases, programs),
+        vault = VaultOperations(build, operatorFolder, ansible, programs, console),
+        checkAccess = CheckAccess(operationsLogin, operationsProgram, operatorFolder, console),
     )
+    return BookkmeCli(build, console, operations)
 }
