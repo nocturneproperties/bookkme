@@ -8,7 +8,8 @@
       "namespace": "android_app",
       "package_name": "me.bookk.android",
       "sha256_cert_fingerprints": [
-        "1D:32:E0:1E:52:C0:F0:EE:0D:26:7D:86:4E:33:3E:21:6E:2B:F5:6E:6F:4A:4B:6C:03:54:67:2B:27:7C:86:E5"
+        "1D:32:E0:1E:52:C0:F0:EE:0D:26:7D:86:4E:33:3E:21:6E:2B:F5:6E:6F:4A:4B:6C:03:54:67:2B:27:7C:86:E5",
+        "2B:F6:C7:D0:58:57:FA:1C:7E:6D:51:11:02:62:AD:18:CF:E2:FC:24:FA:67:B6:DA:2A:C6:E4:4D:0D:E2:E3:C5"
       ]
     }
   }

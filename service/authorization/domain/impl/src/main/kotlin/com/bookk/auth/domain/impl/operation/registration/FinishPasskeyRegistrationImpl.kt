@@ -8,6 +8,7 @@ import com.bookk.auth.domain.api.registration.operation.FinishPasskeyRegistratio
 import com.bookk.auth.domain.api.registration.operation.FinishPasskeyRegistration.Error.ChallengeWindowExpired
 import com.bookk.auth.domain.api.registration.operation.FinishPasskeyRegistration.Error.VerificationFailed
 import com.bookk.auth.domain.datasource.PassKeyDataSource
+import com.bookk.auth.domain.impl.passkey.PasskeyOrigins
 import com.bookk.auth.domain.impl.passkey.createRelyingParty
 import com.bookk.auth.domain.repository.CacheableCredentialRepository
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -31,6 +32,7 @@ internal class FinishPasskeyRegistrationImpl(
     private val passKeyDS: PassKeyDataSource,
     private val credentialRepo: CacheableCredentialRepository,
     private val transactionManager: TransactionManager,
+    private val origins: PasskeyOrigins,
 ) : FinishPasskeyRegistration {
     override suspend fun verifyRequest(
         request: FinishRegistrationRequest,
@@ -61,7 +63,7 @@ internal class FinishPasskeyRegistrationImpl(
         response: PKS,
     ): RegistrationResult {
         cacheRepositoryData(response)
-        return createRelyingParty(credentialRepo)
+        return createRelyingParty(credentialRepo, origins)
             .finishRegistration(
                 FinishRegistrationOptions.builder()
                     .request(challenge)

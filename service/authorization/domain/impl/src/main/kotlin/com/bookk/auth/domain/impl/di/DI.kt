@@ -88,6 +88,7 @@ import com.bookk.auth.domain.impl.operation.telegram.SignInWithTelegramImpl
 import com.bookk.auth.domain.impl.operation.telegram.StartTelegramActionConfirmationImpl
 import com.bookk.auth.domain.impl.operation.token.GenerateAuthTokenImpl
 import com.bookk.auth.domain.impl.operation.token.RefreshTokenImpl
+import com.bookk.auth.domain.impl.passkey.PasskeyOrigins
 import com.bookk.auth.domain.impl.telegram.Ed25519TelegramInitDataVerifier
 import com.bookk.auth.domain.impl.telegram.TelegramInitDataVerifier
 import com.bookk.core.data.eventstreaming.EventHandler
@@ -139,6 +140,7 @@ fun authDomainModule(environment: (String) -> String? = System::getenv) = module
         scopedOf(::GetAccountRecoveryChallengeImpl) bind GetAccountRecoveryChallenge::class
         scopedOf(::FinishAccountRecoveryImpl) bind FinishAccountRecovery::class
         scopedOf(::AnnounceAccountRecoveryImpl) bind AnnounceAccountRecovery::class
+        scoped { PasskeyOrigins.from(environment) }
         scopedOf(::StartAssertionImpl) bind StartAssertion::class
         scopedOf(::FinishAssertionImpl) bind FinishAssertion::class
         scopedOf(::SignInImpl) bind SignIn::class

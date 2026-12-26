@@ -35,7 +35,7 @@ internal class TestPasskeyAuthenticator {
         challenge: String,
         userHandle: ByteArray?,
         signatureCount: Int = 1,
-        origin: String = "https://${AppLevelConstants.domainName}",
+        origin: String = ORIGIN,
         signingKey: KeyPair = keyPair,
     ): String {
         val clientData = clientDataJson(type = "webauthn.get", challenge = challenge, origin = origin)
@@ -49,7 +49,7 @@ internal class TestPasskeyAuthenticator {
         """.trimIndent()
     }
 
-    fun registration(challenge: String, origin: String = "https://${AppLevelConstants.domainName}"): String {
+    fun registration(challenge: String, origin: String = ORIGIN): String {
         val clientData = clientDataJson(type = "webauthn.create", challenge = challenge, origin = origin)
         val attestationObject = noneAttestationOf(attestedAuthenticatorData())
         return """
@@ -98,6 +98,7 @@ internal class TestPasskeyAuthenticator {
     }
 
     companion object {
+        const val ORIGIN = "https://bookkme.com"
         private const val CREDENTIAL_ID_LENGTH = 16
         private const val AAGUID_LENGTH = 16
         private const val COORDINATE_LENGTH = 32

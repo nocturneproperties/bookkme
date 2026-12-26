@@ -4,6 +4,7 @@ import com.bookk.appointments.domain.impl.di.AppointmentsScope
 import com.bookk.appointments.microservice.appointmentsEmbeddedModule
 import com.bookk.appointments.microservice.registerAppointmentsJobs
 import com.bookk.auth.domain.impl.di.AuthScope
+import com.bookk.auth.domain.impl.passkey.requirePasskeyOrigins
 import com.bookk.auth.microservice.authEmbeddedModule
 import com.bookk.auth.microservice.registerAuthJobs
 import com.bookk.business.domain.impl.di.BusinessScope
@@ -36,6 +37,7 @@ private fun diModules() = listOf(
 )
 
 fun main() {
+    requirePasskeyOrigins()
     initFirebase()
     startServer(diModules = diModules()) { routing ->
         with(routing.application) {

@@ -101,9 +101,16 @@ webapp:
 nginx_stack_env:
   SITE_DOMAIN_NAME: "{{ site.domain_name }}"
 
+passkey_origins:
+  - "https://{{ site.domain_name }}"
+  - "https://www.{{ site.domain_name }}"
+  - "https://app.{{ site.domain_name }}"
+  - android:apk-key-hash:HTLgHlLA8O4NJn2GTjM-IW4r9W5vSktsA1RnKyd8huU
+  - android:apk-key-hash:K_bH0FhX-hx-bVERAmKtGM_i_CT6Z7baKsbkTQ3i48U
+
 monolith_env:
   APPLICATION_DOMAIN_NAME: "{{ site.domain_name }}"
-  APPLICATION_SITE_DOMAIN_NAME: "{{ site.domain_name }}"
+  APPLICATION_PASSKEY_ORIGINS: "{{ passkey_origins | join(',') }}"
   APPLICATION_SERVICE_NAME: monolith
   APPLICATION_SERVICE_HOSTNAME: monolith.service
   APPLICATION_SERVICE_PORT: "80"
