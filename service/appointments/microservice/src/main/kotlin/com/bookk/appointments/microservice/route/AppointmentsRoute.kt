@@ -4,6 +4,7 @@ import com.bookk.appointments.microservice.route.api.analytics
 import com.bookk.appointments.microservice.route.api.appointment
 import com.bookk.appointments.microservice.route.api.appointmentInit
 import com.bookk.appointments.microservice.route.api.clientBookings
+import com.bookk.appointments.microservice.route.api.featureFlags
 import com.bookk.appointments.microservice.route.api.healthCheck
 import com.bookk.appointments.microservice.route.api.internal.exportBusinessAppointments
 import com.bookk.appointments.microservice.route.api.internal.exportUserAppointments
@@ -20,6 +21,7 @@ fun Routing.appointmentsRoute() {
     requests()
     clientBookings()
     analytics()
+    featureFlags()
     exportUserAppointments()
     exportBusinessAppointments()
     getEmployeeUpcomingBookings()
