@@ -7,6 +7,7 @@ com.bookk.cli
   Main.kt, CommandRefused.kt   wiring, and the error every layer may throw
   command/                     what the operator types: BookkmeCli (environment, menu), the command tree, Operations
     infra/, vault/, …          the commands of one group, one class per file
+  access/                      reaching the servers with the operator's SSH key
   ansible/                     running the embedded playbooks
   backup/                      restoring the fetched backups on the operator's machine
   server/                      what a released server version needs, read from its tag on GitHub
@@ -26,6 +27,8 @@ A new command group gets its folder under `command/`, and what it does a package
 **The embedded files are what Git lists under `deployment/adminpanel`, `deployment/ansible` and `deployment/prod`** (tracked files plus new ones that aren't ignored), with their modes. Don't replace `EmbedFiles` with Gradle's `Zip` or `Copy`: those skip `.gitignore` files by default and would embed ignored ones such as the vault, and the stack role copies with `mode: preserve` and deletes files missing from the source, so a missing file or another mode shows up as a change on the servers. Releases are public: secrets, server addresses and the SSH key list stay in the vault (`EmbeddedDeploymentTest`).
 
 **Everything of the operator lives in `~/.bookkme`** (`OperatorFolder`), never in the release or its unpacked folder, which is deleted after each run. `OperatorFolder.linkInto` links the vault, `backups` and `vpn-clients` into the unpacked folder. A playbook or script that writes another file for the operator needs its folder in `KEPT_FOLDERS`, or the file is lost.
+
+**The server decides who gets in, never the CLI.** `vault_operators` lists every SSH key with its operator and level, and `roles/ssh_access` writes it to the servers (`deployment/AGENTS.md`). Commands on accounts, recovery, legal documents, flags and events go through `OperationsLogin`, the restricted `operations` user, with an infrastructure key too, so they take one path and need no vault. That login starts `roles/ssh_access/files/bookkme-operations.py`, which gets the operator's name and level from the key's line in `authorized_keys`: never send or trust a name from the CLI, and refuse every request it doesn't know. `OperationsLogin` compares the digest of that program with the embedded one before anything else, and the release that installed it (`BOOKKME_RELEASE`, `/etc/bookk/release`) only says which side is older. So a change to the program needs no version of its own, but operators can't work until `infra apply --tags ssh` has run.
 
 **A server version states the oldest CLI that can deploy it** in `cli.minimumVersion` (root `gradle.properties`), which `ServerReleases` reads from the version's tag. When a server change needs a change in `deployment/ansible`, `deployment/prod` or `deployment/adminpanel` to be deployed, set it to the CLI version that has that change, in the same pull request. It can't be newer than `version` in `cli/build.gradle.kts` (`ServerReleasesTest`), so publish that CLI release before the server's. A version without the property was released before the CLI and is accepted.
 
