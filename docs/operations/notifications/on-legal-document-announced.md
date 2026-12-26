@@ -4,7 +4,7 @@ Kafka topic `UserEvent.LegalDocumentAnnounced` â†’ `NotificationEventHandler` â†
 
 Produced by the [`user-announceLegalDocuments` job](../scheduled-jobs.md), after an operator announced a
 published version ([Announcing a version](../../legal-documents.md#announcing-a-version)). Tells the user which
-document has a new version, when it takes effect, where to read it and, by email and
+document has a new version, the date it takes effect, where to read it and, by email and
 Telegram, what changed in the user's language. The email goes to every real address, even
 with the email channel off, and the notice also goes out on every enabled channel. A user without a real address
 gets it by push or Telegram only.
