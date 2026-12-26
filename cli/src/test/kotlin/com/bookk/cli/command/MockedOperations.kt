@@ -54,5 +54,6 @@ internal fun unusedAccountOperations(): AccountOperations {
 internal fun mockLegalOperations(): LegalOperations {
     return mockk {
         every { publish } returns mockk()
+        every { announce } returns mockk()
     }
 }

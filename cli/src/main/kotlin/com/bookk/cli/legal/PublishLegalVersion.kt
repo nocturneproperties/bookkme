@@ -8,6 +8,7 @@ internal class PublishLegalVersion(
     private val environment: Environment,
     private val documents: LegalDocuments,
     private val pages: LegalPages,
+    private val announceLegalVersion: AnnounceLegalVersion,
     private val questions: OperatorQuestions,
     private val console: Console,
 ) {
@@ -21,7 +22,9 @@ internal class PublishLegalVersion(
         state.requirePublishable()
         pages.requireLive(version)
         console.show(describePlan(version, state))
-        if (number != null) publish(version, number)
+        if (number == null) return
+        publish(version, number)
+        if (!state.appliesAtOnce) announceLegalVersion.offer(version.document, version.name, number)
     }
 
     private fun describePlan(version: LegalVersion, state: LegalVersionState): String {
@@ -30,7 +33,7 @@ internal class PublishLegalVersion(
             "${version.document.requiredFor}\n"
         return "  Page       ${version.addressIn(PageLanguage.ENGLISH)} · live in $languages\n" +
             "  Will do    publish it on ${environment.title}, in effect from ${version.effectiveTime}\n" +
-            if (state.appliesAtOnce) warning else ""
+            if (state.appliesAtOnce) warning else "  Then       ask whether to announce it now\n"
     }
 
     private fun publish(version: LegalVersion, number: Int) {

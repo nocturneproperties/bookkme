@@ -10,5 +10,7 @@ internal class LegalOperations(
     pages: LegalPages,
     console: Console,
 ) {
-    val publish = PublishLegalVersion(environment, documents, pages, OperatorQuestions(console), console)
+    private val questions = OperatorQuestions(console)
+    val announce = AnnounceLegalVersion(environment, documents, questions, console)
+    val publish = PublishLegalVersion(environment, documents, pages, announce, questions, console)
 }

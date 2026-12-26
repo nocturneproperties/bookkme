@@ -20,6 +20,10 @@ internal interface Console {
     }
 
     fun requireTyped(prompt: String, expected: String, refusal: String) {
-        if (!ask(prompt)?.trim().equals(expected, ignoreCase = true)) throw CommandRefused(refusal)
+        if (!confirmTyped(prompt, expected)) throw CommandRefused(refusal)
+    }
+
+    fun confirmTyped(prompt: String, expected: String): Boolean {
+        return ask(prompt)?.trim().equals(expected, ignoreCase = true)
     }
 }

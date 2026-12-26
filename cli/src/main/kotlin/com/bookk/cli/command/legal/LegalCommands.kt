@@ -7,5 +7,5 @@ import com.github.ajalt.clikt.core.subcommands
 
 internal fun legalCommands(legal: LegalOperations): CoreCliktCommand {
     return CommandGroup(name = "legal", summary = "The privacy policy, the terms and the data processing agreement")
-        .subcommands(LegalPublishCommand(legal.publish))
+        .subcommands(LegalPublishCommand(legal.publish), LegalAnnounceCommand(legal.announce))
 }
