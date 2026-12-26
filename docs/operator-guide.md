@@ -72,7 +72,7 @@ The vault holds the list of every SSH key that may log in to the servers. A key 
 
 | Level | Can run | Login |
 |---|---|---|
-| `operations` | `account`, `recovery` and `legal` commands, later also flags and events | `operations`, which can only start these commands: no shell, file copy, port forwarding or Docker |
+| `operations` | `account`, `recovery`, `legal` and `flag` commands, later also events | `operations`, which can only start these commands: no shell, file copy, port forwarding or Docker |
 | `infrastructure` | The same, and deploys, `infra` and `backup` | `root` |
 
 An infrastructure key is full access to the servers, so give it to as few people as possible.
@@ -271,9 +271,27 @@ It refuses a version that isn't published, is already in effect or was already a
 
 **It can't be undone.**
 
+## Turn a feature on or off
+
+**When:** a feature behind a flag goes live, or has to be switched off without a deploy. What each flag turns on is in [Feature flags](configuration.md#feature-flags).
+
+**Check first:** the release notes of the server and the apps, which say what has to be ready before a flag is turned on. If a new app version puts a feature people already use behind a flag, turn the flag on before that version is released, or the update hides the feature.
+
+```sh
+bookkme prod flag list
+bookkme prod flag set booking_subscription on --check
+bookkme prod flag set booking_subscription on
+```
+
+`flag list` shows every flag the server knows, whether it is on, whether the apps can see it and which service owns it. It changes and records nothing. `flag set` takes the flag and `on` or `off`, asks for the request number and changes it after you confirm. `--check` only shows what would change. It refuses a flag the server doesn't know and one that is already in that state.
+
+The change applies at once to everyone, without a restart. The apps read the flags when they start, so an app that is already open keeps the old value until its next start.
+
+**Undo:** set the flag back.
+
 ## The record of operations
 
-Every change to an account and every published or announced legal document version is recorded in the same step as the change itself: the time, the operator, the command, the request number and the result, without anything about a person. The operator's name comes from the SSH key. A change that can't be recorded doesn't happen.
+Every change to an account or a feature flag and every published or announced legal document version is recorded in the same step as the change itself: the time, the operator, the command, the request number and the result, without anything about a person. The operator's name comes from the SSH key. A change that can't be recorded doesn't happen.
 
 The commands can't read or edit the record. Someone with the infrastructure level reads it on the database's server:
 
@@ -285,7 +303,7 @@ When a command says that the connection ended without an answer, look at the acc
 
 ## Work on the dev environment
 
-`bookkme dev account …`, `bookkme dev recovery …` and `bookkme dev legal …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
+`bookkme dev account …`, `bookkme dev recovery …`, `bookkme dev legal …` and `bookkme dev flag …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
 
 ## Update or go back
 

@@ -151,7 +151,7 @@ The published image is built for x86-64. For an ARM server, build it yourself (s
 
 | Topic | Where |
 |---|---|
-| Every setting and secret file, Android app passkeys, Telegram sign-in, demo accounts, creation limits | [`docs/configuration.md`](docs/configuration.md) |
+| Every setting and secret file, Android app passkeys, Telegram sign-in, demo accounts, creation limits, feature flags | [`docs/configuration.md`](docs/configuration.md) |
 | Security measures, privacy and GDPR, and what stays your responsibility as the data controller | [`docs/security-and-privacy.md`](docs/security-and-privacy.md) |
 | Running the five services separately with Kafka, and how they communicate | [`docs/microservices.md`](docs/microservices.md) |
 | Legal texts: templates, publishing a version, acceptance | [`docs/legal-documents.md`](docs/legal-documents.md), [`docs/legal/README.md`](docs/legal/README.md) |
@@ -177,7 +177,7 @@ The server is written in Kotlin with Ktor, Koin, Exposed and Flyway, and speaks 
 src/            the single-server entry point that runs every service in one process
 service/        authorization, user, business, appointments, notifications, and a debug service for development only
 core/           shared server, database, event and cache code
-library/        money, permissions, validation, email, scheduling and other building blocks
+library/        money, permissions, validation, email, feature flags, scheduling and other building blocks
 build-src/      Gradle convention plugins
 deployment/     self-hosting setup, local development stack and our production setup
 docs/           guides, database and operation diagrams, legal texts
