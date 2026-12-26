@@ -18,4 +18,8 @@ internal interface Console {
     fun requireConfirmation(question: String) {
         if (!confirm(question)) throw CommandRefused("Nothing was changed.")
     }
+
+    fun requireTyped(prompt: String, expected: String, refusal: String) {
+        if (!ask(prompt)?.trim().equals(expected, ignoreCase = true)) throw CommandRefused(refusal)
+    }
 }

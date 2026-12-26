@@ -49,7 +49,7 @@ FAKE_DOCKER = """#!/bin/sh
 case "$*" in
   *" ps "*) echo container ;;
   *" inspect "*) echo APPLICATION_BLIND_INDEX_KEY=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8= ;;
-  *bookkme_cli*) cat > /dev/null; printf 'account\\tstate\\thold\\n0f8fad5bd9cb469fa16570867728950e\\tactive\\t0\\n' ;;
+  *bookkme_cli*) cat > /dev/null; printf 'account\\tstate\\thold\\tbusinesses\\n0f8fad5bd9cb469fa16570867728950e\\tactive\\t0\\t0\\n' ;;
   *) cat > /dev/null ;;
 esac
 """

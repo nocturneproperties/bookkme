@@ -8,5 +8,9 @@ import com.github.ajalt.clikt.core.subcommands
 internal fun accountCommands(accounts: AccountOperations): CoreCliktCommand {
     return CommandGroup(name = "account", summary = "The accounts of the people who use BookkMe").subcommands(
         AccountFindCommand(accounts.find),
+        AccountHoldCommand(accounts.hold),
+        AccountReleaseCommand(accounts.release),
+        AccountEraseCommand(accounts.erase, accounts.eraseNow),
+        AccountKeepCommand(accounts.keep),
     )
 }

@@ -31,8 +31,11 @@ internal class CancelAccountDeletionImplTest {
         val calls = mutableListOf<String>()
         val events = mutableListOf<AuthEvent.AccountDeletionCancelled>()
         val sentInTransaction = mutableListOf<Boolean>()
-        val sut =
-            CancelAccountDeletionImpl(accountDataSource, accountDeletionDataSource, eventProducer, transactionManager)
+        val sut = CancelAccountDeletionImpl(
+            accountDataSource,
+            AccountDeletionScheduler(accountDeletionDataSource, eventProducer),
+            transactionManager,
+        )
 
         init {
             transactionManager.mockTransaction()

@@ -15,6 +15,41 @@ internal class Accounts(private val server: OperationsServer) {
         return Account.of(server.send("account-find", mapOf("email" to email)))
     }
 
+    fun hold(change: AccountChange) {
+        val account = Account.of(server.send("account-hold", change.fields()))
+        if (!account.isOnHold) {
+            throw CommandRefused("The server says that the account isn't on hold. Look at the account again.")
+        }
+    }
+
+    fun release(change: AccountChange) {
+        val account = Account.of(server.send("account-release", change.fields()))
+        if (account.isOnHold) {
+            throw CommandRefused("The server says that the account is still on hold. Look at the account again.")
+        }
+    }
+
+    fun scheduleErasure(change: AccountChange) {
+        val account = Account.of(server.send("account-erase", change.fields()))
+        if (!account.isDeletionPending) {
+            throw CommandRefused("The server says that no deletion is requested. Look at the account again.")
+        }
+    }
+
+    fun cancelDeletion(change: AccountChange) {
+        val account = Account.of(server.send("account-keep", change.fields()))
+        if (account.isDeletionPending) {
+            throw CommandRefused("The server says that the deletion goes on. Look at the account again.")
+        }
+    }
+
+    fun eraseNow(change: AccountChange, businesses: Int) {
+        val answer = server.send("account-erase-now", change.fields() + ("businesses" to "$businesses"))
+        if (answer["requested"] != "1") {
+            throw CommandRefused("The server says that no erasure is requested. Look at the account again.")
+        }
+    }
+
     fun openRecovery(change: AccountChange, hours: Int): Instant {
         val answer = server.send("recovery-open", change.fields() + ("hours" to "$hours"))
         return Account.of(answer).recoveryUntil

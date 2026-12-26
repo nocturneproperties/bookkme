@@ -9,6 +9,7 @@ data class PendingAccountDeletion(
     val deletesAt: Instant,
     val reminder: DeletionReminder,
     val deletionHold: Boolean,
+    val request: DeletionRequest,
 ) {
     companion object {
         fun stub(
@@ -17,8 +18,9 @@ data class PendingAccountDeletion(
             deletesAt: Instant = Instant.fromEpochMilliseconds(0),
             reminder: DeletionReminder = DeletionReminder.NONE,
             deletionHold: Boolean = false,
+            request: DeletionRequest = DeletionRequest.NONE,
         ): PendingAccountDeletion {
-            return PendingAccountDeletion(authId, userId, deletesAt, reminder, deletionHold)
+            return PendingAccountDeletion(authId, userId, deletesAt, reminder, deletionHold, request)
         }
     }
 }

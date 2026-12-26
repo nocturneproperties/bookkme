@@ -127,7 +127,73 @@ The server has its own part of `bookkme`, which `infra apply` installs. When it 
 bookkme prod account find
 ```
 
-It asks for the email address, which it never shows, and prints the account's id, its state (`active`, `dormant`, `demo` or `deletion scheduled`), whether it is on hold and whether recovery is open. It changes and records nothing. An `operations` key is enough, and you need neither the vault nor Ansible.
+It asks for the email address, which it never shows, and prints the account's id, its state (`active`, `dormant`, `demo`, `deletion requested`, `deletion scheduled`, `cancellation requested` or `erasure requested`), whether it is on hold, whether recovery is open and how many businesses it owns. It changes and records nothing. An `operations` key is enough, and you need neither the vault nor Ansible.
+
+## Keep an account from being deleted
+
+**When:** the account's data has to stay for a while, because the person asked to restrict its use instead of erasing it, or because it is needed for a legal claim.
+
+**Check first:** who is asking, as the request procedure says.
+
+```sh
+bookkme prod account hold
+bookkme prod account hold --request 142 --check
+```
+
+It asks for the request number and the email address, shows the account and sets the hold after you confirm. `--check` only shows the account. While the hold is set:
+
+- The person can't delete the account in the app, and a deletion scheduled earlier waits. `account keep` can still cancel it.
+- An account that nobody uses gets no warnings and isn't deleted.
+- `account erase` refuses it.
+
+The person can still use the account. An account whose erasure is already requested can't be held any more.
+
+**Undo:** lift the hold once its reason has ended, and only after telling the person.
+
+```sh
+bookkme prod account release
+```
+
+If a deletion was scheduled before the hold, it goes on: the account is erased on the date the command shows, or within the hour if that date has passed. Warnings about an unused account start again from the first one.
+
+## Erase an account
+
+**When:** someone who can't use the app asks for the erasure of their account, or the request procedure says that an account has to go. Whoever can use the app deletes the account there.
+
+**Check first:** the person confirmed the request, a second person compared the account's id with it, and the owner of a business exported the data they want to keep. An account on hold is refused until `account release` lifts the hold.
+
+```sh
+bookkme prod account erase --check
+bookkme prod account erase
+```
+
+It asks for the request number and the email address, shows the account and how many businesses it owns, and schedules the erasure after you confirm. Those businesses are erased with it, including their employees, clients and appointments.
+
+The account is erased 7 days later, as after a deletion in the app. It works as usual until then, and the person is told at once and again 2 days and 1 day before. `account find` shows the date.
+
+**Undo:** within the 7 days, cancel it. The person can also do that in the app.
+
+```sh
+bookkme prod account keep
+```
+
+`account keep` also cancels a deletion the person asked for in the app. The server cancels it within a minute and tells the person.
+
+If `account find` still shows `deletion requested` or `cancellation requested` after a few minutes, look at the server's log for the job `auth-handleRequestedDeletions`. An account put on hold in between stays at `deletion requested` until the hold is lifted.
+
+### Erase at once
+
+**When:** the request procedure says that the 7 days can't be waited out. It also works for an account whose deletion is already scheduled.
+
+```sh
+bookkme prod account erase --now
+```
+
+To confirm, type the account id it shows. The server erases the account within a minute and sends no notice. If the account gets or loses a business after it was shown, nothing happens and you start again.
+
+To see that it is done, run `account find` a minute later: it no longer finds the address. If it still shows `erasure requested`, look at the server's log for the job `auth-reapplyErasures`.
+
+**It can't be undone.** Never delete an account's rows with SQL: that skips the other services, and a restored backup would bring the account back.
 
 ## Let someone back into their account
 

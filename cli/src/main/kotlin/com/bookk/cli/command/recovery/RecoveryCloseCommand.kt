@@ -2,6 +2,7 @@ package com.bookk.cli.command.recovery
 
 import com.bookk.cli.account.CloseRecovery
 import com.bookk.cli.command.base.BookkmeCommand
+import com.bookk.cli.command.base.requestOption
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.help
 import com.github.ajalt.clikt.parameters.options.option

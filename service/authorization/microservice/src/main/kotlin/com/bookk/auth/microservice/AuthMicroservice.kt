@@ -3,6 +3,7 @@ package com.bookk.auth.microservice
 import com.bookk.auth.data.di.authDataModule
 import com.bookk.auth.domain.api.AUTH_SERVICE_NAME
 import com.bookk.auth.domain.api.authentication.operation.HandleDormantAccounts
+import com.bookk.auth.domain.api.delete_account.operation.HandleRequestedAccountDeletions
 import com.bookk.auth.domain.api.delete_account.operation.HandleScheduledAccountDeletions
 import com.bookk.auth.domain.api.demo.operation.DeleteExpiredDemoAccounts
 import com.bookk.auth.domain.api.device.operation.DeleteInactiveDevices
@@ -94,6 +95,9 @@ fun Application.registerAuthJobs(scheduler: SchedulerConfiguration) {
     }
     scheduler.job("$AUTH_SERVICE_NAME-handleScheduledDeletions", interval = 1.hours) {
         scope.get<HandleScheduledAccountDeletions>().invoke().getOrThrow()
+    }
+    scheduler.job("$AUTH_SERVICE_NAME-handleRequestedDeletions", interval = 1.minutes, logSuccessfulRuns = false) {
+        scope.get<HandleRequestedAccountDeletions>().invoke().getOrThrow()
     }
     scheduler.job("$AUTH_SERVICE_NAME-deleteExpiredDemoAccounts", interval = 1.days) {
         scope.get<DeleteExpiredDemoAccounts>().invoke().getOrThrow()

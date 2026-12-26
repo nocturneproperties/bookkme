@@ -12,11 +12,12 @@ Changes since `monolith/0.24.0`. Lets a business suspend a client from booking o
 
 ### Operators
 
-- **Migrations:** business `V26` (`client.suspended_at`; `client.details_updated_at` is filled from `created_at` where empty and becomes `NOT NULL`) and notifications `V10` (`notification_email_targets.source_updated_at`, the same way); neither can fail on existing data.
+- **Migrations:** authorization `V8` (`authentication.deletion_request`), business `V26` (`client.suspended_at`; `client.details_updated_at` is filled from `created_at` where empty and becomes `NOT NULL`) and notifications `V10` (`notification_email_targets.source_updated_at`, the same way); none can fail on existing data.
 - Appointment and invitation events written before 0.22.0 can no longer be decoded, since the ids they lack are now required.
 - Only the SSH keys listed under `vault_operators` in the vault can log in to the servers: add every key still needed (`make vault-update`, `make vault-edit`) before the next `make infra`, which stops without the list, then run `make infra tags=ssh,monitoring`.
 - `make infra tags=ssh` also creates the schema `operations`, where `bookkme` will record changes to accounts; restore backups taken from then on only with this version's `backup-restore.sh`.
 - The statement `account-recovery-sql.py` prints to close recovery early now also drops a pending "update the app" notice, which could open recovery again.
+- New job `auth-handleRequestedDeletions` schedules an account's deletion in 7 days, or cancels one, within a minute after staff ask for it with `bookkme account erase` or `account keep`; the person gets the same notices as for a deletion in the app.
 - Prod passes the personal data keys, the email code secret and the mail and Telegram tokens as Docker secrets instead of environment variables; the variables still work for self-hosting, and `docs/configuration.md` lists the files.
 - `deployment/prod/microservice` matches the monolith again: current secrets, the right schemas and grants, TLS and MariaDB 11.8.3.
 
@@ -27,7 +28,7 @@ Changes since `monolith/0.24.0`. Lets a business suspend a client from booking o
 - Prod: deploy before `make infra tags=ssh`, since the account commands read the index key from the new app. Once 0.25.0 runs well, run `docker container prune` on the worker: the stopped 0.24.0 container still has the keys on the disk.
 - To go back to 0.24.0, deploy it from the tag `monolith/0.24.0`; this version's deployment files refuse it.
 - Release an app version that suspends clients and explains `BUSINESS_CLIENT_SUSPENDED` (bookkme-client#312); older apps show a plain error.
-- Publish a new version of the BookkMe privacy policy and DPA, which now say that a business can stop taking online bookings from a client.
+- Publish a new version of the BookkMe privacy policy and DPA, which now say that a business can stop taking online bookings from a client, and of the privacy policy and terms, where a deletion requested by email now takes effect 7 days after it is confirmed.
 
 ## 0.24.0
 

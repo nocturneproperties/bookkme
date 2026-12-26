@@ -2,6 +2,7 @@ package com.bookk.auth.data.orm.entity
 
 import com.bookk.auth.data.orm.table.AuthenticationTable
 import com.bookk.auth.domain.api.authentication.entity.RecoveryNotice
+import com.bookk.auth.domain.api.delete_account.entity.DeletionRequest
 import com.bookk.core.data.DecoratorUuidEntityClass
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
 import org.jetbrains.exposed.v1.dao.UuidEntity
@@ -17,6 +18,7 @@ internal class AuthenticationEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var demoExpiresAt by AuthenticationTable.demoExpiresAt
     var recoveryAllowedUntil by AuthenticationTable.recoveryAllowedUntil
     var recoveryNotice by AuthenticationTable.recoveryNotice
+    var deletionRequest by AuthenticationTable.deletionRequest
 
     companion object : DecoratorUuidEntityClass<AuthenticationEntity>(AuthenticationTable) {
         fun findByIdAndEndDemo(id: Uuid): AuthenticationEntity? = findByIdAndUpdate(id) {
@@ -36,6 +38,11 @@ internal class AuthenticationEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         ): AuthenticationEntity? = findByIdAndUpdate(id) {
             it.recoveryAllowedUntil = allowedUntil
             it.recoveryNotice = RecoveryNotice.DONE
+            it.updatedAt = Clock.System.now()
+        }
+
+        fun findByIdAndClearDeletionRequest(id: Uuid): AuthenticationEntity? = findByIdAndUpdate(id) {
+            it.deletionRequest = DeletionRequest.NONE
             it.updatedAt = Clock.System.now()
         }
     }

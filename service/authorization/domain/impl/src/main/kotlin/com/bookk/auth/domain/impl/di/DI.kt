@@ -10,6 +10,7 @@ import com.bookk.auth.domain.api.authentication.operation.StartAssertion
 import com.bookk.auth.domain.api.cachekey.operation.GetCacheKey
 import com.bookk.auth.domain.api.delete_account.operation.CancelAccountDeletion
 import com.bookk.auth.domain.api.delete_account.operation.DeleteAccount
+import com.bookk.auth.domain.api.delete_account.operation.HandleRequestedAccountDeletions
 import com.bookk.auth.domain.api.delete_account.operation.HandleScheduledAccountDeletions
 import com.bookk.auth.domain.api.demo.operation.DeleteExpiredDemoAccounts
 import com.bookk.auth.domain.api.demo.operation.FinishDemoUpgrade
@@ -40,12 +41,14 @@ import com.bookk.auth.domain.api.telegram.operation.StartTelegramActionConfirmat
 import com.bookk.auth.domain.api.token.operation.GenerateAuthToken
 import com.bookk.auth.domain.api.token.operation.RefreshToken
 import com.bookk.auth.domain.impl.event.AuthEventHandler
+import com.bookk.auth.domain.impl.operation.AccountDeletionScheduler
 import com.bookk.auth.domain.impl.operation.AccountEraser
 import com.bookk.auth.domain.impl.operation.CancelAccountDeletionImpl
 import com.bookk.auth.domain.impl.operation.DeleteAccountImpl
 import com.bookk.auth.domain.impl.operation.DeviceSignIn
 import com.bookk.auth.domain.impl.operation.DeviceSignOut
 import com.bookk.auth.domain.impl.operation.GetAccountDeletionImpl
+import com.bookk.auth.domain.impl.operation.HandleRequestedAccountDeletionsImpl
 import com.bookk.auth.domain.impl.operation.HandleScheduledAccountDeletionsImpl
 import com.bookk.auth.domain.impl.operation.SignOutImpl
 import com.bookk.auth.domain.impl.operation.actionconfirmation.ConfirmActionImpl
@@ -113,6 +116,7 @@ fun authDomainModule(environment: (String) -> String? = System::getenv) = module
         scopedOf(::RefreshTokenImpl) bind RefreshToken::class
         scopedOf(::SignOutImpl) bind SignOut::class
         scopedOf(::AccountEraser)
+        scopedOf(::AccountDeletionScheduler)
         scopedOf(::DeviceSignOut)
         scopedOf(::DeviceSignIn)
         scopedOf(::HandleDormantAccountsImpl) bind HandleDormantAccounts::class
@@ -120,6 +124,7 @@ fun authDomainModule(environment: (String) -> String? = System::getenv) = module
         scopedOf(::GetAccountDeletionImpl) bind GetAccountDeletion::class
         scopedOf(::CancelAccountDeletionImpl) bind CancelAccountDeletion::class
         scopedOf(::HandleScheduledAccountDeletionsImpl) bind HandleScheduledAccountDeletions::class
+        scopedOf(::HandleRequestedAccountDeletionsImpl) bind HandleRequestedAccountDeletions::class
         scopedOf(::ReapplyAccountErasuresImpl) bind ReapplyAccountErasures::class
         scopedOf(::DeleteExpiredErasureRecordsImpl) bind DeleteExpiredErasureRecords::class
         scopedOf(::ConfirmActionImpl) bind ConfirmAction::class
