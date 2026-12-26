@@ -52,10 +52,8 @@ internal class ConfirmActionWithTelegramImpl(
     }
 
     private suspend fun publishConfirmed(userId: Uuid, challengeId: String) {
-        runSuspendCatching {
-            transactionManager.transactionOrThrow {
-                eventProducer.send(AuthEvent.TelegramActionConfirmed(userId = userId, challengeId = challengeId))
-            }
+        transactionManager.transaction {
+            eventProducer.send(AuthEvent.TelegramActionConfirmed(userId = userId, challengeId = challengeId))
         }.onFailure { logger.warn("Failed to publish the Telegram action confirmation of user {}", userId, it) }
     }
 

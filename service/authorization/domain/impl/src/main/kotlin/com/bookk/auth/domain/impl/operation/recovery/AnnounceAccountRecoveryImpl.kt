@@ -26,15 +26,13 @@ internal class AnnounceAccountRecoveryImpl(
         requested.map { announce(it) }.throwIfAnyFailed()
     }
 
-    private suspend fun announce(authId: Uuid): Result<Unit> = runSuspendCatching {
-        transactionManager.transactionOrThrow {
-            val account = accountDataSource.getAuthRecordByIdForUpdate(authId)?.takeIf { it.isRecoveryNoticeDue }
-                ?: return@transactionOrThrow
+    private suspend fun announce(authId: Uuid): Result<Unit> = transactionManager.transaction {
+        val account = accountDataSource.getAuthRecordByIdForUpdate(authId)?.takeIf { it.isRecoveryNoticeDue }
+            ?: return@transaction
 
-            val allowedUntil = Clock.System.now() + RECOVERY_LENGTH
-            accountDataSource.announceRecovery(account.id, allowedUntil)
-            eventProducer.send(AuthEvent.AccountRecoveryOpened(account.userId, allowedUntil))
-        }
+        val allowedUntil = Clock.System.now() + RECOVERY_LENGTH
+        accountDataSource.announceRecovery(account.id, allowedUntil)
+        eventProducer.send(AuthEvent.AccountRecoveryOpened(account.userId, allowedUntil))
     }
 
     private companion object {
