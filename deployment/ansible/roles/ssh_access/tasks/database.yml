@@ -47,6 +47,7 @@
       ('user', 'profile', 'email_index'),
       ('user', 'legal_document_version', 'announced_at'),
       ('user', 'legal_document_notice', 'user_id'),
+      ('appointments', 'feature_flag', 'enabled'),
       ('authorization', 'authentication', 'recovery_notice'),
       ('authorization', 'authentication', 'deletion_request'),
       ('authorization', 'account_deletion', 'deletes_at'),

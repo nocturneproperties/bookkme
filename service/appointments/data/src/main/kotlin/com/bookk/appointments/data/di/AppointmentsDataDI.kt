@@ -35,6 +35,7 @@ import com.bookk.core.data.ExposedTransactionManager
 import com.bookk.core.data.database.createDatabase
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import library.encryption.impl.di.subjectKeys
+import library.featureflag.impl.di.featureFlags
 import library.outbox.di.exhaustedEventDataSource
 import library.outbox.di.personalDataCipher
 import org.koin.core.module.dsl.scopedOf
@@ -47,6 +48,7 @@ fun appointmentsDataModule(environment: (String) -> String? = System::getenv) = 
         subjectKeys(APPOINTMENTS_SHORT_RETENTION_SCHEMA, environment)
         personalDataCipher()
         exhaustedEventDataSource()
+        featureFlags()
         scopedOf(::SnapshotCipher)
         scopedOf(::AppointmentDataSourceImpl) bind AppointmentDataSource::class
         scopedOf(::UserDataExportDataSourceImpl) bind UserDataExportDataSource::class

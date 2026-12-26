@@ -71,6 +71,12 @@ def change_text(text):
     return f"_utf8mb4 X'{text.encode().hex()}'"
 
 
+def flag_name(text):
+    if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", text):
+        raise Refused("That isn't the name of a feature flag. Nothing was changed.")
+    return f"'{text}'"
+
+
 def email_address(text):
     email = text.strip().lower()
     name, _, domain = email.rpartition("@")
@@ -125,6 +131,8 @@ REQUESTS = {
             "change_pl": change_text,
         },
     ),
+    "flag-list": ("list_flags", {}),
+    "flag-set": ("set_flag", {"request": REQUEST_NUMBER, "flag": flag_name, "enabled": number(0, 1)}),
 }
 
 

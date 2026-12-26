@@ -17,6 +17,7 @@ com.bookk.cli
     <group>/               <Group>Commands.kt (the group) and one <Group><Verb>Command per command
   account/                 finding, holding and erasing an account, opening, closing and announcing recovery
   legal/                   publishing a legal document version once its pages are live, and announcing it
+  flag/                    listing the server's feature flags, turning one on or off
   vault/                   creating, taking over, updating, editing and viewing the vault
   backup/                  restoring the fetched backups on the operator's machine
   access/                  checking the access, and the ways to a server: OperationsLogin (prod), DevStack (dev)
@@ -33,13 +34,13 @@ The layers are the server's, as packages instead of modules:
 | operation | `CreateVault`, `OpenRecovery`, `DrillBackups`, `CheckAccess` | one class per use case: guards, shows, asks, changes, reports |
 | datasource | `Accounts`, `Playbooks`, `VaultWriter`, `RestoreScript`, `ServerReleases` | runs the programs, talks to the server, touches files |
 
-**Dependencies point one way:** `command` → `account`, `legal`, `vault`, `backup` → `access`, `ansible` → `release` → `system`. No package imports from `command/`, and `system/` imports only from the root package. A new import against this order means the class is in the wrong package.
+**Dependencies point one way:** `command` → `account`, `legal`, `flag`, `vault`, `backup` → `access`, `ansible` → `release` → `system`. No package imports from `command/`, and `system/` imports only from the root package. A new import against this order means the class is in the wrong package.
 
 ## What differs from the server
 
 - **An operation is one class without an interface and without `Impl`,** since nothing is split into modules. An interface exists only where something real has two implementations or the edge of the machine must be replaced in tests: `Console`, `Programs`, `OperationsServer`.
 - **A refusal is thrown, not returned.** `CommandRefused(message)` replaces `Result` and `sealed interface Error`; `CommandRunner` is the only place that catches it. The message says what is wrong, that nothing was changed (only when that is certain) and what to do next.
-- **No Koin and no reflection,** for the native binary. `Main.kt` builds the shared objects, and `<Package>Operations` (`VaultOperations`, `BackupOperations`, `AccountOperations`, `LegalOperations`) builds the operations of its package.
+- **No Koin and no reflection,** for the native binary. `Main.kt` builds the shared objects, and `<Package>Operations` (`VaultOperations`, `BackupOperations`, `AccountOperations`, `LegalOperations`, `FlagOperations`) builds the operations of its package.
 - **Nothing suspends.** The tool does one thing at a time and waits for the programs it starts.
 
 ## Code style
@@ -85,6 +86,8 @@ The root conventions hold: block bodies, no comments, 120 columns, members in re
 **The server decides who gets in, never the CLI.** `vault_operators` lists every SSH key with its operator and level, and `roles/ssh_access` writes it to the servers (`deployment/AGENTS.md`). Commands on accounts, recovery, legal documents, flags and events go through `OperationsLogin`, the restricted `operations` user, with an infrastructure key too, so they take one path and need no vault. That login starts `roles/ssh_access/files/bookkme-operations.py`, which gets the operator's name and level from the key's line in `authorized_keys`: never send or trust a name from the CLI, and refuse every request it doesn't know. `OperationsProgram` compares the digests of that program and of the installed `operations.sql` with the embedded ones before anything else, and the release that installed it (`BOOKKME_RELEASE`, `/etc/bookk/release`) only says which side is older. So a change to either file needs no version of its own, but operators can't work until `infra apply --tags ssh` has run.
 
 **An operation on production data is a stored procedure in `roles/ssh_access/files/operations.sql`, and the record is part of it.** `Accounts` talks to an `OperationsServer`: `OperationsLogin` for `prod`, `DevStack` for `dev`, which runs the same Python program and SQL against the local containers, so both paths stay one. A request is one word as the SSH command, and its values are `name=value` lines on stdin, never arguments. To add one: a procedure that takes the operator and the request number, locks the row, checks that it is still the one that was shown (`SIGNAL SQLSTATE '45000'` with a sentence for the operator otherwise), changes it and inserts into `operations.operation_record` in one transaction, then returns the state it reads back; an entry in `REQUESTS` with a strict parser per field; and the grants its owner `bookkme_operations` needs. The result text must hold nothing about a person, no ids or exact times either, since those lead back to a row. Show, ask and only then change (`requireConfirmation`, or `requireTyped` with the account id for what can't be undone), and pass what was shown (the account id, the number of rows) so the procedure can refuse when it no longer holds. A request without an answer may have changed something, so never say otherwise. `OperationsProgramMariaDbTest` runs the program against MariaDB with the real migrations; it is skipped without Docker.
+
+**A new feature flag needs no change here.** `list_flags` returns every row of `appointments.feature_flag` in one value (`name:on:apps:appointments,…`), and `set_flag` refuses a name without a row, so the service's migration alone decides which flags exist. Only the first flag of another service changes this: both procedures, the grants and the check in `tasks/database.yml` then cover its table too (`docs/agents/domain-rules.md`).
 
 **A page of the website is live only when it names its own address.** The site answers 200 with an empty shell for every address it doesn't know, so a status says nothing. `LegalPages` therefore looks for `<link rel="canonical">` with exactly the address it asked for, in each language (`/`, `/uk`, `/pl`), and the page of another version or language doesn't count. A change to the site's addresses or languages changes `LegalVersion.addressIn` and `PageLanguage` too.
 

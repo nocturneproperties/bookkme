@@ -8,6 +8,7 @@ import com.bookk.cli.backup.BackupOperations
 import com.bookk.cli.backup.DrillBackups
 import com.bookk.cli.backup.RehearseCheckout
 import com.bookk.cli.backup.RehearseVersion
+import com.bookk.cli.flag.FlagOperations
 import com.bookk.cli.legal.LegalOperations
 import com.bookk.cli.system.FakeConsole
 import com.bookk.cli.vault.CreateVault
@@ -55,5 +56,12 @@ internal fun mockLegalOperations(): LegalOperations {
     return mockk {
         every { publish } returns mockk()
         every { announce } returns mockk()
+    }
+}
+
+internal fun mockFlagOperations(): FlagOperations {
+    return mockk {
+        every { list } returns mockk()
+        every { set } returns mockk()
     }
 }

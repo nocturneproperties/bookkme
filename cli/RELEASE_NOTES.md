@@ -22,6 +22,7 @@ The first release of the operator command-line tool.
 - `bookkme prod recovery open`, `close` and `announce` replace the SQL of `make account-recovery` and `make announce-recovery`; each takes a request number and records the change in `operations.operation_record`. Run `infra apply --tags ssh` before the first use, and again after the first deploy of a new installation.
 - `bookkme prod legal publish <privacy|terms|dpa> <version> --effective '<UTC time>'` publishes a legal document version once its page is live in English, Polish and Ukrainian; it takes a request number, is recorded, and replaces the insert in NocoDB. For a version that takes effect later, it then asks whether to announce it.
 - `bookkme prod legal announce <privacy|terms|dpa> <version>` has the server tell people about a published version before it takes effect, with what changed in each language, once per version; `--check` shows whom it reaches, and later how many accounts are still marked.
-- `bookkme dev account`, `bookkme dev recovery` and `bookkme dev legal` do the same on the local Docker stack.
+- `bookkme prod flag list` shows the server's feature flags, and `flag set <flag> on|off` turns one on or off for everyone without a restart; it takes a request number and is recorded.
+- `bookkme dev account`, `bookkme dev recovery`, `bookkme dev legal` and `bookkme dev flag` do the same on the local Docker stack.
 - `backup drill` and `backup rehearse` can restore a database that has the record of operations.
 - The `SSHLogin` alert no longer fires for the restricted `operations` login.

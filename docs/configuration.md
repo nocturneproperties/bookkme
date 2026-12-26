@@ -102,3 +102,20 @@ The server caps how much one business or one person can create. A request over a
 | Passkeys | 10 | each account | fixed |
 
 Every column is empty by default, which means the default value. Set it to raise or lower the limit for one business or person, for example `UPDATE business.business SET max_clients = 50000 WHERE id = UNHEX(REPLACE('<business id>', '-', ''));`, and set it back to `NULL` to return to the default. A person gets their `business.user_limits` row the first time they create a business; for someone who has none yet, insert it (`INSERT INTO business.user_limits (user_id, max_businesses, created_at) VALUES (UNHEX(REPLACE('<user id>', '-', '')), 40, UTC_TIMESTAMP(6));`). Clients who book through the app are never refused, so a business can go past its client limit that way. Reinstating a suspended employee is refused while the business is full, and a client frees a place by withdrawing a pending request.
+
+## Feature flags
+
+A feature flag turns a feature on or off for everyone while the server runs, without a restart. A flag that is off, or that your version doesn't have, means the feature is off. The apps read the flags meant for them from `GET /api/appointments/flags` when they start.
+
+| Flag | Turns on | Used by |
+|---|---|---|
+| `booking_subscription` | A paid subscription for online booking. Not built yet, so the flag does nothing. | apps and server |
+
+Every flag is off by default. To see and change them, use the database:
+
+```sql
+SELECT name, enabled FROM appointments.feature_flag;
+UPDATE appointments.feature_flag SET enabled = TRUE WHERE name = 'booking_subscription';
+```
+
+Only change `enabled`. Updates of the server add and remove the flags themselves.

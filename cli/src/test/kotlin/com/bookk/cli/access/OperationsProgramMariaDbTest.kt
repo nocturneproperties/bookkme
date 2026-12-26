@@ -57,6 +57,7 @@ internal class OperationsProgramMariaDbTest {
             migrate("user")
             migrate("business")
             migrate("notifications")
+            migrate("appointments")
             repeat(2) { installProcedures() }
         }
 
@@ -295,6 +296,27 @@ internal class OperationsProgramMariaDbTest {
                     }
                 }
             }
+        }
+
+        fun insertFlag(isVisibleToApps: Boolean): String {
+            val name = "flag_${userId.toHexString().take(20)}"
+            execute("INSERT INTO appointments.feature_flag SET name = '$name', visible_to_apps = $isVisibleToApps")
+            return name
+        }
+
+        fun setFlag(name: String, enabled: Any): Outcome {
+            return send("flag-set", "flag" to name, "enabled" to enabled, "request" to request)
+        }
+
+        fun flags(outcome: Outcome = send("flag-list")): List<String> {
+            check(outcome.refused == null && outcome.exitCode == 0) { outcome.output + outcome.errors }
+            return outcome.answer.getValue("flags").split(",")
+        }
+
+        fun flagRow(name: String): String? {
+            return read(
+                "SELECT enabled, visible_to_apps FROM appointments.feature_flag WHERE name = '$name'",
+            ).singleOrNull()
         }
 
         fun hoursOpen(): String? {
@@ -609,6 +631,8 @@ internal class OperationsProgramMariaDbTest {
             "INSERT INTO user.legal_document_version (document, version, url, effective_at) VALUES ('a', 'b', 'c', NOW(6));",
             "UPDATE user.legal_document_version SET announced_at = NULL;",
             "SELECT * FROM user.legal_document_notice;",
+            "SELECT * FROM appointments.feature_flag;",
+            "UPDATE appointments.feature_flag SET enabled = TRUE;",
             "SELECT * FROM notifications.device;",
             "SELECT * FROM authorization.telegram_identity;",
             "INSERT INTO authorization.erased_account (user_id, erased_at) VALUES ('', NOW(6));",
@@ -1069,5 +1093,64 @@ internal class OperationsProgramMariaDbTest {
         then()
         refusals.forEach { assertTrue("what changed" in it.refused.orEmpty()) { it.output + it.errors } }
         assertEquals(accounts, longest.answer["marked"]) { longest.output + longest.errors }
+    }
+
+    @Test
+    fun `should list every flag the server knows and record nothing`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val serverOnly = fixture.insertFlag(isVisibleToApps = false)
+
+        whenn()
+        val flags = fixture.flags()
+
+        then()
+        assertTrue("booking_subscription:off:apps:appointments" in flags) { "$flags" }
+        assertTrue("$serverOnly:off:server:appointments" in flags) { "$flags" }
+        assertEquals(flags.sorted(), flags)
+        assertEquals(emptyList<String>(), fixture.records())
+    }
+
+    @Test
+    fun `should turn a flag on and off and record both`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val flag = fixture.insertFlag(isVisibleToApps = true)
+        val untouched = SutFixture().run { insertFlag(isVisibleToApps = true) }
+
+        whenn()
+        val turnedOn = fixture.flags(fixture.setFlag(flag, enabled = 1))
+        val rowTurnedOn = fixture.flagRow(flag)
+        val turnedOff = fixture.flags(fixture.setFlag(flag, enabled = 0))
+
+        then()
+        assertTrue("$flag:on:apps:appointments" in turnedOn && "$untouched:off:apps:appointments" in turnedOn) {
+            "$turnedOn"
+        }
+        assertEquals("1|1", rowTurnedOn)
+        assertTrue("$flag:off:apps:appointments" in turnedOff) { "$turnedOff" }
+        assertEquals(listOf("anna|flag set|$flag on", "anna|flag set|$flag off"), fixture.records())
+    }
+
+    @Test
+    fun `should refuse a flag that is unknown, not valid or already in the requested state`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val flag = fixture.insertFlag(isVisibleToApps = true)
+
+        whenn()
+        val unknown = fixture.setFlag("${flag}_2", enabled = 1)
+        val unchanged = fixture.setFlag(flag, enabled = 0)
+        val invalid =
+            listOf("", "' OR 1=1", flag.uppercase(), "x".repeat(65)).map { fixture.setFlag(it, enabled = 1) } +
+                fixture.setFlag(flag, enabled = 2)
+
+        then()
+        assertTrue("doesn't know this flag" in unknown.refused.orEmpty()) { unknown.output + unknown.errors }
+        assertTrue("already" in unchanged.refused.orEmpty()) { unchanged.output + unchanged.errors }
+        invalid.forEach { assertTrue("Nothing was changed" in it.refused.orEmpty()) { it.output + it.errors } }
+        assertEquals("0|1", fixture.flagRow(flag))
+        assertNull(fixture.flagRow("${flag}_2"))
+        assertEquals(emptyList<String>(), fixture.records())
     }
 }

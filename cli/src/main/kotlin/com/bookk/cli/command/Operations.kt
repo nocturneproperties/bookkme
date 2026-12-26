@@ -5,6 +5,7 @@ import com.bookk.cli.access.CheckAccess
 import com.bookk.cli.account.AccountOperations
 import com.bookk.cli.ansible.Playbooks
 import com.bookk.cli.backup.BackupOperations
+import com.bookk.cli.flag.FlagOperations
 import com.bookk.cli.legal.LegalOperations
 import com.bookk.cli.release.ServerReleases
 import com.bookk.cli.vault.VaultOperations
@@ -12,6 +13,7 @@ import com.bookk.cli.vault.VaultOperations
 internal class Operations(
     val accounts: Map<Environment, AccountOperations>,
     val legal: Map<Environment, LegalOperations>,
+    val flags: Map<Environment, FlagOperations>,
     val playbooks: Playbooks,
     val serverReleases: ServerReleases,
     val backups: BackupOperations,
