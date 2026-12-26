@@ -13,6 +13,7 @@ import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -26,18 +27,17 @@ import kotlin.io.path.readBytes
 
 internal class OperationsLoginTest {
 
-    private class SutFixture {
+    private class SutFixture(isRelease: Boolean = true) {
         val home: Path = Files.createTempDirectory("home")
         val operatorFolder = OperatorFolder(home)
         val console = FakeConsole()
         val programs = mockk<Programs>()
         val environment = mapOf("SSH_AUTH_SOCK" to "/agent")
         val commands = mutableListOf<List<String>>()
-        val embeddedDigest: String = MessageDigest.getInstance("SHA-256")
-            .digest(Path.of("../deployment/ansible/roles/ssh_access/files/bookkme-operations.py").readBytes())
-            .toHexString()
+        val embeddedDigest = digestOf("bookkme-operations.py")
+        val embeddedProcedures = digestOf("operations.sql")
         val sut = OperationsLogin(
-            build = CliBuild(version = "1.2.3", isRelease = true),
+            build = CliBuild(version = "1.2.3", isRelease = isRelease),
             deployment = EmbeddedDeployment(),
             operatorFolder = operatorFolder,
             programs = programs,
@@ -49,8 +49,15 @@ internal class OperationsLoginTest {
             every { programs.read(capture(commands), Place(home, environment)) } returns answer
         }
 
-        fun serverRuns(release: String, digest: String) {
-            serverAnswers("operator=anna\nlevel=operations\nrelease=$release\ndigest=$digest\n")
+        fun serverRuns(release: String, digest: String, procedures: String = embeddedProcedures) {
+            serverAnswers(
+                "operator=anna\nlevel=operations\nrelease=$release\ndigest=$digest\nprocedures=$procedures\n",
+            )
+        }
+
+        private fun digestOf(file: String): String {
+            val content = Path.of("../deployment/ansible/roles/ssh_access/files/$file").readBytes()
+            return MessageDigest.getInstance("SHA-256").digest(content).toHexString()
         }
     }
 
@@ -204,5 +211,102 @@ internal class OperationsLoginTest {
         assertTrue(refused is CommandRefused)
         assertTrue("install.sh | bash -s -- 1.3.0" in refused?.message.orEmpty())
         assertFalse("infra apply" in refused?.message.orEmpty())
+    }
+
+    @Test
+    fun `should show the level but not remember a server without the database`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.serverRuns(release = "1.2.3", digest = fixture.embeddedDigest, procedures = "none")
+
+        whenn()
+        fixture.sut.check(server = "203.0.113.10")
+
+        then()
+        assertTrue("anna, with the operations level" in fixture.console.output)
+        assertTrue("doesn't have the database" in fixture.console.output)
+        assertNull(fixture.operatorFolder.readServer())
+    }
+
+    @Test
+    fun `should only be ready on the remembered server with the same program and procedures`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val unknownServer = runCatching { fixture.sut.requireReady() }.exceptionOrNull()
+        fixture.operatorFolder.saveServer("203.0.113.11")
+
+        whenn()
+        val results = listOf(fixture.embeddedProcedures, "another", "none").map { procedures ->
+            fixture.serverRuns(release = "1.2.3", digest = fixture.embeddedDigest, procedures = procedures)
+            runCatching { fixture.sut.requireReady() }.exceptionOrNull()
+        }
+
+        then()
+        assertTrue("--server" in unknownServer?.message.orEmpty())
+        assertNull(results[0])
+        assertTrue("infra apply --tags ssh" in results[1]?.message.orEmpty())
+        assertTrue("doesn't have the database" in results[2]?.message.orEmpty())
+    }
+
+    @Test
+    fun `should send the fields as input and never in the command`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val command = slot<List<String>>()
+        fixture.operatorFolder.saveServer("203.0.113.11")
+        every { fixture.programs.send(capture(command), "email=a@b.c\n", any()) } returns "state=active\n"
+
+        whenn()
+        val answer = fixture.sut.send("account-find", mapOf("email" to "a@b.c"))
+
+        then()
+        assertEquals(mapOf("state" to "active"), answer)
+        assertEquals(listOf("203.0.113.11", "account-find"), command.captured.takeLast(2))
+        assertFalse(command.captured.any { "a@b.c" in it })
+    }
+
+    @Test
+    fun `should pass on a refusal and not claim that nothing changed when no answer came`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.operatorFolder.saveServer("203.0.113.11")
+
+        whenn()
+        val messages = listOf("refused=No account has this email address.\n", null).map { answer ->
+            every { fixture.programs.send(any(), any(), any()) } returns answer
+            runCatching { fixture.sut.send("recovery-count", emptyMap()) }.exceptionOrNull()
+        }
+
+        then()
+        assertTrue(messages.all { it is CommandRefused })
+        assertEquals("No account has this email address.", messages.first()?.message)
+        assertTrue("Check what changed" in messages.last()?.message.orEmpty())
+    }
+
+    @Test
+    fun `should not send a value that would add another field`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.operatorFolder.saveServer("203.0.113.11")
+
+        whenn()
+        val result = runCatching { fixture.sut.send("account-find", mapOf("email" to "a@b.c\nhours=1")) }
+
+        then()
+        assertTrue(result.exceptionOrNull() is CommandRefused)
+        verify(exactly = 0) { fixture.programs.send(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should allow changes only from a release`() = runUnitTest {
+        given()
+        val fixtures = listOf(SutFixture(isRelease = true), SutFixture(isRelease = false))
+
+        whenn()
+        val refused = fixtures.map { runCatching { it.sut.requireChangesAllowed() }.exceptionOrNull() }
+
+        then()
+        assertNull(refused.first())
+        assertTrue(refused.last() is CommandRefused)
     }
 }

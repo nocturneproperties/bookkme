@@ -1,7 +1,9 @@
 package com.bookk.cli.command
 
 import com.bookk.cli.CommandRefused
+import com.bookk.cli.access.FakeOperationsServer
 import com.bookk.cli.access.ServerAccess
+import com.bookk.cli.account.Accounts
 import com.bookk.cli.ansible.Playbook
 import com.bookk.cli.ansible.Playbooks
 import com.bookk.cli.backup.Backups
@@ -34,7 +36,15 @@ internal class BookkmeCliTest {
         val sut = BookkmeCli(
             build = CliBuild(version = "1.2.3", isRelease = isRelease),
             console = console,
-            operations = Operations(playbooks, vault, backups, serverReleases, access),
+            operations = Operations(
+                playbooks = playbooks,
+                vault = vault,
+                backups = backups,
+                serverReleases = serverReleases,
+                access = access,
+                accounts = Environment.entries.associateWith { Accounts(FakeOperationsServer()) },
+                console = console,
+            ),
         )
 
         fun verifyNothingRan() {

@@ -6,7 +6,10 @@ readonly image=mariadb:11.8.3-ubi9
 readonly flyway_image=flyway/flyway:13.1.0-alpine
 readonly schemas=(user authorization business appointments notifications)
 readonly keyed_schemas=(user business appointments notifications)
+readonly record_schema=operations
 readonly ssh_command=${BACKUP_RESTORE_SSH:-ssh}
+record_sql=$(cd "$(dirname "$0")/../roles/ssh_access/files" && pwd)/operations.sql
+readonly record_sql
 migrations_root=$(cd "$(dirname "$0")/../../.." && pwd)
 
 usage() {
@@ -183,11 +186,26 @@ for binlog in $binlogs; do
 done
 [[ $binlog_count -eq 0 ]] || log "Restoring from $dump, then $binlog_count binlog(s) from $start_file at $start_position${until_time:+ up to $until_time UTC}"
 
+set_records_aside_sql() {
+  sed '/^SET SESSION sql_log_bin/,$d' "$record_sql"
+  printf 'CREATE TABLE IF NOT EXISTS %s.operation_record_aside LIKE %s.operation_record;\n' "$record_schema" "$record_schema"
+  printf 'INSERT IGNORE INTO %s.operation_record_aside SELECT * FROM %s.operation_record;\n' "$record_schema" "$record_schema"
+  printf 'COMMIT;\nTRUNCATE TABLE %s.operation_record;\n' "$record_schema"
+}
+
+put_records_back_sql() {
+  printf 'DELIMITER ;\nSET autocommit = 1;\n'
+  printf 'INSERT IGNORE INTO %s.operation_record SELECT * FROM %s.operation_record_aside;\n' "$record_schema" "$record_schema"
+  printf 'DROP TABLE %s.operation_record_aside;\n' "$record_schema"
+}
+
 emit_sql() {
   printf 'CREATE DATABASE IF NOT EXISTS `%s_short_retention`;\n' "${keyed_schemas[@]}"
+  set_records_aside_sql
   [[ -z $key_dump ]] || "$ssh_command" "$keys_host" "cat -- '$keys_dir/$key_dump'" | gpg --quiet --decrypt | docker exec -i "$helper" zstd -q -d -c
   gpg --quiet --decrypt "$backup_dir/dump/$dump" | docker exec -i "$helper" zstd -q -d -c
   [[ $binlog_count -eq 0 ]] || docker exec "$helper" sh -c 'mariadb-binlog --start-position="$1" ${2:+--stop-datetime="$2"} /work/*' sh "$start_position" "$until_time"
+  put_records_back_sql
 }
 
 tombstone_sql() {
@@ -223,7 +241,7 @@ emit_sql | docker exec -i "$target" mariadb --binary-mode -uroot -pdrill
 
 table_counts() {
   local schema_list count_query
-  schema_list=$(printf "'%s'," "${schemas[@]}")
+  schema_list=$(printf "'%s'," "${schemas[@]}" "$record_schema")
   count_query=$(docker exec "$target" mariadb -uroot -pdrill --batch --skip-column-names -e "
     SET SESSION group_concat_max_len = 1048576;
     SELECT GROUP_CONCAT(CONCAT('SELECT ''', table_schema, '.', table_name, ''', COUNT(*) FROM \`', table_schema, '\`.\`', table_name, '\`') ORDER BY table_schema, table_name SEPARATOR ' UNION ALL ')

@@ -12,6 +12,11 @@ internal class SystemPrograms : Programs {
         return leavingInterruptsToTheProgram { readOutput(builder) }
     }
 
+    override fun send(command: List<String>, input: String, place: Place): String? {
+        val builder = ProcessBuilder(command).startingIn(place).redirectError(Redirect.INHERIT)
+        return leavingInterruptsToTheProgram { readOutput(builder) { it.write(input) } }
+    }
+
     override fun run(command: List<String>, place: Place): Int {
         val builder = ProcessBuilder(command).startingIn(place).inheritIO()
         return leavingInterruptsToTheProgram { builder.start().waitFor() }
@@ -28,14 +33,23 @@ internal class SystemPrograms : Programs {
         }
     }
 
-    private fun readOutput(builder: ProcessBuilder): String? {
+    private fun readOutput(builder: ProcessBuilder, writeInput: ((Process) -> Unit)? = null): String? {
         val process = try {
             builder.start()
         } catch (_: IOException) {
             return null
         }
+        writeInput?.invoke(process)
         val output = process.inputStream.bufferedReader().readText()
         return output.takeIf { process.waitFor() == 0 }
+    }
+
+    private fun Process.write(input: String) {
+        try {
+            outputStream.use { it.write(input.toByteArray()) }
+        } catch (_: IOException) {
+            return
+        }
     }
 
     private fun ProcessBuilder.startingIn(place: Place?): ProcessBuilder {

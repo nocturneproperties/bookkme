@@ -148,3 +148,7 @@
   ansible.builtin.debug:
     msg: "{{ ssh_access_ended.stdout_lines }}"
   when: ssh_access_ended is changed
+
+- name: Set up the commands on accounts next to the database
+  ansible.builtin.include_tasks: database.yml
+  when: (swarm_labels | default({})).get('database') == 'true'

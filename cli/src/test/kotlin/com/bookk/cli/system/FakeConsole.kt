@@ -5,6 +5,7 @@ internal class FakeConsole(answers: List<String> = emptyList()) : Console {
     private val shown = mutableListOf<String>()
     private val refused = mutableListOf<String>()
     val questions = mutableListOf<String>()
+    val hiddenQuestions = mutableListOf<String>()
 
     val output: String get() = shown.joinToString("\n")
     val errors: String get() = refused.joinToString("\n")
@@ -19,6 +20,11 @@ internal class FakeConsole(answers: List<String> = emptyList()) : Console {
 
     override fun ask(prompt: String): String? {
         questions += prompt
+        return remainingAnswers.removeFirstOrNull()
+    }
+
+    override fun askHidden(prompt: String): String? {
+        hiddenQuestions += prompt
         return remainingAnswers.removeFirstOrNull()
     }
 }

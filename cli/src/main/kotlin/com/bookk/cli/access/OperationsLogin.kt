@@ -9,7 +9,6 @@ import com.bookk.cli.system.OperatorFolder
 import com.bookk.cli.system.Place
 import com.bookk.cli.system.Programs
 import java.security.MessageDigest
-import java.util.Properties
 import kotlin.io.path.readBytes
 
 internal class OperationsLogin(
@@ -19,16 +18,38 @@ internal class OperationsLogin(
     private val programs: Programs,
     private val place: Place,
     private val console: Console,
-) : ServerAccess {
+) : ServerAccess, OperationsServer {
 
     override fun check(server: String?) {
-        val address = server ?: operatorFolder.readServer() ?: throw CommandRefused(UNKNOWN_SERVER)
+        val address = server ?: rememberedServer()
         if (!ADDRESS.matches(address)) throw CommandRefused("'$address' isn't the address of a server.")
 
         val answer = ask(address)
-        operatorFolder.saveServer(address)
+        if (answer.hasDatabase) operatorFolder.saveServer(address)
         requireSameProgram(answer)
         console.show("The server knows you as ${answer.operator}, with the ${answer.level} level.")
+        if (!answer.hasDatabase) console.show(NO_DATABASE)
+    }
+
+    override fun requireReady() {
+        val answer = ask(rememberedServer())
+        requireSameProgram(answer)
+        if (!answer.hasDatabase) throw CommandRefused(NO_DATABASE)
+    }
+
+    override fun requireChangesAllowed() {
+        build.requireRelease()
+    }
+
+    override fun send(request: String, fields: Map<String, String>): Map<String, String> {
+        val address = rememberedServer()
+        val text = programs.send(SSH + listOf(address, request), ServerAnswer.inputOf(fields), place)
+            ?: throw CommandRefused("The server $address gave no answer. Check what changed before trying again.")
+        return ServerAnswer.read(text)
+    }
+
+    private fun rememberedServer(): String {
+        return operatorFolder.readServer() ?: throw CommandRefused(UNKNOWN_SERVER)
     }
 
     private fun ask(address: String): Answer {
@@ -41,7 +62,7 @@ internal class OperationsLogin(
     }
 
     private fun requireSameProgram(answer: Answer) {
-        if (answer.digest == embeddedDigest()) return
+        if (answer.runsProgram(digestOf(SERVER_PROGRAM), digestOf(PROCEDURES))) return
 
         if (answer.release == NO_RELEASE) {
             throw CommandRefused(
@@ -63,20 +84,35 @@ internal class OperationsLogin(
         )
     }
 
-    private fun embeddedDigest(): String {
-        val program = deployment.unpacked { it.resolve(SERVER_PROGRAM).readBytes() }
-        return MessageDigest.getInstance("SHA-256").digest(program).toHexString()
+    private fun digestOf(file: String): String {
+        val content = deployment.unpacked { it.resolve(file).readBytes() }
+        return MessageDigest.getInstance("SHA-256").digest(content).toHexString()
     }
 
-    private class Answer(val operator: String, val level: String, val release: String, val digest: String) {
+    private class Answer(
+        val operator: String,
+        val level: String,
+        val release: String,
+        private val program: String,
+        private val procedures: String,
+    ) {
+        val hasDatabase: Boolean = procedures != NO_PROCEDURES
+
+        fun runsProgram(program: String, procedures: String): Boolean {
+            return this.program == program && (!hasDatabase || this.procedures == procedures)
+        }
+
         companion object {
+            private const val NO_PROCEDURES = "none"
+
             fun of(text: String): Answer? {
-                val values = Properties().apply { load(text.reader()) }
+                val values = ServerAnswer.valuesOf(text)
                 return Answer(
-                    operator = values.getProperty("operator") ?: return null,
-                    level = values.getProperty("level") ?: return null,
-                    release = values.getProperty("release") ?: return null,
-                    digest = values.getProperty("digest") ?: return null,
+                    operator = values["operator"] ?: return null,
+                    level = values["level"] ?: return null,
+                    release = values["release"] ?: return null,
+                    program = values["digest"] ?: return null,
+                    procedures = values["procedures"] ?: NO_PROCEDURES,
                 )
             }
         }
@@ -85,6 +121,9 @@ internal class OperationsLogin(
     private companion object {
         const val NO_RELEASE = "0.0.0"
         const val SERVER_PROGRAM = "ansible/roles/ssh_access/files/bookkme-operations.py"
+        const val PROCEDURES = "ansible/roles/ssh_access/files/operations.sql"
+        const val NO_DATABASE = "This server doesn't have the database that account commands need, so it isn't " +
+            "remembered. Name the one that has it: 'bookkme prod access check --server <address>'."
         const val UNKNOWN_SERVER = "bookkme doesn't know the server yet. Name it once, and it is remembered: " +
             "'bookkme prod access check --server <address>'."
         val ADDRESS = Regex("""[A-Za-z0-9][A-Za-z0-9.:-]*""")

@@ -129,19 +129,20 @@ placeholder address can't be recovered this way.
 ### Opening it
 
 Emails are encrypted, so the account is found by the keyed hash of its
-address. The script asks for the address, so it doesn't end up in the shell
-history, and prints the statements to check the account, open recovery for 48
-hours and close it early:
+address.
 
-- **BookkMe's prod:** `make account-recovery` in `deployment/ansible`
-  (`hours=24` for another duration). BookkMe staff follow the request
-  procedure's identity check first.
-- **Self-hosted:** in the folder with your `.env`,
-  `APPLICATION_BLIND_INDEX_KEY=$(sed -n 's/^APPLICATION_BLIND_INDEX_KEY=//p' .env) python3 <repository>/deployment/ansible/scripts/account-recovery-sql.py`.
+**BookkMe's prod:** `bookkme prod recovery open`, described in the
+[operator guide](operator-guide.md#let-someone-back-into-their-account).
+
+**Self-hosted:** a script asks for the address, so it doesn't end up in the
+shell history, and prints the statements to check the account, open recovery
+for 48 hours and close it early (`--hours 24` for another duration). In the
+folder with your `.env`, run
+`APPLICATION_BLIND_INDEX_KEY=$(sed -n 's/^APPLICATION_BLIND_INDEX_KEY=//p' .env) python3 <repository>/deployment/ansible/scripts/account-recovery-sql.py`.
 
 Run the statements as root in the database, the `SELECT` first. The user can
-start as soon as the `UPDATE` is committed. In prod, `recovery_allowed_until`
-can also be set in NocoDB instead of running the `UPDATE`, through the
+start as soon as the `UPDATE` is committed. In BookkMe's prod, `recovery_allowed_until`
+can also still be set in NocoDB, which isn't recorded, through the
 `authorization` source that logs in as `nocodb_writer`, which may change only
 that column of the row. The time is UTC. Clear the field to close recovery.
 
@@ -157,8 +158,8 @@ Once the app version with the new passkey domain is in the stores, one command
 tells everyone from that migration who hasn't recovered yet to update the app,
 by email and push, and restarts their 7 days:
 
-- **BookkMe's prod:** `make announce-recovery` in `deployment/ansible`;
-  `make announce-recovery-check` shows how many people it would reach.
+- **BookkMe's prod:** `bookkme prod recovery announce`, described in the
+  [operator guide](operator-guide.md#tell-people-to-update-the-app).
 - **Self-hosted, only if your passkey domain changed:** in the folder with your `.env`,
   `docker compose exec -T database sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"' < <repository>/deployment/ansible/scripts/announce-recovery.sql`.
 

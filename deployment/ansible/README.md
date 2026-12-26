@@ -47,6 +47,7 @@ Publish the image first: bump `version` in the root `build.gradle.kts`, then pus
 make check                     # what would change, connects but changes nothing
 make bootstrap                 # hosts, swarm, networks, secrets, infra stacks (creates stacks that don't exist yet)
 make deploy v=0.15.2 first=1   # the monolith, creating its stack
+make infra tags=ssh            # the account commands, which need the server's database
 make deploy-site v=1.0.0 first=1   # the website, creating its stack
 make deploy-webapp v=1.0.0 first=1 # the web app, creating its stack
 ```
@@ -237,7 +238,7 @@ Finding the records needs the binlogs up to the latest point. When they can't be
 
 1. `make fetch-backups`, then `make restore-drill until='YYYY-MM-DD HH:MM:SS'` to see what the restore will give. It ends with how many deleted accounts and clients the restore brings back, which the app deletes again.
 2. Stop everything that writes: `docker --context swarm-manager service scale monolith_monolith=0 backup_binlog=0 backup_dump=0`.
-3. If the database volume still exists, drop the five schemas in it, but keep the four `<svc>_short_retention` key schemas: they hold every key up to now, newer than any key dump, so restore with `--without-keys` in step 4. Drop them too only when they are damaged. On the worker, open a client with `docker exec -it $(docker ps -qf label=com.docker.swarm.service.name=monolith_database) sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"'`, then run `DROP DATABASE` for each schema. A new, empty volume already has the schemas from `init-schemas.sh`.
+3. If the database volume still exists, drop the five schemas in it, but keep the four `<svc>_short_retention` key schemas: they hold every key up to now, newer than any key dump, so restore with `--without-keys` in step 4. Drop them too only when they are damaged. On the worker, open a client with `docker exec -it $(docker ps -qf label=com.docker.swarm.service.name=monolith_database) sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"'`, then run `DROP DATABASE` for each schema. Leave the schema `operations` too: the restore keeps every recorded operation in it, also those after `--until`. A new, empty volume already has the schemas from `init-schemas.sh`.
 4. Stream the restore into the database. The decrypted SQL goes through the SSH connection only and never touches a disk:
    ```sh
    scripts/backup-restore.sh sql backups --keys-from "$(scripts/backup-keys-source.sh)" [--until 'YYYY-MM-DD HH:MM:SS'] | ssh root@<worker> "docker exec -i \$(docker ps -qf label=com.docker.swarm.service.name=monolith_database) sh -c 'mariadb --binary-mode -uroot -p\"\$MARIADB_ROOT_PASSWORD\"'"
@@ -252,6 +253,7 @@ Finding the records needs the binlogs up to the latest point. When they can't be
    It prints `0` at the end.
 6. On the manager, move the old backups aside before backing up again: `mv /srv/backups/bookk /srv/backups/bookk-before-<date>`. The old binlog chain doesn't continue from the restored database, and a database on a new volume numbers its binlogs from `binlog.000001` again. `backup.sh` would refuse to overwrite those names and stop. Delete its `keys/` 7 days later and the rest 30 days later. Then `make infra tags=backup` recreates the directory and redeploys the stack, which brings both backup services back. The dump service finds no dump and takes one right away, the start of the new chain.
 7. Start the app: `docker --context swarm-manager service scale monolith_monolith=1`. Right at start, `auth-reapplyErasures` and `business-reapplyErasures` delete again what the restore brought back. Check that nothing is left: `SELECT COUNT(*) FROM authorization.erased_account WHERE reapply_requested` and the same for `business.erased_client`, both `0`.
+8. After a restore onto a new volume, run `make infra tags=ssh`, which creates the account commands' database users and procedures again. The record of operations (`operations.operation_record`) then holds only what was recorded after the restored dump; on a surviving volume it stays complete.
 
 If the database's volume survived but the backup was behind, the database's own binlogs (`/var/lib/mysql/binlog.*`, kept 2 days) still hold the last minutes. Copy them out before dropping anything.
 

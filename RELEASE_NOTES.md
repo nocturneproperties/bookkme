@@ -15,6 +15,8 @@ Changes since `monolith/0.24.0`. Lets a business suspend a client from booking o
 - **Migrations:** business `V26` (`client.suspended_at`; `client.details_updated_at` is filled from `created_at` where empty and becomes `NOT NULL`) and notifications `V10` (`notification_email_targets.source_updated_at`, the same way); neither can fail on existing data.
 - Appointment and invitation events written before 0.22.0 can no longer be decoded, since the ids they lack are now required.
 - Only the SSH keys listed under `vault_operators` in the vault can log in to the servers: add every key still needed (`make vault-update`, `make vault-edit`) before the next `make infra`, which stops without the list, then run `make infra tags=ssh,monitoring`.
+- `make infra tags=ssh` also creates the schema `operations`, where `bookkme` will record changes to accounts; restore backups taken from then on only with this version's `backup-restore.sh`.
+- The statement `account-recovery-sql.py` prints to close recovery early now also drops a pending "update the app" notice, which could open recovery again.
 
 ### Upgrade
 

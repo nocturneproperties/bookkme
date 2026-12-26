@@ -1,0 +1,511 @@
+package com.bookk.cli.access
+
+import com.bookk.core.test.given
+import com.bookk.core.test.runIntegrationTest
+import com.bookk.core.test.then
+import com.bookk.core.test.whenn
+import org.flywaydb.core.Flyway
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Test
+import org.testcontainers.containers.GenericContainer
+import org.testcontainers.containers.wait.strategy.Wait
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.utility.DockerImageName
+import java.nio.file.Files
+import java.nio.file.Path
+import java.sql.DriverManager
+import java.util.Base64
+import java.util.concurrent.TimeUnit
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+import kotlin.uuid.Uuid
+
+@Testcontainers(disabledWithoutDocker = true)
+internal class OperationsProgramMariaDbTest {
+
+    companion object {
+        private const val PASSWORD = "test-password"
+        private const val PORT = 3306
+        private const val ROLE = "../deployment/ansible/roles/ssh_access/files"
+        private val INDEX_KEY = ByteArray(32) { it.toByte() }
+        private val container = GenericContainer(DockerImageName.parse("mariadb:11.8.3-ubi9"))
+            .withEnv("MARIADB_ROOT_PASSWORD", PASSWORD)
+            .withExposedPorts(PORT)
+            .waitingFor(Wait.forLogMessage(".*ready for connections.*", 2))
+
+        @JvmStatic
+        @BeforeAll
+        fun startMariaDb() {
+            container.start()
+            migrate("authorization")
+            migrate("user")
+            repeat(2) { installProcedures() }
+        }
+
+        private fun migrate(schema: String) {
+            Flyway.configure()
+                .dataSource(urlOf(schema), "root", PASSWORD)
+                .createSchemas(true)
+                .defaultSchema(schema)
+                .locations("filesystem:../service/$schema/data/src/main/resources/db/migration/$schema")
+                .load()
+                .migrate()
+        }
+
+        private fun installProcedures() {
+            val client = listOf("mariadb", "-uroot", "-p$PASSWORD")
+            val installed = runProgram(inDatabase(client), Path.of("$ROLE/operations.sql").readText())
+            check(installed.exitCode == 0) { installed.errors }
+        }
+
+        private fun urlOf(schema: String): String {
+            return "jdbc:mariadb://${container.host}:${container.getMappedPort(PORT)}/$schema" +
+                "?createDatabaseIfNotExist=true&sslMode=trust"
+        }
+
+        private fun inDatabase(command: List<String>, user: String = "root"): List<String> {
+            return listOf("docker", "exec", "--interactive", "--user", user, container.containerId) + command
+        }
+
+        private fun runProgram(
+            command: List<String>,
+            input: String,
+            environment: Map<String, String> = emptyMap(),
+        ): Outcome {
+            val errors = Files.createTempFile("errors", ".txt")
+            val process = ProcessBuilder(command)
+                .redirectError(errors.toFile())
+                .apply { environment().putAll(environment) }
+                .start()
+            process.outputStream.use { it.write(input.toByteArray()) }
+            val output = process.inputStream.bufferedReader().readText()
+            check(process.waitFor(1, TimeUnit.MINUTES)) { "$command didn't end" }
+            return Outcome(process.exitValue(), output, errors.readText())
+        }
+    }
+
+    private class Outcome(val exitCode: Int, val output: String, val errors: String) {
+        val answer: Map<String, String> = output.lines()
+            .filter { "=" in it }
+            .associate { it.substringBefore("=") to it.substringAfter("=") }
+        val refused: String? = answer["refused"]
+    }
+
+    private class SutFixture {
+        val email = "${Uuid.random()}@example.com"
+        val userId = Uuid.random()
+        val request = (1..999_999_999).random()
+        private val folder: Path = Files.createTempDirectory("operations")
+        private val keyFile = folder.resolve("key").apply { writeText(Base64.getEncoder().encodeToString(INDEX_KEY)) }
+
+        fun send(command: String, vararg fields: Pair<String, Any>, operator: String = "anna"): Outcome {
+            return sendText(command, fields.joinToString("") { (name, value) -> "$name=$value\n" }, operator)
+        }
+
+        fun sendText(
+            command: String,
+            input: String,
+            operator: String = "anna",
+            database: String = inDatabase(clientCommand(), user = "mysql").joinToString(" "),
+            indexKey: String = "cat '$keyFile'",
+        ): Outcome {
+            val program = listOf(
+                "python3", "-I", "$ROLE/bookkme-operations.py", "--operator", operator, "--level", "operations",
+                "--database", database, "--index-key", indexKey,
+            )
+            return runProgram(program, input, mapOf("SSH_ORIGINAL_COMMAND" to command))
+        }
+
+        fun runAsOperationsUser(sql: String): Outcome {
+            return runProgram(inDatabase(clientCommand(), user = "mysql"), sql)
+        }
+
+        private fun clientCommand(): List<String> {
+            return listOf("mariadb", "--user=bookkme_cli", "--sandbox", "--batch", "operations")
+        }
+
+        fun insertAccount(columns: Map<String, String> = emptyMap()) {
+            val values = mapOf(
+                "id" to "UNHEX(MD5('$userId'))",
+                "user_id" to "UNHEX('${userId.toHexString()}')",
+                "uuid" to "UNHEX(MD5('handle $userId'))",
+                "created_at" to "NOW(6)",
+                "updated_at" to "NOW(6)",
+            ) + columns
+            execute(
+                "INSERT INTO authorization.authentication SET " +
+                    values.entries.joinToString { "${it.key} = ${it.value}" },
+            )
+            execute(
+                "INSERT INTO user.profile SET id = UNHEX('${userId.toHexString()}'), created_at = NOW(6), " +
+                    "updated_at = NOW(6), name_encrypted = '', last_name_encrypted = '', email_encrypted = '', " +
+                    "email_index = '${indexOf(email)}'",
+            )
+        }
+
+        private fun indexOf(email: String): String {
+            val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(INDEX_KEY, "HmacSHA256")) }
+            return Base64.getEncoder().encodeToString(mac.doFinal(email.toByteArray()))
+        }
+
+        fun execute(sql: String) {
+            DriverManager.getConnection(urlOf("authorization"), "root", PASSWORD).use { connection ->
+                connection.createStatement().use { it.execute(sql) }
+            }
+        }
+
+        fun read(sql: String): List<String?> {
+            return DriverManager.getConnection(urlOf("authorization"), "root", PASSWORD).use { connection ->
+                connection.createStatement().use { statement ->
+                    val rows = statement.executeQuery(sql)
+                    buildList {
+                        while (rows.next()) {
+                            add(
+                                (1..rows.metaData.columnCount).joinToString("|") {
+                                    "${rows.getString(it)}"
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        fun hoursOpen(): String? {
+            return read(
+                "SELECT ROUND(TIMESTAMPDIFF(MINUTE, NOW(6), recovery_allowed_until) / 60) " +
+                    "FROM authorization.authentication WHERE user_id = UNHEX('${userId.toHexString()}')",
+            ).single()
+        }
+
+        fun notice(): String? {
+            return read(
+                "SELECT recovery_notice FROM authorization.authentication " +
+                    "WHERE user_id = UNHEX('${userId.toHexString()}')",
+            ).single()
+        }
+
+        fun records(): List<String?> {
+            return read(
+                "SELECT operator, command, result FROM operations.operation_record " +
+                    "WHERE request_number = $request ORDER BY id",
+            )
+        }
+    }
+
+    @Test
+    fun `should find an account by its email address and record nothing`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        fixture.insertAccount()
+
+        whenn()
+        val found = fixture.send("account-find", "email" to " ${fixture.email.uppercase()} ")
+
+        then()
+        assertEquals(
+            mapOf("account" to fixture.userId.toHexString(), "state" to "active", "hold" to "0"),
+            found.answer,
+        )
+        assertFalse(fixture.email in found.output + found.errors)
+    }
+
+    @Test
+    fun `should show what an operator has to know about an account`() = runIntegrationTest {
+        given()
+        val states = mapOf(
+            "demo" to mapOf("demo_expires_at" to "NOW(6) + INTERVAL 1 DAY"),
+            "dormant" to mapOf("dormancy_stage" to "1", "deletion_hold" to "TRUE"),
+            "active" to mapOf("recovery_allowed_until" to "NOW(6) - INTERVAL 1 MINUTE"),
+        )
+        val leaving = SutFixture()
+        leaving.insertAccount(mapOf("recovery_allowed_until" to "'2037-01-02 03:04:05'"))
+        leaving.execute(
+            "INSERT INTO authorization.account_deletion SET auth_id = UNHEX(MD5('${leaving.userId}')), " +
+                "requested_at = NOW(6), deletes_at = '2037-01-01 00:00:00'",
+        )
+
+        whenn()
+        val answers = states.mapValues { (_, columns) ->
+            val fixture = SutFixture()
+            fixture.insertAccount(columns)
+            fixture.send("account-find", "email" to fixture.email).answer
+        }
+        val leavingAnswer = leaving.send("account-find", "email" to leaving.email).answer
+
+        then()
+        answers.forEach { (state, answer) ->
+            assertEquals(state, answer["state"])
+            assertNull(answer["recovery_until"])
+        }
+        assertEquals("1", answers.getValue("dormant")["hold"])
+        assertEquals("deletion scheduled", leavingAnswer["state"])
+        assertEquals("2114380800", leavingAnswer["deletes_at"])
+        assertEquals("2114478245", leavingAnswer["recovery_until"])
+    }
+
+    @Test
+    fun `should open and close recovery and record both under the operator of the key`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val another = SutFixture()
+        fixture.insertAccount()
+        another.insertAccount()
+        val change = arrayOf(
+            "email" to fixture.email,
+            "account" to fixture.userId.toHexString(),
+            "request" to fixture.request,
+        )
+
+        whenn()
+        val opened = fixture.send("recovery-open", *change, "hours" to 48)
+        val hoursOpen = fixture.hoursOpen()
+        val closed = fixture.send("recovery-close", *change, operator = "michael")
+
+        then()
+        assertNotNull(opened.answer["recovery_until"]) { opened.output + opened.errors }
+        assertEquals("48", hoursOpen)
+        assertNull(closed.refused)
+        assertNull(closed.answer["recovery_until"])
+        assertEquals("null", fixture.hoursOpen())
+        assertEquals("null", another.hoursOpen())
+        assertEquals(
+            listOf("anna|recovery open|opened for 48 hours", "michael|recovery close|closed"),
+            fixture.records(),
+        )
+    }
+
+    @Test
+    fun `should drop a pending notice when recovery is closed`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        fixture.insertAccount(
+            mapOf("recovery_notice" to "'REQUESTED'", "recovery_allowed_until" to "NOW(6) + INTERVAL 1 DAY"),
+        )
+
+        whenn()
+        val closed = fixture.send(
+            "recovery-close",
+            "email" to fixture.email,
+            "account" to fixture.userId.toHexString(),
+            "request" to fixture.request,
+        )
+
+        then()
+        assertNull(closed.refused)
+        assertEquals("null", fixture.hoursOpen())
+        assertEquals("DONE", fixture.notice())
+    }
+
+    @Test
+    fun `should say when the database or the key of the app can't be reached`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val input = "email=${fixture.email}\n"
+
+        whenn()
+        val stuck = listOf("exit 124", "exit 137", "kill -9 \$\$")
+            .map { fixture.sendText("account-find", input, database = "sh -c '$it'") }
+        val keyless = listOf("false", "true").map { fixture.sendText("account-find", input, indexKey = it) }
+
+        then()
+        stuck.forEach {
+            assertEquals(1, it.exitCode)
+            assertTrue("The database stopped answering. Check what changed" in it.errors) { it.errors }
+        }
+        keyless.forEach {
+            assertEquals(1, it.exitCode)
+            assertTrue("the app isn't running on this server or Docker doesn't answer" in it.errors) { it.errors }
+        }
+        assertFalse((stuck + keyless).any { "Traceback" in it.errors })
+    }
+
+    @Test
+    fun `should change and record nothing when an account isn't the one that was shown`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val another = SutFixture()
+        fixture.insertAccount()
+        another.insertAccount()
+
+        whenn()
+        val refused = fixture.send(
+            "recovery-open",
+            "email" to fixture.email,
+            "account" to another.userId.toHexString(),
+            "request" to fixture.request,
+            "hours" to 48,
+        )
+
+        then()
+        assertTrue("Nothing was changed" in refused.refused.orEmpty()) { refused.output + refused.errors }
+        assertEquals(listOf("null", "null"), listOf(fixture.hoursOpen(), another.hoursOpen()))
+        assertEquals(emptyList<String>(), fixture.records())
+    }
+
+    @Test
+    fun `should refuse accounts whose recovery can't be opened or closed`() = runIntegrationTest {
+        given()
+        val demo = SutFixture()
+        val closed = SutFixture()
+        demo.insertAccount(mapOf("demo_expires_at" to "NOW(6) + INTERVAL 1 DAY"))
+        closed.insertAccount()
+
+        whenn()
+        val unknown = SutFixture().run { send("account-find", "email" to email) }
+        val opened = demo.send(
+            "recovery-open",
+            "email" to demo.email,
+            "account" to demo.userId.toHexString(),
+            "request" to demo.request,
+            "hours" to 48,
+        )
+        val closedAgain = closed.send(
+            "recovery-close",
+            "email" to closed.email,
+            "account" to closed.userId.toHexString(),
+            "request" to closed.request,
+        )
+        val placeholder = demo.send(
+            "recovery-open",
+            "email" to "1@telegramundeliverable.org",
+            "account" to demo.userId.toHexString(),
+            "request" to demo.request,
+            "hours" to 48,
+        )
+
+        then()
+        assertEquals("No account has this email address.", unknown.refused)
+        assertTrue("demo" in opened.refused.orEmpty())
+        assertTrue("already closed" in closedAgain.refused.orEmpty())
+        assertTrue("Telegram" in placeholder.refused.orEmpty())
+        assertEquals(emptyList<String>(), demo.records() + closed.records())
+    }
+
+    @Test
+    fun `should request the notice for exactly the people that were counted`() = runIntegrationTest {
+        given()
+        val waiting = mapOf("recovery_notice" to "'WAITING'", "recovery_allowed_until" to "NOW(6)")
+        val fixture = SutFixture()
+        fixture.insertAccount(waiting)
+        SutFixture().insertAccount(waiting)
+        SutFixture().insertAccount(waiting + ("demo_expires_at" to "NOW(6)"))
+        SutFixture().insertAccount(waiting + ("recovery_allowed_until" to "NULL"))
+
+        whenn()
+        val counted = fixture.send("recovery-count")
+        val outdated = fixture.send("recovery-announce", "request" to fixture.request, "expected" to 3)
+        val stillWaiting = fixture.send("recovery-count")
+        val announced = fixture.send("recovery-announce", "request" to fixture.request, "expected" to 2)
+        val afterwards = fixture.send("recovery-count")
+
+        then()
+        assertEquals(mapOf("waiting" to "2"), counted.answer)
+        assertTrue("Nothing was changed" in outdated.refused.orEmpty())
+        assertEquals(mapOf("waiting" to "2"), stillWaiting.answer)
+        assertEquals(mapOf("requested" to "2", "waiting" to "0"), announced.answer)
+        assertEquals(mapOf("waiting" to "0"), afterwards.answer)
+        assertEquals(listOf("anna|recovery announce|requested for 2 accounts"), fixture.records())
+    }
+
+    @Test
+    fun `should change nothing when the operation can't be recorded`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        fixture.insertAccount()
+        fixture.execute(
+            "ALTER TABLE operations.operation_record ADD CONSTRAINT refused CHECK (request_number <> ${fixture.request})",
+        )
+
+        whenn()
+        val unrecorded = try {
+            fixture.send(
+                "recovery-open",
+                "email" to fixture.email,
+                "account" to fixture.userId.toHexString(),
+                "request" to fixture.request,
+                "hours" to 48,
+            )
+        } finally {
+            fixture.execute("ALTER TABLE operations.operation_record DROP CONSTRAINT refused")
+        }
+
+        then()
+        assertFalse(unrecorded.exitCode == 0)
+        assertEquals("null", fixture.hoursOpen())
+        assertEquals(emptyList<String>(), fixture.records())
+    }
+
+    @Test
+    fun `should give the operations user nothing but the procedures`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        fixture.insertAccount()
+        val statements = listOf(
+            "SELECT * FROM operations.operation_record;",
+            "INSERT INTO operations.operation_record (operator, command, request_number, result) VALUES ('a', 'b', 1, 'c');",
+            "UPDATE operations.operation_record SET operator = 'b';",
+            "DELETE FROM operations.operation_record;",
+            "SELECT * FROM authorization.authentication;",
+            "UPDATE authorization.authentication SET recovery_allowed_until = NOW(6);",
+            "SELECT * FROM user.profile;",
+            "CREATE TABLE operations.another (id INT);",
+            "DROP PROCEDURE operations.open_recovery;",
+            "SELECT LOAD_FILE('/etc/passwd');",
+            "system id",
+            "\\! id",
+        )
+
+        whenn()
+        val outcomes = statements.associateWith(fixture::runAsOperationsUser)
+
+        then()
+        outcomes.forEach { (statement, outcome) ->
+            val readNothing = outcome.exitCode == 0 && outcome.output.lines().getOrNull(1) == "NULL"
+            assertTrue(outcome.exitCode != 0 || readNothing) { "$statement: ${outcome.output}" }
+            assertFalse("uid=" in outcome.output)
+        }
+    }
+
+    @Test
+    fun `should refuse every request it doesn't know and every field that isn't expected`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        fixture.insertAccount()
+        val account = "account=${fixture.userId.toHexString()}\n"
+        val valid = "email=${fixture.email}\n${account}request=${fixture.request}\nhours=48\n"
+        val requests = listOf(
+            "sh" to "",
+            "account-find; id" to "email=${fixture.email}\n",
+            "recovery-open --operator michael" to valid,
+            "account-find" to "",
+            "account-find" to "email=someone\n",
+            "recovery-open" to valid + "operator=michael\n",
+            "recovery-open" to valid + "hours=49\n",
+            "recovery-open" to valid.replace("hours=48", "hours=721"),
+            "recovery-open" to valid.replace("hours=48", "hours=0"),
+            "recovery-open" to valid.replace("hours=48", "hours=1 OR 1"),
+            "recovery-open" to valid.replace("request=", "request=x"),
+            "recovery-open" to valid.replace(account, "account=' OR 1=1\n"),
+            "recovery-open" to valid + "x".repeat(10_000),
+        )
+
+        whenn()
+        val outcomes = requests.map { (command, input) -> fixture.sendText(command, input) }
+
+        then()
+        outcomes.zip(requests).forEach { (outcome, request) ->
+            assertTrue(outcome.exitCode != 0 || outcome.refused != null) { "${request.first}: ${outcome.output}" }
+            assertFalse(fixture.email in outcome.output + outcome.errors)
+        }
+        assertEquals("null", fixture.hoursOpen())
+        assertEquals(emptyList<String>(), fixture.records())
+    }
+}

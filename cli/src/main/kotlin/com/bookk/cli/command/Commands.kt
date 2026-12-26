@@ -1,6 +1,7 @@
 package com.bookk.cli.command
 
 import com.bookk.cli.command.access.AccessCheck
+import com.bookk.cli.command.account.AccountFind
 import com.bookk.cli.command.backup.BackupDrill
 import com.bookk.cli.command.backup.BackupFetch
 import com.bookk.cli.command.backup.BackupRehearse
@@ -9,6 +10,9 @@ import com.bookk.cli.command.deploy.DeployServer
 import com.bookk.cli.command.infra.InfraApply
 import com.bookk.cli.command.infra.InfraBootstrap
 import com.bookk.cli.command.infra.InfraCheck
+import com.bookk.cli.command.recovery.RecoveryAnnounce
+import com.bookk.cli.command.recovery.RecoveryClose
+import com.bookk.cli.command.recovery.RecoveryOpen
 import com.bookk.cli.command.vault.VaultCreate
 import com.bookk.cli.command.vault.VaultEdit
 import com.bookk.cli.command.vault.VaultUpdate
@@ -20,6 +24,8 @@ internal fun commandsOf(environment: Environment, operations: Operations): CoreC
     val root = CommandGroup(name = "bookkme ${environment.word}", summary = "Commands for ${environment.title}")
     return when (environment) {
         Environment.PROD -> root.subcommands(
+            account(environment, operations),
+            recovery(environment, operations),
             deploy(operations),
             infra(operations),
             backup(operations),
@@ -27,8 +33,26 @@ internal fun commandsOf(environment: Environment, operations: Operations): CoreC
             access(operations),
         )
 
-        Environment.DEV -> root
+        Environment.DEV -> root.subcommands(
+            account(environment, operations),
+            recovery(environment, operations),
+        )
     }
+}
+
+private fun account(environment: Environment, operations: Operations): CoreCliktCommand {
+    return CommandGroup(name = "account", summary = "The accounts of the people who use BookkMe").subcommands(
+        AccountFind(operations.accounts.getValue(environment), operations.console),
+    )
+}
+
+private fun recovery(environment: Environment, operations: Operations): CoreCliktCommand {
+    val accounts = operations.accounts.getValue(environment)
+    return CommandGroup(name = "recovery", summary = "Getting people without a passkey back in").subcommands(
+        RecoveryOpen(environment, accounts, operations.console),
+        RecoveryClose(environment, accounts, operations.console),
+        RecoveryAnnounce(environment, accounts, operations.console),
+    )
 }
 
 private fun deploy(operations: Operations): CoreCliktCommand {
