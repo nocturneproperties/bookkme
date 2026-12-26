@@ -157,7 +157,7 @@ groups:
           severity: critical
         annotations:
           summary: "{{ $value }} {{ $labels.topic }} event(s) parked for {{ $labels.consumer_group }}"
-          description: "These events failed every delivery attempt and wait in the exhausted_event table of the consumer's schema (auth_group is authorization, every other group its service's name). Nothing applies them until they are replayed. Find the cause in the logs ('Error while processing event for topic'), fix it, then deploy (every start replays all parked events) or run UPDATE exhausted_event SET replay_requested = TRUE WHERE original_topic = '{{ $labels.topic }}' in that schema, which replays them within a minute. An event that fails again is parked again. One the app can't replay any more is kept and logged as 'Cannot replay a parked event'; handle it by hand, then delete its row."
+          description: "These events failed every delivery attempt and wait in the exhausted_event table of the consumer's schema (auth_group is authorization, every other group its service's name). Nothing applies them until they are replayed. Find the cause in the logs ('Error while processing event for topic'), fix it, then deploy (every start replays all parked events) or run 'bookkme prod events replay <service> {{ $labels.topic }}', which replays them within a minute; <service> is the name of that schema. An event that fails again is parked again. One the app can't replay any more is kept and logged as 'Cannot replay a parked event'; handle it by hand, then delete its row."
 
   - name: backup_alerts
     rules:
