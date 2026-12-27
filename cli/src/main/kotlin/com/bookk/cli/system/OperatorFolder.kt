@@ -16,8 +16,12 @@ internal class OperatorFolder(home: Path) {
     private val server: Path = folder.resolve("server")
     private val phone: Path = folder.resolve("phone")
 
+    fun hasVault(): Boolean {
+        return vault.exists()
+    }
+
     fun requireVault() {
-        if (!vault.exists()) {
+        if (!hasVault()) {
             throw CommandRefused(
                 "There is no vault at $vault. Create one with 'bookkme prod vault create', " +
                     "or take over an existing one with 'bookkme prod vault create --from <file>'.",
@@ -33,7 +37,8 @@ internal class OperatorFolder(home: Path) {
 
     fun requireServer(): String {
         return readServer() ?: throw CommandRefused(
-            "bookkme doesn't know the server yet. Name it once, and it is remembered: " +
+            "bookkme doesn't know the server yet, and there is no vault to read its address from. " +
+                "Name it once, and it is remembered: " +
                 "'bookkme prod access check --server <address>'.",
         )
     }

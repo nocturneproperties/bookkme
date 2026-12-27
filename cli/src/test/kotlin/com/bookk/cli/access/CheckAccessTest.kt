@@ -1,6 +1,7 @@
 package com.bookk.cli.access
 
 import com.bookk.cli.CommandRefused
+import com.bookk.cli.ansible.Ansible
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.release.EmbeddedDeployment
 import com.bookk.cli.system.FakeConsole
@@ -27,9 +28,11 @@ internal class CheckAccessTest {
         val programs = mockk<Programs>()
         val server = FakeServerSetup(programs)
         private val program = OperationsProgram(build, EmbeddedDeployment())
-        private val login = OperationsLogin(build, program, operatorFolder, programs, server.place)
+        private val ansible = Ansible(EmbeddedDeployment(), operatorFolder, programs, environment = emptyMap())
+        private val databaseServer = DatabaseServer(operatorFolder, ansible, programs)
+        private val login = OperationsLogin(build, program, databaseServer, programs, server.place)
         val console = FakeConsole()
-        val sut = CheckAccess(login, program, operatorFolder, console)
+        val sut = CheckAccess(login, program, databaseServer, console)
     }
 
     @Test
@@ -74,6 +77,37 @@ internal class CheckAccessTest {
         assertEquals("203.0.113.11", fixture.operatorFolder.readServer())
         assertEquals(2, fixture.server.commands.size)
         assertEquals(fixture.server.commands.first(), fixture.server.commands.last())
+    }
+
+    @Test
+    fun `should check the server in the vault without being told its address`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.server.runs(release = "1.2.3", digest = fixture.server.embeddedProgram)
+        fixture.server.isInVault(fixture.operatorFolder, "203.0.113.11\n")
+
+        whenn()
+        fixture.sut.invoke(server = null)
+
+        then()
+        assertEquals(listOf("203.0.113.11", "access"), fixture.server.commands.single().takeLast(2))
+        assertNull(fixture.operatorFolder.readServer())
+    }
+
+    @Test
+    fun `should check a named server without opening or overruling the vault`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.server.runs(release = "1.2.3", digest = fixture.server.embeddedProgram)
+        fixture.server.isInVault(fixture.operatorFolder, "203.0.113.11\n")
+
+        whenn()
+        fixture.sut.invoke(server = "203.0.113.12")
+
+        then()
+        assertEquals(listOf("203.0.113.12", "access"), fixture.server.commands.single().takeLast(2))
+        assertEquals(0, fixture.server.vaultReads)
+        assertNull(fixture.operatorFolder.readServer())
     }
 
     @Test
