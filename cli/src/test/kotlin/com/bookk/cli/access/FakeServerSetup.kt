@@ -23,7 +23,7 @@ internal class FakeServerSetup(private val programs: Programs) {
     }
 
     private fun digestOf(file: String): String {
-        val content = Path.of("../deployment/ansible/roles/ssh_access/files/$file").readBytes()
+        val content = Path.of("deployment/ansible/roles/ssh_access/files/$file").readBytes()
         return MessageDigest.getInstance("SHA-256").digest(content).toHexString()
     }
 }

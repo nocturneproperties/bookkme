@@ -138,7 +138,7 @@ address.
 shell history, and prints the statements to check the account, open recovery
 for 48 hours and close it early (`--hours 24` for another duration). In the
 folder with your `.env`, run
-`APPLICATION_BLIND_INDEX_KEY=$(sed -n 's/^APPLICATION_BLIND_INDEX_KEY=//p' .env) python3 <repository>/deployment/ansible/scripts/account-recovery-sql.py`.
+`APPLICATION_BLIND_INDEX_KEY=$(sed -n 's/^APPLICATION_BLIND_INDEX_KEY=//p' .env) python3 <repository>/deployment/selfhost/account-recovery-sql.py`.
 
 Run the statements as root in the database, the `SELECT` first. The user can
 start as soon as the `UPDATE` is committed.
@@ -158,7 +158,7 @@ by email and push, and restarts their 7 days:
 - **BookkMe's prod:** `bookkme prod recovery announce`, described in the
   [operator guide](operator-guide.md#tell-people-to-update-the-app).
 - **Self-hosted, only if your passkey domain changed:** in the folder with your `.env`,
-  `docker compose exec -T database sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"' < <repository>/deployment/ansible/scripts/announce-recovery.sql`.
+  `docker compose exec -T database sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASSWORD"' < <repository>/deployment/selfhost/announce-recovery.sql`.
 
 The command only turns `WAITING` into `REQUESTED`. The job
 `auth-announceAccountRecovery` picks those accounts up, at most 100 every 5
@@ -206,7 +206,7 @@ redeemer. The rules are in `docs/agents/security.md`.
   is sent and each email, code included, is logged at INFO. The prod deploy
   refuses this token and `CHANGE_ME`.
 - **Rate limits.** Prod nginx adds per-IP limits on code sends and checks on
-  top of the per-address ones above (`deployment/AGENTS.md`); beyond them it
+  top of the per-address ones above (`cli/deployment/AGENTS.md`); beyond them it
   answers 429 with an HTML body.
 - **Emails** are rendered by `AuthEmails` from
   `i18n/auth_emails*.properties` in the `Accept-Language` language.

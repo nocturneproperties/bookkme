@@ -137,7 +137,7 @@ internal class VaultOperationsTest {
     }
 
     @Test
-    fun `should take over an existing vault and leave a link in its place`() = runUnitTest {
+    fun `should move an existing vault and leave nothing in its place`() = runUnitTest {
         given()
         val fixture = SutFixture()
         fixture.existing.writeText("the production vault")
@@ -149,10 +149,24 @@ internal class VaultOperationsTest {
         then()
         assertEquals("the production vault", fixture.operatorFolder.vault.readText())
         assertFalse(fixture.operatorFolder.vault.isSymbolicLink())
-        assertTrue(fixture.existing.isSymbolicLink())
-        assertEquals(fixture.operatorFolder.vault.toRealPath(), fixture.existing.toRealPath())
-        assertEquals(listOf("vault.yml"), fixture.existing.parent.listDirectoryEntries().map { it.name })
+        assertEquals(emptyList<Path>(), fixture.existing.parent.listDirectoryEntries())
         verify(exactly = 0) { fixture.programs.pipe(any(), any()) }
+    }
+
+    @Test
+    fun `should move the vault a link points to and remove the link as well`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.existing.writeText("the production vault")
+        fixture.passwordOpensVaults(true)
+        val link = Files.createSymbolicLink(fixture.existing.resolveSibling("link.yml"), fixture.existing)
+
+        whenn()
+        fixture.sut.takeOver(link)
+
+        then()
+        assertEquals("the production vault", fixture.operatorFolder.vault.readText())
+        assertEquals(emptyList<Path>(), fixture.existing.parent.listDirectoryEntries())
     }
 
     @Test

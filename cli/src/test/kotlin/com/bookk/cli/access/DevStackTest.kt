@@ -46,7 +46,7 @@ internal class DevStackTest {
     fun `should install the embedded procedures into the local database only`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val procedures = Path.of("../deployment/ansible/roles/ssh_access/files/operations.sql").readText()
+        val procedures = Path.of("deployment/ansible/roles/ssh_access/files/operations.sql").readText()
         fixture.runs(APP, DATABASE)
         every { fixture.programs.send(any(), any(), any()) } returns ""
 

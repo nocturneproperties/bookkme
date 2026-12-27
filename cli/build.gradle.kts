@@ -6,7 +6,7 @@ plugins {
     application
 }
 
-version = "0.1.1"
+version = "0.1.2"
 
 application {
     mainClass.set("com.bookk.cli.MainKt")
@@ -23,11 +23,11 @@ dependencies {
     testRuntimeOnly(libs.mariadb.jdbc)
 }
 
-val deploymentFolder = rootProject.layout.projectDirectory.dir("deployment")
+val deploymentFolder = layout.projectDirectory.dir("deployment")
 val listDeploymentFiles = listOf("git", "ls-files", "--cached", "--others", "--exclude-standard", "--")
 val deploymentFiles = providers.exec {
     workingDir = deploymentFolder.asFile
-    commandLine(listDeploymentFiles + listOf("adminpanel", "ansible", "prod"))
+    commandLine(listDeploymentFiles + listOf("ansible", "prod"))
 }
 
 val embedDeployment = tasks.register<EmbedFiles>("embedDeployment") {
@@ -50,7 +50,8 @@ tasks.processResources {
     from(layout.projectDirectory.file("install.sh"))
 }
 
-val devStackFiles = fileTree(deploymentFolder.dir("dev")) { include("*.sh", "*.yml", "service/*.env") }
+val devFolder = rootProject.layout.projectDirectory.dir("deployment/dev")
+val devStackFiles = fileTree(devFolder) { include("*.sh", "*.yml", "service/*.env") }
 
 tasks.test {
     useJUnitPlatform()

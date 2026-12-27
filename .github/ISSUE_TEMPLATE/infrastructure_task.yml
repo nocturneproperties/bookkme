@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Maintainers only.** Issues opened from this template by anyone else are closed. Read `deployment/AGENTS.md` before planning the change.
+        **Maintainers only.** Issues opened from this template by anyone else are closed. Read `cli/deployment/AGENTS.md` (production) or `deployment/AGENTS.md` (dev and self-hosting) before planning the change.
   - type: textarea
     id: context
     attributes:
@@ -55,7 +55,7 @@ body:
       value: |
         - [ ] Deployed to the test swarm and checked there
         - [ ] Each new alert triggered once
-        - [ ] `deployment/ansible/README.md` updated
+        - [ ] `cli/deployment/ansible/README.md` updated
         - [ ] Deployed to production
     validations:
       required: true

@@ -39,7 +39,7 @@ flowchart TD
 
 ## Alert
 
-`EventsExhausted` (`deployment/prod/monitoring/prometheus/node_alerts.yml`, critical) fires while `max by (consumer_group, topic) (events_exhausted) > 0`. `max` and not `sum`, because every instance reports the same table (two during a deploy). A topic disappears from the gauge once its rows are gone, which resolves the alert.
+`EventsExhausted` (`cli/deployment/prod/monitoring/prometheus/node_alerts.yml`, critical) fires while `max by (consumer_group, topic) (events_exhausted) > 0`. `max` and not `sum`, because every instance reports the same table (two during a deploy). A topic disappears from the gauge once its rows are gone, which resolves the alert.
 
 ## Operator steps
 

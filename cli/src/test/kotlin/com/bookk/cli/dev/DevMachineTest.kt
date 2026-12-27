@@ -14,7 +14,7 @@ internal class DevMachineTest {
     @Test
     fun `should look for the VPN in the network the servers use`() = runUnitTest {
         given()
-        val settings = Path.of("../deployment/ansible/inventory/group_vars/all/main.yml")
+        val settings = Path.of("deployment/ansible/inventory/group_vars/all/main.yml")
 
         whenn()
         val lines = settings.readLines()

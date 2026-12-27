@@ -42,7 +42,7 @@
           - backup_public_key_text is not search('PRIVATE KEY')
         fail_msg: >-
           {{ backup_public_key }} must hold the backups' GnuPG public key and nothing else.
-          Generate the key pair as described under Backups in deployment/ansible/README.md.
+          Generate the key pair as described under Backups in cli/deployment/ansible/README.md.
         quiet: true
       vars:
         backup_public_key_text: "{{ lookup('ansible.builtin.file', backup_public_key, errors='ignore') | default('', true) }}"
