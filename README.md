@@ -147,7 +147,7 @@ The published image is built for x86-64. For an ARM server, build it yourself (s
   A backup still holds the data of people erased after it was made, so delete old backups on a schedule and say how long you keep them in your privacy policy.
 - **Upgrade** by reading the entries in [`RELEASE_NOTES.md`](RELEASE_NOTES.md) between your version and the new one, backing up, setting `BOOKKME_VERSION` in `.env` and running `docker compose pull && docker compose up -d`. Migrations run when the new version starts. Versions follow semantic versioning; while the version is `0.x`, a minor release can contain breaking changes.
 
-`deployment/prod` and `deployment/ansible` contain the production setup we run ourselves on Docker Swarm, with point-in-time backups, monitoring and a VPN. Use them as a reference; they are written for our own infrastructure and will need adapting.
+`cli/deployment/prod` and `cli/deployment/ansible` contain the production setup we run ourselves on Docker Swarm, with point-in-time backups, monitoring and a VPN. Use them as a reference; they are written for our own infrastructure and will need adapting.
 
 ## Documentation
 

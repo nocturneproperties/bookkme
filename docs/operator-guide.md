@@ -4,15 +4,13 @@
 
 Every command names its environment right after `bookkme`: `bookkme prod …` or `bookkme dev …`. There is no default, and no setting or environment variable can fill it in. Only `bookkme update` and `bookkme --version` name none, because they are about the program itself. `bookkme prod` alone opens a menu with the same commands.
 
-**`bookkme` isn't released yet.** Until the first release, every operation stays a `make` target, described in [`deployment/ansible/README.md`](../deployment/ansible/README.md).
-
 ## Install
 
 You need a Mac with Apple silicon or a Linux x64 machine, and:
 
 - [GitHub's `gh`](https://cli.github.com), logged in with `gh auth login`. The install script uses it to check that this repository's publish workflow built the program.
 - The full Ansible package, ansible-core 2.21 or newer: `brew install ansible`, or `pipx install --include-deps ansible`.
-- The vault password, as described under One-time setup in [`deployment/ansible/README.md`](../deployment/ansible/README.md#one-time-setup).
+- The vault password, as described under One-time setup in [`cli/deployment/ansible/README.md`](../cli/deployment/ansible/README.md#one-time-setup).
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nocturneproperties/bookkme/main/cli/install.sh | bash
@@ -27,13 +25,13 @@ The vault is one encrypted file with every production secret: `~/.bookkme/vault.
 
 ### Take over the vault you have
 
-**When:** production already runs. This is the case for BookkMe itself.
+**When:** production already runs and its vault is somewhere else, for example on another machine.
 
 ```sh
-bookkme prod vault create --from deployment/ansible/inventory/group_vars/all/vault.yml
+bookkme prod vault create --from <path of the vault>
 ```
 
-It checks that your vault password opens the file, asks for confirmation, moves the file to `~/.bookkme/vault.yml` and leaves a link in its place, so the `make` targets keep using the same vault. To undo it, move the file back over the link.
+It checks that your vault password opens the file, asks for confirmation and moves the file to `~/.bookkme/vault.yml`. To undo it, move the file back.
 
 ### Create a new vault
 
@@ -44,7 +42,7 @@ bookkme prod vault create
 bookkme prod vault edit
 ```
 
-The first command generates every key and password and lists the values only you know. The second opens the vault in `$EDITOR` to fill them in, and encrypts it again when you close the editor. To use another editor, name it: `bookkme prod vault edit nano`. One with its own window must wait until you close the file, as in `bookkme prod vault edit code --wait`, or your changes are lost. `deployment/ansible/vault.example.yml` shows the expected structure.
+The first command generates every key and password and lists the values only you know. The second opens the vault in `$EDITOR` to fill them in, and encrypts it again when you close the editor. To use another editor, name it: `bookkme prod vault edit nano`. One with its own window must wait until you close the file, as in `bookkme prod vault edit code --wait`, or your changes are lost. `cli/deployment/ansible/vault.example.yml` shows the expected structure.
 
 `vault create` never replaces a vault that is already there.
 
@@ -430,9 +428,9 @@ bookkme prod infra apply
 bookkme prod infra apply --tags nginx,monitoring
 ```
 
-`infra check` changes nothing. `infra apply` shows the same and then asks. The tags are listed under Commands in [`deployment/ansible/README.md`](../deployment/ansible/README.md#commands).
+`infra check` changes nothing. `infra apply` shows the same and then asks. The tags are listed under Commands in [`cli/deployment/ansible/README.md`](../cli/deployment/ansible/README.md#commands).
 
-Applying the VPN saves the devices' configs in `~/.bookkme/vpn-clients`. Each holds a private key, so import it and delete the file.
+When applying the VPN creates a new device, it saves that device's config in `~/.bookkme/vpn-clients` and says so. The file holds a private key, so import it into WireGuard and delete it. How to get an existing device's config again is under VPN clients in [`cli/deployment/ansible/README.md`](../cli/deployment/ansible/README.md#vpn-clients).
 
 **Undo:** install the previous `bookkme` release and run `infra apply` again.
 
@@ -455,7 +453,7 @@ It does what `infra apply` does and also creates missing stacks. It asks without
 bookkme prod backup fetch
 ```
 
-It copies the encrypted backups to `~/.bookkme/backups`, removes local copies that production has already deleted, and doesn't change production. Fetch again regularly or delete the folder, so that no copy outlives the 30 days the backups are kept. If `deployment/ansible/backups` still has copies from `make fetch-backups`, delete them.
+It copies the encrypted backups to `~/.bookkme/backups`, removes local copies that production has already deleted, and doesn't change production. Fetch again regularly or delete the folder, so that no copy outlives the 30 days the backups are kept.
 
 ## Test that the backups restore
 
@@ -466,7 +464,7 @@ bookkme prod backup drill
 bookkme prod backup drill --until '2026-11-02 14:30:00'
 ```
 
-It restores the fetched backups into a throwaway database on your machine and prints the number of rows per table. `--until` restores up to a moment in UTC. The keys come straight from the backup server and are never saved on your machine. What the output means is under Restore drill in [`deployment/ansible/README.md`](../deployment/ansible/README.md#restore-drill).
+It restores the fetched backups into a throwaway database on your machine and prints the number of rows per table. `--until` restores up to a moment in UTC. The keys come straight from the backup server and are never saved on your machine. What the output means is under Restore drill in [`cli/deployment/ansible/README.md`](../cli/deployment/ansible/README.md#restore-drill).
 
 ## Rehearse the migrations of a version
 
@@ -481,9 +479,7 @@ It restores the backups like the drill, runs the version's migrations on the cop
 
 ## Release a new version
 
-The first release waits until `bookkme` covers every operation, so that nobody has to work with half a tool.
-
-A change to nginx, an alert, a playbook or anything else in `deployment/prod`, `deployment/adminpanel` or `deployment/ansible` reaches `bookkme` only through a release. The version is independent of the server's.
+A change to nginx, an alert, a playbook or anything else in `cli/deployment` reaches `bookkme` only through a release. The version is independent of the server's.
 
 1. Raise `version` in `cli/build.gradle.kts` and describe the change in `cli/RELEASE_NOTES.md`, in the same pull request as the change.
 2. After the merge, create a release on GitHub with the new tag `bookkme-cli/<version>` and write its notes. Don't mark it as the latest release, which stays the server's.

@@ -45,7 +45,7 @@ infra_stacks:
       alertmanager/config.yml: "{{ vault_alertmanager_config }}"
   admin:
     name: admin
-    source: adminpanel
+    source: prod/adminpanel
     compose: [admin-compose.yml]
   backup:
     name: backup

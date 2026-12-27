@@ -33,7 +33,7 @@ internal class OperationsProgramMariaDbTest {
     companion object {
         private const val PASSWORD = "test-password"
         private const val PORT = 3306
-        private const val ROLE = "../deployment/ansible/roles/ssh_access/files"
+        private const val ROLE = "deployment/ansible/roles/ssh_access/files"
         private const val FAR_FUTURE = 2_524_705_445
         private const val PARKED_AT = FAR_FUTURE
         private val SERVICES = listOf("appointments", "authorization", "business", "notifications", "user")

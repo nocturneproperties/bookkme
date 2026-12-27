@@ -38,7 +38,7 @@
 - The database refuses unencrypted connections, and the server verifies its certificate.
 - Database tables, logs and temporary files are encrypted at rest.
 
-The self-hosting setup in `deployment/selfhost` does all of the above and publishes only the reverse proxy's ports. Our own production setup in `deployment/prod` and `deployment/ansible` adds:
+The self-hosting setup in `deployment/selfhost` does all of the above and publishes only the reverse proxy's ports. Our own production setup in `cli/deployment/prod` and `cli/deployment/ansible` adds:
 
 - The database and cache are reachable only from a private network, not from the reverse proxy or the internet, and traffic between hosts is encrypted.
 - Backups are encrypted with a public key before they leave the server, and kept for 30 days. The per-person encryption keys are left out of them and backed up separately every 5 minutes, kept for 7 days.
