@@ -10,6 +10,7 @@ import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Parked
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
 import com.bookk.core.data.eventstreaming.impl.logDelivered
+import com.bookk.core.data.eventstreaming.impl.logFailed
 import com.bookk.core.data.eventstreaming.impl.replayReadable
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.entity.runCatchingUnlessCancelled
@@ -106,14 +107,7 @@ class EmbeddedEventConsumer(
 
     private suspend fun dispatch(event: Event<String>) {
         runCatchingUnlessCancelled { decoded(event)?.let { receivers[event.topic]?.invoke(it, FIRST_ATTEMPT) } }
-            .onFailure {
-                logger.error(
-                    "Failed to handle: topic:{}, event:{}, error:{}",
-                    event.topic,
-                    event,
-                    it.stackTraceToString(),
-                )
-            }
+            .onFailure { error -> logger.logFailed(event, error) }
     }
 
     private suspend fun <T : Event<String>> deliver(
@@ -124,9 +118,9 @@ class EmbeddedEventConsumer(
     ) {
         idempotentDelivery.deliver(event, onEvent)
             .onSuccess { outcome -> logger.logDelivered(event, outcome) }
-            .onFailure {
+            .onFailure { error ->
                 handleFailure(topic, event, attempt)
-                logger.error("Error while processing event for topic: ${event.topic}. Event: $event")
+                logger.logFailed(event, error)
             }
     }
 

@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.25.1
+
+Changes since `monolith/0.25.0`. Keeps personal data of failed events out of the logs.
+
+### Operators
+
+- The log line `Error while processing event for topic` no longer prints the event or the error's message, only the topic, the `idempotencyKey` and the error types; logs written by earlier versions can still hold names, emails and phones until they expire.
+
 ## 0.25.0
 
 Changes since `monolith/0.24.0`. Lets a business suspend a client from booking online, BookkMe announce a legal document version before it takes effect, and operators turn features on and off while the server runs.

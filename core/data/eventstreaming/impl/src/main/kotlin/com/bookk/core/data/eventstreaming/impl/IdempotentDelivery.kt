@@ -32,6 +32,23 @@ internal fun Logger.logDelivered(event: Event<String>, outcome: DeliveryOutcome)
     )
 }
 
+internal fun Logger.logFailed(event: Event<String>, error: Throwable) {
+    error(
+        "Error while processing event for topic: {}, idempotencyKey: {}. Error: {}",
+        event.topic,
+        event.idempotencyKey,
+        error.causeTypes(),
+    )
+}
+
+private fun Throwable.causeTypes(): String {
+    return generateSequence(this) { it.cause }
+        .take(MAX_LOGGED_CAUSES)
+        .joinToString(", caused by ") { it.javaClass.name }
+}
+
+private const val MAX_LOGGED_CAUSES = 10
+
 internal class IdempotentDelivery(
     private val consumerGroup: String,
     private val eventIdempotencyStorage: EventIdempotencyStorage,
