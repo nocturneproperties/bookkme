@@ -1,0 +1,31 @@
+- name: Read the configs Docker already holds
+  ansible.builtin.shell:
+    cmd: set -o pipefail && docker config ls --quiet | xargs -r docker config inspect
+    executable: /bin/bash
+  register: held_configs
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: "Refuse a changed config in {{ compose_file }} that keeps its name"
+  ansible.builtin.assert:
+    that: config_name not in held_contents or held_contents[config_name] == config_content | b64encode
+    fail_msg: >-
+      {{ config_file }} changed, but Docker already holds {{ config_name }} with other content, and a config can't be changed.
+      Give it a new name in {{ stack.source }}/{{ compose_file }}. Stack {{ stack.name }} was not changed.
+    quiet: true
+  vars:
+    compose_text: "{{ lookup('ansible.builtin.file', deployment_dir ~ '/' ~ stack.source ~ '/' ~ compose_file) }}"
+    configs_text: "{{ compose_text | regex_search('(?ms)^configs:\\s*$.*?(?=^\\S|\\Z)') | default('', true) }}"
+    configs: "{{ (configs_text | from_yaml | default({}, true)).configs | default({}, true) }}"
+    held_contents: >-
+      {{ held_configs.stdout | default('[]', true) | from_json | map(attribute='Spec')
+         | items2dict(key_name='Name', value_name='Data') }}
+    config_name: "{{ item.value.name | default(stack.name ~ '_' ~ item.key) }}"
+    config_file: "{{ item.value.file | ansible.builtin.normpath }}"
+    config_content: >-
+      {{ stack_secret_files[config_file] if config_file in stack_secret_files
+         else lookup('ansible.builtin.file', deployment_dir ~ '/' ~ stack.source ~ '/' ~ config_file, rstrip=false) }}
+  loop: "{{ configs | dict2items | selectattr('value.file', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.value.name | default(item.key) }}"
