@@ -4,6 +4,7 @@ import com.bookk.core.data.eventstreaming.DltRetry
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.ParkedPayload
+import com.bookk.core.data.eventstreaming.impl.CapturedLog
 import com.bookk.core.data.eventstreaming.impl.FlakyExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.impl.InMemoryExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
@@ -252,5 +253,33 @@ internal class KafkaDltRetryTest {
         then()
         assertEquals(listOf(event), received.toList())
         job?.cancel()
+    }
+
+    @Test
+    fun `should log a failing event without its personal data`() = runIntegrationTest {
+        given()
+        val topic = "dlt.log.personal.${Uuid.random()}"
+        prepareTopics(topic)
+        val event = PersonalTestEvent(Uuid.random(), name = "Maria Kovalenko", topic = topic)
+        val sut = consumer(topic)
+        sut.registerReceiver<PersonalTestEvent, String>(topic) {
+            throw IllegalStateException("Duplicate entry '${it.name}'")
+        }
+
+        whenn()
+        val lines = CapturedLog("KafkaEventConsumer").use { log ->
+            withContext(Dispatchers.IO) {
+                producer().send(event)
+                val job = sut.start(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+                awaitUntil { log.linesVisibleInProduction(topic).size == DltRetry.DEFAULT_MAX_ATTEMPTS }
+                job.cancel()
+            }
+            log.linesVisibleInProduction(containing = topic)
+        }
+
+        then()
+        val expected = "Error while processing event for topic: $topic, " +
+            "idempotencyKey: ${event.idempotencyKey}. Error: java.lang.IllegalStateException"
+        assertEquals(List(DltRetry.DEFAULT_MAX_ATTEMPTS) { expected }, lines)
     }
 }

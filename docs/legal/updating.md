@@ -23,7 +23,7 @@ The table under [Keeping the texts accurate](README.md#keeping-the-texts-accurat
 
 ## 2. Draft
 
-The developer edits the drafts in `docs/legal/bookkme/`, which stay out of this public repository. One change updates together:
+The developer edits the drafts in `docs/legal/bookkme/`. That folder is ignored here and is a checkout of the private repository `bookkme-legal-docs`, which also holds the internal documents: the record of processing, the breach and request procedures with their logs, the transfer impact assessment and the provider agreements. Commit and push every change there, because it is their only history and backup. One change updates together:
 
 - the document in English, Polish and Ukrainian,
 - the self-hosting templates in all three languages, unless the statement is only about BookkMe,

@@ -110,10 +110,20 @@ If the login itself is refused, also delete `/etc/ssh/sshd_config.d/11-access.co
 **When:** your key was just added, or a command says that the server refuses you.
 
 ```sh
+bookkme prod access check
+```
+
+It shows the name and level the server knows your key by, and changes nothing.
+
+**With a vault,** every command that works on production data reads the address of the server that runs the database from it (`worker-1` in `vault_hosts`), so a change there counts from the next command on. This takes about a second and needs Ansible and the vault password. `--server <address>` checks another server and is not remembered.
+
+**Without a vault,** name that server once, with the address you got when your key was added:
+
+```sh
 bookkme prod access check --server <address>
 ```
 
-It shows the name and level the server knows your key by, and changes nothing. It needs neither the vault nor Ansible. Use the address of the server that runs the database (`worker-1` in the vault's `vault_hosts`), since account commands work only there. That address is remembered in `~/.bookkme/server`, so leave out `--server` the next time. Another server shows your level too, but isn't remembered.
+It is remembered in `~/.bookkme/server`, so leave out `--server` the next time. Another server shows your level too, but isn't remembered.
 
 The server has its own part of `bookkme`, which `infra apply` installs. When it doesn't match yours, the command says whether to update `bookkme` or the server. After several refused attempts, newer servers ignore your address for a while, so wait a minute before trying again.
 
@@ -125,7 +135,7 @@ The server has its own part of `bookkme`, which `infra apply` installs. When it 
 bookkme prod account find
 ```
 
-It asks for the email address, which it never shows, and prints the account's id, its state (`active`, `dormant`, `demo`, `deletion requested`, `deletion scheduled`, `cancellation requested` or `erasure requested`), whether it is on hold, whether recovery is open and how many businesses it owns. It changes and records nothing. An `operations` key is enough, and you need neither the vault nor Ansible.
+It asks for the email address, which it never shows, and prints the account's id, its state (`active`, `dormant`, `demo`, `deletion requested`, `deletion scheduled`, `cancellation requested` or `erasure requested`), whether it is on hold, whether recovery is open and how many businesses it owns. It changes and records nothing. An `operations` key is enough, and you need no vault.
 
 ## Keep an account from being deleted
 

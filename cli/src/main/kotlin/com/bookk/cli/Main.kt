@@ -1,6 +1,7 @@
 package com.bookk.cli
 
 import com.bookk.cli.access.CheckAccess
+import com.bookk.cli.access.DatabaseServer
 import com.bookk.cli.access.DevStack
 import com.bookk.cli.access.OperationsLogin
 import com.bookk.cli.access.OperationsProgram
@@ -52,7 +53,8 @@ private fun installedCli(): BookkmeCli {
 
     val ansible = Ansible(deployment, operatorFolder, programs, environment)
     val operationsProgram = OperationsProgram(build, deployment)
-    val operationsLogin = OperationsLogin(build, operationsProgram, operatorFolder, programs, place)
+    val databaseServer = DatabaseServer(operatorFolder, ansible, programs)
+    val operationsLogin = OperationsLogin(build, operationsProgram, databaseServer, programs, place)
     val localDocker = LocalDocker(programs, place)
     val devStack = DevStack(deployment, localDocker, programs)
     val legalPages = LegalPages(programs)
@@ -78,7 +80,7 @@ private fun installedCli(): BookkmeCli {
         serverReleases = serverReleases,
         backups = BackupOperations(build, ansible, serverReleases, programs),
         vault = VaultOperations(build, operatorFolder, ansible, programs, console),
-        checkAccess = CheckAccess(operationsLogin, operationsProgram, operatorFolder, console),
+        checkAccess = CheckAccess(operationsLogin, operationsProgram, databaseServer, console),
         dev = DevOperations(
             docker = localDocker,
             network = LocalNetwork(),

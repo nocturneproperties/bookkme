@@ -10,6 +10,7 @@ import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Parked
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
 import com.bookk.core.data.eventstreaming.impl.logDelivered
+import com.bookk.core.data.eventstreaming.impl.logFailed
 import com.bookk.core.data.eventstreaming.impl.replayReadable
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -84,7 +85,7 @@ class KafkaEventConsumer(
                     .onSuccess { outcome -> logger.logDelivered(event, outcome) }
                     .onFailure { error ->
                         handleFailure(topic, rawBytes, attempt)
-                        logger.error("Error while processing event for topic: ${event.topic}. Event: $event, $error")
+                        logger.logFailed(event, error)
                     }
             }
         }
