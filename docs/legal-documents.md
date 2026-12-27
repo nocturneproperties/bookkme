@@ -2,7 +2,7 @@
 
 The user service records which version of the privacy policy and the terms of service each user accepted, and when. The server publishes the version in effect. Sign-up must record the version in effect of every published document under the current product rules. After that, the app compares the version in effect with what the user accepted and asks them to accept a new one; the server doesn't block an existing user who hasn't.
 
-The texts themselves, for BookkMe and as a template for self-hosting businesses, are in [`docs/legal/`](legal/README.md), in English, Polish and Ukrainian. Complete the operator details and publication dependencies in that README and the [legal review](legal/legal-review.md) before publication.
+The texts themselves, for BookkMe and as a template for self-hosting businesses, are in [`docs/legal/`](legal/README.md), in English, Polish and Ukrainian. Complete the operator details and the [steps before publication](legal/README.md#before-publication) in that README first.
 
 The data processing agreement (DPA) is a third published document, `DATA_PROCESSING_AGREEMENT`. It is accepted by a person like the other two and recorded the same way, but only someone who runs a business has to accept it; see [Data processing agreement](#data-processing-agreement) below.
 
