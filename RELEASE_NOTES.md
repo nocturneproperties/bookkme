@@ -9,6 +9,7 @@ Changes since `monolith/0.25.0`. Lets a business ask for some notice before an o
 - `AppointmentSettings` has `minBookingNoticeMinutes` (field 14, 0 to 10080, default 0) and `AppointmentSettingsUpdate` takes it (field 9, null keeps the value); a value out of range, or longer than `maxBookingDaysAhead` days after the update, answers 422 `MIN_BOOKING_NOTICE_INVALID` (300047).
 - `POST /api/appointments/request` starting sooner than the notice answers 422 `BOOKING_TOO_SOON` (300046), with automatic approval too; let the client pick another time.
 - `POST /api/appointments/slots` leaves out starts inside the notice, and `BookingInfo` has `minBookingNoticeMinutes` (field 5) to explain why the nearest times are missing.
+- `PUT /api/appointments/{id}` no longer answers `BUSINESS_DATE_NOT_ALLOWED` or `BUSINESS_TIME_NOT_ALLOWED` when the time, employee and services stay the same, so staff can edit the note of an appointment on a later added day off.
 
 ### Operators
 
