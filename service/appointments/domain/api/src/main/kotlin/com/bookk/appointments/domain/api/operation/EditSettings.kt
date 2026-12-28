@@ -26,5 +26,13 @@ interface EditSettings {
                 message = "Booking limit must be from 1 to 730 days",
             ),
             Error
+
+        class MinBookingNoticeInvalid :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = AppointmentErrorCodes.MIN_BOOKING_NOTICE_INVALID,
+                message = "Booking notice must be from 0 to 10080 minutes and not longer than the booking limit",
+            ),
+            Error
     }
 }

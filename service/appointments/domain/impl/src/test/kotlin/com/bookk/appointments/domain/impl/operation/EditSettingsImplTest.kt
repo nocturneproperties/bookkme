@@ -16,6 +16,7 @@ import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import library.permissions.ResourcePermission
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -26,7 +27,9 @@ import kotlin.uuid.Uuid
 internal class EditSettingsImplTest {
 
     private class SutFixture {
-        val settingsSource = mockk<AppointmentSettingsDataSource>()
+        val settingsSource = mockk<AppointmentSettingsDataSource> {
+            coEvery { getForUpdate(any()) } answers { AppointmentSettings.stub(businessId = firstArg()) }
+        }
         val permissionsSource = mockk<AppointmentPermissionDataSource>()
         val transactionManager = mockk<TransactionManager>()
         val sut = EditSettingsImpl(settingsSource, permissionsSource, transactionManager)
@@ -273,6 +276,201 @@ internal class EditSettingsImplTest {
         val userId = Uuid.random()
         val businessId = Uuid.random()
         val update = AppointmentSettingsUpdate.stub(businessId = businessId, maxBookingDaysAhead = 60)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { permissionsSource.getPermission(userId, businessId) } returns
+                ResourcePermission(view = true, update = false, delete = true)
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, update)
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+        coVerify(exactly = 0) { fixture.settingsSource.update(any()) }
+    }
+
+    @Test
+    fun `should store the booking notice for a caller who may update the settings`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = businessId, minBookingNoticeMinutes = 120)
+        val stored = AppointmentSettings.stub(businessId = businessId, minBookingNoticeMinutes = 120)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { permissionsSource.getPermission(userId, businessId) } returns
+                ResourcePermission(view = true, update = true, delete = false)
+            coEvery { settingsSource.update(update) } returns stored
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, update)
+
+        then()
+        assertEquals(120, result.getOrThrow().minBookingNoticeMinutes)
+        coVerify(exactly = 1) { fixture.settingsSource.update(update) }
+    }
+
+    @Test
+    fun `should refuse a negative booking notice without opening a transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val update = AppointmentSettingsUpdate.stub(minBookingNoticeMinutes = -1)
+
+        whenn()
+        val result = fixture.sut.invoke(Uuid.random(), update)
+
+        then()
+        assertTrue(result.exceptionOrNull() is EditSettings.Error.MinBookingNoticeInvalid)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should refuse a booking notice over seven days without opening a transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val update = AppointmentSettingsUpdate.stub(
+            minBookingNoticeMinutes = AppointmentSettings.MAX_BOOKING_NOTICE_MINUTES + 1,
+        )
+
+        whenn()
+        val result = fixture.sut.invoke(Uuid.random(), update)
+
+        then()
+        assertTrue(result.exceptionOrNull() is EditSettings.Error.MinBookingNoticeInvalid)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
+    }
+
+    @Test
+    fun `should refuse a booking notice longer than the stored booking limit`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = businessId, minBookingNoticeMinutes = 1441)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { settingsSource.getForUpdate(businessId) } returns
+                AppointmentSettings.stub(businessId = businessId, maxBookingDaysAhead = 1)
+            coEvery { permissionsSource.getPermission(userId, businessId) } returns
+                ResourcePermission(view = true, update = true, delete = false)
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, update)
+
+        then()
+        assertTrue(result.exceptionOrNull() is EditSettings.Error.MinBookingNoticeInvalid)
+        coVerify(exactly = 0) { fixture.settingsSource.update(any()) }
+    }
+
+    @Test
+    fun `should refuse a booking limit shorter than the stored booking notice`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = businessId, maxBookingDaysAhead = 1)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { settingsSource.getForUpdate(businessId) } returns
+                AppointmentSettings.stub(businessId = businessId, minBookingNoticeMinutes = 1441)
+            coEvery { permissionsSource.getPermission(userId, businessId) } returns
+                ResourcePermission(view = true, update = true, delete = false)
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, update)
+
+        then()
+        assertTrue(result.exceptionOrNull() is EditSettings.Error.MinBookingNoticeInvalid)
+        coVerify(exactly = 0) { fixture.settingsSource.update(any()) }
+    }
+
+    @Test
+    fun `should judge the booking notice by the limit sent with it rather than the stored one`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(
+            businessId = businessId,
+            maxBookingDaysAhead = 7,
+            minBookingNoticeMinutes = AppointmentSettings.MAX_BOOKING_NOTICE_MINUTES,
+        )
+        val saved = AppointmentSettings.stub(businessId = businessId, maxBookingDaysAhead = 7)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { settingsSource.getForUpdate(businessId) } returns
+                AppointmentSettings.stub(businessId = businessId, maxBookingDaysAhead = 1)
+            coEvery { permissionsSource.getPermission(userId, businessId) } returns
+                ResourcePermission(view = true, update = true, delete = false)
+            coEvery { settingsSource.update(update) } returns saved
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, update)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { fixture.settingsSource.update(update) }
+    }
+
+    @Test
+    fun `should lock the settings before reading the caller's permission`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = businessId, minBookingNoticeMinutes = 60)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { permissionsSource.getPermission(userId, businessId) } returns
+                ResourcePermission(view = true, update = true, delete = false)
+            coEvery { settingsSource.update(update) } returns AppointmentSettings.stub(businessId = businessId)
+        }
+
+        whenn()
+        fixture.sut.invoke(userId, update)
+
+        then()
+        coVerifyOrder {
+            fixture.settingsSource.getForUpdate(businessId)
+            fixture.permissionsSource.getPermission(userId, businessId)
+            fixture.settingsSource.update(update)
+        }
+    }
+
+    @Test
+    fun `should return not found when the business has no settings`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { settingsSource.getForUpdate(businessId) } returns null
+            coEvery { permissionsSource.getPermission(userId, businessId) } returns
+                ResourcePermission(view = true, update = true, delete = false)
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, AppointmentSettingsUpdate.stub(businessId = businessId))
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.NotFound)
+        coVerify(exactly = 0) { fixture.settingsSource.update(any()) }
+    }
+
+    @Test
+    fun `should not let a caller who may only view the settings change the booking notice`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = businessId, minBookingNoticeMinutes = 120)
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { permissionsSource.getPermission(userId, businessId) } returns

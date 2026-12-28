@@ -1623,4 +1623,21 @@ internal class UpdateAppointmentImplTest {
         then()
         assertEquals(stored.copy(date = laterDate, note = "Updated note"), result.getOrNull())
     }
+
+    @Test
+    fun `should let staff reschedule inside the clients' booking notice`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        fixture.givenValidUpdate(userId, stored)
+        every { fixture.settings.minBookingNoticeMinutes } returns 10_080
+        every { fixture.settings.isWithinBookingNotice(any(), any()) } returns true
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        assertEquals(stored.copy(date = laterDate, note = "Updated note"), result.getOrNull())
+    }
 }

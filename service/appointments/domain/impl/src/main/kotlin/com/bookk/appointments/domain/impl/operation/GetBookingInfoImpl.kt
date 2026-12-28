@@ -21,6 +21,7 @@ internal class GetBookingInfoImpl(
             appointmentNote = settings.appointmentNote,
             onlineBookingPaused = settings.onlineBookingPaused,
             maxBookingDaysAhead = settings.maxBookingDaysAhead,
+            minBookingNoticeMinutes = settings.minBookingNoticeMinutes,
         )
     }
 }

@@ -120,4 +120,23 @@ internal class GetBookingInfoImplTest {
         then()
         assertEquals(60, result.getOrThrow().maxBookingDaysAhead)
     }
+
+    @Test
+    fun `should tell how much notice the business needs before an online booking`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val businessId = Uuid.random()
+        val settings = AppointmentSettings.stub(businessId = businessId, minBookingNoticeMinutes = 120)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { subscriptionDataSource.isBusinessEnabled(businessId) } returns true
+            coEvery { settingsDataSource.get(businessId) } returns settings
+        }
+
+        whenn()
+        val result = fixture.sut(businessId)
+
+        then()
+        assertEquals(120, result.getOrThrow().minBookingNoticeMinutes)
+    }
 }

@@ -6,6 +6,7 @@ import com.bookk.appointments.domain.api.operation.EditSettings
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSettingsDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
+import com.bookk.core.domain.entity.Error
 import library.permissions.PermissionAction
 import library.permissions.assert
 import kotlin.uuid.Uuid
@@ -20,6 +21,8 @@ internal class EditSettingsImpl(
             return Result.failure(EditSettings.Error.ClientRemindersInvalid())
         }
         if (!update.isMaxBookingDaysAheadValid()) return Result.failure(EditSettings.Error.MaxBookingDaysAheadInvalid())
+        if (!update.isMinBookingNoticeValid()) return Result.failure(EditSettings.Error.MinBookingNoticeInvalid())
+
         return save(userId, update)
     }
 
@@ -27,8 +30,12 @@ internal class EditSettingsImpl(
         userId: Uuid,
         update: AppointmentSettingsUpdate,
     ): Result<AppointmentSettings> = transactionManager.transaction {
+        val locked = settingsSource.getForUpdate(update.businessId)
         val permission = permissionsSource.getPermission(userId, update.businessId)
         permission.assert(PermissionAction.UPDATE)
+        val current = locked ?: throw Error.NotFound()
+        if (!update.keepsNoticeWithinBookingLimit(current)) throw EditSettings.Error.MinBookingNoticeInvalid()
+
         settingsSource.update(update).copy(permissions = permission)
     }
 }

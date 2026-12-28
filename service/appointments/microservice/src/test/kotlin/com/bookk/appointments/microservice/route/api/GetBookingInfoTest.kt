@@ -164,4 +164,34 @@ internal class GetBookingInfoTest {
         then()
         assertEquals(60, response.body<BookingInfo>().maxBookingDaysAhead)
     }
+
+    @Test
+    fun `should tell the client how much notice the business needs`() = routeTest {
+        given()
+        val useCase: GetBookingInfo = mockk()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        val info = BookingInfo.stub(businessId = businessId, minBookingNoticeMinutes = 120)
+        coEvery { useCase.invoke(businessId) } returns Result.success(info)
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { clientBookings() },
+        )
+
+        whenn()
+        val response = createTestClient().get(Api.Appointment.BookingInfo(businessId = businessId))
+
+        then()
+        assertEquals(120, response.body<BookingInfo>().minBookingNoticeMinutes)
+    }
 }
