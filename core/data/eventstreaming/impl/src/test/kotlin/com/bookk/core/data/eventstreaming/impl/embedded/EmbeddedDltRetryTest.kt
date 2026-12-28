@@ -1,8 +1,10 @@
 package com.bookk.core.data.eventstreaming.impl.embedded
 
 import com.bookk.core.data.eventstreaming.DltRetry
+import com.bookk.core.data.eventstreaming.impl.CapturedLog
 import com.bookk.core.data.eventstreaming.impl.FlakyExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.impl.InMemoryExhaustedEventDataSource
+import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
 import com.bookk.core.data.eventstreaming.impl.inMemoryEventIdempotencyStorage
 import com.bookk.core.data.eventstreaming.impl.kafka.KeyedTestEvent
 import com.bookk.core.data.eventstreaming.registerReceiver
@@ -27,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.uuid.Uuid
 
 internal class EmbeddedDltRetryTest {
 
@@ -238,5 +241,28 @@ internal class EmbeddedDltRetryTest {
         then()
         coVerify(exactly = 1) { fixture.exhaustedEventDataSource.save(any(), any()) }
         assertEquals(listOf("flaky"), received.map(KeyedTestEvent::entityId))
+    }
+
+    @Test
+    fun `should log a failing event without its personal data`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = PersonalTestEvent(Uuid.random(), name = "Maria Kovalenko", topic = "embedded.dlt.log.personal")
+        fixture.consumer.registerReceiver<PersonalTestEvent, String>(event.topic) {
+            throw IllegalStateException("Duplicate entry '${it.name}'")
+        }
+        fixture.consumer.start(backgroundScope)
+
+        whenn()
+        val lines = CapturedLog("EmbeddedEventConsumer").use { log ->
+            fixture.producer.publishEncoded(event)
+            advanceThroughRetries()
+            log.linesVisibleInProduction(containing = event.topic)
+        }
+
+        then()
+        val expected = "Error while processing event for topic: ${event.topic}, " +
+            "idempotencyKey: ${event.idempotencyKey}. Error: java.lang.IllegalStateException"
+        assertEquals(List(DltRetry.DEFAULT_MAX_ATTEMPTS) { expected }, lines)
     }
 }

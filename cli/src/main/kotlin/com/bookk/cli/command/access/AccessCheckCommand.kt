@@ -10,7 +10,7 @@ internal class AccessCheckCommand(private val checkAccess: CheckAccess) : Bookkm
     summary = "Show the name and level the server knows your SSH key by, without changing anything",
 ) {
     private val server by option("--server")
-        .help("The server's address, needed only the first time and when it changes")
+        .help("The server's address, needed only without a vault, the first time and when it changes")
 
     override fun run() {
         checkAccess(server)

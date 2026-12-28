@@ -44,15 +44,15 @@ bin/
 .DS_Store
 
 ### Application ###
-deployment/prod/keys
+cli/deployment/prod/keys
 deployment/dev/db/encryption.key
 deployment/dev/.env
-deployment/prod/microservice/db/*.key
+cli/deployment/prod/microservice/db/*.key
 local.properties
 !deployment/dev/security/*
 !deployment/orchestrator/dozzle/users.actual.yaml
 deployment/dev/security/firebase-private-key.json
-deployment/prod/monolith/monolith.env
-deployment/prod/monolith/db/users-init.sql
+cli/deployment/prod/monolith/monolith.env
+cli/deployment/prod/monolith/db/users-init.sql
 docs/legal/bookkme/
 __pycache__/

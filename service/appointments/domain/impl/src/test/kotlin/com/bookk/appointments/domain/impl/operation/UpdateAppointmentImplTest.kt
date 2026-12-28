@@ -1062,8 +1062,26 @@ internal class UpdateAppointmentImplTest {
             then()
             assertTrue(result.isSuccess)
             coVerify(exactly = 0) { fixture.businessClient.getAppointmentRescheduleContext(any(), any(), any(), any()) }
-            verify(exactly = 1) { fixture.settings.requireBookable(stored.date, stored.dateEnd, null) }
+            verify(exactly = 0) { fixture.settings.requireBookable(any(), any(), any()) }
         }
+
+    @Test
+    fun `should edit the note of an appointment on a day that became a business day off`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        with(fixture) {
+            givenValidUpdate(userId, stored)
+            every { settings.requireBookable(any(), any(), any()) } throws BookingScheduleError.BusinessDateNotAllowed()
+        }
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored, date = stored.date))
+
+        then()
+        assertEquals(stored.copy(note = "Updated note"), result.getOrNull())
+    }
 
     @Test
     fun `should not reschedule onto another booking of the employee`() = runUnitTest {
@@ -1616,6 +1634,23 @@ internal class UpdateAppointmentImplTest {
         fixture.givenValidUpdate(userId, stored)
         every { fixture.settings.maxBookingDaysAhead } returns 1
         every { fixture.settings.isWithinBookingWindow(any<Instant>(), any()) } returns false
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        assertEquals(stored.copy(date = laterDate, note = "Updated note"), result.getOrNull())
+    }
+
+    @Test
+    fun `should let staff reschedule inside the clients' booking notice`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = Appointment.stub(date = futureDate)
+        fixture.givenValidUpdate(userId, stored)
+        every { fixture.settings.minBookingNoticeMinutes } returns 10_080
+        every { fixture.settings.isWithinBookingNotice(any(), any()) } returns true
 
         whenn()
         val result = fixture.sut(userId, keepingEverything(stored))

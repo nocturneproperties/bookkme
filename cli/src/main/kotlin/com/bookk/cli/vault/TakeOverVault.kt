@@ -5,11 +5,10 @@ import com.bookk.cli.release.CliBuild
 import com.bookk.cli.system.Console
 import com.bookk.cli.system.OperatorFolder
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import kotlin.io.path.copyTo
-import kotlin.io.path.createSymbolicLinkPointingTo
+import kotlin.io.path.deleteExisting
+import kotlin.io.path.deleteIfExists
 import kotlin.io.path.isRegularFile
-import kotlin.io.path.moveTo
 
 internal class TakeOverVault(
     private val build: CliBuild,
@@ -24,16 +23,11 @@ internal class TakeOverVault(
         if (!existing.isRegularFile()) throw CommandRefused("There is no vault file at $existing.")
 
         val original = existing.toRealPath()
-        console.show("Found the vault $original. It moves to ${operatorFolder.vault}, and a link stays in its place.")
+        console.show("Found the vault $original. It moves to ${operatorFolder.vault}.")
         console.requireConfirmation("Use this vault for PRODUCTION?")
         writer.create { target, _ -> original.copyTo(target) }
-        replaceWithLink(original)
+        original.deleteExisting()
+        existing.deleteIfExists()
         console.show("The vault is now ${operatorFolder.vault}.")
-    }
-
-    private fun replaceWithLink(original: Path) {
-        val link = original.resolveSibling("${original.fileName}.link")
-        link.createSymbolicLinkPointingTo(operatorFolder.vault)
-        link.moveTo(original, StandardCopyOption.ATOMIC_MOVE)
     }
 }

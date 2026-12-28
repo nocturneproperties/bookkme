@@ -4,11 +4,9 @@ import base64
 import hashlib
 import hmac
 import os
-import re
 import sys
 
 KEY_VARIABLE = "APPLICATION_BLIND_INDEX_KEY"
-VAULT_KEY = "vault_blind_index_key"
 MIN_KEY_LENGTH_BYTES = 32
 PLACEHOLDER_DOMAIN = "telegramundeliverable.org"
 
@@ -28,15 +26,10 @@ SET a.recovery_allowed_until = NULL, a.recovery_notice = 'DONE'
 WHERE p.email_index = '{index}';"""
 
 
-def key_from_vault(text):
-    match = re.search(rf"^{VAULT_KEY}:\s*(?:!unsafe\s+)?[\"']?([A-Za-z0-9+/=]+)[\"']?\s*$", text, re.MULTILINE)
-    return match.group(1) if match else None
-
-
 def read_key():
-    encoded = os.environ.get(KEY_VARIABLE) or key_from_vault("" if sys.stdin.isatty() else sys.stdin.read())
+    encoded = os.environ.get(KEY_VARIABLE)
     if not encoded:
-        sys.exit(f"No key: pipe the decrypted vault in, or set {KEY_VARIABLE}")
+        sys.exit(f"No key: set {KEY_VARIABLE}")
     key = base64.b64decode(encoded, validate=True)
     if len(key) < MIN_KEY_LENGTH_BYTES:
         sys.exit(f"The key must be at least {MIN_KEY_LENGTH_BYTES} bytes, not {len(key)}")

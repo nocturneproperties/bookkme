@@ -1,5 +1,15 @@
 # bookkme release notes
 
+## 0.2.0
+
+Reads the server's address from the vault and moves the production deployment into `cli/deployment`; nothing changes on the servers.
+
+- Commands on production data (`access check`, `account`, `recovery`, `legal`, `flag`, `events`) take the server's address from the vault, so `--server` is only needed without one; delete `~/.bookkme/server` if you have a vault, as it is no longer read.
+- The `make` targets are gone, except `syntax` and `lint`; use the `bookkme` command for each.
+- `bookkme prod vault create --from` no longer leaves a link where the vault was; delete one an earlier version left.
+- `bookkme prod infra apply` saves a VPN config only for a device it just created, or for every device in `vpn_clients` when the VPN's subnet changed; delete the files in `~/.bookkme/vpn-clients` you have imported.
+- Before pulling this change, move every file Git ignores out of `deployment/ansible` and `deployment/prod`, as Git leaves them behind there; `git status --ignored deployment` lists them.
+
 ## 0.1.1
 
 Fixes applying the monitoring stack, which 0.1.0 can't do.

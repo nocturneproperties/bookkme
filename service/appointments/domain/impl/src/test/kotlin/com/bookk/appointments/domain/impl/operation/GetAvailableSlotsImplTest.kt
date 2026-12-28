@@ -750,4 +750,45 @@ internal class GetAvailableSlotsImplTest {
         assertTrue(days.first().slots.isNotEmpty())
         assertTrue(days.last().slots.isEmpty())
     }
+
+    @Test
+    fun `should leave out the starts inside the booking notice and keep the later ones`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.clock.now = monday.at(8)
+        fixture.givenBusiness(
+            settings(schedule(mapOf(DayOfWeek.MONDAY to hours(9, 12)))).copy(minBookingNoticeMinutes = 150),
+        )
+
+        whenn()
+        val result = fixture.slots(monday, count = 1)
+
+        then()
+        val expected = (0 until 5).map { monday.at(10, 30) + (it * 15).minutes }
+        assertEquals(expected, result.getOrThrow().single().slots.map { it.start })
+    }
+
+    @Test
+    fun `should give an empty day inside a booking notice that runs past midnight`() = runUnitTest {
+        given()
+        val withNotice = SutFixture()
+        val withoutNotice = SutFixture()
+        val tuesday = monday.plus(DatePeriod(days = 1))
+        val wednesday = monday.plus(DatePeriod(days = 2))
+        val weekdays = settings(schedule(DayOfWeek.entries.associateWith { hours(9, 12) }))
+        withNotice.clock.now = monday.at(8)
+        withoutNotice.clock.now = monday.at(8)
+        withNotice.givenBusiness(weekdays.copy(minBookingNoticeMinutes = 26 * 60))
+        withoutNotice.givenBusiness(weekdays)
+
+        whenn()
+        val limited = withNotice.slots(monday, wednesday, count = 1).getOrThrow()
+        val open = withoutNotice.slots(monday, wednesday, count = 1).getOrThrow()
+
+        then()
+        assertTrue(open.first().slots.isNotEmpty())
+        assertEquals(DaySlots(monday, emptyList()), limited.first())
+        assertEquals((0 until 7).map { tuesday.at(10) + (it * 15).minutes }, limited[1].slots.map { it.start })
+        assertEquals(open.last(), limited.last())
+    }
 }

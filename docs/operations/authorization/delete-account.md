@@ -51,7 +51,7 @@ another passkey challenge.
 The erasure itself, run by the job through `AccountEraser`, is unchanged: it is
 recorded in `authorization.erased_account` in the erasing transaction, so a
 backup restore to an earlier point can erase the account again
-([Restoring prod](../../../deployment/ansible/README.md#restoring-prod)), and
+([Restoring prod](../../../cli/deployment/ansible/README.md#restoring-prod)), and
 writes `AuthEvent.UserDeleted` and one `AuthEvent.DeviceDeleted` per device to
 the outbox before removing the auth record, which cascades to its passkeys,
 devices and the `account_deletion` row. A restore to a point before the request

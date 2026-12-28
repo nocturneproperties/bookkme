@@ -129,6 +129,7 @@ internal class AppointmentSettingsDataSourceImplTest {
                     clientReminders = null,
                     onlineBookingPaused = null,
                     maxBookingDaysAhead = null,
+                    minBookingNoticeMinutes = null,
                 ),
             )
         }
@@ -496,5 +497,58 @@ internal class AppointmentSettingsDataSourceImplTest {
 
         then()
         assertEquals(30, updated.maxBookingDaysAhead)
+    }
+
+    @Test
+    fun `should need no booking notice in new settings`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+
+        whenn()
+        suspendTransaction { fixture.sut.create(AppointmentSettings.stub(fixture.businessId)) }
+
+        then()
+        val stored = suspendTransaction { fixture.sut.get(fixture.businessId) }
+        assertEquals(0, stored?.minBookingNoticeMinutes)
+    }
+
+    @Test
+    fun `should store the booking notice and turn it off again`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        suspendTransaction { fixture.sut.create(AppointmentSettings.stub(fixture.businessId)) }
+        val notice = AppointmentSettingsUpdate.stub(businessId = fixture.businessId, minBookingNoticeMinutes = 120)
+        val none = AppointmentSettingsUpdate.stub(businessId = fixture.businessId, minBookingNoticeMinutes = 0)
+
+        whenn()
+        val withNotice = suspendTransaction { fixture.sut.update(notice) }
+        val storedWithNotice = suspendTransaction { fixture.sut.getForUpdate(fixture.businessId) }
+        val withoutNotice = suspendTransaction { fixture.sut.update(none) }
+
+        then()
+        assertEquals(120, withNotice.minBookingNoticeMinutes)
+        assertEquals(120, storedWithNotice?.minBookingNoticeMinutes)
+        assertEquals(0, withoutNotice.minBookingNoticeMinutes)
+    }
+
+    @Test
+    fun `should keep the booking notice when the update leaves it out`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.setup()
+        suspendTransaction { fixture.sut.create(AppointmentSettings.stub(fixture.businessId)) }
+        suspendTransaction {
+            fixture.sut.update(AppointmentSettingsUpdate.stub(fixture.businessId, minBookingNoticeMinutes = 45))
+        }
+
+        whenn()
+        val updated = suspendTransaction {
+            fixture.sut.update(AppointmentSettingsUpdate.stub(fixture.businessId, appointmentNote = "New note"))
+        }
+
+        then()
+        assertEquals(45, updated.minBookingNoticeMinutes)
     }
 }

@@ -391,4 +391,72 @@ internal class EditSettingsTest {
             response.body<SimpleServerError>().errorCode,
         )
     }
+
+    @Test
+    fun `should pass the booking notice to the settings update`() = routeTest {
+        given()
+        val useCase: EditSettings = mockk()
+        val userId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = testBusinessId, minBookingNoticeMinutes = 120)
+        val limited = AppointmentSettings.stub(businessId = testBusinessId, minBookingNoticeMinutes = 120)
+        coEvery { useCase.invoke(userId, update) } returns Result.success(limited)
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { settings() },
+        )
+
+        whenn()
+        val response = createTestClient().put(Api.Appointment.Settings(businessId = testBusinessId)) {
+            setBody(update)
+        }
+
+        then()
+        assertEquals(120, response.body<AppointmentSettings>().minBookingNoticeMinutes)
+    }
+
+    @Test
+    fun `should answer MIN_BOOKING_NOTICE_INVALID for a booking notice out of range`() = routeTest {
+        given()
+        val useCase: EditSettings = mockk()
+        val userId = Uuid.random()
+        val update = AppointmentSettingsUpdate.stub(businessId = testBusinessId, minBookingNoticeMinutes = 10_081)
+        coEvery { useCase.invoke(userId, update) } returns
+            Result.failure(EditSettings.Error.MinBookingNoticeInvalid())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { settings() },
+        )
+
+        whenn()
+        val response = createTestClient().put(Api.Appointment.Settings(businessId = testBusinessId)) {
+            setBody(update)
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(
+            AppointmentErrorCodes.MIN_BOOKING_NOTICE_INVALID,
+            response.body<SimpleServerError>().errorCode,
+        )
+    }
 }

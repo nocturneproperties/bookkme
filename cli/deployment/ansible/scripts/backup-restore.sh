@@ -10,7 +10,7 @@ readonly record_schema=operations
 readonly ssh_command=${BACKUP_RESTORE_SSH:-ssh}
 record_sql=$(cd "$(dirname "$0")/../roles/ssh_access/files" && pwd)/operations.sql
 readonly record_sql
-migrations_root=$(cd "$(dirname "$0")/../../.." && pwd)
+migrations_root=$(cd "$(dirname "$0")/../../../.." && pwd)
 
 usage() {
   cat >&2 <<'EOF'
@@ -113,7 +113,7 @@ erasure_sql=
 if [[ ($command == sql || $command == drill) && -n $until_time && -n $with_erasures ]]; then
   log "Restoring the latest point first, to find the account and client deletions a restore to $until_time UTC would undo"
   erasure_sql=$("$BASH" "$0" erasures "$backup_dir") ||
-    fail "The latest point couldn't be restored, so the deletions made after $until_time can't be found. Restore it with --without-erasures and delete them again by hand (Restoring prod in deployment/ansible/README.md)"
+    fail "The latest point couldn't be restored, so the deletions made after $until_time can't be found. Restore it with --without-erasures and delete them again by hand (Restoring prod in cli/deployment/ansible/README.md)"
 fi
 
 containers=

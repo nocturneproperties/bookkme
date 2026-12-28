@@ -56,15 +56,15 @@ internal class UpdateAppointmentImpl(
             val locked = appointmentDataSource.getForUpdate(update.id)
             if (locked != existing) return@transactionOrThrow null
             requireReschedulable(userId, locked, update)
-            val reschedules = update.reschedules(locked)
-            val reservesSlot = reschedules || locked.status == AppointmentStatus.SCHEDULED
-            if (reservesSlot) {
+            if (update.movesSlotOf(locked)) {
                 if (context.employee?.isGoneBy(rescheduled.dateEnd) == true) {
                     throw UpdateAppointment.Error.EmployeeLeaving()
                 }
                 settings.requireBookable(rescheduled.date, rescheduled.dateEnd, context.employee?.schedule)
                 if (rescheduled.occupiesOtherTimeThan(locked)) employeeBookings.requireFree(rescheduled, settings)
             }
+
+            val reschedules = update.reschedules(locked)
             if (reschedules) appointmentDataSource.reopen(update.id)
             appointmentDataSource.update(rescheduled).also {
                 if (reschedules) statsDataSource.record(AppointmentStatusChange.between(locked, it))

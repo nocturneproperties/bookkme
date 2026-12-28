@@ -28,14 +28,14 @@ internal class EmbeddedDeploymentTest {
         fun repositoryFiles(): Map<String, String> {
             val process = ProcessBuilder(
                 listOf("git", "ls-files", "--cached", "--others", "--exclude-standard", "--") +
-                    listOf("deployment/adminpanel", "deployment/ansible", "deployment/prod"),
+                    listOf("cli/deployment/ansible", "cli/deployment/prod"),
             ).directory(repository.toFile()).start()
             return process.inputStream.bufferedReader().readLines()
                 .map(repository::resolve)
                 .filter { it.exists() }
                 .associate { file ->
                     val mode = if (Files.isExecutable(file)) "rwxr-xr-x" else "rw-r--r--"
-                    file.relativeTo(repository.resolve("deployment")).toString() to mode
+                    file.relativeTo(repository.resolve("cli/deployment")).toString() to mode
                 }
         }
     }
@@ -62,13 +62,31 @@ internal class EmbeddedDeploymentTest {
     fun `should write the content unchanged`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val original = fixture.repository.resolve("deployment/ansible/playbooks/site.yml").readText()
+        val original = fixture.repository.resolve("cli/deployment/ansible/playbooks/site.yml").readText()
 
         whenn()
         val written = fixture.sut.unpacked { it.resolve("ansible/playbooks/site.yml").readText() }
 
         then()
         assertEquals(original, written)
+    }
+
+    @Test
+    fun `should embed the compose files of every stack in the inventory`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val stack = Regex("""source: (\S+)\n\s+compose: \[(\S+)]""")
+
+        whenn()
+        val composeFiles = fixture.sut.unpacked { folder ->
+            stack.findAll(folder.resolve("ansible/inventory/group_vars/all/main.yml").readText())
+                .map { it.groupValues }
+                .associate { (_, source, file) -> "$source/$file" to folder.resolve(source).resolve(file).exists() }
+        }
+
+        then()
+        assertEquals(true, composeFiles["prod/adminpanel/admin-compose.yml"])
+        assertEquals(emptyList<String>(), composeFiles.filterValues { !it }.keys.toList())
     }
 
     @Test

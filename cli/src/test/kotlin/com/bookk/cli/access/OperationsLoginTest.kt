@@ -1,6 +1,7 @@
 package com.bookk.cli.access
 
 import com.bookk.cli.CommandRefused
+import com.bookk.cli.ansible.Ansible
 import com.bookk.cli.release.CliBuild
 import com.bookk.cli.release.EmbeddedDeployment
 import com.bookk.cli.system.OperatorFolder
@@ -28,7 +29,9 @@ internal class OperationsLoginTest {
         val programs = mockk<Programs>()
         val server = FakeServerSetup(programs)
         private val program = OperationsProgram(build, EmbeddedDeployment())
-        val sut = OperationsLogin(build, program, operatorFolder, programs, server.place)
+        private val ansible = Ansible(EmbeddedDeployment(), operatorFolder, programs, environment = emptyMap())
+        private val databaseServer = DatabaseServer(operatorFolder, ansible, programs)
+        val sut = OperationsLogin(build, program, databaseServer, programs, server.place)
     }
 
     @Test
@@ -49,6 +52,59 @@ internal class OperationsLoginTest {
         assertNull(results[0])
         assertTrue("infra apply --tags ssh" in results[1]?.message.orEmpty())
         assertTrue("doesn't have the database" in results[2]?.message.orEmpty())
+    }
+
+    @Test
+    fun `should read the server from the vault once for a whole command`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val command = slot<List<String>>()
+        fixture.operatorFolder.saveServer("203.0.113.99")
+        fixture.server.runs(release = "1.2.3", digest = fixture.server.embeddedProgram)
+        fixture.server.isInVault(fixture.operatorFolder, "203.0.113.11\n")
+        every { fixture.programs.send(capture(command), any(), any()) } returns "state=active\n"
+
+        whenn()
+        fixture.sut.requireReady()
+        fixture.sut.send("account-find", mapOf("email" to "a@b.c"))
+        fixture.sut.send("account-hold", mapOf("email" to "a@b.c"))
+
+        then()
+        assertEquals(listOf("203.0.113.11", "access"), fixture.server.commands.single().takeLast(2))
+        assertEquals(listOf("203.0.113.11", "account-hold"), command.captured.takeLast(2))
+        assertEquals(1, fixture.server.vaultReads)
+    }
+
+    @Test
+    fun `should read the vault again for the next command`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.server.runs(release = "1.2.3", digest = fixture.server.embeddedProgram)
+        fixture.server.isInVault(fixture.operatorFolder, "203.0.113.11\n")
+        fixture.sut.requireReady()
+        fixture.server.isInVault(fixture.operatorFolder, "203.0.113.12\n")
+
+        whenn()
+        fixture.sut.requireReady()
+
+        then()
+        assertEquals(listOf("203.0.113.12", "access"), fixture.server.commands.last().takeLast(2))
+    }
+
+    @Test
+    fun `should not fall back to the remembered server when the vault can't be read`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.operatorFolder.saveServer("203.0.113.99")
+        fixture.server.isInVault(fixture.operatorFolder, null)
+
+        whenn()
+        val refused = runCatching { fixture.sut.requireReady() }.exceptionOrNull()
+
+        then()
+        assertTrue(refused is CommandRefused)
+        assertTrue("from the vault" in refused?.message.orEmpty())
+        assertTrue(fixture.server.commands.isEmpty())
     }
 
     @Test

@@ -28,7 +28,8 @@ applies, and a removed one comes back as no employee, so only the business
 schedule is checked. Only a newly assigned employee is rejected for being
 suspended or missing. When nothing needs resolving (a note change, or
 a correction of a `COMPLETED` or `NO_SHOW` appointment's existing services) no
-call leaves the service and only the business schedule is checked. Otherwise
+call leaves the service and no schedule is checked, so a note can still be
+edited on a day that became a day off after the booking. Otherwise
 one call, `BusinessClient.getAppointmentRescheduleContext`
 (`POST /api/internal/business/{id}/appointment-reschedule-context`), resolves
 the employee and the added services together. Unlike the booking context it
@@ -82,11 +83,11 @@ plain read:
    committed in between), nothing is written and the route answers 409
    `TRANSACTION_CONFLICT`, so the app retries with fresh data. Otherwise the
    permission, status and date are checked again, now that the snapshot is
-   taken after both locks. An edit reserves a slot when it changes the date or
-   employee (`AppointmentUpdate.reschedules`) or the stored appointment is
-   still `SCHEDULED`; such an edit is checked for workday, worktime and
-   overlaps against the business schedule and, when the slot moves, the
-   employee's schedule. A working range whose end is before its start
+   taken after both locks. An edit moves the slot when it changes the date or
+   employee (`AppointmentUpdate.reschedules`), or the services of an
+   appointment that is still `SCHEDULED`; such an edit is checked for workday,
+   worktime and overlaps against the business schedule and the employee's
+   schedule. A working range whose end is before its start
    runs past midnight, and ranges that touch across days join. Historical corrections that keep the date and employee of a
    `COMPLETED` or `NO_SHOW` appointment reserve no slot and skip those booking
    checks, even when they change its services. A rescheduled appointment is
@@ -154,7 +155,7 @@ flowchart TD
     Lock --> Same{locked appointment == the one checked in transaction 1?}
     Same -- No --> R409([409 TRANSACTION_CONFLICT 900001 - nothing written])
     Same -- Yes, check again --> Check
-    Past -- No, in transaction 2 --> Booking{update.reschedules locked or locked status SCHEDULED?}
+    Past -- No, in transaction 2 --> Booking{slot moves - date or employee changed, or services changed on a SCHEDULED appointment?}
     Booking -- No --> Reopen
     Booking -- Yes --> Leaving{"resolved employee.isGoneBy dateEnd - leavesAt set and before the end?"}
     Leaving -- Yes --> R422lv([422 EMPLOYEE_LEAVING 300042])
@@ -162,7 +163,7 @@ flowchart TD
     BizDay -- No --> R422bd([422 BUSINESS_DATE_NOT_ALLOWED 300003])
     BizDay -- Yes --> BizTime{business ranges cover date to dateEnd, past midnight joined?}
     BizTime -- No --> R422bt([422 BUSINESS_TIME_NOT_ALLOWED 300002 + business workingHours of the date])
-    BizTime -- Yes --> EmpKnown{employee schedule resolved - the slot moves and the employee still exists?}
+    BizTime -- Yes --> EmpKnown{employee schedule resolved - the employee still exists?}
     EmpKnown -- No --> SlotMoved
     EmpKnown -- Yes --> EmpDay{employee.schedule works on date, or inside its range running past midnight?}
     EmpDay -- No --> R422ed([422 EMPLOYEE_DATE_NOT_ALLOWED 300027])

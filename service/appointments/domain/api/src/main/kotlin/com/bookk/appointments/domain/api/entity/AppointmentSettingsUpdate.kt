@@ -2,6 +2,8 @@ package com.bookk.appointments.domain.api.entity
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
 
 @Serializable
@@ -14,6 +16,7 @@ data class AppointmentSettingsUpdate(
     @ProtoNumber(6) val clientReminders: ClientReminders?,
     @ProtoNumber(7) val onlineBookingPaused: Boolean?,
     @ProtoNumber(8) val maxBookingDaysAhead: Int?,
+    @ProtoNumber(9) val minBookingNoticeMinutes: Int?,
 ) {
     companion object {
         fun stub(
@@ -25,6 +28,7 @@ data class AppointmentSettingsUpdate(
             clientReminders: ClientReminders? = null,
             onlineBookingPaused: Boolean? = null,
             maxBookingDaysAhead: Int? = null,
+            minBookingNoticeMinutes: Int? = null,
         ): AppointmentSettingsUpdate {
             return AppointmentSettingsUpdate(
                 businessId = businessId,
@@ -35,6 +39,7 @@ data class AppointmentSettingsUpdate(
                 clientReminders = clientReminders,
                 onlineBookingPaused = onlineBookingPaused,
                 maxBookingDaysAhead = maxBookingDaysAhead,
+                minBookingNoticeMinutes = minBookingNoticeMinutes,
             )
         }
     }
@@ -42,5 +47,16 @@ data class AppointmentSettingsUpdate(
     fun isMaxBookingDaysAheadValid(): Boolean {
         val limit = maxBookingDaysAhead ?: return true
         return limit in AppointmentSettings.MIN_BOOKING_DAYS_AHEAD..AppointmentSettings.MAX_BOOKING_DAYS_AHEAD
+    }
+
+    fun isMinBookingNoticeValid(): Boolean {
+        val notice = minBookingNoticeMinutes ?: return true
+        return notice in AppointmentSettings.NO_BOOKING_NOTICE_MINUTES..AppointmentSettings.MAX_BOOKING_NOTICE_MINUTES
+    }
+
+    fun keepsNoticeWithinBookingLimit(current: AppointmentSettings): Boolean {
+        val notice = minBookingNoticeMinutes ?: current.minBookingNoticeMinutes
+        val limit = maxBookingDaysAhead ?: current.maxBookingDaysAhead
+        return notice.minutes <= limit.days
     }
 }

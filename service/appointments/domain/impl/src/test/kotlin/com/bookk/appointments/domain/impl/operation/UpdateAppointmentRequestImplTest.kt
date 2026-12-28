@@ -842,4 +842,21 @@ internal class UpdateAppointmentRequestImplTest {
         then()
         assertEquals(laterDate, result.getOrThrow().date)
     }
+
+    @Test
+    fun `should let staff edit a pending request inside the clients' booking notice`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val stored = pending()
+        fixture.givenValidUpdate(userId, stored)
+        every { fixture.settings.minBookingNoticeMinutes } returns 10_080
+        every { fixture.settings.isWithinBookingNotice(any(), any()) } returns true
+
+        whenn()
+        val result = fixture.sut(userId, keepingEverything(stored))
+
+        then()
+        assertEquals(laterDate, result.getOrThrow().date)
+    }
 }

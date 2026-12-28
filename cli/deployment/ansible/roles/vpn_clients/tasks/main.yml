@@ -75,23 +75,37 @@
   no_log: true
   when: not ansible_check_mode
 
-- name: Create the local directory for VPN client configs
-  ansible.builtin.file:
-    path: "{{ vpn_client_config_dir }}"
-    state: directory
-    mode: "0700"
-  delegate_to: localhost
-  when: not ansible_check_mode
-
-- name: Save the VPN client configs locally
-  ansible.builtin.copy:
-    content: "{{ item.value }}"
-    dest: "{{ vpn_client_config_dir }}/{{ item.key }}.conf"
-    mode: "0600"
-  loop: "{{ vpn_client_configurations | dict2items | rejectattr('key', 'in', vpn_node_addresses | list) }}"
-  loop_control:
-    label: "{{ item.key }}"
-  delegate_to: localhost
-  diff: false
+- name: Find the devices that need a new config
+  ansible.builtin.set_fact:
+    vpn_devices_to_configure: >-
+      {{ (result.configurations | list if result.renumbered else result.created)
+         | reject('in', vpn_node_addresses | list) | list }}
+  vars:
+    result: "{{ vpn_clients_result.stdout | from_json }}"
   no_log: true
   when: not ansible_check_mode
+
+- name: Save the new VPN configs locally
+  delegate_to: localhost
+  when: not ansible_check_mode and vpn_devices_to_configure | length > 0
+  block:
+    - name: Create the local directory for VPN client configs
+      ansible.builtin.file:
+        path: "{{ vpn_client_config_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Save the config of each device that needs a new one
+      ansible.builtin.copy:
+        content: "{{ vpn_client_configurations[item] }}"
+        dest: "{{ vpn_client_config_dir }}/{{ item }}.conf"
+        mode: "0600"
+      loop: "{{ vpn_devices_to_configure }}"
+      diff: false
+      no_log: true
+
+    - name: Show where the new configs are
+      ansible.builtin.debug:
+        msg: >-
+          Import {{ vpn_devices_to_configure | map('regex_replace', '$', '.conf') | join(', ') }} from
+          {{ vpn_client_config_dir | realpath }} into WireGuard, then delete the file: it holds the device's private key.

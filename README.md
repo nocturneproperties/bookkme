@@ -19,6 +19,7 @@ This repository holds the BookkMe backend. You can run it yourself to take booki
 - Booking requests you approve, decline or edit, or instant booking, and a booking link such as `bookkme.com/my-salon`; a booking that doesn't fit says which booking or working hours are in the way
 - Pausing online booking for a while, without stopping staff from booking
 - A limit on how many days ahead clients can book online, two years at most
+- A minimum notice before an online booking, up to 7 days
 - A list of pending requests that an appointment already blocks, so staff can move or decline them
 - Appointment history with completion and no-show tracking
 - A seven-digit reference on every booking, to quote on the phone or in a dispute and to search by
@@ -147,7 +148,7 @@ The published image is built for x86-64. For an ARM server, build it yourself (s
   A backup still holds the data of people erased after it was made, so delete old backups on a schedule and say how long you keep them in your privacy policy.
 - **Upgrade** by reading the entries in [`RELEASE_NOTES.md`](RELEASE_NOTES.md) between your version and the new one, backing up, setting `BOOKKME_VERSION` in `.env` and running `docker compose pull && docker compose up -d`. Migrations run when the new version starts. Versions follow semantic versioning; while the version is `0.x`, a minor release can contain breaking changes.
 
-`deployment/prod` and `deployment/ansible` contain the production setup we run ourselves on Docker Swarm, with point-in-time backups, monitoring and a VPN. Use them as a reference; they are written for our own infrastructure and will need adapting.
+`cli/deployment/prod` and `cli/deployment/ansible` contain the production setup we run ourselves on Docker Swarm, with point-in-time backups, monitoring and a VPN. Use them as a reference; they are written for our own infrastructure and will need adapting.
 
 ## Documentation
 

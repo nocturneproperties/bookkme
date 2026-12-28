@@ -2,22 +2,26 @@ package com.bookk.cli.access
 
 import com.bookk.cli.CommandRefused
 import com.bookk.cli.release.CliBuild
-import com.bookk.cli.system.OperatorFolder
 import com.bookk.cli.system.Place
 import com.bookk.cli.system.Programs
 
 internal class OperationsLogin(
     private val build: CliBuild,
     private val program: OperationsProgram,
-    private val operatorFolder: OperatorFolder,
+    private val databaseServer: DatabaseServer,
     private val programs: Programs,
     private val place: Place,
 ) : OperationsServer {
 
+    private var readyAddress: String? = null
+
     override fun requireReady() {
-        val setup = readSetup(operatorFolder.requireServer())
+        val address = databaseServer.requireAddress()
+        val setup = readSetup(address)
         program.requireInstalledOn(setup)
         if (!setup.hasDatabase) throw CommandRefused(ServerSetup.NO_DATABASE)
+
+        readyAddress = address
     }
 
     override fun requireChangesAllowed() {
@@ -25,7 +29,7 @@ internal class OperationsLogin(
     }
 
     override fun send(request: String, fields: Map<String, String>): Map<String, String> {
-        val address = operatorFolder.requireServer()
+        val address = readyAddress ?: databaseServer.requireAddress()
         val answer = programs.send(SSH + listOf(address, request), ServerProtocol.inputOf(fields), place)
             ?: throw CommandRefused("The server $address gave no answer. Check what changed before trying again.")
         return ServerProtocol.answerOf(answer)

@@ -144,6 +144,19 @@ range but returns the later days empty, and
 bookings, edits and approvals ignore it, and requests already sent for a date
 past a newly lowered limit stay pending.
 
+A business can ask for some notice before an online booking
+(`AppointmentSettings.minBookingNoticeMinutes`, 0 to 10080 minutes, 0 unless the
+business raises it). It is counted in exact minutes from now, not in days or
+working hours, and a start exactly that far away is still accepted. A request
+starting sooner answers 422 `BOOKING_TOO_SOON`, checked right after the limit
+above and before `automaticApproval`; a start already in the past keeps
+answering `DATE_IN_PAST`. `POST /api/appointments/slots` leaves those starts out,
+and `GET /api/appointments/booking-info/{businessId}` carries the notice. A slot
+can fall inside the notice while the client is still filling in the booking, so
+the app offers other times on `BOOKING_TOO_SOON`. Staff bookings, edits and
+approvals ignore it, and requests already sent stay pending when the notice is
+raised or their start comes closer than it.
+
 The employee can hold only one appointment at a time. `EmployeeBookings.requireFree` reads the employee's `SCHEDULED` appointments in the business, whoever booked them, around the slot widened by `inBetweenBreakInMinutes` on both sides, and rejects the booking with 422 `EMPLOYEE_BUSY` (300032) when one other than the booking itself is found. It runs after the settings lock, which serializes every booking of the business, so two bookings can't both take the same employee's time. Pending requests don't block anyone: several clients may request the same time, and once staff approve one, approving another answers `EMPLOYEE_BUSY`. The client's own other bookings are not checked: a client may take two services with two employees at once. `POST /api/appointments/slots` offers only starts that pass the same check.
 
 This route answers `EMPLOYEE_BUSY`, `BUSINESS_TIME_NOT_ALLOWED` and `EMPLOYEE_TIME_NOT_ALLOWED` with a
@@ -199,7 +212,9 @@ flowchart TD
     Paused -- Yes --> R422paused([422 ONLINE_BOOKING_PAUSED 300043])
     Paused -- No --> Window{"request.date on or before today + maxBookingDaysAhead?"}
     Window -- No --> R422far([422 BOOKING_TOO_FAR_AHEAD 300044])
-    Window -- Yes --> Reference["BookingReferences.draw businessId - random seven-digit reference no appointment or request of the business has, after the settings lock"]
+    Window -- Yes --> Notice{"request.date from now until now + minBookingNoticeMinutes, end exclusive?"}
+    Notice -- Yes --> R422soon([422 BOOKING_TOO_SOON 300046])
+    Notice -- No --> Reference["BookingReferences.draw businessId - random seven-digit reference no appointment or request of the business has, after the settings lock"]
     Reference --> AutoApproval{settings.automaticApproval?}
     AutoApproval -- Yes --> Delegate[CreateAppointment.createBypassingPermissions request context.employee.schedule - request.createdAt = clock now becomes requestedAt]
     Delegate --> DelegateFlow[[See create-appointment-from-request.md verify and persist flow]]

@@ -26,6 +26,7 @@ internal class SettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var clientReminders by SettingsTable.clientReminders
     var onlineBookingPaused by SettingsTable.onlineBookingPaused
     var maxBookingDaysAhead by SettingsTable.maxBookingDaysAhead
+    var minBookingNoticeMinutes by SettingsTable.minBookingNoticeMinutes
 
     fun domain(): AppointmentSettings {
         return AppointmentSettings(
@@ -43,6 +44,7 @@ internal class SettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             clientReminders = ClientReminders(ReminderOffsetBits.offsets(clientReminders)),
             onlineBookingPaused = onlineBookingPaused,
             maxBookingDaysAhead = maxBookingDaysAhead,
+            minBookingNoticeMinutes = minBookingNoticeMinutes,
         )
     }
 
@@ -56,6 +58,7 @@ internal class SettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             clientReminders = ReminderOffsetBits.of(settings.clientReminders.offsets)
             onlineBookingPaused = settings.onlineBookingPaused
             maxBookingDaysAhead = settings.maxBookingDaysAhead
+            minBookingNoticeMinutes = settings.minBookingNoticeMinutes
         }
 
         fun findByBusinessIdAndUpdate(update: AppointmentSettingsUpdate): SettingsEntity? = findSingleByAndUpdate(
@@ -68,6 +71,7 @@ internal class SettingsEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             update.clientReminders?.let { reminders -> it.clientReminders = ReminderOffsetBits.of(reminders.offsets) }
             update.onlineBookingPaused?.let { paused -> it.onlineBookingPaused = paused }
             update.maxBookingDaysAhead?.let { days -> it.maxBookingDaysAhead = days }
+            update.minBookingNoticeMinutes?.let { minutes -> it.minBookingNoticeMinutes = minutes }
             it.updatedAt = Clock.System.now()
         }
     }
