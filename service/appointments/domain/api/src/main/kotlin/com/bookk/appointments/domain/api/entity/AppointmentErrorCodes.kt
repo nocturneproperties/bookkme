@@ -39,4 +39,6 @@ object AppointmentErrorCodes {
     const val ONLINE_BOOKING_PAUSED = BASE + 43
     const val BOOKING_TOO_FAR_AHEAD = BASE + 44
     const val MAX_BOOKING_DAYS_AHEAD_INVALID = BASE + 45
+    const val BOOKING_TOO_SOON = BASE + 46
+    const val MIN_BOOKING_NOTICE_INVALID = BASE + 47
 }

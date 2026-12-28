@@ -253,6 +253,7 @@ erDiagram
         byte client_reminders "default 4 (24 hours); bit set of the client reminder offsets, 1 = 1 hour, 2 = 2 hours, 4 = 24 hours, 8 = 48 hours, at most two set, 0 = none"
         bool online_booking_paused "default false; while true clients can't send booking requests or look up free slots, staff bookings unaffected"
         int max_booking_days_ahead "default 730; 1..730, clients book at most this many days after today in the business time zone, staff bookings unaffected"
+        int min_booking_notice_minutes "default 0; 0..10080 and at most max_booking_days_ahead days, an online booking starts at least this many minutes from now, staff bookings unaffected"
         timestamp createdAt
         timestamp updatedAt
     }

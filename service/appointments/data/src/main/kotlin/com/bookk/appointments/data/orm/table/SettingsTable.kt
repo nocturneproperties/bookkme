@@ -18,4 +18,6 @@ object SettingsTable : BaseUUIDTable("appointment_settings") {
     val clientReminders = byte("client_reminders").default(ReminderOffsetBits.ONE_DAY)
     val onlineBookingPaused = bool("online_booking_paused").default(false)
     val maxBookingDaysAhead = integer("max_booking_days_ahead").default(AppointmentSettings.MAX_BOOKING_DAYS_AHEAD)
+    val minBookingNoticeMinutes = integer("min_booking_notice_minutes")
+        .default(AppointmentSettings.NO_BOOKING_NOTICE_MINUTES)
 }

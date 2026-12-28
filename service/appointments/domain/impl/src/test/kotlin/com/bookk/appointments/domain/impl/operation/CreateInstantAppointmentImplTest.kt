@@ -777,4 +777,18 @@ internal class CreateInstantAppointmentImplTest {
         then()
         assertEquals(listOf(result.getOrThrow()), fixture.stored)
     }
+
+    @Test
+    fun `should let staff book instantly inside the clients' booking notice`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        every { fixture.settings.minBookingNoticeMinutes } returns 10_080
+        every { fixture.settings.isWithinBookingNotice(any(), any()) } returns true
+
+        whenn()
+        val result = fixture.sut(fixture.callerId, fixture.draft)
+
+        then()
+        assertEquals(listOf(result.getOrThrow()), fixture.stored)
+    }
 }

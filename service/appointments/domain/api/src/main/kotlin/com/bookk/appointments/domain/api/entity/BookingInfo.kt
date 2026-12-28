@@ -10,6 +10,7 @@ data class BookingInfo(
     @ProtoNumber(2) val appointmentNote: String,
     @ProtoNumber(3) val onlineBookingPaused: Boolean = false,
     @ProtoNumber(4) val maxBookingDaysAhead: Int = AppointmentSettings.MAX_BOOKING_DAYS_AHEAD,
+    @ProtoNumber(5) val minBookingNoticeMinutes: Int = AppointmentSettings.NO_BOOKING_NOTICE_MINUTES,
 ) {
     companion object {
         fun stub(
@@ -17,12 +18,14 @@ data class BookingInfo(
             appointmentNote: String = "Note",
             onlineBookingPaused: Boolean = false,
             maxBookingDaysAhead: Int = AppointmentSettings.MAX_BOOKING_DAYS_AHEAD,
+            minBookingNoticeMinutes: Int = AppointmentSettings.NO_BOOKING_NOTICE_MINUTES,
         ): BookingInfo {
             return BookingInfo(
                 businessId = businessId,
                 appointmentNote = appointmentNote,
                 onlineBookingPaused = onlineBookingPaused,
                 maxBookingDaysAhead = maxBookingDaysAhead,
+                minBookingNoticeMinutes = minBookingNoticeMinutes,
             )
         }
     }

@@ -854,4 +854,36 @@ internal class CreateAppointmentRequestTest {
         assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
         assertEquals(AppointmentErrorCodes.BOOKING_TOO_FAR_AHEAD, response.body<SimpleServerError>().errorCode)
     }
+
+    @Test
+    fun `should answer BOOKING_TOO_SOON for a start inside the booking notice`() = routeTest {
+        given()
+        val useCase: CreateAppointmentRequest = mockk()
+        val userId = Uuid.random()
+        coEvery { useCase.invoke(userId, any(), false) } returns
+            Result.failure(CreateAppointmentRequest.Error.BookingTooSoon())
+
+        setupApplication(
+            extension = {
+                install(Authentication) {
+                    provider {
+                        authenticate { context ->
+                            context.principal(AppPrincipal(Uuid.random(), userId, Uuid.random()))
+                        }
+                    }
+                }
+            },
+            diModule = module { single { useCase } },
+            routeUnderTest = { requests() },
+        )
+
+        whenn()
+        val response = createTestClient().post(Api.Appointment.Request()) {
+            setBody(AppointmentRequestDraft.stub())
+        }
+
+        then()
+        assertEquals(HttpStatusCode.UnprocessableEntity, response.status)
+        assertEquals(AppointmentErrorCodes.BOOKING_TOO_SOON, response.body<SimpleServerError>().errorCode)
+    }
 }

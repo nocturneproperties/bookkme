@@ -10,6 +10,7 @@ import com.bookk.appointments.domain.api.operation.CreateAppointment
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.AppointmentsNotEnabled
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.BookingTooFarAhead
+import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.BookingTooSoon
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.DateInThePastNotAllowed
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.DemoRestricted
 import com.bookk.appointments.domain.api.operation.CreateAppointmentRequest.Error.InvalidServiceSelection
@@ -111,6 +112,7 @@ internal class CreateAppointmentRequestImpl(
         val settings = settingsDataSource.getForUpdate(request.businessId) ?: throw AppointmentsNotEnabled()
         if (settings.onlineBookingPaused) throw OnlineBookingPaused()
         if (!settings.isWithinBookingWindow(request.date, clock.now())) throw BookingTooFarAhead()
+        if (settings.isWithinBookingNotice(request.date, clock.now())) throw BookingTooSoon()
 
         val numbered = request.copy(reference = bookingReferences.draw(request.businessId))
         if (settings.automaticApproval) {
@@ -150,7 +152,7 @@ internal class CreateAppointmentRequestImpl(
         settings: AppointmentSettings,
         employeeSchedule: Schedule,
     ) {
-        if (request.date < Clock.System.now()) throw DateInThePastNotAllowed()
+        if (request.date < clock.now()) throw DateInThePastNotAllowed()
         settings.requireBookable(request.date, request.dateEnd, employeeSchedule)
         employeeBookings.requireFree(request, settings)
     }

@@ -29,19 +29,26 @@ data class AppointmentSettings(
     @ProtoNumber(11) val clientReminders: ClientReminders = ClientReminders.DEFAULT,
     @ProtoNumber(12) val onlineBookingPaused: Boolean = false,
     @ProtoNumber(13) val maxBookingDaysAhead: Int = MAX_BOOKING_DAYS_AHEAD,
+    @ProtoNumber(14) val minBookingNoticeMinutes: Int = NO_BOOKING_NOTICE_MINUTES,
 ) {
     companion object {
         const val DEFAULT_MAX_PENDING_REQUESTS_PER_CLIENT = 10
         const val MIN_BOOKING_DAYS_AHEAD = 1
         const val MAX_BOOKING_DAYS_AHEAD = 730
+        const val NO_BOOKING_NOTICE_MINUTES = 0
+        const val MAX_BOOKING_NOTICE_MINUTES = 10_080
 
         fun stub(
             businessId: Uuid = Uuid.random(),
             onlineBookingPaused: Boolean = false,
             maxBookingDaysAhead: Int = MAX_BOOKING_DAYS_AHEAD,
+            minBookingNoticeMinutes: Int = NO_BOOKING_NOTICE_MINUTES,
         ): AppointmentSettings {
-            return AppointmentSettings(businessId = businessId, TimeZone.of("UTC"))
-                .copy(onlineBookingPaused = onlineBookingPaused, maxBookingDaysAhead = maxBookingDaysAhead)
+            return AppointmentSettings(businessId = businessId, TimeZone.of("UTC")).copy(
+                onlineBookingPaused = onlineBookingPaused,
+                maxBookingDaysAhead = maxBookingDaysAhead,
+                minBookingNoticeMinutes = minBookingNoticeMinutes,
+            )
         }
     }
 
@@ -79,6 +86,14 @@ data class AppointmentSettings(
     fun isWithinBookingWindow(date: LocalDate, now: Instant): Boolean {
         val today = now.toLocalDateTime(timeZone).date
         return date <= today.plus(DatePeriod(days = maxBookingDaysAhead))
+    }
+
+    fun isWithinBookingNotice(start: Instant, now: Instant): Boolean {
+        return start in now..<earliestBookableStart(now)
+    }
+
+    fun earliestBookableStart(now: Instant): Instant {
+        return now + minBookingNoticeMinutes.minutes
     }
 
     private fun violationOf(date: Instant, dateEnd: Instant, employeeSchedule: Schedule?): ScheduleViolation? {

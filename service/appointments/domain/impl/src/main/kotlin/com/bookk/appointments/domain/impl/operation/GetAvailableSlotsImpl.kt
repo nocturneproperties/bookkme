@@ -116,6 +116,7 @@ private class SlotFinder(
     private val bookings: List<BookedRange>,
     private val now: Instant,
 ) {
+    private val earliestStart = settings.earliestBookableStart(now)
     private val gap = settings.bookingGap()
     private val step = STEP_MINUTES.minutes
 
@@ -131,7 +132,7 @@ private class SlotFinder(
 
     private fun isFree(start: Instant): Boolean {
         val end = start + duration
-        if (start < now || employee.isGoneBy(end)) return false
+        if (start < earliestStart || employee.isGoneBy(end)) return false
         if (!settings.isBookable(start, end, employee.schedule)) return false
         return bookings.none { it.blocks(start, end, gap) }
     }
