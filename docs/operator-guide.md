@@ -70,7 +70,7 @@ The vault holds the list of every SSH key that may log in to the servers. A key 
 
 | Level | Can run | Login |
 |---|---|---|
-| `operations` | `account`, `recovery`, `legal`, `flag` and `events` commands | `operations`, which can only start these commands: no shell, file copy, port forwarding or Docker |
+| `operations` | `account`, `recovery`, `legal`, `flag`, `events` and `trace` commands | `operations`, which can only start these commands: no shell, file copy, port forwarding or Docker |
 | `infrastructure` | The same, and deploys, `infra` and `backup` | `root` |
 
 An infrastructure key is full access to the servers, so give it to as few people as possible.
@@ -301,7 +301,7 @@ The change applies at once to everyone, without a restart. The apps read the fla
 
 **When:** the `EventsExhausted` alert fires, and what made the events fail is fixed. The alert means that a service failed to handle an event for about 25 minutes, all its retries included, for example because the mail provider was down, or when the service can't read it at all (`Cannot decode an event, parking it` in the log). Until it is replayed, its work isn't done: a parked `auth.user_deleted` is an erasure that hasn't run. How parking works is in [Exhausted events](exhausted-events.md).
 
-**Check first:** why the events failed. Look in the server's log for `Error while processing event for topic`. If the cause is still there, they fail again. A fix in the code needs no command, because every start of the server replays all parked events. Before replaying an `auth.device_created` parked before 0.27.0, read [Device events after account scoping](exhausted-events.md#device-events-after-account-scoping).
+**Check first:** why the events failed. Look in the server's log for `Error while processing event for topic`, and [follow the trace](#follow-a-request-through-the-logs) that line names to see what led to it. If the cause is still there, they fail again. A fix in the code needs no command, because every start of the server replays all parked events. Before replaying an `auth.device_created` parked before 0.27.0, read [Device events after account scoping](exhausted-events.md#device-events-after-account-scoping).
 
 ```sh
 bookkme prod events list
@@ -316,6 +316,35 @@ bookkme prod events replay notifications appointment.cancelled
 Run `events list` again two minutes later. Events that are gone were handled. One that is still there failed again, or this version of the server can't replay it, which its log says as `Cannot replay a parked event`. [Exhausted events](exhausted-events.md#operator-steps) says what to do then. A parked event is deleted after 30 days, replayed or not.
 
 **It can't be undone.**
+
+## Follow a request through the logs
+
+**When:** you want to know what one request or scheduled job did: which events it sent, who handled them, which notifications went out and where it failed.
+
+**Check first:** the trace id, 32 digits and letters. It is in the `X-Trace-Id` header of every answer, in every log line after `trace=`, and in the `trace` column of a waiting or parked event.
+
+```sh
+bookkme prod trace 4bf92f3577b34da6a3ce929d0e0e4736
+```
+
+It prints every log line of that trace, oldest first, and changes and records nothing. Each line names its step and the step that caused it:
+
+```
+[trace=4bf92f3577b34da6a3ce929d0e0e4736 event:91c2… request:07ab…]: Handled event appointment.cancelled, consumer group: notifications_group
+```
+
+| Step | What it is |
+|---|---|
+| `request:…` | A request. Its last line says who sent it: `by user:<id>`, `anonymous` or `internal:<service>` |
+| `event:…` | One event, in every service that handles it, its retries and replays included |
+| `job:<name>` | One run of a scheduled job |
+
+- The logs are kept for 14 days. The oldest 5,000 entries of a trace are shown, and the command says when there are more.
+- The lines hold ids of users and devices, but no names, addresses, phone numbers or tokens. Treat them as personal data all the same.
+- A new line takes a few seconds to appear.
+- A change made with `bookkme` itself has no request. What the server does because of it, such as an erasure, is in the trace of the job that picked it up, and who asked for it is in [the record of operations](#the-record-of-operations).
+
+In Grafana, the dashboard `Trace` shows the same lines for an id.
 
 ## The record of operations
 
@@ -374,7 +403,7 @@ It runs both proxies and shows the address and ports to enter on the phone. `--p
 
 ### Use the other commands on it
 
-`bookkme dev account …`, `bookkme dev recovery …`, `bookkme dev legal …`, `bookkme dev flag …` and `bookkme dev events …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
+`bookkme dev account …`, `bookkme dev recovery …`, `bookkme dev legal …`, `bookkme dev flag …` and `bookkme dev events …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `bookkme dev trace <id>` reads the logs of its containers, the five services included, and finds nothing from before the last rollout, which replaces them. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
 
 ## Update or go back
 
