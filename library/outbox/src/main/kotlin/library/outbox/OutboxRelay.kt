@@ -1,6 +1,6 @@
 package library.outbox
 
-import com.bookk.core.data.eventstreaming.EventHandler
+import com.bookk.core.data.eventstreaming.EventRelay
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.EventStreaming.RawRecord
 import com.bookk.core.domain.datasource.transaction.TransactionIsolation
@@ -26,7 +26,7 @@ class OutboxRelay(
     private val personalDataCipher: PersonalDataCipher,
     private val batchSize: Int = DEFAULT_BATCH_SIZE,
     private val idleDelay: Duration = DEFAULT_IDLE_DELAY,
-) : EventHandler {
+) : EventRelay {
 
     private val logger = KtorSimpleLogger("OutboxRelay")
 

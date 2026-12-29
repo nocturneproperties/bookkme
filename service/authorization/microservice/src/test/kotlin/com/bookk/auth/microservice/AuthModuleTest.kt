@@ -13,6 +13,7 @@ import com.bookk.auth.domain.api.registration.operation.StartRegistration
 import com.bookk.auth.domain.api.telegram.operation.SignInWithTelegram
 import com.bookk.auth.domain.impl.di.AuthScope
 import com.bookk.core.data.eventstreaming.EventHandler
+import com.bookk.core.data.eventstreaming.EventRelay
 import com.bookk.core.data.eventstreaming.ExhaustedEventReplayer
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.test.given
@@ -30,6 +31,7 @@ import library.signing.RotateSigningKeys
 import library.signing.TokenIssuer
 import library.signing.TokenValidatorFactory
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -113,10 +115,10 @@ internal class AuthModuleTest {
         val fixture = SutFixture(authModule())
 
         whenn()
-        val handlers = fixture.scope.getAll<EventHandler>()
+        val relay = fixture.scope.getOrNull<EventRelay>()
 
         then()
-        assertTrue(handlers.any { it is OutboxRelay })
+        assertTrue(relay is OutboxRelay)
     }
 
     @Test
@@ -129,7 +131,7 @@ internal class AuthModuleTest {
         val resolve = { fixture.scope.get<DeleteReplacedDevice>() }
 
         then()
-        assertTrue(handlers.any { it !is OutboxRelay })
+        assertEquals(1, handlers.size)
         assertDoesNotThrow(resolve)
     }
 
@@ -143,7 +145,7 @@ internal class AuthModuleTest {
         val resolve = { fixture.scope.get<DeleteReplacedDevice>() }
 
         then()
-        assertTrue(handlers.any { it !is OutboxRelay })
+        assertEquals(1, handlers.size)
         assertDoesNotThrow(resolve)
     }
 
@@ -165,10 +167,10 @@ internal class AuthModuleTest {
         val fixture = SutFixture(authEmbeddedModule())
 
         whenn()
-        val handlers = fixture.scope.getAll<EventHandler>()
+        val relay = fixture.scope.getOrNull<EventRelay>()
 
         then()
-        assertTrue(handlers.any { it is OutboxRelay })
+        assertTrue(relay is OutboxRelay)
     }
 
     @Test

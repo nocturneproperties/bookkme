@@ -21,7 +21,7 @@ A Kafka consumer parks an event it can't decode at once, since trying again with
 
 ```mermaid
 flowchart TD
-    start([startEventHandling: every EventHandler started, then every replayer]) --> once{replay of parked rows<br/>already requested?}
+    start([startEventHandling: every EventHandler started, then every relay, then every replayer]) --> once{replay of parked rows<br/>already requested?}
     once -- no --> request["requestReplayOfAll()<br/>UPDATE exhausted_event SET replay_requested = TRUE"]
     request -- fails --> drain
     request -- ok --> drain

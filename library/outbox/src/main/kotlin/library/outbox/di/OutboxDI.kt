@@ -1,6 +1,6 @@
 package library.outbox.di
 
-import com.bookk.core.data.eventstreaming.EventHandler
+import com.bookk.core.data.eventstreaming.EventRelay
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import kotlinx.serialization.protobuf.ProtoBuf
 import library.outbox.OutboxEventProducer
@@ -15,6 +15,6 @@ fun outboxModule(qualifier: Qualifier) = module {
     scope(qualifier) {
         scoped<OutboxEventDataSource> { OutboxEventDataSourceImpl() }
         scoped<StandardEventProducer> { OutboxEventProducer(get(), get(), ProtoBuf { encodeDefaults = true }, get()) }
-        scoped { OutboxRelay(get(), get(), get(), get()) } bind EventHandler::class
+        scoped { OutboxRelay(get(), get(), get(), get()) } bind EventRelay::class
     }
 }

@@ -87,9 +87,11 @@ flowchart TB
 
 ### Relay loop
 
-`OutboxRelay` is registered as an `EventHandler`, so `startEventHandling(scope)`
+`OutboxRelay` is registered as the scope's `EventRelay`, so `startEventHandling`
 starts one relay per service scope, both in a standalone microservice and in
-the monolith.
+the monolith. It starts the relays only after every scope's `EventHandler`s: the
+in-memory queue drops an event nobody has subscribed to yet, so a relay started
+earlier could lose events left in the outbox by the previous run.
 
 ```mermaid
 flowchart LR
