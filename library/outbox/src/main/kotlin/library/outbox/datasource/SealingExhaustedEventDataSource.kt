@@ -9,6 +9,7 @@ import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Parked
 import com.bookk.core.data.eventstreaming.ParkedPayload
 import com.bookk.core.data.eventstreaming.dataSubjectOrNull
+import com.bookk.core.trace.Trace
 import library.outbox.personal.PersonalDataCipher
 import library.outbox.personal.StoredPayload
 import library.outbox.personal.UnreadableSealedPayload
@@ -36,7 +37,12 @@ internal class SealingExhaustedEventDataSource(
     private suspend fun store(dltEvent: DltEvent, subject: DataSubject?, nextAttemptAt: Instant?): Parked {
         val stored = personalDataCipher.storedPayload(dltEvent.originalTopic, subject, dltEvent.payload)
             ?: return Parked.SubjectErased
-        rows.save(dltEvent.copy(payload = stored.payload), stored.personalDataEncrypted, nextAttemptAt)
+        rows.save(
+            dltEvent = dltEvent.copy(payload = stored.payload),
+            personalDataEncrypted = stored.personalDataEncrypted,
+            nextAttemptAt = nextAttemptAt,
+            trace = Trace.current(),
+        )
         return Parked.Stored
     }
 
@@ -48,6 +54,7 @@ internal class SealingExhaustedEventDataSource(
                 payload = parkedPayloadOf(row),
                 delayedAttempts = row.event.delayedAttempts,
                 parkedAt = row.event.occurredAt,
+                trace = row.trace,
             )
         }
     }

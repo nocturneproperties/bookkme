@@ -6,6 +6,7 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.core.trace.Trace
 import library.outbox.orm.table.ExhaustedEventTable
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.statements.api.ExposedBlob
@@ -188,6 +189,23 @@ internal class ExhaustedEventRowDataSourceImplTest {
         assertTrue(countWhileWaiting.isEmpty())
         assertEquals(mapOf("topic.one" to 1L), countOnceGivenUp)
         assertTrue(suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }.isEmpty())
+    }
+
+    @Test
+    fun `should keep a parked event's trace and read one parked without a trace`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val trace = Trace.start("request:1").next("event:1")
+        suspendTransaction {
+            fixture.sut.save(dltEvent("traced"), personalDataEncrypted = false, nextAttemptAt = NOW, trace = trace)
+            fixture.sut.save(dltEvent("untraced"), personalDataEncrypted = false, nextAttemptAt = NOW)
+        }
+
+        whenn()
+        val due = suspendTransaction { fixture.sut.takeDue(NOW, NOW + 1.minutes, limit = 10) }
+
+        then()
+        assertEquals(mapOf("traced" to trace, "untraced" to null), due.associate { it.event.originalTopic to it.trace })
     }
 
     @Test

@@ -11,4 +11,5 @@ object OutboxEventTable : LongIdTable("outbox_event") {
     val createdAt = timestamp("createdAt").clientDefault { Clock.System.now() }
     val personalDataEncrypted = bool("personal_data_encrypted").default(false)
     val takenUntil = timestamp("taken_until").nullable()
+    val trace = varchar("trace", 255).nullable()
 }

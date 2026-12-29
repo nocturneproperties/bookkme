@@ -5,6 +5,8 @@ plugins {
 
 dependencies {
     api(projects.core.data)
+    api(libs.micrometer.core)
+    implementation(projects.core)
     api(projects.core.data.eventstreaming.api)
     api(projects.core.domain.datasource)
     api(projects.library.encryption.api)

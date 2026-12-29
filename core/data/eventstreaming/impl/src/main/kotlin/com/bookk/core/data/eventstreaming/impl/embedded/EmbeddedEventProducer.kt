@@ -23,6 +23,7 @@ class EmbeddedEventProducer(
             partitionKey = partitionKey,
             payload = payload,
             dataSubject = dataSubject,
+            trace = trace,
         )
     }
 }

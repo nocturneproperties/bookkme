@@ -2,6 +2,7 @@ package library.outbox.orm.entity
 
 import com.bookk.core.data.DecoratorUuidEntityClass
 import com.bookk.core.data.eventstreaming.DltEvent
+import com.bookk.core.trace.Trace
 import library.outbox.datasource.ExhaustedEventRow
 import library.outbox.orm.table.ExhaustedEventTable
 import org.jetbrains.exposed.v1.core.dao.id.EntityID
@@ -16,6 +17,7 @@ internal class ExhaustedEventEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var payload by ExhaustedEventTable.payload
     val createdAt by ExhaustedEventTable.createdAt
     var personalDataEncrypted by ExhaustedEventTable.personalDataEncrypted
+    var trace by ExhaustedEventTable.trace
 
     fun domain(): DltEvent = DltEvent(
         payload = payload.bytes,
@@ -29,7 +31,12 @@ internal class ExhaustedEventEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     )
 
     fun row(): ExhaustedEventRow {
-        return ExhaustedEventRow(id = id.value, event = domain(), personalDataEncrypted = personalDataEncrypted)
+        return ExhaustedEventRow(
+            id = id.value,
+            event = domain(),
+            personalDataEncrypted = personalDataEncrypted,
+            trace = Trace.parse(trace),
+        )
     }
 
     companion object : DecoratorUuidEntityClass<ExhaustedEventEntity>(ExhaustedEventTable)

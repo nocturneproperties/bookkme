@@ -10,9 +10,10 @@ import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Publication
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
-import com.bookk.core.data.eventstreaming.impl.causeTypes
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.entity.runCatchingUnlessCancelled
+import com.bookk.core.log.causeTypes
+import com.bookk.core.trace.Trace
 import io.ktor.util.collections.ConcurrentMap
 import io.ktor.util.logging.KtorSimpleLogger
 import io.ktor.util.logging.Logger
@@ -24,6 +25,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.apache.kafka.clients.consumer.CloseOptions
 import org.apache.kafka.clients.consumer.Consumer
@@ -151,13 +153,21 @@ class KafkaEventConsumer internal constructor(
         records: List<ConsumerRecord<String, ByteArray>>,
     ): PartitionProgress {
         records.forEach { record ->
-            runCatchingUnlessCancelled { receiverOf(record.topic())?.receive(record) }
-                .onFailure { error ->
-                    logger.logUnsettled(record, error)
-                    return PartitionProgress(partition, nextOffset = record.offset(), isComplete = false)
-                }
+            val isSettled = withContext(traceOf(record)) { isSettled(record) }
+            if (!isSettled) return PartitionProgress(partition, nextOffset = record.offset(), isComplete = false)
         }
         return PartitionProgress(partition, nextOffset = records.last().offset() + 1, isComplete = true)
+    }
+
+    private fun traceOf(record: ConsumerRecord<String, ByteArray>): Trace {
+        return record.headers().trace()
+            ?: Trace.start("event:${record.topic()}-${record.partition()}-${record.offset()}")
+    }
+
+    private suspend fun isSettled(record: ConsumerRecord<String, ByteArray>): Boolean {
+        return runCatchingUnlessCancelled { receiverOf(record.topic())?.receive(record) }
+            .onFailure { error -> logger.logUnsettled(record, error) }
+            .isSuccess
     }
 
     private fun receiverOf(topic: String): KafkaEventReceiver<*>? {

@@ -16,6 +16,8 @@ import com.bookk.core.data.eventstreaming.impl.logFailed
 import com.bookk.core.data.eventstreaming.impl.logParkingUndecodable
 import com.bookk.core.data.eventstreaming.impl.logUndecodable
 import com.bookk.core.domain.datasource.transaction.TransactionManager
+import com.bookk.core.log.causeTypes
+import com.bookk.core.trace.Trace
 import io.ktor.util.logging.Logger
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.serializer
@@ -84,13 +86,20 @@ internal class EmbeddedEventReceiver<T : Event<String>>(
                 attempt = FIRST_ATTEMPT,
                 delayedAttempts = 0,
                 topic = dltTopic,
+                trace = Trace.current(),
                 idempotencyKey = encoded.idempotencyKey,
             ),
         )
     }
 
-    private fun firstDeliveryOf(event: T): EmbeddedDltEvent {
-        return EmbeddedDltEvent(originalEvent = event, attempt = FIRST_ATTEMPT, delayedAttempts = 0, topic = dltTopic)
+    private suspend fun firstDeliveryOf(event: T): EmbeddedDltEvent {
+        return EmbeddedDltEvent(
+            originalEvent = event,
+            attempt = FIRST_ATTEMPT,
+            delayedAttempts = 0,
+            topic = dltTopic,
+            trace = Trace.current(),
+        )
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -100,7 +109,7 @@ internal class EmbeddedEventReceiver<T : Event<String>>(
             .onSuccess { outcome -> logger.logDelivered(event, outcome) }
             .exceptionOrNull() ?: return ReceiveResult.Settled
 
-        logger.logFailed(event, failure)
+        logger.logFailed(event, idempotentDelivery.consumerGroup, failure)
         return retryLaterOrPark(delivery)
     }
 
@@ -110,6 +119,7 @@ internal class EmbeddedEventReceiver<T : Event<String>>(
             attempt = delivery.attempt + 1,
             delayedAttempts = delivery.delayedAttempts,
             topic = dltTopic,
+            trace = delivery.trace,
         )
         return if (dltEvent.isExhausted()) {
             parkOrRetry(dltEvent)
@@ -127,7 +137,11 @@ internal class EmbeddedEventReceiver<T : Event<String>>(
             .exceptionOrNull() ?: return ReceiveResult.Settled
         if (dltEvent.attempt >= maxAttempts + PARKING_RETRIES) throw failure
 
-        logger.error("Failed to persist exhausted event for topic: {}. Retrying. Error: {}", topic, failure.message)
+        logger.error(
+            "Failed to persist exhausted event for topic: {}. Retrying. Error: {}",
+            topic,
+            failure.causeTypes(),
+        )
         return ReceiveResult.RetryLater(dltEvent.copy(attempt = dltEvent.attempt + 1))
     }
 

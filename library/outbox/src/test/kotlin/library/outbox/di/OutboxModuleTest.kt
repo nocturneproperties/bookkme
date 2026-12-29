@@ -1,5 +1,6 @@
 package library.outbox.di
 
+import com.bookk.core.data.eventstreaming.EventMonitor
 import com.bookk.core.data.eventstreaming.EventRelay
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.StandardEventProducer
@@ -8,8 +9,11 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.mockk
 import library.outbox.OutboxEventProducer
+import library.outbox.OutboxMonitor
 import library.outbox.OutboxRelay
 import library.outbox.personal.NoPersonalDataCipher
 import library.outbox.personal.PersonalDataCipher
@@ -28,9 +32,10 @@ internal class OutboxModuleTest {
                 scoped<TransactionManager> { mockk() }
                 scoped<EventStreaming.RawProducer<String>> { mockk() }
                 scoped<PersonalDataCipher> { NoPersonalDataCipher }
+                scoped<MeterRegistry> { SimpleMeterRegistry() }
             }
         }
-        val scope = koinApplication { modules(transportModule, outboxModule(qualifier)) }
+        val scope = koinApplication { modules(transportModule, outboxModule(qualifier, "user")) }
             .koin
             .createScope("outbox-test-scope", qualifier)
     }
@@ -57,5 +62,17 @@ internal class OutboxModuleTest {
 
         then()
         assertTrue(relay is OutboxRelay)
+    }
+
+    @Test
+    fun `should register the monitor so event handling starts it`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val monitor = fixture.scope.getOrNull<EventMonitor>()
+
+        then()
+        assertTrue(monitor is OutboxMonitor)
     }
 }

@@ -8,9 +8,11 @@ import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Publication
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
-import com.bookk.core.data.eventstreaming.impl.causeTypes
+import com.bookk.core.data.eventstreaming.startAt
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.entity.runCatchingUnlessCancelled
+import com.bookk.core.log.causeTypes
+import com.bookk.core.trace.Trace
 import io.ktor.util.collections.ConcurrentMap
 import io.ktor.util.logging.KtorSimpleLogger
 import io.ktor.util.logging.Logger
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlin.reflect.KType
 import kotlin.time.Duration.Companion.milliseconds
@@ -88,7 +91,15 @@ class EmbeddedEventConsumer(
     ): Flow<Delivery<String>> {
         return topicQueueHolder.subscribe(topic)
             .receiveAsFlow()
-            .onEach { delivery -> settle(delivery, receiver, scope) }
+            .onEach { delivery -> withContext(traceOf(delivery.event)) { settle(delivery, receiver, scope) } }
+    }
+
+    private fun traceOf(event: Event<String>): Trace {
+        return when (event) {
+            is EmbeddedDltEvent -> event.trace ?: Trace.startAt(event.originalEvent)
+            is EmbeddedEncodedEvent -> event.trace ?: Trace.startAt(event)
+            else -> Trace.startAt(event)
+        }
     }
 
     private suspend fun settle(delivery: Delivery<String>, receiver: EmbeddedEventReceiver<*>, scope: CoroutineScope) {

@@ -7,6 +7,7 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.core.trace.Trace
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runCurrent
 import org.apache.kafka.clients.producer.MockProducer
@@ -77,6 +78,35 @@ internal class KafkaEventProducerBatchTest {
         assertEquals(0, headers.last().count())
         repeat(2) { fixture.mockProducer.completeNext() }
         publishing.await()
+    }
+
+    @Test
+    fun `should carry the trace of a record in its header only when it has one`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val trace = Trace.start("request:1").next("event:1")
+        val traced = RawRecord("topic.traced", "entity-1", byteArrayOf(1), trace = trace)
+        val publishing = async { fixture.sut.publishAll(listOf(traced, fixture.records.first())) }
+
+        whenn()
+        runCurrent()
+
+        then()
+        assertEquals(listOf(trace, null), fixture.mockProducer.history().map { it.headers().trace() })
+        repeat(2) { fixture.mockProducer.completeNext() }
+        publishing.await()
+    }
+
+    @Test
+    fun `should read no trace from a header it does not understand`() = runUnitTest {
+        given()
+        val headers = RecordHeaders().add(TRACE_HEADER, "anna@example.com".encodeToByteArray())
+
+        whenn()
+        val trace = headers.trace()
+
+        then()
+        assertNull(trace)
     }
 
     @Test

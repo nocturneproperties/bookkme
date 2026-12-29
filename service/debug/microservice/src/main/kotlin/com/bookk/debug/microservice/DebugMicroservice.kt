@@ -1,6 +1,7 @@
 package com.bookk.debug.microservice
 
 import com.bookk.auth.data.di.authDataModule
+import com.bookk.auth.domain.api.AUTH_SERVICE_NAME
 import com.bookk.auth.domain.impl.di.AuthScope
 import com.bookk.auth.domain.impl.di.authDomainModule
 import com.bookk.core.data.cache.impl.di.cacheModule
@@ -24,7 +25,7 @@ fun debugModule(environment: (String) -> String? = System::getenv): Module {
             authDomainModule(environment),
             authDataModule(environment),
             signingModule(AuthScope),
-            outboxModule(AuthScope),
+            outboxModule(AuthScope, AUTH_SERVICE_NAME),
             cacheModule(),
         )
         scope(AuthScope) {

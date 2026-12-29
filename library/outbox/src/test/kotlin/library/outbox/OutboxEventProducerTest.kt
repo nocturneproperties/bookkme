@@ -10,6 +10,8 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.core.trace.Trace
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -113,6 +115,34 @@ internal class OutboxEventProducerTest {
         then()
         assertTrue(result.isFailure)
         assertTrue(fixture.pendingEvents().isEmpty())
+    }
+
+    @Test
+    fun `should store an event with the trace it was sent in and what sent it`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = SampleEvent(value = "value", idempotencyKey = "key-1", partitionKey = null)
+        val trace = Trace.start("request:1")
+
+        whenn()
+        withContext(trace) { fixture.transactionManager.transaction { fixture.sut.send(event) } }.getOrThrow()
+
+        then()
+        assertEquals(Trace(trace.id, step = "event:key-1", cause = "request:1"), fixture.pendingEvents().single().trace)
+    }
+
+    @Test
+    fun `should start a trace for an event sent outside of any`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = SampleEvent(value = "value", idempotencyKey = "key-1", partitionKey = null)
+
+        whenn()
+        fixture.transactionManager.transaction { fixture.sut.send(event) }.getOrThrow()
+
+        then()
+        val trace = fixture.pendingEvents().single().trace
+        assertEquals("event:key-1" to null, trace?.step to trace?.cause)
     }
 
     @Test

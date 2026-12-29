@@ -12,6 +12,8 @@ import com.bookk.core.data.eventstreaming.TakenMark
 import com.bookk.core.domain.datasource.transaction.TransactionIsolation
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.entity.runSuspendCatching
+import com.bookk.core.log.causeTypes
+import com.bookk.core.trace.Trace
 import io.ktor.util.logging.KtorSimpleLogger
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.MultiGauge
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.runningFold
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -65,7 +68,7 @@ class ExhaustedEventReplayerImpl(
             "Failed to request a replay of the events parked by {}, retrying in {}. Error: {}",
             consumerGroup,
             interval,
-            it.message,
+            it.causeTypes(),
         )
     }.isSuccess
 
@@ -81,7 +84,7 @@ class ExhaustedEventReplayerImpl(
                     "Failed to delete the expired events parked by {}, retrying in {}. Error: {}",
                     consumerGroup,
                     interval,
-                    it.message,
+                    it.causeTypes(),
                 )
             }
     }
@@ -109,7 +112,11 @@ class ExhaustedEventReplayerImpl(
     private suspend fun replayAll(due: List<ExhaustedEvent>): List<ExhaustedEvent> {
         return due
             .filterNot { publications.isRunning(it.id) }
-            .filterNot { isReplayed(it) }
+            .filterNot { withContext(traceOf(it)) { isReplayed(it) } }
+    }
+
+    private fun traceOf(event: ExhaustedEvent): Trace {
+        return event.trace ?: Trace.start("event:${event.id}")
     }
 
     private suspend fun isReplayed(event: ExhaustedEvent): Boolean {
@@ -138,7 +145,7 @@ class ExhaustedEventReplayerImpl(
         return finished.undelivered.size
     }
 
-    private fun logSettled(finished: Finished<Uuid>, refused: List<ExhaustedEvent>) {
+    private suspend fun logSettled(finished: Finished<Uuid>, refused: List<ExhaustedEvent>) {
         if (finished.undelivered.isNotEmpty()) {
             logger.warn(
                 "Could neither handle nor park {} replayed events of {}, retrying in {}",
@@ -147,14 +154,16 @@ class ExhaustedEventReplayerImpl(
                 interval,
             )
         }
-        refused.forEach {
-            logger.warn(
-                "Cannot replay a parked event, kept in exhausted_event, id: {}, topic: {}, consumer group: {}",
-                it.id,
-                it.originalTopic,
-                consumerGroup,
-            )
-        }
+        refused.forEach { withContext(traceOf(it)) { logRefused(it) } }
+    }
+
+    private fun logRefused(event: ExhaustedEvent) {
+        logger.warn(
+            "Cannot replay a parked event, kept in exhausted_event, id: {}, topic: {}, consumer group: {}",
+            event.id,
+            event.originalTopic,
+            consumerGroup,
+        )
     }
 
     private fun logReplayFailure(error: Throwable) {
@@ -162,7 +171,7 @@ class ExhaustedEventReplayerImpl(
             "Failed to replay the events parked by {}, retrying in {}. Error: {}",
             consumerGroup,
             interval,
-            error.message,
+            error.causeTypes(),
         )
     }
 
@@ -171,7 +180,9 @@ class ExhaustedEventReplayerImpl(
             .onSuccess { counts ->
                 parkedEvents.register(counts.map { (topic, count) -> parkedRow(topic, count) }, true)
             }
-            .onFailure { logger.error("Failed to count the events parked by {}. Error: {}", consumerGroup, it.message) }
+            .onFailure {
+                logger.error("Failed to count the events parked by {}. Error: {}", consumerGroup, it.causeTypes())
+            }
     }
 
     private fun parkedRow(topic: String, count: Long) = MultiGauge.Row.of(

@@ -11,17 +11,21 @@ import com.bookk.core.domain.datasource.transaction.TransactionIsolation
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.transactionOrThrow
 import com.bookk.core.domain.entity.runSuspendCatching
+import com.bookk.core.log.causeTypes
+import com.bookk.core.trace.Trace
 import io.ktor.util.logging.KtorSimpleLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import library.outbox.datasource.OutboxEvent
 import library.outbox.datasource.OutboxEventDataSource
 import library.outbox.personal.PersonalDataCipher
 import library.outbox.personal.StoredPayload
 import library.outbox.personal.UnreadableSealedPayload
 import library.outbox.personal.readablePayload
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -78,7 +82,7 @@ class OutboxRelay(
         val taken = outboxEventDataSource.take(minOf(batchSize, maxRunning - running.size), now, until)
         val recordsById = taken
             .filterNot { publications.isRunning(it.id) }
-            .associate { it.id to it.toPublishedRecord() }
+            .associate { event -> event.id to withContext(event.traceOrNew()) { event.toPublishedRecord() } }
 
         outboxEventDataSource.delete(recordsById.filterValues { it == null }.keys.toList())
         return TakenBatch(size = taken.size, recordsById = recordsById.filterValuesNotNull())
@@ -89,10 +93,19 @@ class OutboxRelay(
             .onFailure { recordsById.keys.forEach { id -> publications.start(id, Publication.Undelivered) } }
             .getOrThrow()
         recordsById.keys.zip(published).forEach { (id, publication) -> publications.start(id, publication) }
+        recordsById.forEach { (id, record) -> logPublished(id, record) }
+    }
+
+    private suspend fun logPublished(id: Long, record: RawRecord<String>) {
+        withContext(record.trace ?: EmptyCoroutineContext) {
+            logger.info("Sent outbox event {}, id {}", record.topic, id)
+        }
     }
 
     private suspend fun relayBatchOrZero(): Int = relayBatch()
-        .onFailure { logger.error("Failed to relay outbox events, retrying in {}. Error: {}", idleDelay, it.message) }
+        .onFailure {
+            logger.error("Failed to relay outbox events, retrying in {}. Error: {}", idleDelay, it.causeTypes())
+        }
         .getOrDefault(0)
 
     private fun isDrained(taken: Int) = taken < batchSize
@@ -108,7 +121,11 @@ class OutboxRelay(
             logger.info("Dropped outbox event {}, id {}, because its data subject was erased", topic, id)
             return null
         }
-        return RawRecord(topic, partitionKey, opened.payload, opened.dataSubject)
+        return RawRecord(topic, partitionKey, opened.payload, opened.dataSubject, Trace.current())
+    }
+
+    private fun OutboxEvent.traceOrNew(): Trace {
+        return trace ?: Trace.start("event:outbox-$id")
     }
 
     private class TakenBatch(val size: Int, val recordsById: Map<Long, RawRecord<String>>)

@@ -1,7 +1,6 @@
 package com.bookk.core.data.eventstreaming.impl.embedded
 
 import com.bookk.core.data.eventstreaming.DltRetry
-import com.bookk.core.data.eventstreaming.impl.CapturedLog
 import com.bookk.core.data.eventstreaming.impl.FlakyExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.impl.InMemoryExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
@@ -10,6 +9,7 @@ import com.bookk.core.data.eventstreaming.impl.kafka.KeyedTestEvent
 import com.bookk.core.data.eventstreaming.registerReceiver
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockedTransactionManager
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -158,12 +158,17 @@ internal class EmbeddedDltRetryTest {
         fixture.consumer.start(backgroundScope)
 
         whenn()
-        fixture.producer.publishEncoded(KeyedTestEvent(entityId = "entity-1", sequence = 0, topic = topic))
-        advanceThroughRetries()
+        val logged = CapturedLog("EmbeddedEventConsumer").use { log ->
+            fixture.producer.publishEncoded(KeyedTestEvent(entityId = "entity-1", sequence = 0, topic = topic))
+            advanceThroughRetries()
+            log.linesVisibleInProduction("Failed to persist exhausted event for topic: $topic")
+        }
 
         then()
         assertEquals(DltRetry.DEFAULT_MAX_ATTEMPTS, attempts.get())
         assertEquals(1, fixture.exhaustedEventDataSource.findByOriginalTopic(topic).size)
+        assertEquals(2, logged.size)
+        assertTrue(logged.none { "simulated db failure" in it }) { logged.joinToString("\n") }
     }
 
     @Test
@@ -265,7 +270,8 @@ internal class EmbeddedDltRetryTest {
 
         then()
         val expected = "Error while processing event for topic: ${event.topic}, " +
-            "idempotencyKey: ${event.idempotencyKey}. Error: java.lang.IllegalStateException"
+            "idempotencyKey: ${event.idempotencyKey}, consumer group: business_group. " +
+            "Error: java.lang.IllegalStateException"
         assertEquals(List(DltRetry.DEFAULT_MAX_ATTEMPTS) { expected }, lines)
     }
 }

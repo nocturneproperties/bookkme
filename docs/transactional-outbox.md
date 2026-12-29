@@ -41,6 +41,19 @@ it in the `data-subject` record header, so a consumer that can't decode the even
 can still seal it under the right key before parking it. Rows sealed before 0.27.0
 name no subject. See `docs/agents/personal-data.md`.
 
+## Trace
+
+Every row keeps the trace of what sent it in `trace`, as `<id> <step> <cause>`:
+the id of the request or job, the event's own step (`event:<idempotencyKey>`)
+and the step that sent it. The relay passes it on with the payload
+(`RawRecord.trace`, the Kafka record header `trace`), and the consumer runs the
+handler in it, so everything the handler logs or sends belongs to the same
+trace. Retries, parking (`exhausted_event.trace`) and replay keep it. A row or
+record without one, from before 0.27.0, starts a new trace.
+
+A row's `trace` is found in the logs with `bookkme prod trace <id>`
+([operator guide](operator-guide.md#follow-a-request-through-the-logs)).
+
 ## Overview
 
 The write side is identical in both deployments. Only the transport the
@@ -220,6 +233,14 @@ events of its own topic and consumer, until 1,000 events of the service are
 running. Failing events are retried from memory twice and then saved in
 `exhausted_event`. A handler must still never wait without a limit, since its
 event would never be settled: give every outgoing call a timeout.
+
+## Alert
+
+`OutboxStuck` (critical) fires when the oldest row of a service's `outbox_event`
+is more than 10 minutes old (`outbox_oldest_event_age_seconds{service}`, read
+every 30 seconds by `OutboxMonitor`). A row normally leaves within seconds, so
+either the relay can't publish or a handler never returns. An event waiting for
+a delayed retry has already moved to `exhausted_event` and doesn't count.
 
 ## What happens when something fails
 

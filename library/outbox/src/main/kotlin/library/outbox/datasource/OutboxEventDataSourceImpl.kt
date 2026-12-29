@@ -1,6 +1,7 @@
 package library.outbox.datasource
 
 import com.bookk.core.data.DataSource
+import com.bookk.core.trace.Trace
 import library.outbox.orm.table.OutboxEventTable
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -12,6 +13,7 @@ import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.statements.api.ExposedBlob
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Instant
@@ -23,6 +25,7 @@ class OutboxEventDataSourceImpl : DataSource(), OutboxEventDataSource {
         partitionKey: String?,
         payload: ByteArray,
         personalDataEncrypted: Boolean,
+        trace: Trace?,
     ) {
         dbQuery {
             OutboxEventTable.insert {
@@ -30,6 +33,7 @@ class OutboxEventDataSourceImpl : DataSource(), OutboxEventDataSource {
                 it[OutboxEventTable.partitionKey] = partitionKey
                 it[OutboxEventTable.payload] = ExposedBlob(payload)
                 it[OutboxEventTable.personalDataEncrypted] = personalDataEncrypted
+                it[OutboxEventTable.trace] = trace?.toString()
             }
         }
     }
@@ -66,11 +70,21 @@ class OutboxEventDataSourceImpl : DataSource(), OutboxEventDataSource {
         dbQuery { OutboxEventTable.deleteWhere { OutboxEventTable.id inList ids } }
     }
 
+    override suspend fun getOldestCreatedAt(): Instant? = dbQuery {
+        OutboxEventTable
+            .select(OutboxEventTable.createdAt)
+            .orderBy(OutboxEventTable.id, SortOrder.ASC)
+            .limit(1)
+            .firstOrNull()
+            ?.get(OutboxEventTable.createdAt)
+    }
+
     private fun ResultRow.toOutboxEvent() = OutboxEvent(
         id = this[OutboxEventTable.id].value,
         topic = this[OutboxEventTable.topic],
         partitionKey = this[OutboxEventTable.partitionKey],
         payload = this[OutboxEventTable.payload].bytes,
         personalDataEncrypted = this[OutboxEventTable.personalDataEncrypted],
+        trace = Trace.parse(this[OutboxEventTable.trace]),
     )
 }

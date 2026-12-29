@@ -3,6 +3,7 @@ package com.bookk.core.data.eventstreaming.impl.kafka
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.EventStreaming.RawRecord
 import com.bookk.core.data.eventstreaming.Publication
+import com.bookk.core.trace.Trace
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.awaitAll
@@ -38,7 +39,7 @@ class KafkaEventProducer internal constructor(
 
     override suspend fun <T : EventStreaming.Event<String>> send(data: T, kType: KType) {
         val encodedData = protoBuf.encodeToByteArray(protoBuf.serializersModule.serializer(kType), data)
-        publish(data.topic, data.partitionKey, encodedData)
+        publishAll(listOf(RawRecord(data.topic, data.partitionKey, encodedData, trace = Trace.current())))
     }
 
     override suspend fun publish(topic: String, partitionKey: String?, payload: ByteArray) {
@@ -65,6 +66,7 @@ class KafkaEventProducer internal constructor(
     private fun RawRecord<String>.toProducerRecord(): ProducerRecord<String, ByteArray> {
         val producerRecord = ProducerRecord<String, ByteArray>(topic, partitionKey, payload)
         dataSubject?.let { producerRecord.headers().addDataSubject(it, protoBuf) }
+        trace?.let { producerRecord.headers().addTrace(it) }
         return producerRecord
     }
 }

@@ -12,12 +12,14 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.core.trace.Trace
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.withContext
 import library.outbox.personal.MarkingPersonalDataCipher
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -38,10 +40,17 @@ internal class SealingExhaustedEventDataSourceTest {
         val saved = slot<DltEvent>()
         val savedEncrypted = slot<Boolean>()
         val savedNextAttemptAt = slot<Instant?>()
+        val savedTrace = slot<Trace?>()
 
         fun acceptSaves() {
-            coEvery { rows.save(capture(saved), capture(savedEncrypted), captureNullable(savedNextAttemptAt)) } just
-                Runs
+            coEvery {
+                rows.save(
+                    dltEvent = capture(saved),
+                    personalDataEncrypted = capture(savedEncrypted),
+                    nextAttemptAt = captureNullable(savedNextAttemptAt),
+                    trace = captureNullable(savedTrace),
+                )
+            } just Runs
         }
 
         fun lockReturns(vararg locked: ExhaustedEventRow) {
@@ -58,7 +67,24 @@ internal class SealingExhaustedEventDataSourceTest {
             id = Uuid.random(),
             event = DltEvent.stub(originalTopic = TOPIC, payload = payload),
             personalDataEncrypted = personalDataEncrypted,
+            trace = TRACE,
         )
+    }
+
+    @Test
+    fun `should park an event with the trace it failed in and return it with that trace`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.acceptSaves()
+        fixture.lockReturns(row(byteArrayOf(1), personalDataEncrypted = false))
+
+        whenn()
+        withContext(TRACE) { fixture.sut.save(personalEvent(), DltEvent.stub(originalTopic = TOPIC)) }
+        val due = fixture.sut.takeDue(NOW, UNTIL, LIMIT)
+
+        then()
+        assertEquals(TRACE, fixture.savedTrace.captured)
+        assertEquals(listOf(TRACE), due.map { it.trace })
     }
 
     @Test
@@ -133,7 +159,7 @@ internal class SealingExhaustedEventDataSourceTest {
 
         then()
         assertEquals(Parked.SubjectErased, parked)
-        coVerify(exactly = 0) { fixture.rows.save(any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.rows.save(any(), any(), any(), any()) }
     }
 
     @Test
@@ -184,7 +210,7 @@ internal class SealingExhaustedEventDataSourceTest {
 
         then()
         assertEquals(Parked.SubjectErased, parked)
-        coVerify(exactly = 0) { fixture.rows.save(any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.rows.save(any(), any(), any(), any()) }
     }
 
     @Test
@@ -335,6 +361,7 @@ internal class SealingExhaustedEventDataSourceTest {
     }
 
     private companion object {
+        val TRACE = Trace(id = "0".repeat(32), step = "event:1", cause = "request:1")
         const val TOPIC = "sealing.topic"
         const val LIMIT = 10
         val NOW: Instant = Instant.parse("2026-12-29T12:00:00Z")

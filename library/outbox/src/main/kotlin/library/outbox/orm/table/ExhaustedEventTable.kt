@@ -13,4 +13,5 @@ object ExhaustedEventTable : BaseUUIDTable("exhausted_event") {
     val replayRequested = bool("replay_requested").default(false)
     val personalDataEncrypted = bool("personal_data_encrypted").default(false)
     val takenUntil = timestamp("taken_until").nullable()
+    val trace = varchar("trace", 255).nullable()
 }

@@ -34,7 +34,7 @@ fun notificationsModule(environment: (String) -> String? = System::getenv) = mod
         notificationsDataModule(environment),
         emailModule(NotificationsScope, environment),
         eventStreamingTransportModule(NotificationsScope, NOTIFICATIONS_SERVICE_NAME),
-        outboxModule(NotificationsScope),
+        outboxModule(NotificationsScope, NOTIFICATIONS_SERVICE_NAME),
         cacheModule(),
     )
 }
@@ -45,7 +45,7 @@ fun notificationsEmbeddedModule(environment: (String) -> String? = System::geten
         notificationsDataModule(environment),
         emailModule(NotificationsScope, environment),
         embeddedEventStreamingTransportModule(NotificationsScope, NOTIFICATIONS_SERVICE_NAME),
-        outboxModule(NotificationsScope),
+        outboxModule(NotificationsScope, NOTIFICATIONS_SERVICE_NAME),
         cacheModule(),
     )
 }

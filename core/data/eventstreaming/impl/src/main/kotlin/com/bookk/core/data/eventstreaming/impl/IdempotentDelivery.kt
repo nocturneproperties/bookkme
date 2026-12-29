@@ -4,6 +4,7 @@ import com.bookk.core.data.eventstreaming.EventClaim
 import com.bookk.core.data.eventstreaming.EventIdempotencyStorage
 import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.domain.entity.runSuspendCatching
+import com.bookk.core.log.causeTypes
 import io.ktor.util.logging.Logger
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -32,11 +33,12 @@ internal fun Logger.logDelivered(event: Event<String>, outcome: DeliveryOutcome)
     )
 }
 
-internal fun Logger.logFailed(event: Event<String>, error: Throwable) {
+internal fun Logger.logFailed(event: Event<String>, consumerGroup: String, error: Throwable) {
     error(
-        "Error while processing event for topic: {}, idempotencyKey: {}. Error: {}",
+        "Error while processing event for topic: {}, idempotencyKey: {}, consumer group: {}. Error: {}",
         event.topic,
         event.idempotencyKey,
+        consumerGroup,
         error.causeTypes(),
     )
 }
@@ -49,16 +51,8 @@ internal fun Logger.logParkingUndecodable(topic: String, error: Throwable) {
     error("Cannot decode an event, parking it, topic: {}. Error: {}", topic, error.causeTypes())
 }
 
-internal fun Throwable.causeTypes(): String {
-    return generateSequence(this) { it.cause }
-        .take(MAX_LOGGED_CAUSES)
-        .joinToString(", caused by ") { it.javaClass.name }
-}
-
-private const val MAX_LOGGED_CAUSES = 10
-
 internal class IdempotentDelivery(
-    private val consumerGroup: String,
+    val consumerGroup: String,
     private val eventIdempotencyStorage: EventIdempotencyStorage,
     private val logger: Logger,
 ) {
@@ -107,7 +101,10 @@ internal class IdempotentDelivery(
             return Result.failure(e)
         }
         handled
-            .onSuccess { markProcessed(event) }
+            .onSuccess {
+                logger.info("Handled event {}, consumer group: {}", event.topic, consumerGroup)
+                markProcessed(event)
+            }
             .onFailure { release(event, deliveryId) }
         return handled.map { DeliveryOutcome.HANDLED }
     }

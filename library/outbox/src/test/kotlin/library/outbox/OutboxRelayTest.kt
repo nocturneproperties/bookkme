@@ -9,10 +9,12 @@ import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
 import com.bookk.core.domain.datasource.transaction.TransactionIsolation
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockedTransactionManager
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.core.trace.Trace
 import io.mockk.coVerify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
@@ -89,8 +91,13 @@ internal class OutboxRelayTest {
         var takes = 0
         var isDown = false
 
-        fun store(topic: String, payload: ByteArray = byteArrayOf(1), personalDataEncrypted: Boolean = false) {
-            rows += Row(OutboxEvent.stub(++lastId, topic, "key", payload, personalDataEncrypted))
+        fun store(
+            topic: String,
+            payload: ByteArray = byteArrayOf(1),
+            personalDataEncrypted: Boolean = false,
+            trace: Trace? = null,
+        ) {
+            rows += Row(OutboxEvent.stub(++lastId, topic, "key", payload, personalDataEncrypted, trace))
         }
 
         fun topics(): List<String> {
@@ -102,8 +109,13 @@ internal class OutboxRelayTest {
             partitionKey: String?,
             payload: ByteArray,
             personalDataEncrypted: Boolean,
+            trace: Trace?,
         ) {
-            store(topic, payload, personalDataEncrypted)
+            store(topic, payload, personalDataEncrypted, trace)
+        }
+
+        override suspend fun getOldestCreatedAt(): Instant? {
+            return null
         }
 
         override suspend fun take(limit: Int, now: Instant, until: Instant): List<OutboxEvent> {
@@ -195,6 +207,40 @@ internal class OutboxRelayTest {
     }
 
     @Test
+    fun `should publish every event with its own trace and say so in it`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        val first = Trace.start("request:1").next("event:1")
+        val second = Trace.start("job:auth-deleteExpired").next("event:2")
+        fixture.outbox.store("topic.first", trace = first)
+        fixture.outbox.store("topic.second", trace = second)
+
+        whenn()
+        val logged = CapturedLog("OutboxRelay").use { log ->
+            fixture.sut.relayBatch()
+            log.tracesOf("Sent outbox event")
+        }
+
+        then()
+        assertEquals(listOf(first, second), fixture.producer.published.map { it.trace })
+        assertEquals(listOf(first, second), logged)
+    }
+
+    @Test
+    fun `should start a trace for an event stored before traces`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.outbox.store("topic.first", trace = null)
+
+        whenn()
+        fixture.sut.relayBatch()
+
+        then()
+        val trace = fixture.producer.published.single().trace
+        assertEquals("event:outbox-1" to null, trace?.step to trace?.cause)
+    }
+
+    @Test
     fun `should delete an event on the pass after it was settled`() = runUnitTest {
         given()
         val fixture = SutFixture(this)
@@ -221,6 +267,25 @@ internal class OutboxRelayTest {
 
         then()
         coVerify { fixture.transactionManager.transaction<Any>(TransactionIsolation.READ_COMMITTED, any()) }
+    }
+
+    @Test
+    fun `should not log what a failing database says`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.outbox.isDown = true
+
+        whenn()
+        val logged = CapturedLog("OutboxRelay").use { log ->
+            fixture.sut.start(backgroundScope)
+            runCurrent()
+            log.linesVisibleInProduction("Failed to relay outbox events")
+        }
+
+        then()
+        assertEquals(1, logged.size)
+        assertTrue("java.lang.IllegalStateException" in logged.single()) { logged.single() }
+        assertFalse("database down" in logged.single()) { logged.single() }
     }
 
     @Test

@@ -4,7 +4,7 @@ An event whose handler keeps failing is saved in its consumer's `exhausted_event
 
 ## How an event gets parked
 
-Each consumer group (`<service>_group`) retries a failing event through its own DLT topic (`<topic>_<consumerGroup>_dlt`, `DltRetry`), with backoff, up to `DltRetry.DEFAULT_MAX_ATTEMPTS` (3) attempts. The last failure is saved to the consumer's own schema (`KafkaEventReceiver` / `EmbeddedEventReceiver` → `ExhaustedEventDataSource.save`): the original topic, the encoded event, the attempt count and the DLT chain's own random key (`idempotency_key`, unique). Only the consumer group that failed parks the event. Other services that handled the same event successfully are unaffected.
+Each consumer group (`<service>_group`) retries a failing event through its own DLT topic (`<topic>_<consumerGroup>_dlt`, `DltRetry`), with backoff, up to `DltRetry.DEFAULT_MAX_ATTEMPTS` (3) attempts. The last failure is saved to the consumer's own schema (`KafkaEventReceiver` / `EmbeddedEventReceiver` → `ExhaustedEventDataSource.save`): the original topic, the encoded event, the attempt count and the DLT chain's own random key (`idempotency_key`, unique). The row also keeps the event's trace (`trace`), and a replay runs in it. Only the consumer group that failed parks the event. Other services that handled the same event successfully are unaffected.
 
 ## Quick and delayed retries
 
@@ -70,7 +70,7 @@ flowchart TD
 
 ## Operator steps
 
-1. Find the failure in the logs: `Error while processing event for topic: <topic>` in the consumer's service.
+1. Find the failure in the logs: `Error while processing event for topic: <topic>` in the consumer's service. The line's `trace=<id>`, also in the row's `trace` column, finds the request or job that sent the event and everything else it caused: `bookkme prod trace <id>`.
 2. Fix the cause. A bug fix replays by itself on deploy. For a cause outside the code (a provider outage, bad data fixed by hand), request the replay:
    - **BookkMe's prod:** `bookkme prod events replay <service> <topic>`, described in the [operator guide](operator-guide.md#replay-parked-events). `bookkme prod events list` shows what is parked, events still waiting for a delayed retry included; replaying those only runs them sooner.
    - **Self-hosting:**
