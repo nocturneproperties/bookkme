@@ -11,6 +11,7 @@ import library.email.EmailSender
 import library.email.EmailVerificationStarted
 import library.email.PlaceholderEmail
 import library.email.PreparedEmailCode
+import org.slf4j.LoggerFactory
 import java.util.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
@@ -38,6 +39,7 @@ internal class EmailCodeIssuerImpl(
             val code = newEmailCode(random)
             saveSession(verificationId, code, ownerId, email, purpose)
             sender.send(EmailMessage(to = email, content = render(code))).getOrThrow()
+            logger.info("Emailed a {} code", purpose)
             store.markLatest(ownerId, verificationId, CODE_LIFETIME)
             verificationStarted(verificationId)
         }
@@ -90,6 +92,7 @@ internal class EmailCodeIssuerImpl(
     }
 
     companion object {
+        private val logger = LoggerFactory.getLogger(EmailCodeIssuerImpl::class.java)
         val CODE_LIFETIME = 10.minutes
         val RESEND_COOLDOWN = 60.seconds
         val SEND_LIMIT_WINDOW = 1.hours

@@ -26,6 +26,7 @@ fun internalHttpClient(hostnameVariable: String, clientTag: String): HttpClient 
     clientTag,
 )
 
+@Suppress("KotlinConstantConditions")
 fun <T : HttpClientEngineConfig> internalHttpClient(
     engineFactory: HttpClientEngineFactory<T>,
     hostnameVariable: String,

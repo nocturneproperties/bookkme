@@ -11,10 +11,12 @@ import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
 import com.bookk.core.domain.entity.BusinessError
 import com.bookk.core.domain.entity.Language
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.core.trace.Trace
 import com.bookk.server.user.client.UserClient
 import com.bookk.server.user.client.api.UserSnapshot
 import com.bookk.user.domain.api.operation.GetUserByEmail
@@ -24,6 +26,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.withContext
 import library.email.EmailCodeError
 import library.email.PlaceholderEmail
 import library.email.VerifiedEmail
@@ -61,6 +64,23 @@ internal class StartAccountRecoveryImplTest {
             coEvery { userClient.getUserByEmail(EMAIL) } returns Result.success(user)
             coEvery { accountDataSource.getAuthRecordByUserId(user.id) } returns open
         }
+    }
+
+    @Test
+    fun `should send the code in the trace of the request that asked for it`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        val trace = Trace.start("request:1")
+
+        whenn()
+        val traces = CapturedLog(RecoveryCodeDelivery::class.java.name).use { log ->
+            withContext(trace) { fixture.sut.invoke(EMAIL, Language.PL).getOrThrow() }
+            runCurrent()
+            log.tracesOf("Emailed an account recovery code to user ${fixture.user.id}")
+        }
+
+        then()
+        assertEquals(listOf(trace), traces)
     }
 
     @Test
