@@ -23,6 +23,9 @@ import com.google.firebase.messaging.FirebaseMessagingException
 import com.google.firebase.messaging.Message
 import com.google.firebase.messaging.MessagingErrorCode.UNREGISTERED
 import com.google.firebase.messaging.Notification
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
@@ -59,10 +62,13 @@ internal class FirebaseNotificationSender(
         message: (Device, String) -> Message,
     ): Result<Unit> = runSuspendCatching {
         val devices = transactionManager.transactionOrThrow { deviceDataSource.getByUserId(toUserId) }
-        devices
-            .mapNotNull { device -> device.notificationToken?.let { token -> device to token } }
-            .map { (device, token) -> runSuspendCatching { push(device, type, message(device, token)) } }
-            .throwIfAnyFailed()
+        val pushed = coroutineScope {
+            devices
+                .mapNotNull { device -> device.notificationToken?.let { token -> device to token } }
+                .map { (device, token) -> async { runSuspendCatching { push(device, type, message(device, token)) } } }
+                .awaitAll()
+        }
+        pushed.throwIfAnyFailed()
     }
 
     private suspend fun push(device: Device, type: NotificationType, message: Message) {

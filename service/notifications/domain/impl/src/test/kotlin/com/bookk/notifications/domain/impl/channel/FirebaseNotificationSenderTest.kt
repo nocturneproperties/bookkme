@@ -374,6 +374,27 @@ internal class FirebaseNotificationSenderTest {
     }
 
     @Test
+    fun `should wait for all the devices of a user together when Firebase does not answer`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val devices = List(7) { Device.stub(userId = userId, notificationToken = "fcm-token-$it") }
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { deviceDataSource.getByUserId(userId) } returns devices
+            every { firebaseMessaging.sendAsync(any()) } answers { SettableApiFuture.create() }
+        }
+
+        whenn()
+        val result = fixture.sut.send(userId, notificationParams())
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(10.seconds.inWholeMilliseconds, currentTime)
+        verify(exactly = 7) { fixture.firebaseMessaging.sendAsync(any()) }
+    }
+
+    @Test
     fun `should give up on a push Firebase does not answer and still push to the next device`() = runUnitTest {
         given()
         val fixture = SutFixture()

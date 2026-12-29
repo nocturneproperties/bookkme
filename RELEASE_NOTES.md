@@ -30,7 +30,7 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 - Every event now carries the time it happened, and a late retry can no longer undo a newer change to permissions, a device, its language or a Telegram target, or bring back a deleted device (migrations: appointments V20, notifications V11).
 - **Before upgrading**, look for parked `business.employee_permissions_changed` events (`bookkme prod events list`, or the SQL in `docs/exhausted-events.md`). If there are any, note the time and the affected business's permission changes, and save those employees' permissions again after the upgrade, since the replay on start can't tell whether an older change was already replaced.
 - New daily job `notifications-deleteExpiredTombstones`: notifications remembers deleted devices (account and device id) for 60 days in `deleted_device`.
-- A push now fails after 10 seconds without an answer from Firebase, the SDK's own retries included, instead of waiting forever.
+- A push now fails after 10 seconds without an answer from Firebase, the SDK's own retries included, instead of waiting forever, and all of a user's devices are pushed to at once.
 - Separate services: an event whose retry can't be sent to Kafka or parked is now delivered again instead of being skipped, and logs `Could neither handle nor hand over an event`.
 - An event a service can't decode is now parked in `exhausted_event`, raises `EventsExhausted` and logs `Cannot decode an event, parking it`; every start replays it, and it stays parked until a version can read it.
 - Only an undecodable event with personal data stored before this version is still dropped, logged as `Dropped an undecodable event`.
