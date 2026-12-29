@@ -37,6 +37,7 @@ interface EventStreaming {
         val topic: K,
         val partitionKey: String?,
         val payload: ByteArray,
+        val dataSubject: DataSubject? = null,
     )
 
     interface Event<K> {

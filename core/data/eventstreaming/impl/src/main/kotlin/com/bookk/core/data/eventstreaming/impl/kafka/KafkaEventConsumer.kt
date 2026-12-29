@@ -25,6 +25,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.apache.kafka.clients.consumer.CloseOptions
+import org.apache.kafka.clients.consumer.Consumer
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.ConsumerRecords
@@ -37,8 +38,8 @@ import java.time.Duration
 import kotlin.reflect.KType
 import kotlin.time.Duration.Companion.seconds
 
-class KafkaEventConsumer(
-    servers: List<String>,
+class KafkaEventConsumer internal constructor(
+    private val consumer: Consumer<String, ByteArray>,
     private val consumerGroup: String,
     eventIdempotencyStorage: EventIdempotencyStorage,
     private val protoBuf: ProtoBuf,
@@ -48,21 +49,39 @@ class KafkaEventConsumer(
     private val maxAttempts: Int = DltRetry.DEFAULT_MAX_ATTEMPTS,
 ) : EventStreaming.Consumer<String> {
 
+    constructor(
+        servers: List<String>,
+        consumerGroup: String,
+        eventIdempotencyStorage: EventIdempotencyStorage,
+        protoBuf: ProtoBuf,
+        dltProducer: EventStreaming.Producer<String>,
+        exhaustedEventDataSource: ExhaustedEventDataSource,
+        transactionManager: TransactionManager,
+        maxAttempts: Int = DltRetry.DEFAULT_MAX_ATTEMPTS,
+    ) : this(
+        consumer = KafkaConsumer(
+            mapOf<String, Any>(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG to servers.joinToString { it },
+                ConsumerConfig.GROUP_ID_CONFIG to consumerGroup,
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG to "earliest",
+                ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG to "false",
+            ),
+            StringDeserializer(),
+            ByteArrayDeserializer(),
+        ),
+        consumerGroup = consumerGroup,
+        eventIdempotencyStorage = eventIdempotencyStorage,
+        protoBuf = protoBuf,
+        dltProducer = dltProducer,
+        exhaustedEventDataSource = exhaustedEventDataSource,
+        transactionManager = transactionManager,
+        maxAttempts = maxAttempts,
+    )
+
     private val logger = KtorSimpleLogger("KafkaEventConsumer")
     private val idempotentDelivery = IdempotentDelivery(consumerGroup, eventIdempotencyStorage, logger)
     private val receivers = ConcurrentMap<String, KafkaEventReceiver<*>>()
     private val replayer = KafkaEventReplayer(receivers, dltProducer, logger)
-
-    private val consumer = KafkaConsumer(
-        mutableMapOf<String, Any>(
-            ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG to servers.joinToString { it },
-            ConsumerConfig.GROUP_ID_CONFIG to consumerGroup,
-            ConsumerConfig.AUTO_OFFSET_RESET_CONFIG to "earliest",
-            ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG to "false",
-        ),
-        StringDeserializer(),
-        ByteArrayDeserializer(),
-    )
 
     override fun <T : Event<String>> registerReceiver(
         topic: String,

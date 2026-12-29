@@ -35,7 +35,11 @@ never holds it readable. The relay opens sealed rows before publishing without
 knowing their type, and drops a row whose data subject was erased meanwhile (or
 whose key is missing, logged as an error) or whose payload can't be opened.
 Every other row, including those written before 0.18.0, is published as stored.
-See `docs/agents/personal-data.md`.
+The sealed envelope also names the data subject by id, and the relay hands it to
+the transport next to the opened payload (`RawRecord.dataSubject`). Kafka carries
+it in the `data-subject` record header, so a consumer that can't decode the event
+can still seal it under the right key before parking it. Rows sealed before 0.27.0
+name no subject. See `docs/agents/personal-data.md`.
 
 ## Overview
 
@@ -194,7 +198,9 @@ sequenceDiagram
 | Two relays for the same schema | The second relay's `FOR UPDATE` waits for the first to commit, then finds the rows deleted. Each row is published once, in id order (`OutboxRelayMariaDbTest`). |
 | Kafka consumer can neither handle an event nor hand it over (its DLT send or its park fails) | The event keeps its offset. Its partition is rewound to it and delivered again after 1 second, in order, while the other partitions go on. Offsets are committed per partition, never past an unsettled event (`KafkaUnsettledEventTest`). |
 | Kafka consumer stops | It closes its `KafkaConsumer`, so its partitions move to the next instance at once instead of after the 45-second session timeout. Uncommitted events are delivered again there. |
-| Consumer can't decode a payload | Dropped, and later events keep flowing. The Kafka consumer logs `Dropped an undecodable event` at ERROR with the topic and error type; the embedded one logs it at DEBUG only. |
+| Kafka consumer can't decode a payload | Parked as it arrived in `exhausted_event` without running the handler, and later events keep flowing ([Exhausted events](exhausted-events.md#events-that-cant-be-decoded)). Only a personal event whose record names no data subject is dropped, logged as `Dropped an undecodable event` at ERROR. |
+| Kafka retry message (`DltEvent`) is unreadable itself | Dropped, and later events keep flowing. Logged as `Dropped an unreadable dlt record` at ERROR with its topic, partition and offset, so it can be found in Kafka until Kafka deletes it. |
+| Embedded consumer can't decode a payload | Dropped, logged at DEBUG only. Later events keep flowing. |
 | Receiver keeps failing | DLT retries with backoff, then `exhausted_event`, which raises the `EventsExhausted` alert and is replayed on the next start or by hand ([Exhausted events](exhausted-events.md)). Consumer-side DLT sends go to the transport directly, never through the outbox. Each consumer group has its own DLT topic (`<topic>_<consumerGroup>_dlt`), so a service retries only its own failures. |
 | Monolith process dies | Rows still in `outbox_event` survive and are relayed on restart. Events already handed to the in-memory queue but not yet consumed are lost. |
 

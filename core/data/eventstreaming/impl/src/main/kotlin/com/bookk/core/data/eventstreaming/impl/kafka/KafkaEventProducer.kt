@@ -50,9 +50,19 @@ class KafkaEventProducer internal constructor(
 
     private fun sendUnacknowledged(record: RawRecord<String>): Deferred<Unit> {
         val acknowledgement = CompletableDeferred<Unit>()
-        producer.send(ProducerRecord(record.topic, record.partitionKey, record.payload)) { _, exception ->
-            if (exception == null) acknowledgement.complete(Unit) else acknowledgement.completeExceptionally(exception)
+        producer.send(record.toProducerRecord()) { _, exception ->
+            if (exception == null) {
+                acknowledgement.complete(Unit)
+            } else {
+                acknowledgement.completeExceptionally(exception)
+            }
         }
         return acknowledgement
+    }
+
+    private fun RawRecord<String>.toProducerRecord(): ProducerRecord<String, ByteArray> {
+        val producerRecord = ProducerRecord<String, ByteArray>(topic, partitionKey, payload)
+        dataSubject?.let { producerRecord.headers().addDataSubject(it, protoBuf) }
+        return producerRecord
     }
 }

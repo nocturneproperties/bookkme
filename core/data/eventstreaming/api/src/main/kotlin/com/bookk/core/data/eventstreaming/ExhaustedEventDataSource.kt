@@ -6,6 +6,7 @@ import kotlin.uuid.Uuid
 
 interface ExhaustedEventDataSource {
     suspend fun save(event: Event<String>, dltEvent: DltEvent): Parked
+    suspend fun saveUndecodable(dltEvent: DltEvent): Parked
     suspend fun requestReplayOfAll()
     suspend fun lockReplayRequested(limit: Int): List<ExhaustedEvent>
     suspend fun delete(ids: List<Uuid>)

@@ -1,6 +1,7 @@
 package library.outbox.datasource
 
 import com.bookk.core.data.eventstreaming.DataSubject
+import com.bookk.core.data.eventstreaming.DataSubjectIds
 import com.bookk.core.data.eventstreaming.DltEvent
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.Parked
@@ -97,6 +98,57 @@ internal class SealingExhaustedEventDataSourceTest {
 
         whenn()
         val parked = fixture.sut.save(personalEvent(userId), DltEvent.stub(originalTopic = TOPIC))
+
+        then()
+        assertEquals(Parked.SubjectErased, parked)
+        coVerify(exactly = 0) { fixture.rows.save(any(), any()) }
+    }
+
+    @Test
+    fun `should seal an undecodable event that names its data subject`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.acceptSaves()
+        val subject = DataSubjectIds.of(DataSubject.User(Uuid.random()))
+        val plaintext = byteArrayOf(1, 2, 3)
+        val dltEvent = DltEvent.stub(originalTopic = TOPIC, payload = plaintext, dataSubject = subject)
+
+        whenn()
+        val parked = fixture.sut.saveUndecodable(dltEvent)
+
+        then()
+        assertEquals(Parked.Stored, parked)
+        assertTrue(fixture.savedEncrypted.captured)
+        assertArrayEquals(plaintext, MarkingPersonalDataCipher.plaintextOf(fixture.saved.captured.payload))
+    }
+
+    @Test
+    fun `should store an undecodable event that names no data subject as plaintext`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.acceptSaves()
+        val dltEvent = DltEvent.stub(originalTopic = TOPIC, payload = byteArrayOf(1, 2, 3))
+
+        whenn()
+        val parked = fixture.sut.saveUndecodable(dltEvent)
+
+        then()
+        assertEquals(Parked.Stored, parked)
+        assertFalse(fixture.savedEncrypted.captured)
+        assertEquals(dltEvent, fixture.saved.captured)
+    }
+
+    @Test
+    fun `should not store an undecodable event whose data subject was erased`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val subject = DataSubject.User(Uuid.random())
+        fixture.cipher.erase(subject)
+
+        whenn()
+        val parked = fixture.sut.saveUndecodable(
+            DltEvent.stub(originalTopic = TOPIC, dataSubject = DataSubjectIds.of(subject)),
+        )
 
         then()
         assertEquals(Parked.SubjectErased, parked)

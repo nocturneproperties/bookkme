@@ -1,8 +1,11 @@
 package com.bookk.core.data.eventstreaming.impl.kafka
 
+import com.bookk.core.data.eventstreaming.DataSubjectIds
 import com.bookk.core.data.eventstreaming.DltEvent
 import com.bookk.core.data.eventstreaming.EventStreaming
+import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
+import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.data.eventstreaming.impl.replayReadable
 import com.bookk.core.data.eventstreaming.send
 import io.ktor.util.logging.Logger
@@ -19,14 +22,20 @@ internal class KafkaEventReplayer(
     }
 
     private suspend fun sendToDlt(payload: ByteArray, receiver: KafkaEventReceiver<*>): Boolean {
-        if (!receiver.canDecode(payload)) return false
-        dltProducer.send(DltEvent(payload = payload, originalTopic = receiver.topic, topic = receiver.dltTopic))
+        val event = receiver.decodeOrNull(payload) ?: return false
+        val dltEvent = DltEvent(
+            payload = payload,
+            originalTopic = receiver.topic,
+            topic = receiver.dltTopic,
+            dataSubject = event.dataSubjectOrNull()?.let(DataSubjectIds::of),
+        )
+        dltProducer.send(dltEvent)
         return true
     }
 
-    private fun KafkaEventReceiver<*>.canDecode(payload: ByteArray): Boolean {
+    private fun KafkaEventReceiver<*>.decodeOrNull(payload: ByteArray): Event<String>? {
         return runCatching { decode(payload) }
             .onFailure { logger.error("Cannot replay an undecodable event, topic: {}. Error: {}", topic, it.message) }
-            .isSuccess
+            .getOrNull()
     }
 }

@@ -1,14 +1,19 @@
 package com.bookk.core.data.eventstreaming.impl.kafka
 
+import com.bookk.core.data.eventstreaming.DataSubjectIds
 import com.bookk.core.data.eventstreaming.DltEvent
 import com.bookk.core.data.eventstreaming.DltRetry
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Parked
+import com.bookk.core.data.eventstreaming.PersonalEvent
+import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
+import com.bookk.core.data.eventstreaming.impl.causeTypes
 import com.bookk.core.data.eventstreaming.impl.logDelivered
 import com.bookk.core.data.eventstreaming.impl.logFailed
+import com.bookk.core.data.eventstreaming.impl.logParkingUndecodable
 import com.bookk.core.data.eventstreaming.impl.logUndecodable
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -17,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.serializer
 import org.apache.kafka.clients.consumer.ConsumerRecord
+import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -34,11 +40,13 @@ internal class KafkaEventReceiver<T : Event<String>>(
     private val logger: Logger,
 ) {
 
+    private val isPersonal = PersonalEvent::class.java.isAssignableFrom((type.classifier as KClass<*>).java)
+
     suspend fun receive(record: ConsumerRecord<String, ByteArray>) {
         if (record.topic() == dltTopic) {
-            retry(record.value())
+            retry(record)
         } else {
-            deliver(record.value(), FIRST_ATTEMPT)
+            deliver(firstDeliveryOf(record))
         }
     }
 
@@ -47,40 +55,70 @@ internal class KafkaEventReceiver<T : Event<String>>(
         return protoBuf.decodeFromByteArray(protoBuf.serializersModule.serializer(type), payload) as T
     }
 
-    private suspend fun retry(encodedDltEvent: ByteArray) {
-        val dltEvent = decodeDltEventOrNull(encodedDltEvent) ?: return
+    private suspend fun retry(record: ConsumerRecord<String, ByteArray>) {
+        val dltEvent = decodeDltEventOrNull(record) ?: return
 
         delay(DltRetry.backoffMillis(dltEvent.attempt).milliseconds)
-        if (dltEvent.isExhausted()) parkOrRequeue(dltEvent) else deliver(dltEvent.payload, dltEvent.attempt)
+        if (dltEvent.isExhausted()) {
+            parkOrRequeue(dltEvent)
+        } else {
+            deliver(dltEvent)
+        }
     }
 
-    private fun decodeDltEventOrNull(encodedDltEvent: ByteArray): DltEvent? {
-        return runCatching { protoBuf.decodeFromByteArray(DltEvent.serializer(), encodedDltEvent) }
-            .onFailure { logger.error("Failed to decode dlt event: {}", it.message) }
+    private fun decodeDltEventOrNull(record: ConsumerRecord<String, ByteArray>): DltEvent? {
+        return runCatching { protoBuf.decodeFromByteArray(DltEvent.serializer(), record.value()) }
+            .onFailure { logger.logUnreadableDltRecord(record, it) }
             .getOrNull()
     }
 
-    private suspend fun deliver(payload: ByteArray, attempt: Int) {
-        val event = decodeOrNull(payload) ?: return
+    private fun Logger.logUnreadableDltRecord(record: ConsumerRecord<String, ByteArray>, error: Throwable) {
+        error(
+            "Dropped an unreadable dlt record, topic: {}, partition: {}, offset: {}. Error: {}",
+            record.topic(),
+            record.partition(),
+            record.offset(),
+            error.causeTypes(),
+        )
+    }
+
+    private fun firstDeliveryOf(record: ConsumerRecord<String, ByteArray>): DltEvent {
+        return DltEvent(
+            payload = record.value(),
+            originalTopic = topic,
+            attempt = FIRST_ATTEMPT,
+            topic = dltTopic,
+            idempotencyKey = "$topic-${record.partition()}-${record.offset()}-${record.timestamp()}",
+            dataSubject = record.headers().dataSubjectIds(protoBuf),
+        )
+    }
+
+    private suspend fun deliver(delivery: DltEvent) {
+        val event = runCatching { decode(delivery.payload) }
+            .getOrElse { return parkOrRequeue(delivery) }
 
         logger.debug("Received event, Topic: {}. Event: {}", event.topic, event)
         idempotentDelivery.deliver(event, onEvent)
             .onSuccess { outcome -> logger.logDelivered(event, outcome) }
             .onFailure { error ->
                 logger.logFailed(event, error)
-                retryLaterOrPark(payload, failedAttempts = attempt + 1)
+                retryLaterOrPark(event, delivery)
             }
     }
 
-    private fun decodeOrNull(payload: ByteArray): T? {
-        return runCatching { decode(payload) }
-            .onFailure { error -> logger.logUndecodable(topic, error) }
-            .getOrNull()
-    }
-
-    private suspend fun retryLaterOrPark(payload: ByteArray, failedAttempts: Int) {
-        val dltEvent = DltEvent(payload = payload, originalTopic = topic, attempt = failedAttempts, topic = dltTopic)
-        if (dltEvent.isExhausted()) parkOrRequeue(dltEvent) else dltProducer.send(dltEvent)
+    private suspend fun retryLaterOrPark(event: T, delivery: DltEvent) {
+        val dltEvent = DltEvent(
+            payload = delivery.payload,
+            originalTopic = topic,
+            attempt = delivery.attempt + 1,
+            topic = dltTopic,
+            dataSubject = event.dataSubjectOrNull()?.let(DataSubjectIds::of),
+        )
+        if (dltEvent.isExhausted()) {
+            parkOrRequeue(dltEvent)
+        } else {
+            dltProducer.send(dltEvent)
+        }
     }
 
     private fun DltEvent.isExhausted(): Boolean {
@@ -100,7 +138,19 @@ internal class KafkaEventReceiver<T : Event<String>>(
     }
 
     private suspend fun park(dltEvent: DltEvent) {
-        if (exhaustedEventDataSource.save(decode(dltEvent.payload), dltEvent) == Parked.SubjectErased) {
+        val event = runCatching { decode(dltEvent.payload) }.getOrElse { return parkUndecodable(dltEvent, it) }
+        logIfSubjectErased(exhaustedEventDataSource.save(event, dltEvent))
+    }
+
+    private suspend fun parkUndecodable(dltEvent: DltEvent, error: Throwable) {
+        if (isPersonal && dltEvent.dataSubject == null) return logger.logUndecodable(topic, error)
+
+        logger.logParkingUndecodable(topic, error)
+        logIfSubjectErased(exhaustedEventDataSource.saveUndecodable(dltEvent))
+    }
+
+    private fun logIfSubjectErased(parked: Parked) {
+        if (parked == Parked.SubjectErased) {
             logger.info("Dropped a failing event of an erased data subject, topic: {}", topic)
         }
     }

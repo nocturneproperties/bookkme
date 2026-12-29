@@ -7,7 +7,7 @@ import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Parked
 import com.bookk.core.data.eventstreaming.ParkedPayload
-import com.bookk.core.data.eventstreaming.PersonalEvent
+import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -40,7 +40,16 @@ open class InMemoryExhaustedEventDataSource(
 
     override suspend fun save(event: Event<String>, dltEvent: DltEvent): Parked {
         requireTransaction()
-        if (event is PersonalEvent && event.dataSubject in erased) return Parked.SubjectErased
+        return store(dltEvent, event.dataSubjectOrNull())
+    }
+
+    override suspend fun saveUndecodable(dltEvent: DltEvent): Parked {
+        requireTransaction()
+        return store(dltEvent, dltEvent.dataSubject?.toDataSubject())
+    }
+
+    private fun store(dltEvent: DltEvent, subject: DataSubject?): Parked {
+        if (subject != null && subject in erased) return Parked.SubjectErased
         if (rows.none { it.dltEvent.idempotencyKey == dltEvent.idempotencyKey }) {
             rows += Row(id = Uuid.random(), dltEvent = dltEvent, payload = ParkedPayload.Readable(dltEvent.payload))
         }
@@ -127,9 +136,16 @@ class FlakyExhaustedEventDataSource(
     private val attempts = AtomicInteger(0)
 
     override suspend fun save(event: Event<String>, dltEvent: DltEvent): Parked {
-        if (attempts.getAndIncrement() < failuresBeforeSuccess) {
-            throw RuntimeException("simulated db failure")
-        }
+        failAtFirst()
         return super.save(event, dltEvent)
+    }
+
+    override suspend fun saveUndecodable(dltEvent: DltEvent): Parked {
+        failAtFirst()
+        return super.saveUndecodable(dltEvent)
+    }
+
+    private fun failAtFirst() {
+        if (attempts.getAndIncrement() < failuresBeforeSuccess) throw RuntimeException("simulated db failure")
     }
 }

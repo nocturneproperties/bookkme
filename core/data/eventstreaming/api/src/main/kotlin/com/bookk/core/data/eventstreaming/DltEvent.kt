@@ -11,6 +11,7 @@ data class DltEvent(
     @ProtoNumber(3) val attempt: Int = 0,
     @ProtoNumber(4) override val topic: String,
     @ProtoNumber(5) override val idempotencyKey: String = Uuid.random().toString(),
+    @ProtoNumber(6) val dataSubject: DataSubjectIds?,
 ) : EventStreaming.Event<String> {
 
     override fun equals(other: Any?): Boolean {
@@ -20,7 +21,8 @@ data class DltEvent(
             originalTopic == other.originalTopic &&
             attempt == other.attempt &&
             topic == other.topic &&
-            idempotencyKey == other.idempotencyKey
+            idempotencyKey == other.idempotencyKey &&
+            dataSubject == other.dataSubject
     }
 
     override fun hashCode(): Int {
@@ -29,6 +31,7 @@ data class DltEvent(
         result = 31 * result + attempt
         result = 31 * result + topic.hashCode()
         result = 31 * result + idempotencyKey.hashCode()
+        result = 31 * result + dataSubject.hashCode()
         return result
     }
 
@@ -38,6 +41,7 @@ data class DltEvent(
             originalTopic: String = "topic",
             attempt: Int = DltRetry.DEFAULT_MAX_ATTEMPTS,
             idempotencyKey: String = Uuid.random().toString(),
+            dataSubject: DataSubjectIds? = null,
         ): DltEvent {
             return DltEvent(
                 payload = payload,
@@ -45,6 +49,7 @@ data class DltEvent(
                 attempt = attempt,
                 topic = originalTopic,
                 idempotencyKey = idempotencyKey,
+                dataSubject = dataSubject,
             )
         }
     }

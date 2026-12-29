@@ -21,6 +21,7 @@ internal class ExhaustedEventEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         attempt = attempt,
         topic = originalTopic,
         idempotencyKey = idempotencyKey,
+        dataSubject = null,
     )
 
     fun row(): ExhaustedEventRow {

@@ -1,5 +1,6 @@
 package com.bookk.core.data.eventstreaming.impl.kafka
 
+import com.bookk.core.data.eventstreaming.DataSubjectIds
 import com.bookk.core.data.eventstreaming.DltEvent
 import com.bookk.core.data.eventstreaming.DltRetry
 import com.bookk.core.data.eventstreaming.EventStreaming
@@ -98,6 +99,7 @@ internal class KafkaEventReplayTest {
         then()
         assertTrue(replayed)
         assertEquals(event, KafkaTestBroker.protoBuf.decodeFromByteArray<PersonalTestEvent>(sent.captured.payload))
+        assertEquals(DataSubjectIds.of(event.dataSubject), sent.captured.dataSubject)
     }
 
     @Test

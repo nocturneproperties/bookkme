@@ -34,6 +34,7 @@ internal class ExhaustedEventRowDataSourceImplTest {
         attempt = attempt,
         topic = originalTopic,
         idempotencyKey = Uuid.random().toString(),
+        dataSubject = null,
     )
 
     @Test

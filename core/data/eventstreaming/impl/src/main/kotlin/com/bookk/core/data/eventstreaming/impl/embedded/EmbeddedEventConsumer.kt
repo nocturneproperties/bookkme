@@ -1,5 +1,6 @@
 package com.bookk.core.data.eventstreaming.impl.embedded
 
+import com.bookk.core.data.eventstreaming.DataSubjectIds
 import com.bookk.core.data.eventstreaming.DltEvent
 import com.bookk.core.data.eventstreaming.DltRetry
 import com.bookk.core.data.eventstreaming.EventIdempotencyStorage
@@ -8,6 +9,7 @@ import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Parked
+import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
 import com.bookk.core.data.eventstreaming.impl.logDelivered
 import com.bookk.core.data.eventstreaming.impl.logFailed
@@ -165,6 +167,7 @@ class EmbeddedEventConsumer(
             attempt = dltEvent.attempt,
             topic = originalEvent.topic,
             idempotencyKey = dltEvent.idempotencyKey,
+            dataSubject = originalEvent.dataSubjectOrNull()?.let(DataSubjectIds::of),
         )
         if (exhaustedEventDataSource.save(originalEvent, record) == Parked.SubjectErased) {
             logger.info("Dropped a failing event of an erased data subject, topic: {}", originalEvent.topic)

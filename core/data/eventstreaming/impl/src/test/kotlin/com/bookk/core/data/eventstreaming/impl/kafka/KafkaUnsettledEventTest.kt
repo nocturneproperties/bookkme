@@ -2,9 +2,7 @@ package com.bookk.core.data.eventstreaming.impl.kafka
 
 import com.bookk.core.data.eventstreaming.DltRetry
 import com.bookk.core.data.eventstreaming.EventStreaming
-import com.bookk.core.data.eventstreaming.impl.CapturedLog
 import com.bookk.core.data.eventstreaming.impl.InMemoryExhaustedEventDataSource
-import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
 import com.bookk.core.data.eventstreaming.impl.inMemoryEventIdempotencyStorage
 import com.bookk.core.data.eventstreaming.registerReceiver
 import com.bookk.core.data.eventstreaming.send
@@ -20,11 +18,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.encodeToByteArray
 import org.apache.kafka.common.KafkaException
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -168,31 +163,5 @@ internal class KafkaUnsettledEventTest {
 
         then()
         assertEquals(setOf(later, unsettled), fixture.handled.toSet())
-    }
-
-    @Test
-    fun `should report an undecodable event in production without its content`() = runIntegrationTest {
-        given()
-        val fixture = SutFixture()
-        fixture.createTopics(fixture.topic)
-        fixture.sut.registerReceiver<KeyedTestEvent, String>(fixture.topic) { fixture.handled += it }
-        val undecodable = PersonalTestEvent(Uuid.random(), name = "Maria Kovalenko", topic = fixture.topic)
-        val next = fixture.event(sequence = 1)
-        withContext(Dispatchers.IO) {
-            fixture.producer.publish(fixture.topic, null, KafkaTestBroker.protoBuf.encodeToByteArray(undecodable))
-            fixture.producer.send(next)
-        }
-
-        whenn()
-        val lines = CapturedLog("KafkaEventConsumer").use { log ->
-            fixture.runUntil { fixture.handled.isNotEmpty() }
-            log.linesVisibleInProduction(containing = fixture.topic)
-        }
-
-        then()
-        assertEquals(listOf(next), fixture.handled.toList())
-        assertEquals(1, lines.size)
-        assertTrue(lines.single().startsWith("Dropped an undecodable event, topic: ${fixture.topic}"))
-        assertFalse("Kovalenko" in lines.single())
     }
 }

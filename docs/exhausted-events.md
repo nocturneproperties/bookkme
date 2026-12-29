@@ -6,6 +6,15 @@ An event whose handler fails every attempt is parked in its consumer's `exhauste
 
 Each consumer group (`<service>_group`) retries a failing event through its own DLT topic (`<topic>_<consumerGroup>_dlt`, `DltRetry`), with backoff, up to `DltRetry.DEFAULT_MAX_ATTEMPTS` (3) attempts. The last failure is saved to the consumer's own schema (`KafkaEventReceiver` / `EmbeddedEventConsumer` → `ExhaustedEventDataSource.save`): the original topic, the encoded event, the attempt count and the DLT chain's own random key (`idempotency_key`, unique). Only the consumer group that failed parks the event. Other services that handled the same event successfully are unaffected.
 
+## Events that can't be decoded
+
+A Kafka consumer parks an event it can't decode at once, since trying again with the same code can't help. The usual cause is a changed event format, so a later version often reads it: every start replays parked rows, and one that still doesn't decode is refused and kept.
+
+- `payload` holds the bytes as they arrived and `idempotency_key` is `<topic>-<partition>-<offset>-<timestamp>`, so one Kafka record is parked once. `attempt` is 0 when the handler never ran.
+- A personal event is sealed under the key of the data subject named in the record's `data-subject` header (or in the `DltEvent`, for one that stopped decoding between retries). If that person was erased it is dropped, and if no subject is named it is dropped and logged as `Dropped an undecodable event`, since it could only be stored readable.
+- The log line is `Cannot decode an event, parking it`, with the topic and the error type.
+- The embedded transport still drops an undecodable event.
+
 ## Replay
 
 `ExhaustedEventReplayer` (`core/data/eventstreaming/impl`, one per service scope, bound in both transport modules) runs a loop on the application scope:

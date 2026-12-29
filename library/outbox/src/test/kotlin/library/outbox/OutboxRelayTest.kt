@@ -141,6 +141,7 @@ internal class OutboxRelayTest {
 
         then()
         assertEquals(listOf(event), fixture.publishedPersonalEvents())
+        assertEquals(event.dataSubject, fixture.published.single().dataSubject)
         coVerify(exactly = 1) { fixture.outboxEventDataSource.delete(listOf(row.id)) }
     }
 

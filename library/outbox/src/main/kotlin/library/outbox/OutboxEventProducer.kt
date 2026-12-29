@@ -1,6 +1,7 @@
 package library.outbox
 
 import com.bookk.core.data.eventstreaming.EventStreaming
+import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.serializer
@@ -21,7 +22,7 @@ class OutboxEventProducer(
             "Event ${data.topic} must be sent inside a transaction so it commits or rolls back with it"
         }
         val payload = protoBuf.encodeToByteArray(protoBuf.serializersModule.serializer(kType), data)
-        val stored = checkNotNull(personalDataCipher.storedPayload(data, payload)) {
+        val stored = checkNotNull(personalDataCipher.storedPayload(data.topic, data.dataSubjectOrNull(), payload)) {
             "Event ${data.topic} carries personal data of an erased data subject"
         }
         outboxEventDataSource.enqueue(

@@ -53,17 +53,17 @@ class OutboxRelay(
     private fun isDrained(relayed: Int) = relayed < batchSize
 
     private suspend fun OutboxEvent.toPublishedRecord(): RawRecord<String>? {
-        val readable = try {
+        val opened = try {
             personalDataCipher.readablePayload(topic, StoredPayload(payload, personalDataEncrypted))
         } catch (unreadable: UnreadableSealedPayload) {
             logger.error("Dropped unreadable outbox event {}, id {}. Error: {}", topic, id, unreadable.message)
             return null
         }
-        if (readable == null) {
+        if (opened == null) {
             logger.info("Dropped outbox event {}, id {}, because its data subject was erased", topic, id)
             return null
         }
-        return RawRecord(topic, partitionKey, readable)
+        return RawRecord(topic, partitionKey, opened.payload, opened.dataSubject)
     }
 
     companion object {

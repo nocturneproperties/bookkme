@@ -45,6 +45,10 @@ internal fun Logger.logUndecodable(topic: String, error: Throwable) {
     error("Dropped an undecodable event, topic: {}. Error: {}", topic, error.causeTypes())
 }
 
+internal fun Logger.logParkingUndecodable(topic: String, error: Throwable) {
+    error("Cannot decode an event, parking it, topic: {}. Error: {}", topic, error.causeTypes())
+}
+
 internal fun Throwable.causeTypes(): String {
     return generateSequence(this) { it.cause }
         .take(MAX_LOGGED_CAUSES)

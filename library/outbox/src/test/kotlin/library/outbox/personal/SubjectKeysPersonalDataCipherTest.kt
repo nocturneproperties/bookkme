@@ -7,6 +7,9 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoBuf
+import kotlinx.serialization.protobuf.ProtoNumber
 import library.encryption.test.InMemorySubjectKeys
 import library.encryption.test.RecordingMissingKeys
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -36,13 +39,19 @@ internal class SubjectKeysPersonalDataCipherTest {
         override val dataSubject: DataSubject get() = DataSubject.User(userId)
     }
 
+    @Serializable
+    private class EnvelopeBeforeDataSubject(
+        @ProtoNumber(1) val keyId: Uuid,
+        @ProtoNumber(2) val ciphertext: ByteArray,
+    )
+
     private class SutFixture(clientKey: ClientKey = ClientKey.CLIENT_ID) {
         val subjectKeys = InMemorySubjectKeys()
         val missingKeys = RecordingMissingKeys()
         val sut = SubjectKeysPersonalDataCipher(subjectKeys, clientKey, missingKeys)
 
         suspend fun sealed(event: PersonalEvent): ByteArray {
-            return requireNotNull(sut.seal(event, PAYLOAD))
+            return requireNotNull(sut.seal(TOPIC, event.dataSubject, PAYLOAD))
         }
     }
 
@@ -61,7 +70,7 @@ internal class SubjectKeysPersonalDataCipherTest {
         val opened = fixture.sut.open(TOPIC, sealed)
 
         then()
-        assertArrayEquals(PAYLOAD, opened)
+        assertArrayEquals(PAYLOAD, opened?.payload)
     }
 
     @Test
@@ -105,7 +114,7 @@ internal class SubjectKeysPersonalDataCipherTest {
         val openedAfterClientErasure = fixture.sut.open(TOPIC, sealed)
 
         then()
-        assertArrayEquals(PAYLOAD, openedAfterUserErasure)
+        assertArrayEquals(PAYLOAD, openedAfterUserErasure?.payload)
         assertNull(openedAfterClientErasure)
     }
 
@@ -148,7 +157,7 @@ internal class SubjectKeysPersonalDataCipherTest {
         fixture.subjectKeys.shred(event.userId)
 
         whenn()
-        val sealed = fixture.sut.seal(event, PAYLOAD)
+        val sealed = fixture.sut.seal(TOPIC, event.dataSubject, PAYLOAD)
 
         then()
         assertNull(sealed)
@@ -215,6 +224,38 @@ internal class SubjectKeysPersonalDataCipherTest {
             assertNull(opened)
             assertEquals(listOf(TOPIC), fixture.missingKeys.reported)
         }
+
+    @Test
+    fun `should give back the data subject of a sealed payload`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val event = clientEvent()
+        val sealed = fixture.sealed(event)
+
+        whenn()
+        val opened = fixture.sut.open(TOPIC, sealed)
+
+        then()
+        assertEquals(event.dataSubject, opened?.dataSubject)
+    }
+
+    @Test
+    fun `should open a payload sealed before the envelope named its data subject`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val sealed = fixture.sealed(clientEvent())
+        val oldEnvelope = ProtoBuf.decodeFromByteArray(EnvelopeBeforeDataSubject.serializer(), sealed)
+
+        whenn()
+        val opened = fixture.sut.open(
+            TOPIC,
+            ProtoBuf.encodeToByteArray(EnvelopeBeforeDataSubject.serializer(), oldEnvelope),
+        )
+
+        then()
+        assertArrayEquals(PAYLOAD, opened?.payload)
+        assertNull(opened?.dataSubject)
+    }
 
     private companion object {
         const val TOPIC = "personal.topic"

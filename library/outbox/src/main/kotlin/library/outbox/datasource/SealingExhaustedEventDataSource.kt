@@ -1,11 +1,13 @@
 package library.outbox.datasource
 
+import com.bookk.core.data.eventstreaming.DataSubject
 import com.bookk.core.data.eventstreaming.DltEvent
 import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Parked
 import com.bookk.core.data.eventstreaming.ParkedPayload
+import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import library.outbox.personal.PersonalDataCipher
 import library.outbox.personal.StoredPayload
 import library.outbox.personal.UnreadableSealedPayload
@@ -20,7 +22,16 @@ internal class SealingExhaustedEventDataSource(
 ) : ExhaustedEventDataSource {
 
     override suspend fun save(event: Event<String>, dltEvent: DltEvent): Parked {
-        val stored = personalDataCipher.storedPayload(event, dltEvent.payload) ?: return Parked.SubjectErased
+        return store(dltEvent, event.dataSubjectOrNull())
+    }
+
+    override suspend fun saveUndecodable(dltEvent: DltEvent): Parked {
+        return store(dltEvent, dltEvent.dataSubject?.toDataSubject())
+    }
+
+    private suspend fun store(dltEvent: DltEvent, subject: DataSubject?): Parked {
+        val stored = personalDataCipher.storedPayload(dltEvent.originalTopic, subject, dltEvent.payload)
+            ?: return Parked.SubjectErased
         rows.save(dltEvent.copy(payload = stored.payload), stored.personalDataEncrypted)
         return Parked.Stored
     }
@@ -53,12 +64,12 @@ internal class SealingExhaustedEventDataSource(
 
     private suspend fun parkedPayloadOf(row: ExhaustedEventRow): ParkedPayload {
         val stored = StoredPayload(row.event.payload, row.personalDataEncrypted)
-        val readable = try {
+        val opened = try {
             personalDataCipher.readablePayload(row.event.originalTopic, stored)
         } catch (unreadable: UnreadableSealedPayload) {
             return ParkedPayload.Unreadable(unreadable.message.orEmpty())
         }
-        if (readable == null) return ParkedPayload.SubjectErased
-        return ParkedPayload.Readable(readable)
+        if (opened == null) return ParkedPayload.SubjectErased
+        return ParkedPayload.Readable(opened.payload)
     }
 }
