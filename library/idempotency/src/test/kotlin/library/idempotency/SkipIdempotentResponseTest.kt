@@ -35,7 +35,7 @@ internal class SkipIdempotentResponseTest {
         client.post("/names") { header(IDEMPOTENCY_KEY, "key") }
 
         then()
-        assertEquals(listOf("POST /names"), fixture.repository.stored)
+        assertEquals(listOf("$CALLER POST /names"), fixture.repository.stored)
         assertTrue(fixture.repository.released.isEmpty())
     }
 
@@ -49,7 +49,7 @@ internal class SkipIdempotentResponseTest {
 
         then()
         assertTrue(fixture.repository.stored.isEmpty())
-        assertEquals(listOf("POST /names"), fixture.repository.released)
+        assertEquals(listOf("$CALLER POST /names"), fixture.repository.released)
     }
 
     @Test
@@ -71,6 +71,7 @@ internal class SkipIdempotentResponseTest {
             install(IdempotencyPlugin) {
                 idempotentResponseRepository = fixture.repository
                 cleanUpWorkerEnabled = false
+                callerIdentity = { CALLER }
             }
             routing {
                 post("/names") {
@@ -96,22 +97,31 @@ internal class SkipIdempotentResponseTest {
         val stored = mutableListOf<String>()
         val released = mutableListOf<String>()
 
-        override suspend fun storeResponse(resource: String, idempotencyKey: IdempotencyKey, response: ByteArray) {
+        override suspend fun storeResponse(
+            resource: String,
+            idempotencyKey: IdempotencyKey,
+            requestHash: String,
+            response: ByteArray,
+        ) {
             stored += resource
             responses["$resource $idempotencyKey"] = response
         }
 
-        override suspend fun getResponseOrLock(resource: String, idempotencyKey: IdempotencyKey): IdempotencyResponse? {
+        override suspend fun getResponseOrLock(
+            resource: String,
+            idempotencyKey: IdempotencyKey,
+            lock: IdempotencyLock,
+        ): IdempotencyResponse? {
             val key = "$resource $idempotencyKey"
             if (key !in responses) {
                 responses[key] = null
                 return null
             }
             val response = responses[key]
-            return IdempotencyResponse(isInProgress = response == null, response = response ?: ByteArray(0))
+            return IdempotencyResponse(isInProgress = response == null, lock.requestHash, response ?: ByteArray(0))
         }
 
-        override suspend fun release(resource: String, idempotencyKey: IdempotencyKey) {
+        override suspend fun release(resource: String, idempotencyKey: IdempotencyKey, lock: IdempotencyLock) {
             released += resource
             responses.remove("$resource $idempotencyKey")
         }
@@ -123,5 +133,6 @@ internal class SkipIdempotentResponseTest {
 
     private companion object {
         const val IDEMPOTENCY_KEY = "Idempotency-Key"
+        const val CALLER = "caller"
     }
 }

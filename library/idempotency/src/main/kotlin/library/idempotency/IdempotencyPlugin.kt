@@ -1,257 +1,87 @@
 package library.idempotency
 
-import io.ktor.http.ContentType
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.content.OutgoingContent
-import io.ktor.http.content.TextContent
+import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
-import io.ktor.server.application.createRouteScopedPlugin
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.Hook
+import io.ktor.server.application.createApplicationPlugin
+import io.ktor.server.application.hooks.ReceiveRequestBytes
 import io.ktor.server.application.hooks.ResponseBodyReadyForSend
-import io.ktor.server.http.content.HttpStatusCodeContent
-import io.ktor.server.request.httpMethod
-import io.ktor.server.request.uri
-import io.ktor.server.response.respond
-import io.ktor.server.response.respondBytes
-import io.ktor.server.response.respondText
+import io.ktor.server.auth.AuthenticationChecked
+import io.ktor.server.routing.routing
 import io.ktor.util.AttributeKey
 import io.ktor.util.logging.KtorSimpleLogger
-import io.ktor.util.logging.debug
-import io.ktor.util.toMap
-import io.ktor.utils.io.toByteArray
+import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.Json
-import org.slf4j.Logger
-import java.time.OffsetDateTime
 
-val IdempotencyPlugin =
-    createRouteScopedPlugin(
-        name = "IdempotencyPlugin",
-        createConfiguration = ::PluginConfiguration,
-    ) {
+private val logger = KtorSimpleLogger("IdempotencyPlugin")
 
-        val responseRepository =
-            pluginConfig.idempotentResponseRepository
-                ?: throw IllegalArgumentException("IdempotentRequestRepository must be provided")
-
-        if (pluginConfig.cleanUpWorkerEnabled) {
-            CleanUpWorker(
-                scope = pluginConfig.cleanUpWorkerScope,
-                jitter = pluginConfig.cleanUpWorkerJitter,
-                interval = pluginConfig.cleanUpWorkerInterval,
-                idempotentResponseRepository = responseRepository,
-                storedResponseTTL = pluginConfig.storedResponseTTL,
-            ).start()
-        }
-
-        val logger = KtorSimpleLogger("IdempotencyPlugin")
-
-        onCall { call ->
-            try {
-                interceptRequest(call, logger, pluginConfig, responseRepository)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logger.error("Cannot intercept request: $e to handle idempotency")
-                if (pluginConfig.failOnError) {
-                    throw e
-                }
-            }
-        }
-
-        on(ResponseBodyReadyForSend) { call, content ->
-            try {
-                storeResponse(call, logger, content, pluginConfig)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logger.error("Cannot store response: $e")
-                if (pluginConfig.failOnError) {
-                    throw e
-                }
-            }
-        }
-    }
-
-private suspend fun interceptRequest(
-    call: ApplicationCall,
-    logger: Logger,
-    pluginConfig: PluginConfiguration,
-    responseRepository: IdempotentResponseRepository,
+val IdempotencyPlugin = createApplicationPlugin(
+    name = "IdempotencyPlugin",
+    createConfiguration = ::PluginConfiguration,
 ) {
-    logger.debug("Intercepting request: {} {}", call.request.httpMethod, call.request.uri)
-    call.attributes.put(PluginConfiguration.attributeKey, false)
-    if (call.request.httpMethod !in pluginConfig.idempotentHttpMethods) {
-        return
+    val responseRepository = requireNotNull(pluginConfig.idempotentResponseRepository) {
+        "IdempotentResponseRepository must be provided"
     }
-    val idempotencyKey = getIdempotencyKey(call) ?: return
+    val callerIdentity = requireNotNull(pluginConfig.callerIdentity) { "callerIdentity must be provided" }
+    val requestLookup = RequestLookup(pluginConfig, responseRepository, callerIdentity)
+    val responseKeeper = ResponseKeeper(pluginConfig, responseRepository)
 
-    logger.debug("Idempotency key: $idempotencyKey")
-    val requestIdentity = getRequestIdentity(call)
-    val idempotencyRecord = responseRepository.getResponseOrLock(requestIdentity, idempotencyKey) ?: return
-
-    if (idempotencyRecord.isInProgress) {
-        call.attributes.put(PluginConfiguration.attributeKey, true)
-        call.respondText(
-            text = "There is currently another in-progress request with this Idempotency Key.",
-            contentType = ContentType.Text.Plain,
-            status = HttpStatusCode.Conflict,
-        )
-        return
-    }
-
-    val storedResponse = Json.decodeFromString<IdempotentResponse>(String(idempotencyRecord.response))
-
-    if (storedResponse.validUntil.isBefore(OffsetDateTime.now())) {
-        pluginConfig.eventListener?.onEvent(
-            Event(
-                eventType = EventType.STORED_RESPONSE_EXPIRED,
-                resource = requestIdentity,
-                idempotencyKey = idempotencyKey,
-            ),
-        )
-        return
-    }
-
-    call.attributes.put(PluginConfiguration.attributeKey, true)
-
-    sendStoredResponse(logger, idempotencyKey, storedResponse, call)
-
-    pluginConfig.eventListener?.onEvent(
-        Event(
-            eventType = EventType.STORED_RESPONSE_USED,
-            resource = requestIdentity,
-            idempotencyKey = idempotencyKey,
-        ),
-    )
-}
-
-private suspend fun sendStoredResponse(
-    logger: Logger,
-    idempotencyKey: IdempotencyKey,
-    storedResponse: IdempotentResponse,
-    call: ApplicationCall,
-) {
-    logger.debug { "Returning stored response for idempotent request: $idempotencyKey" }
-
-    logger.debug { "Stored response: $storedResponse" }
-
-    storedResponse.headers.forEach { (key, values) ->
-        values.forEach { value ->
-            call.response.headers.append(key, value)
+    on(RoutedCallAuthenticated) { call ->
+        reportFailure("Cannot look up the idempotency key", pluginConfig.failOnError) {
+            requestLookup.answerOrLock(call)
         }
     }
 
-    val contentType =
-        storedResponse.contentType?.let {
-            ContentType(storedResponse.contentType.contentType, storedResponse.contentType.contentSubType)
+    on(ReceiveRequestBytes) { call, body ->
+        call.attributes.getOrNull(readBodyKey)?.let { ByteReadChannel(it) } ?: body
+    }
+
+    on(ResponseBodyReadyForSend) { call, content ->
+        reportFailure("Cannot store the idempotent response", pluginConfig.failOnError) {
+            responseKeeper.storeOrRelease(call, content)
         }
+    }
 
-    val status = HttpStatusCode.fromValue(storedResponse.status)
-
-    when (storedResponse.responseType) {
-        SupportedResponseTypes.TextContent ->
-            call.respondText(
-                text = storedResponse.content?.let { String(storedResponse.content) } ?: "",
-                contentType = ContentType.Application.Json,
-                status = status,
-            )
-
-        SupportedResponseTypes.ReadChannelContent, SupportedResponseTypes.ByteArrayContent ->
-            call.respondBytes(
-                bytes = storedResponse.content!!,
-                contentType = contentType,
-                status = status,
-            )
-
-        SupportedResponseTypes.HttpStatusCodeContent -> call.respond(status)
+    if (pluginConfig.cleanUpWorkerEnabled) {
+        CleanUpWorker(
+            scope = pluginConfig.cleanUpWorkerScope,
+            jitter = pluginConfig.cleanUpWorkerJitter,
+            interval = pluginConfig.cleanUpWorkerInterval,
+            idempotentResponseRepository = responseRepository,
+            storedResponseTTL = pluginConfig.storedResponseTTL,
+        ).start()
     }
 }
 
-private suspend fun storeResponse(
-    call: ApplicationCall,
-    logger: Logger,
-    content: OutgoingContent,
-    pluginConfig: PluginConfiguration,
-) {
-    val isStoredResponse = call.attributes[PluginConfiguration.attributeKey]
-    if (isStoredResponse) {
-        return
+private object RoutedCallAuthenticated : Hook<suspend (ApplicationCall) -> Unit> {
+    override fun install(pipeline: ApplicationCallPipeline, handler: suspend (ApplicationCall) -> Unit) {
+        val application = pipeline as Application
+        AuthenticationChecked.install(application.routing { }, handler)
     }
-
-    if (call.request.httpMethod !in pluginConfig.idempotentHttpMethods) {
-        return
-    }
-
-    val idempotencyKey = getIdempotencyKey(call) ?: return
-    val requestIdentity = getRequestIdentity(call)
-
-    if (call.attributes.contains(skippedResponseKey)) {
-        pluginConfig.idempotentResponseRepository?.release(requestIdentity, idempotencyKey)
-        return
-    }
-
-    val status =
-        when (content) {
-            is OutgoingContent.ByteArrayContent -> content.status?.value ?: call.response.status()?.value
-            is HttpStatusCodeContent -> content.status.value
-            else -> null
-        } ?: HttpStatusCode.OK.value
-
-    if (HttpStatusCode.fromValue(status) in pluginConfig.ignoreHttpStatusCodes) {
-        pluginConfig.idempotentResponseRepository?.release(
-            requestIdentity,
-            idempotencyKey,
-        )
-        return
-    }
-
-    val headers = call.response.headers.allValues().toMap()
-
-    val responseType =
-        when (content) {
-            is TextContent -> SupportedResponseTypes.TextContent
-            is OutgoingContent.ByteArrayContent -> SupportedResponseTypes.ByteArrayContent
-            is HttpStatusCodeContent -> SupportedResponseTypes.HttpStatusCodeContent
-            is OutgoingContent.ReadChannelContent -> SupportedResponseTypes.ReadChannelContent
-            else -> throw Exception("Unsupported content type")
-        }
-
-    val response =
-        IdempotentResponse(
-            status = status,
-            headers = headers,
-            responseType = responseType,
-            contentType = IdempotentContentTypes.fromContentType(content.contentType),
-            content = getStoredResponseContent(content),
-            createdAt = OffsetDateTime.now(),
-            validUntil = OffsetDateTime.now().plus(pluginConfig.storedResponseTTL),
-        )
-
-    val serialisedResponse = Json.encodeToString(response)
-    logger.debug { "Storing response for idempotent request: $idempotencyKey" }
-    pluginConfig.idempotentResponseRepository?.storeResponse(
-        requestIdentity,
-        idempotencyKey,
-        serialisedResponse.toByteArray(),
-    )
 }
 
-private fun getRequestIdentity(call: ApplicationCall) = "${call.request.httpMethod.value} ${call.request.uri}"
-
-private suspend fun getStoredResponseContent(content: OutgoingContent) = when (content) {
-    is OutgoingContent.ByteArrayContent -> content.bytes()
-    is OutgoingContent.ReadChannelContent -> content.readFrom().toByteArray()
-    else -> null
+private suspend fun reportFailure(message: String, failOnError: Boolean, step: suspend () -> Unit) {
+    try {
+        step()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logger.error("$message: $e")
+        if (failOnError) throw e
+    }
 }
 
-private const val IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
+internal class IdempotentRequest(
+    val identity: String,
+    val idempotencyKey: IdempotencyKey,
+    val lock: IdempotencyLock,
+)
 
-private val skippedResponseKey = AttributeKey<Unit>("skippedIdempotentResponse")
+internal val readBodyKey = AttributeKey<ByteArray>("idempotentRequestBody")
+internal val lockedRequestKey = AttributeKey<IdempotentRequest>("lockedIdempotentRequest")
+internal val skippedResponseKey = AttributeKey<Unit>("skippedIdempotentResponse")
 
 fun ApplicationCall.skipIdempotentResponse() {
     attributes.put(skippedResponseKey, Unit)
 }
-
-fun getIdempotencyKey(call: ApplicationCall): IdempotencyKey? = call.request.headers[IDEMPOTENCY_KEY_HEADER]?.let(
-    ::IdempotencyKey,
-)

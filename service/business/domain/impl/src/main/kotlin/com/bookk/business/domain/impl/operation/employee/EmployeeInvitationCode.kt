@@ -1,6 +1,6 @@
 package com.bookk.business.domain.impl.operation.employee
 
-import java.security.MessageDigest
+import com.bookk.core.domain.hash.sha256Hex
 import java.security.SecureRandom
 
 internal object EmployeeInvitationCode {
@@ -15,5 +15,7 @@ internal object EmployeeInvitationCode {
         }
     }
 
-    fun hash(code: String): String = MessageDigest.getInstance("SHA-256").digest(code.toByteArray()).toHexString()
+    fun hash(code: String): String {
+        return code.toByteArray().sha256Hex()
+    }
 }

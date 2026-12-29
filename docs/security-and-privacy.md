@@ -26,7 +26,7 @@
 
 **Abuse and replay protection**
 
-- **Idempotency keys** on requests, so a retried request never takes effect twice.
+- **Idempotency keys** on requests, so a retried request never takes effect twice. A key belongs to the signed-in user who sent it, and a stored answer is returned only to them, after their sign-in is checked, and only for the same request body. Answers of public routes, such as sign-in, are never stored.
 - **Single-use tokens** that are claimed atomically, so two concurrent requests cannot both use one.
 - **Account recovery only after a check by staff.** Someone who lost every passkey gets back in with a code sent to the account's own address, and only while an operator has opened recovery for that account. It works once per opening, keeps the existing passkeys and signed-in devices, so nobody can lock the owner out with it, and is announced by email and push ([how to open it](email-verification.md#account-recovery)).
 - **Rate limits** in the nginx configuration for sending and checking email codes, passkey sign-in, business link lookups, business logo downloads and creating demo accounts.

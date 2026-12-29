@@ -1,11 +1,10 @@
 package com.bookk.business.domain.api.business.entity
 
-import java.security.MessageDigest
+import com.bookk.core.domain.hash.sha256Hex
 
 class LogoImage(val format: LogoFormat, val bytes: ByteArray) {
     fun version(): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.toHexString().take(VERSION_LENGTH)
+        return bytes.sha256Hex().take(VERSION_LENGTH)
     }
 
     companion object {

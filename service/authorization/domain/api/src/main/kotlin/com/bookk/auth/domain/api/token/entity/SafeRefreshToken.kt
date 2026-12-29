@@ -1,6 +1,6 @@
 package com.bookk.auth.domain.api.token.entity
 
-import java.security.MessageDigest
+import com.bookk.core.domain.hash.sha256Hex
 import java.util.Base64
 import kotlin.uuid.Uuid
 
@@ -20,10 +20,7 @@ class UnsafeRefreshToken(
     val id: Uuid,
     val secret: ByteArray,
 ) {
-    val secretHash: String = MessageDigest
-        .getInstance("SHA-256")
-        .digest(secret)
-        .toHexString()
+    val secretHash: String = secret.sha256Hex()
 
     val token: String
         get() = buildString {

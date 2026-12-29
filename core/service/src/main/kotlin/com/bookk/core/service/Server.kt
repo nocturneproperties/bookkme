@@ -4,14 +4,17 @@ import com.bookk.core.AppLevelConstants
 import com.bookk.core.AppLevelConstants.SupportedSerializers
 import com.bookk.core.data.repository.CacheIdempotentResponseRepository
 import com.bookk.core.service.di.commonModule
+import com.bookk.server.auth.client.AppPrincipal
 import com.bookk.server.auth.client.authTokenValidator
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.serialization.kotlinx.protobuf.protobuf
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
 import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.jwt.jwt
+import io.ktor.server.auth.principal
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
@@ -32,6 +35,7 @@ import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import library.idempotency.IdempotencyPlugin
+import library.idempotency.IdempotentResponseRepository
 import library.signing.TokenValidatorFactory
 import library.signing.ValidationType
 import library.signing.impl.di.tokenValidatorModule
@@ -68,11 +72,7 @@ fun startServer(
             }
             installRequestLogging()
             install(Resources)
-            install(IdempotencyPlugin) {
-                idempotentResponseRepository = get()
-                storedResponseTTL = CacheIdempotentResponseRepository.RESPONSE_TTL.toJavaDuration()
-                cleanUpWorkerEnabled = false // We use Redis expiration time for cache management
-            }
+            installIdempotency(get())
             installResponseSizeMetrics(prometheusRegistry)
             installAuthPlugin()
             routing {
@@ -85,6 +85,9 @@ fun startServer(
         },
     ).start(wait = true)
 }
+
+private const val INTERNAL_PATH_PREFIX = "/api/internal/"
+private const val INTERNAL_CALLER = "internal"
 
 private val requestDurationBuckets = listOf(5, 10, 25, 50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000)
     .map { millis -> millis.milliseconds.inWholeNanoseconds.toDouble() }
@@ -113,6 +116,20 @@ internal fun Application.installRequestLogging() {
             "[$status], $httpMethod $path"
         }
     }
+}
+
+internal fun Application.installIdempotency(responseRepository: IdempotentResponseRepository) {
+    install(IdempotencyPlugin) {
+        idempotentResponseRepository = responseRepository
+        callerIdentity = { call -> idempotentCaller(call) }
+        storedResponseTTL = CacheIdempotentResponseRepository.RESPONSE_TTL.toJavaDuration()
+        cleanUpWorkerEnabled = false // We use Redis expiration time for cache management
+    }
+}
+
+private fun idempotentCaller(call: ApplicationCall): String? {
+    val isInternal = call.request.path().startsWith(INTERNAL_PATH_PREFIX)
+    return if (isInternal) INTERNAL_CALLER else call.principal<AppPrincipal>()?.userId?.toString()
 }
 
 private fun Application.installAuthPlugin() {

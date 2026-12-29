@@ -10,6 +10,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.yield
 import library.idempotency.IdempotencyKey
+import library.idempotency.IdempotencyLock
+import library.idempotency.IdempotencyResponse
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -33,7 +35,15 @@ internal class CacheIdempotentResponseRepositoryTest {
         val resource = "POST /api/business"
         val idempotencyKey = IdempotencyKey(Uuid.random().toString())
 
-        suspend fun lock() = sut.getResponseOrLock(resource, idempotencyKey)
+        val requestHash = "hash"
+
+        suspend fun lock(requestHash: String = this.requestHash, id: String = "lock"): IdempotencyResponse? {
+            return sut.getResponseOrLock(resource, idempotencyKey, IdempotencyLock(id, requestHash))
+        }
+
+        suspend fun release(id: String = "lock") {
+            sut.release(resource, idempotencyKey, IdempotencyLock(id, requestHash))
+        }
     }
 
     private class SuspendingAfterReadCacheClient(
@@ -87,12 +97,39 @@ internal class CacheIdempotentResponseRepositoryTest {
     }
 
     @Test
+    fun `should report the hash of the request that holds the lock`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.lock(requestHash = "first")
+
+        whenn()
+        val record = fixture.lock(requestHash = "second")
+
+        then()
+        assertEquals("first", record?.requestHash)
+    }
+
+    @Test
+    fun `should report the hash of the request whose response is stored`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.lock(requestHash = "first")
+        fixture.sut.storeResponse(fixture.resource, fixture.idempotencyKey, "first", "stored".toByteArray())
+
+        whenn()
+        val record = fixture.lock(requestHash = "second")
+
+        then()
+        assertEquals("first", record?.requestHash)
+    }
+
+    @Test
     fun `should return the stored response for a key whose request finished`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val response = "stored".toByteArray()
         fixture.lock()
-        fixture.sut.storeResponse(fixture.resource, fixture.idempotencyKey, response)
+        fixture.sut.storeResponse(fixture.resource, fixture.idempotencyKey, fixture.requestHash, response)
 
         whenn()
         val record = fixture.lock()
@@ -108,7 +145,7 @@ internal class CacheIdempotentResponseRepositoryTest {
         val fixture = SutFixture()
         val response = "stored".toByteArray()
         fixture.lock()
-        fixture.sut.storeResponse(fixture.resource, fixture.idempotencyKey, response)
+        fixture.sut.storeResponse(fixture.resource, fixture.idempotencyKey, fixture.requestHash, response)
         fixture.timeSource += 5.minutes - 1.seconds
 
         whenn()
@@ -123,7 +160,12 @@ internal class CacheIdempotentResponseRepositoryTest {
         given()
         val fixture = SutFixture()
         fixture.lock()
-        fixture.sut.storeResponse(fixture.resource, fixture.idempotencyKey, "stored".toByteArray())
+        fixture.sut.storeResponse(
+            fixture.resource,
+            fixture.idempotencyKey,
+            fixture.requestHash,
+            "stored".toByteArray(),
+        )
         fixture.timeSource += 5.minutes
 
         whenn()
@@ -134,17 +176,63 @@ internal class CacheIdempotentResponseRepositoryTest {
     }
 
     @Test
-    fun `should free a lock its request never released after five minutes`() = runUnitTest {
+    fun `should keep a lock until three minutes have passed`() = runUnitTest {
         given()
         val fixture = SutFixture()
         fixture.lock()
-        fixture.timeSource += 5.minutes
+        fixture.timeSource += 3.minutes - 1.seconds
+
+        whenn()
+        val record = fixture.lock()
+
+        then()
+        assertTrue(record?.isInProgress == true)
+    }
+
+    @Test
+    fun `should free a lock its request never released after three minutes`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.lock()
+        fixture.timeSource += 3.minutes
 
         whenn()
         val record = fixture.lock()
 
         then()
         assertNull(record)
+    }
+
+    @Test
+    fun `should not release the lock another request took after the first one expired`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.lock(id = "first")
+        fixture.timeSource += 3.minutes
+        fixture.lock(id = "second")
+
+        whenn()
+        fixture.release(id = "first")
+        val record = fixture.lock(id = "third")
+
+        then()
+        assertTrue(record?.isInProgress == true)
+    }
+
+    @Test
+    fun `should keep the response of a request that outlived its lock`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val response = "stored".toByteArray()
+        fixture.lock()
+        fixture.timeSource += 3.minutes
+
+        whenn()
+        fixture.sut.storeResponse(fixture.resource, fixture.idempotencyKey, fixture.requestHash, response)
+        val record = fixture.lock()
+
+        then()
+        assertArrayEquals(response, record?.response)
     }
 
     @Test
@@ -152,7 +240,7 @@ internal class CacheIdempotentResponseRepositoryTest {
         given()
         val fixture = SutFixture()
         fixture.lock()
-        fixture.sut.release(fixture.resource, fixture.idempotencyKey)
+        fixture.release()
 
         whenn()
         val record = fixture.lock()

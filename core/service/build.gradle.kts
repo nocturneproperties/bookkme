@@ -26,4 +26,5 @@ dependencies {
     implementation(projects.library.signing.impl)
     api(projects.service.authorization.client)
     testFixturesApi(testFixtures(projects.core))
+    testImplementation(testFixtures(projects.core.data.cache.impl))
 }

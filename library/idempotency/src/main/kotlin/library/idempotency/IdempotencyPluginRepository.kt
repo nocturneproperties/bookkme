@@ -1,32 +1,40 @@
 package library.idempotency
 
-import io.ktor.http.ContentType
 import kotlinx.serialization.Serializable
 import java.time.OffsetDateTime
 
 interface IdempotentResponseRepository {
-    suspend fun storeResponse(
-        resource: String,
-        idempotencyKey: IdempotencyKey,
-        response: ByteArray,
-    )
-
     suspend fun getResponseOrLock(
         resource: String,
         idempotencyKey: IdempotencyKey,
+        lock: IdempotencyLock,
     ): IdempotencyResponse?
+
+    suspend fun storeResponse(
+        resource: String,
+        idempotencyKey: IdempotencyKey,
+        requestHash: String,
+        response: ByteArray,
+    )
 
     suspend fun release(
         resource: String,
         idempotencyKey: IdempotencyKey,
+        lock: IdempotencyLock,
     )
 
     suspend fun deleteExpiredResponses(lastValidDate: OffsetDateTime)
 }
 
+data class IdempotencyLock(
+    val id: String,
+    val requestHash: String,
+)
+
 @Suppress("ArrayInDataClass")
 data class IdempotencyResponse(
     val isInProgress: Boolean,
+    val requestHash: String,
     val response: ByteArray,
 )
 
@@ -41,7 +49,7 @@ data class IdempotentResponse(
     val status: Int,
     val headers: Map<String, List<String>>,
     val responseType: SupportedResponseTypes,
-    val contentType: IdempotentContentTypes?,
+    val contentType: String?,
     @Serializable(with = OffsetDateTimeSerializer::class)
     val createdAt: OffsetDateTime,
     @Serializable(with = OffsetDateTimeSerializer::class)
@@ -54,16 +62,4 @@ enum class SupportedResponseTypes {
     ByteArrayContent,
     ReadChannelContent,
     HttpStatusCodeContent,
-}
-
-@Serializable
-data class IdempotentContentTypes(
-    val contentType: String,
-    val contentSubType: String,
-) {
-    companion object {
-        fun fromContentType(contentType: ContentType?): IdempotentContentTypes? = contentType?.let {
-            IdempotentContentTypes(contentType.toString(), contentType.contentSubtype)
-        }
-    }
 }
