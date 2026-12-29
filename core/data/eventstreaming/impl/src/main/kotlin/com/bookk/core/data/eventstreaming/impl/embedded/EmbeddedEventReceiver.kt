@@ -9,6 +9,7 @@ import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Parked
 import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
+import com.bookk.core.data.eventstreaming.impl.datedPayload
 import com.bookk.core.data.eventstreaming.impl.isPersonalEvent
 import com.bookk.core.data.eventstreaming.impl.logDelivered
 import com.bookk.core.data.eventstreaming.impl.logFailed
@@ -19,6 +20,7 @@ import io.ktor.util.logging.Logger
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.serializer
 import kotlin.reflect.KType
+import kotlin.time.Instant
 
 internal class EmbeddedEventReceiver<T : Event<String>>(
     val topic: String,
@@ -48,6 +50,10 @@ internal class EmbeddedEventReceiver<T : Event<String>>(
     @Suppress("UNCHECKED_CAST")
     fun decode(payload: ByteArray): T {
         return protoBuf.decodeFromByteArray(protoBuf.serializersModule.serializer(type), payload) as T
+    }
+
+    fun datedPayload(payload: ByteArray, parkedAt: Instant): ByteArray {
+        return protoBuf.datedPayload(protoBuf.serializersModule.serializer(type).descriptor, payload, parkedAt)
     }
 
     private suspend fun retry(dltEvent: EmbeddedDltEvent): ReceiveResult {

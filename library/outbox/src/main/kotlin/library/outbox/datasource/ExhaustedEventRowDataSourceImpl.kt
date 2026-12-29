@@ -8,6 +8,7 @@ import library.outbox.orm.entity.ExhaustedEventEntity
 import library.outbox.orm.table.ExhaustedEventTable
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -50,12 +51,30 @@ internal class ExhaustedEventRowDataSourceImpl : DataSource(), ExhaustedEventRow
         dbQuery { ExhaustedEventTable.update({ isGivenUp() }) { it[replayRequested] = true } }
     }
 
-    override suspend fun lockDue(now: Instant, limit: Int): List<ExhaustedEventRow> = dbQuery {
-        ExhaustedEventEntity.find { isDue(now) }
+    override suspend fun takeDue(now: Instant, until: Instant, limit: Int): List<ExhaustedEventRow> = dbQuery {
+        val rows = ExhaustedEventEntity.find { isDue(now) and isFree(now) }
             .orderBy(ExhaustedEventTable.createdAt to SortOrder.ASC, ExhaustedEventTable.id to SortOrder.ASC)
             .limit(limit)
             .forUpdate()
             .map { it.row() }
+        if (rows.isEmpty()) return@dbQuery rows
+
+        ExhaustedEventTable.update({ ExhaustedEventTable.id inList rows.map { it.id } }) { it[takenUntil] = until }
+        rows
+    }
+
+    override suspend fun renew(ids: List<Uuid>, expiringBefore: Instant, until: Instant) {
+        if (ids.isEmpty()) return
+        dbQuery {
+            ExhaustedEventTable.update(
+                { (ExhaustedEventTable.id inList ids) and (ExhaustedEventTable.takenUntil less expiringBefore) },
+            ) { it[takenUntil] = until }
+        }
+    }
+
+    override suspend fun release(ids: List<Uuid>) {
+        if (ids.isEmpty()) return
+        dbQuery { ExhaustedEventTable.update({ ExhaustedEventTable.id inList ids }) { it[takenUntil] = null } }
     }
 
     override suspend fun delete(ids: List<Uuid>) {
@@ -69,6 +88,7 @@ internal class ExhaustedEventRowDataSourceImpl : DataSource(), ExhaustedEventRow
             ExhaustedEventTable.update({ ExhaustedEventTable.id inList ids }) {
                 it[replayRequested] = false
                 it[nextAttemptAt] = null
+                it[takenUntil] = null
             }
         }
     }
@@ -87,6 +107,10 @@ internal class ExhaustedEventRowDataSourceImpl : DataSource(), ExhaustedEventRow
 
     private fun isDue(now: Instant): Op<Boolean> {
         return (ExhaustedEventTable.replayRequested eq true) or (ExhaustedEventTable.nextAttemptAt lessEq now)
+    }
+
+    private fun isFree(now: Instant): Op<Boolean> {
+        return ExhaustedEventTable.takenUntil.isNull() or (ExhaustedEventTable.takenUntil less now)
     }
 
     private fun isGivenUp(): Op<Boolean> {

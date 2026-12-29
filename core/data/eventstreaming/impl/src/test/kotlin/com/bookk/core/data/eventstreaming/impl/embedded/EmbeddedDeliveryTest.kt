@@ -1,7 +1,6 @@
 package com.bookk.core.data.eventstreaming.impl.embedded
 
 import com.bookk.core.data.eventstreaming.DltRetry
-import com.bookk.core.data.eventstreaming.EventStreaming.PublishOutcome
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ParkedPayload
 import com.bookk.core.data.eventstreaming.impl.FlakyExhaustedEventDataSource
@@ -16,6 +15,8 @@ import com.bookk.core.test.whenn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.serialization.encodeToByteArray
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.hours
 
 internal class EmbeddedDeliveryTest {
 
@@ -58,8 +60,18 @@ internal class EmbeddedDeliveryTest {
         }
     }
 
-    private fun PublishOutcome<String>.undeliveredTopics(): List<String> {
-        return undelivered.map { it.topic }
+    @Test
+    fun `should not wait for the handlers before publishing returns`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.startConsumer(backgroundScope) { awaitCancellation() }
+
+        whenn()
+        val publication = fixture.producer.publishAll(listOf(encodedRecord(fixture.event))).single()
+        advanceTimeBy(1.hours)
+
+        then()
+        assertFalse(publication.isFinished)
     }
 
     @Test
@@ -78,7 +90,7 @@ internal class EmbeddedDeliveryTest {
 
         then()
         assertFalse(finishedBeforeHandled)
-        assertTrue(publishing.await().undelivered.isEmpty())
+        assertTrue(publishing.await())
     }
 
     @Test
@@ -88,10 +100,10 @@ internal class EmbeddedDeliveryTest {
         fixture.startConsumer(backgroundScope) { throw IllegalStateException("boom") }
 
         whenn()
-        val outcome = fixture.producer.publishEncoded(fixture.event)
+        val isSettled = fixture.producer.publishEncoded(fixture.event)
 
         then()
-        assertTrue(outcome.undelivered.isEmpty())
+        assertTrue(isSettled)
         assertEquals(1, fixture.exhaustedEventDataSource.findByOriginalTopic(TOPIC).size)
     }
 
@@ -105,10 +117,10 @@ internal class EmbeddedDeliveryTest {
         val records = listOf(encodedRecord(fixture.event), encodedRecord(fixture.event.copy(topic = HEALTHY_TOPIC)))
 
         whenn()
-        val outcome = fixture.producer.publishAll(records)
+        val settled = fixture.producer.publishAll(records).map { it.awaitSettled() }
 
         then()
-        assertEquals(listOf(TOPIC), outcome.undeliveredTopics())
+        assertEquals(listOf(false, true), settled)
         assertEquals(1, handled.get())
     }
 
@@ -118,10 +130,10 @@ internal class EmbeddedDeliveryTest {
         val fixture = SutFixture()
 
         whenn()
-        val outcome = fixture.producer.publishEncoded(fixture.event)
+        val isSettled = fixture.producer.publishEncoded(fixture.event)
 
         then()
-        assertTrue(outcome.undelivered.isEmpty())
+        assertTrue(isSettled)
     }
 
     @Test
@@ -135,10 +147,10 @@ internal class EmbeddedDeliveryTest {
         }
 
         whenn()
-        val replayed = consumer.replay(fixture.parkedEvent())
+        val replayed = consumer.replay(fixture.parkedEvent())?.awaitSettled()
 
         then()
-        assertTrue(replayed)
+        assertEquals(true, replayed)
         assertEquals(DltRetry.DEFAULT_MAX_ATTEMPTS, attempts.get())
         assertEquals(1, fixture.exhaustedEventDataSource.findByOriginalTopic(TOPIC).size)
     }
@@ -150,10 +162,10 @@ internal class EmbeddedDeliveryTest {
         val consumer = fixture.startConsumer(backgroundScope) { throw IllegalStateException("boom") }
 
         whenn()
-        val replayed = consumer.replay(fixture.parkedEvent())
+        val replayed = consumer.replay(fixture.parkedEvent())?.awaitSettled()
 
         then()
-        assertFalse(replayed)
+        assertEquals(false, replayed)
     }
 
     private companion object {

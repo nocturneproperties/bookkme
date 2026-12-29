@@ -40,15 +40,24 @@ internal class SealingExhaustedEventDataSource(
         return Parked.Stored
     }
 
-    override suspend fun lockDue(now: Instant, limit: Int): List<ExhaustedEvent> {
-        return rows.lockDue(now, limit).map { row ->
+    override suspend fun takeDue(now: Instant, until: Instant, limit: Int): List<ExhaustedEvent> {
+        return rows.takeDue(now, until, limit).map { row ->
             ExhaustedEvent(
                 id = row.id,
                 originalTopic = row.event.originalTopic,
                 payload = parkedPayloadOf(row),
                 delayedAttempts = row.event.delayedAttempts,
+                parkedAt = row.event.occurredAt,
             )
         }
+    }
+
+    override suspend fun renew(ids: List<Uuid>, expiringBefore: Instant, until: Instant) {
+        rows.renew(ids, expiringBefore, until)
+    }
+
+    override suspend fun release(ids: List<Uuid>) {
+        rows.release(ids)
     }
 
     override suspend fun requestReplayOfGivenUp() {

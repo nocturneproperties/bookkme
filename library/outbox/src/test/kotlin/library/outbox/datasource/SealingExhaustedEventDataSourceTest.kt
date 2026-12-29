@@ -45,7 +45,7 @@ internal class SealingExhaustedEventDataSourceTest {
         }
 
         fun lockReturns(vararg locked: ExhaustedEventRow) {
-            coEvery { rows.lockDue(NOW, LIMIT) } returns locked.toList()
+            coEvery { rows.takeDue(NOW, UNTIL, LIMIT) } returns locked.toList()
         }
     }
 
@@ -197,11 +197,12 @@ internal class SealingExhaustedEventDataSourceTest {
         fixture.lockReturns(sealed)
 
         whenn()
-        val locked = fixture.sut.lockDue(NOW, LIMIT).single()
+        val locked = fixture.sut.takeDue(NOW, UNTIL, LIMIT).single()
 
         then()
         assertEquals(sealed.id, locked.id)
         assertEquals(TOPIC, locked.originalTopic)
+        assertEquals(sealed.event.occurredAt, locked.parkedAt)
         assertEquals(ParkedPayload.Readable(plaintext), locked.payload)
     }
 
@@ -213,7 +214,7 @@ internal class SealingExhaustedEventDataSourceTest {
         fixture.lockReturns(row(plaintext, personalDataEncrypted = false))
 
         whenn()
-        val locked = fixture.sut.lockDue(NOW, LIMIT).single()
+        val locked = fixture.sut.takeDue(NOW, UNTIL, LIMIT).single()
 
         then()
         assertEquals(ParkedPayload.Readable(plaintext), locked.payload)
@@ -229,7 +230,7 @@ internal class SealingExhaustedEventDataSourceTest {
         fixture.cipher.erase(DataSubject.User(userId))
 
         whenn()
-        val locked = fixture.sut.lockDue(NOW, LIMIT).single()
+        val locked = fixture.sut.takeDue(NOW, UNTIL, LIMIT).single()
 
         then()
         assertEquals(ParkedPayload.SubjectErased, locked.payload)
@@ -242,7 +243,7 @@ internal class SealingExhaustedEventDataSourceTest {
         fixture.lockReturns(row(byteArrayOf(0x7f, 0x7f, 0x7f), personalDataEncrypted = true))
 
         whenn()
-        val locked = fixture.sut.lockDue(NOW, LIMIT).single()
+        val locked = fixture.sut.takeDue(NOW, UNTIL, LIMIT).single()
 
         then()
         assertTrue(locked.payload is ParkedPayload.Unreadable)
@@ -290,6 +291,23 @@ internal class SealingExhaustedEventDataSourceTest {
     }
 
     @Test
+    fun `should renew and release the marks of the stored rows`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val ids = listOf(Uuid.random())
+        coEvery { fixture.rows.renew(ids, NOW, UNTIL) } just Runs
+        coEvery { fixture.rows.release(ids) } just Runs
+
+        whenn()
+        fixture.sut.renew(ids, NOW, UNTIL)
+        fixture.sut.release(ids)
+
+        then()
+        coVerify(exactly = 1) { fixture.rows.renew(ids, NOW, UNTIL) }
+        coVerify(exactly = 1) { fixture.rows.release(ids) }
+    }
+
+    @Test
     fun `should count the stored rows by original topic`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -320,5 +338,6 @@ internal class SealingExhaustedEventDataSourceTest {
         const val TOPIC = "sealing.topic"
         const val LIMIT = 10
         val NOW: Instant = Instant.parse("2026-12-29T12:00:00Z")
+        val UNTIL: Instant = NOW + 2.minutes
     }
 }

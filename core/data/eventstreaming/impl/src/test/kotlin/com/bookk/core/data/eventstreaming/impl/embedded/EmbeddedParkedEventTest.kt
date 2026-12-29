@@ -18,7 +18,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -105,7 +105,7 @@ internal class EmbeddedParkedEventTest {
         advanceThroughRetries()
 
         then()
-        assertTrue(replayed)
+        assertTrue(replayed?.isFinished == true)
         assertEquals(listOf(event), fixture.received.toList())
     }
 
@@ -122,7 +122,7 @@ internal class EmbeddedParkedEventTest {
         advanceThroughRetries()
 
         then()
-        assertTrue(replayed)
+        assertTrue(replayed?.isFinished == true)
         assertTrue(fixture.received.isEmpty())
     }
 
@@ -139,7 +139,7 @@ internal class EmbeddedParkedEventTest {
         advanceThroughRetries()
 
         then()
-        assertFalse(replayed)
+        assertNull(replayed)
         assertTrue(fixture.received.isEmpty())
     }
 

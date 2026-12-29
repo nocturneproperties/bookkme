@@ -259,6 +259,7 @@ erDiagram
         bool personal_data_encrypted "payload sealed under a person's key"
         timestamp createdAt
         timestamp updatedAt
+        timestamp taken_until "nullable; the replayer handling this event holds it until then"
     }
 
     ERASED_CLIENT {
@@ -288,6 +289,7 @@ erDiagram
         blob payload "ProtoBuf-encoded event, idempotency key included"
         timestamp createdAt
         bool personal_data_encrypted "payload sealed under a person's key"
+        timestamp taken_until "nullable; the relay handling this event holds it until then"
     }
 
     SUBJECT_KEY {

@@ -8,6 +8,7 @@ import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
+import com.bookk.core.data.eventstreaming.Publication
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
 import com.bookk.core.data.eventstreaming.impl.causeTypes
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -115,7 +116,7 @@ class KafkaEventConsumer internal constructor(
         }
     }
 
-    override suspend fun replay(parked: ExhaustedEvent): Boolean {
+    override suspend fun replay(parked: ExhaustedEvent): Publication? {
         return replayer.replay(parked)
     }
 

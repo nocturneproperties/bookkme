@@ -8,7 +8,9 @@ internal interface ExhaustedEventRowDataSource {
     suspend fun save(dltEvent: DltEvent, personalDataEncrypted: Boolean, nextAttemptAt: Instant?)
     suspend fun findByOriginalTopic(originalTopic: String): List<DltEvent>
     suspend fun requestReplayOfGivenUp()
-    suspend fun lockDue(now: Instant, limit: Int): List<ExhaustedEventRow>
+    suspend fun takeDue(now: Instant, until: Instant, limit: Int): List<ExhaustedEventRow>
+    suspend fun renew(ids: List<Uuid>, expiringBefore: Instant, until: Instant)
+    suspend fun release(ids: List<Uuid>)
     suspend fun delete(ids: List<Uuid>)
     suspend fun giveUp(ids: List<Uuid>)
     suspend fun countGivenUpByOriginalTopic(): Map<String, Long>

@@ -49,7 +49,7 @@ internal class EmbeddedUndecodableEventTest {
         }
 
         suspend fun publishUndecodable(dataSubject: DataSubject? = null) {
-            producer.publishAll(listOf(RawRecord(TOPIC, null, UNDECODABLE, dataSubject)))
+            producer.publishAll(listOf(RawRecord(TOPIC, null, UNDECODABLE, dataSubject))).single().awaitSettled()
         }
     }
 

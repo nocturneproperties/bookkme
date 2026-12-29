@@ -5,6 +5,7 @@ import com.bookk.core.data.eventstreaming.DltEvent
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
+import com.bookk.core.data.eventstreaming.Publication
 import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.data.eventstreaming.impl.replayReadable
 import com.bookk.core.data.eventstreaming.send
@@ -16,17 +17,19 @@ internal class KafkaEventReplayer(
     private val logger: Logger,
 ) {
 
-    suspend fun replay(parked: ExhaustedEvent): Boolean {
-        val receiver = receivers[parked.originalTopic] ?: return false
-        return parked.replayReadable(logger) { payload -> sendToDlt(parked, payload, receiver) }
+    suspend fun replay(parked: ExhaustedEvent): Publication? {
+        val receiver = receivers[parked.originalTopic] ?: return null
+        return parked.replayReadable(logger) { payload ->
+            sendToDlt(parked, receiver.datedPayload(payload, parked.parkedAt), receiver)
+        }
     }
 
     private suspend fun sendToDlt(
         parked: ExhaustedEvent,
         payload: ByteArray,
         receiver: KafkaEventReceiver<*>,
-    ): Boolean {
-        val event = receiver.decodeOrNull(payload) ?: return false
+    ): Publication? {
+        val event = receiver.decodeOrNull(payload) ?: return null
         val dltEvent = DltEvent(
             payload = payload,
             originalTopic = receiver.topic,
@@ -35,7 +38,7 @@ internal class KafkaEventReplayer(
             delayedAttempts = parked.delayedAttempts + 1,
         )
         dltProducer.send(dltEvent)
-        return true
+        return Publication.Settled
     }
 
     private fun KafkaEventReceiver<*>.decodeOrNull(payload: ByteArray): Event<String>? {

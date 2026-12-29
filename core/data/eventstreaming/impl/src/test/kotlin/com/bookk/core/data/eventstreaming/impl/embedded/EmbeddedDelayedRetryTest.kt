@@ -87,7 +87,7 @@ internal class EmbeddedDelayedRetryTest {
         val records = List(100) { encodedRecord(fixture.event(sequence = it)) }
 
         whenn()
-        fixture.producer.publishAll(records)
+        fixture.producer.publishAll(records).forEach { it.awaitSettled() }
 
         then()
         val quickRetries = DltRetry.backoffMillis(1) + DltRetry.backoffMillis(2)

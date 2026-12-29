@@ -40,26 +40,29 @@ flowchart TD
     request -- fails --> drain
     request -- ok --> drain
     once -- yes --> drain
-    drain["READ COMMITTED transaction<br/>lockDue(now, 100) FOR UPDATE<br/>replay_requested OR next_attempt_at <= now"] --> each{"consumer.replay(event)"}
-    each -- true --> delete["delete(ids)"]
-    each -- false --> clear["giveUp(ids)<br/>log: Cannot replay a parked event"]
-    each -- throws --> rollback[rollback, rows stay due]
-    delete --> more{batch full?}
+    drain["READ COMMITTED transaction<br/>takeDue(100): replay_requested OR next_attempt_at <= now,<br/>not held by another replayer<br/>taken_until = now + 2 minutes"] -- COMMIT --> each{"consumer.replay(event)<br/>no transaction open,<br/>waits up to 10 seconds"}
+    each -- settled --> delete["delete(ids)"]
+    each -- refused --> clear["giveUp(ids)<br/>log: Cannot replay a parked event"]
+    each -- "undelivered or throws" --> release["release(ids)<br/>row stays due"]
+    each -- still running --> later["mark renewed,<br/>finished on a later tick"]
+    delete --> more{"batch full and<br/>none undelivered?"}
     clear --> more
+    release --> more
+    later --> more
     more -- yes --> drain
     more -- no --> gauge
-    rollback --> gauge
     gauge["countGivenUpByOriginalTopic()<br/>gauge events_exhausted{consumer_group, topic}"] --> wait[wait 1 minute] --> once
 ```
 
 - **After 30 days** a parked row is deleted (`ExhaustedEventReplayerImpl.DEFAULT_RETENTION`, checked on every tick through `deleteParkedBefore`, logged as a warning), because its payload can hold personal data. Replay or fix it within that time; its `EventsExhausted` alert resolves when it goes.
 - **When its next attempt is due** a waiting row is replayed on the next tick, on any instance.
 - **On every start** the replayer marks every given up row for replay (retried on the next tick if the database is down), so deploying a fix replays what the bug parked.
-- **On request**: `replay_requested = TRUE` on the rows in the consumer's schema, set by `bookkme prod events replay` or by hand with SQL ([Operator steps](#operator-steps)). The next tick, within a minute, replays it. Every instance runs the loop, and the row lock makes each row replay once.
-- **Personal data**: a parked `PersonalEvent`'s whole payload is sealed with the consumer's own subject key (`personal_data_encrypted = true`) and opened when the row is locked for replay. Both happen in `library/outbox` (`SealingExhaustedEventDataSource` around the plain rows, with the scope's `PersonalDataCipher`), so the consumers in core only see the outcome (`Parked`, `ParkedPayload`); a parked event whose data subject was erased since is dropped on replay (`replay` returns `true`, so the row is deleted), one whose payload can't be opened is refused like an undecodable one, and one whose subject was already erased when it failed is not parked at all. Every other row, including those parked before 0.18.0, replays as stored.
-- **`consumer.replay(event)`** publishes the event to *this* consumer group's DLT topic with attempt 0 and a new random key, so it gets every quick attempt again and no other service sees it, and counts one more delayed attempt. Kafka re-sends the stored payload (`DltEvent`). The embedded transport decodes it with the receiver's type and publishes an `EmbeddedDltEvent`, then waits until it is handled or parked again. It returns `false`, and the row is kept as given up, when this consumer has no receiver for the topic any more, when the payload no longer decodes, or (embedded) when the consumer hasn't started yet or could neither handle nor park the event. `startEventHandling` starts the replayers after every `EventHandler`, so the embedded subscriptions exist before the first replay.
-- **An event that fails again** is parked again as a new row under its new key. The replayed row is deleted when the replay commits, and the new row is either due later or given up, so a poison event costs three attempts per start, not a loop.
-- Delivery stays at-least-once. If the commit fails after a publish, the row is replayed again later, and consumers deduplicate on the event's own idempotency key (`IdempotentDelivery`). An embedded replay keeps its row locked until the event is settled, so a crash in between keeps the row (`EmbeddedDeliveryMariaDbTest`).
+- **On request**: `replay_requested = TRUE` on the rows in the consumer's schema, set by `bookkme prod events replay` or by hand with SQL ([Operator steps](#operator-steps)). The next tick, within a minute, replays it. Every instance runs the loop, and the mark in `taken_until` makes each row replay once ([Marks](transactional-outbox.md#marks)).
+- **Personal data**: a parked `PersonalEvent`'s whole payload is sealed with the consumer's own subject key (`personal_data_encrypted = true`) and opened when the row is taken for replay. Both happen in `library/outbox` (`SealingExhaustedEventDataSource` around the plain rows, with the scope's `PersonalDataCipher`), so the consumers in core only see the outcome (`Parked`, `ParkedPayload`); a parked event whose data subject was erased since is dropped on replay (it counts as settled, so the row is deleted), one whose payload can't be opened is refused like an undecodable one, and one whose subject was already erased when it failed is not parked at all. Every other row, including those parked before 0.18.0, replays as stored.
+- **`consumer.replay(event)`** publishes the event to *this* consumer group's DLT topic with attempt 0 and a new random key, so it gets every quick attempt again and no other service sees it, and counts one more delayed attempt. Kafka re-sends the stored payload (`DltEvent`). The embedded transport decodes it with the receiver's type and publishes an `EmbeddedDltEvent`, which is settled once it is handled or parked again. An event that could be neither handled nor parked stays due and is replayed on the next tick, keeping the delayed attempts it had left. `replay` returns `null`, and the row is kept as given up, when this consumer has no receiver for the topic any more, when the payload no longer decodes, or (embedded) when the consumer hasn't started yet. `startEventHandling` starts the replayers after every `EventHandler`, so the embedded subscriptions exist before the first replay.
+- **An event that fails again** is parked again as a new row under its new key. The replayed row is deleted once the replay is settled, and the new row is either due later or given up, so a poison event costs three attempts per start, not a loop.
+- Delivery stays at-least-once. If deleting the row fails after a publish, it is replayed again later, and consumers deduplicate on the event's own idempotency key (`IdempotentDelivery`). An embedded replay keeps its row until the event is settled, so after a crash in between it is replayed once its mark expires (`EmbeddedDeliveryMariaDbTest`).
+- **An event stored without a time**, from before 0.27.0, counts as happening when it was parked (`createdAt`), so a newer change already applied wins over it.
 
 ## Alert
 
@@ -83,6 +86,6 @@ flowchart TD
 
 ## Device events after account scoping
 
-`AuthEvent.DeviceCreated` keeps its wire format. With notifications V4, a repeated `(authId, deviceUuid, userId)` succeeds while preserving the existing token and language; different accounts can share an installation UUID. A conflicting user for an existing account/device pair still fails. Creation, language and deletion events on different topics have no relative ordering, so notifications compares their `occurredAt` and remembers deletions for 60 days in `deleted_device`: a late creation no longer brings a deleted device back. Only an event from before 0.27.0 has no time and counts as new. Before replaying such a parked creation, check authorization still has that account/device association, since an obsolete creation can recreate a deleted association.
+`AuthEvent.DeviceCreated` keeps its wire format. With notifications V4, a repeated `(authId, deviceUuid, userId)` succeeds while preserving the existing token and language; different accounts can share an installation UUID. A conflicting user for an existing account/device pair still fails. Creation, language and deletion events on different topics have no relative ordering, so notifications compares their `occurredAt` and remembers deletions for 60 days in `deleted_device`: a late creation no longer brings a deleted device back. An event parked before 0.27.0 has no time and counts as happening when it was parked, but a device deleted before 0.27.0 was not remembered. Before replaying such a parked creation, check authorization still has that account/device association, since an obsolete creation can recreate a deleted association.
 
 `AuthEvent.DeviceDeleted` and `AuthEvent.DeviceLanguageUpdated` now carry `authId` as an added ProtoBuf field. Legacy payloads decode with `Uuid.NIL` and the notification handler rejects them, keeping them parked instead of changing another account's device. Determine the original account from source records or logs, apply the intended change to that account/device pair, and delete only that reconciled exhausted-event row. A missing account cannot safely be inferred from the UUID alone. New events include the account on every producer path, including inactive-device cleanup. Failed sign-up only compensates the remote user: its device insert and creation outbox entry roll back together, so no device deletion is emitted.

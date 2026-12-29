@@ -74,7 +74,7 @@ internal class IdempotentDelivery(
                 EventClaimedByUnfinishedDelivery(event.topic, event.idempotencyKey),
             )
 
-            EventClaim.ALREADY_PROCESSED -> Result.success(DeliveryOutcome.SKIPPED_DUPLICATE)
+            EventClaim.ALREADY_PROCESSED -> skipDuplicate(event)
         }
     }
 
@@ -110,6 +110,11 @@ internal class IdempotentDelivery(
             .onSuccess { markProcessed(event) }
             .onFailure { release(event, deliveryId) }
         return handled.map { DeliveryOutcome.HANDLED }
+    }
+
+    private suspend fun skipDuplicate(event: Event<String>): Result<DeliveryOutcome> {
+        markProcessed(event)
+        return Result.success(DeliveryOutcome.SKIPPED_DUPLICATE)
     }
 
     private suspend fun markProcessed(event: Event<String>) {

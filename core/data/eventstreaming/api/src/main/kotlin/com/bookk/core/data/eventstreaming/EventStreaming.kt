@@ -19,7 +19,7 @@ interface EventStreaming {
 
         fun start(scope: CoroutineScope): Job
 
-        suspend fun replay(parked: ExhaustedEvent): Boolean
+        suspend fun replay(parked: ExhaustedEvent): Publication?
     }
 
     interface Producer<K> {
@@ -29,9 +29,11 @@ interface EventStreaming {
     interface RawProducer<K> {
         suspend fun publish(topic: K, partitionKey: String?, payload: ByteArray)
 
-        suspend fun publishAll(records: List<RawRecord<K>>): PublishOutcome<K> {
-            records.forEach { publish(it.topic, it.partitionKey, it.payload) }
-            return PublishOutcome(undelivered = emptyList())
+        suspend fun publishAll(records: List<RawRecord<K>>): List<Publication> {
+            return records.map {
+                publish(it.topic, it.partitionKey, it.payload)
+                Publication.Settled
+            }
         }
     }
 
@@ -41,8 +43,6 @@ interface EventStreaming {
         val payload: ByteArray,
         val dataSubject: DataSubject? = null,
     )
-
-    class PublishOutcome<K>(val undelivered: List<RawRecord<K>>)
 
     interface Event<K> {
         val topic: K

@@ -4,6 +4,7 @@ import com.bookk.core.data.ExposedTransactionManager
 import com.bookk.core.data.eventstreaming.DltEvent
 import com.bookk.core.data.eventstreaming.DltRetry
 import com.bookk.core.data.eventstreaming.EventStreaming.Event
+import com.bookk.core.data.eventstreaming.TakenMark
 import com.bookk.core.data.eventstreaming.impl.ExhaustedEventReplayerImpl
 import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
 import com.bookk.core.data.eventstreaming.impl.embedded.EmbeddedEventConsumer
@@ -40,14 +41,18 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class EmbeddedDeliveryMariaDbTest {
 
     companion object {
         private const val TOPIC = "embedded.delivery"
+        private const val OTHER_TOPIC = "embedded.delivery.other"
         private const val USED_UP_DELAYED_ATTEMPTS = 3
 
         @JvmStatic
@@ -69,15 +74,18 @@ internal class EmbeddedDeliveryMariaDbTest {
 
         suspend fun runService(
             until: suspend () -> Unit,
+            clock: Clock = Clock.System,
+            onOtherEvent: suspend (Event<String>) -> Unit = { },
             onEvent: suspend (Event<String>) -> Unit,
         ) {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val topicQueueHolder = TopicQueueHolder<String>()
             val consumer = consumer(topicQueueHolder)
             consumer.registerReceiver<PersonalTestEvent, String>(TOPIC, onEvent)
+            consumer.registerReceiver<PersonalTestEvent, String>(OTHER_TOPIC, onOtherEvent)
             consumer.start(scope)
-            relay(topicQueueHolder).start(scope)
-            replayer(consumer).start(scope)
+            relay(topicQueueHolder, clock).start(scope)
+            replayer(consumer, clock).start(scope)
             try {
                 withTimeout(20.seconds) { until() }
             } finally {
@@ -88,6 +96,16 @@ internal class EmbeddedDeliveryMariaDbTest {
         suspend fun enqueueEvent() {
             suspendTransaction(db = database) {
                 outboxEventDataSource.enqueue(TOPIC, null, encodedEvent(), personalDataEncrypted = false)
+            }
+        }
+
+        suspend fun enqueueEvents(topic: String, count: Int) {
+            suspendTransaction(db = database) {
+                repeat(count) { index ->
+                    val payload =
+                        encoded(PersonalTestEvent(userId = Uuid.random(), name = "Guest $index", topic = topic))
+                    outboxEventDataSource.enqueue(topic, null, payload, personalDataEncrypted = false)
+                }
             }
         }
 
@@ -106,7 +124,11 @@ internal class EmbeddedDeliveryMariaDbTest {
         }
 
         suspend fun awaitEmptyOutbox() {
-            while (outboxSize() > 0) delay(50.milliseconds)
+            awaitOutboxSize(0)
+        }
+
+        suspend fun awaitOutboxSize(size: Int) {
+            while (outboxSize() != size.toLong()) delay(50.milliseconds)
         }
 
         suspend fun outboxSize(): Long {
@@ -124,6 +146,10 @@ internal class EmbeddedDeliveryMariaDbTest {
         }
 
         private fun encodedEvent(): ByteArray {
+            return encoded(event)
+        }
+
+        private fun encoded(event: PersonalTestEvent): ByteArray {
             return protoBuf.encodeToByteArray(PersonalTestEvent.serializer(), event)
         }
 
@@ -138,22 +164,24 @@ internal class EmbeddedDeliveryMariaDbTest {
             )
         }
 
-        private fun relay(topicQueueHolder: TopicQueueHolder<String>): OutboxRelay {
+        private fun relay(topicQueueHolder: TopicQueueHolder<String>, clock: Clock): OutboxRelay {
             return OutboxRelay(
                 outboxEventDataSource = outboxEventDataSource,
                 transactionManager = transactionManager,
                 rawProducer = EmbeddedEventProducer(topicQueueHolder),
                 personalDataCipher = cipher,
+                clock = clock,
             )
         }
 
-        private fun replayer(consumer: EmbeddedEventConsumer): ExhaustedEventReplayerImpl {
+        private fun replayer(consumer: EmbeddedEventConsumer, clock: Clock): ExhaustedEventReplayerImpl {
             return ExhaustedEventReplayerImpl(
                 consumer = consumer,
                 exhaustedEventDataSource = exhaustedEventDataSource,
                 transactionManager = transactionManager,
                 meterRegistry = SimpleMeterRegistry(),
                 consumerGroup = "business_group",
+                clock = clock,
             )
         }
     }
@@ -168,11 +196,11 @@ internal class EmbeddedDeliveryMariaDbTest {
 
         whenn()
         withContext(Dispatchers.IO) {
-            fixture.runService(until = { stopAfterRelayHadTimeToDelete(handling) }) {
+            fixture.runService(until = { stopAfterAnotherPass(handling) }) {
                 handling.complete(Unit)
                 awaitCancellation()
             }
-            fixture.runService(until = { fixture.awaitEmptyOutbox() }) { handled += it }
+            fixture.runService(until = { fixture.awaitEmptyOutbox() }, clock = AfterMarksExpired) { handled += it }
         }
 
         then()
@@ -188,7 +216,7 @@ internal class EmbeddedDeliveryMariaDbTest {
 
         whenn()
         withContext(Dispatchers.IO) {
-            fixture.runService(until = { stopAfterRelayHadTimeToDelete(handling) }) {
+            fixture.runService(until = { stopAfterAnotherPass(handling) }) {
                 handling.complete(Unit)
                 awaitCancellation()
             }
@@ -199,7 +227,7 @@ internal class EmbeddedDeliveryMariaDbTest {
     }
 
     @Test
-    fun `should park a replayed event that fails again while its batch is still locked`() = runIntegrationTest {
+    fun `should park a replayed event that fails again `() = runIntegrationTest {
         given()
         val fixture = SutFixture()
         fixture.parkGivenUpEvent()
@@ -217,8 +245,31 @@ internal class EmbeddedDeliveryMariaDbTest {
         assertEquals(DltRetry.DEFAULT_MAX_ATTEMPTS, attempts.get())
     }
 
-    private suspend fun stopAfterRelayHadTimeToDelete(handling: CompletableDeferred<Unit>) {
+    @Test
+    fun `should handle a later event while more events than fit a batch hang`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val hanging = OutboxRelay.DEFAULT_BATCH_SIZE + 1
+        fixture.enqueueEvents(TOPIC, count = hanging)
+        fixture.enqueueEvents(OTHER_TOPIC, count = 1)
+
+        whenn()
+        withContext(Dispatchers.IO) {
+            fixture.runService(until = { fixture.awaitOutboxSize(hanging) }) { awaitCancellation() }
+        }
+
+        then()
+        assertEquals(hanging.toLong(), fixture.outboxSize())
+    }
+
+    private suspend fun stopAfterAnotherPass(handling: CompletableDeferred<Unit>) {
         handling.await()
         delay(500.milliseconds)
+    }
+
+    private object AfterMarksExpired : Clock {
+        override fun now(): Instant {
+            return Clock.System.now() + TakenMark.DURATION + 1.minutes
+        }
     }
 }

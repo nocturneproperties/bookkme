@@ -28,6 +28,7 @@ open class InMemoryExhaustedEventDataSource(
         @Volatile var replayRequested: Boolean = false,
         @Volatile var nextAttemptAt: Instant? = null,
         @Volatile var parkedAt: Instant = Clock.System.now(),
+        @Volatile var takenUntil: Instant? = null,
     ) {
         fun exhausted(): ExhaustedEvent {
             return ExhaustedEvent(
@@ -35,11 +36,16 @@ open class InMemoryExhaustedEventDataSource(
                 originalTopic = dltEvent.originalTopic,
                 payload = payload,
                 delayedAttempts = dltEvent.delayedAttempts,
+                parkedAt = parkedAt,
             )
         }
 
         fun isDue(now: Instant): Boolean {
-            return nextAttemptAt?.let { it <= now } ?: false
+            return replayRequested || nextAttemptAt?.let { it <= now } ?: false
+        }
+
+        fun isFree(now: Instant): Boolean {
+            return takenUntil?.let { it < now } ?: true
         }
     }
 
@@ -79,12 +85,24 @@ open class InMemoryExhaustedEventDataSource(
         rows.filter { it.nextAttemptAt == null }.forEach { it.replayRequested = true }
     }
 
-    override suspend fun lockDue(now: Instant, limit: Int): List<ExhaustedEvent> {
+    override suspend fun takeDue(now: Instant, until: Instant, limit: Int): List<ExhaustedEvent> {
         requireTransaction()
         return rows
-            .filter { it.replayRequested || it.isDue(now) }
+            .filter { it.isDue(now) && it.isFree(now) }
             .take(limit)
+            .onEach { it.takenUntil = until }
             .map { it.exhausted() }
+    }
+
+    override suspend fun renew(ids: List<Uuid>, expiringBefore: Instant, until: Instant) {
+        requireTransaction()
+        rows.filter { row -> row.id in ids && row.takenUntil?.let { it < expiringBefore } == true }
+            .forEach { it.takenUntil = until }
+    }
+
+    override suspend fun release(ids: List<Uuid>) {
+        requireTransaction()
+        rows.filter { it.id in ids }.forEach { it.takenUntil = null }
     }
 
     override suspend fun delete(ids: List<Uuid>) {
@@ -97,6 +115,7 @@ open class InMemoryExhaustedEventDataSource(
         rows.filter { it.id in ids }.forEach {
             it.replayRequested = false
             it.nextAttemptAt = null
+            it.takenUntil = null
         }
     }
 

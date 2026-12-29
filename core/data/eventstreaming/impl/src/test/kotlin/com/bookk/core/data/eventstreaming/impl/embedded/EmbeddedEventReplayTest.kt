@@ -4,6 +4,8 @@ import com.bookk.core.data.eventstreaming.DltRetry
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ParkedPayload
 import com.bookk.core.data.eventstreaming.impl.InMemoryExhaustedEventDataSource
+import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
+import com.bookk.core.data.eventstreaming.impl.UndatedTestEvent
 import com.bookk.core.data.eventstreaming.impl.inMemoryEventIdempotencyStorage
 import com.bookk.core.data.eventstreaming.impl.kafka.KeyedTestEvent
 import com.bookk.core.data.eventstreaming.registerReceiver
@@ -17,12 +19,14 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.serialization.encodeToByteArray
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
 
 internal class EmbeddedEventReplayTest {
 
@@ -68,8 +72,30 @@ internal class EmbeddedEventReplayTest {
         advanceThroughRetries()
 
         then()
-        assertTrue(replayed)
+        assertTrue(replayed?.isFinished == true)
         assertEquals(listOf(event), received.toList())
+    }
+
+    @Test
+    fun `should date a replayed event stored without a time by when it was parked`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val undated = UndatedTestEvent(userId = Uuid.random(), name = "Alice", topic = TOPIC)
+        val received = ConcurrentLinkedQueue<PersonalTestEvent>()
+        fixture.sut.registerReceiver<PersonalTestEvent, String>(TOPIC) { received += it }
+        fixture.sut.start(backgroundScope)
+        val parked = ExhaustedEvent.stub(
+            originalTopic = TOPIC,
+            payload = ParkedPayload.Readable(encodedEventProtoBuf.encodeToByteArray(undated)),
+            parkedAt = Instant.parse("2026-12-01T10:00:00Z"),
+        )
+
+        whenn()
+        fixture.sut.replay(parked)
+        advanceThroughRetries()
+
+        then()
+        assertEquals(listOf(parked.parkedAt), received.map { it.occurredAt })
     }
 
     @Test
@@ -126,7 +152,7 @@ internal class EmbeddedEventReplayTest {
         )
 
         then()
-        assertFalse(replayed)
+        assertNull(replayed)
     }
 
     @Test
@@ -142,7 +168,7 @@ internal class EmbeddedEventReplayTest {
         advanceThroughRetries()
 
         then()
-        assertFalse(replayed)
+        assertNull(replayed)
         assertEquals(0, received.get())
     }
 
@@ -158,7 +184,7 @@ internal class EmbeddedEventReplayTest {
         val replayed = fixture.sut.replay(exhausted(event, payload = byteArrayOf(0x7f, 0x7f, 0x7f)))
 
         then()
-        assertFalse(replayed)
+        assertNull(replayed)
     }
 
     private companion object {

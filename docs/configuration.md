@@ -22,7 +22,7 @@ The server is configured through environment variables and secret files. The sel
 | `APPLICATION_LOG_LEVEL` | Optional. `info` (the default), `debug`, … |
 | `APPLICATION_DB_URL`, `APPLICATION_DB_PORT` | Database address, as `mariadb://<host>` and its port. The connection is always encrypted and the server verifies the database's certificate; the certificate MariaDB 11.4 or newer generates for itself is accepted |
 | `APPLICATION_DB_USER`, `APPLICATION_DB_PASSWORD` | Database user, with full rights on all nine schemas (`deployment/selfhost/db/init.sql`). It must have a password |
-| `APPLICATION_DB_POOL_SIZE` | Optional. Database connections kept open per schema, 10 by default, at least 3 in the single server. The server keeps five pools, so the database must allow five times this number |
+| `APPLICATION_DB_POOL_SIZE` | Optional. Database connections kept open per schema, 10 by default. The server keeps five pools, so the database must allow five times this number |
 | `APPLICATION_REDIS_HOSTS`, `APPLICATION_REDIS_PORT`, `APPLICATION_REDIS_PASSWORD` | Cache connection (Valkey or Redis) |
 | `APPLICATION_AUTH_SERVICE_HOSTNAME`, `…_USER_…`, `…_BUSINESS_…`, `…_APPOINTMENTS_…`, `…_NOTIFICATIONS_…` | Internal addresses. On a single server all five are the value of `APPLICATION_SERVICE_HOSTNAME` |
 | `APPLICATION_HOSTINGER_MAIL_TOKEN` | Hostinger Mail API token allowed to send from your mailbox; `development_token` writes emails, codes included, to the log instead of sending them, so never use it in production |

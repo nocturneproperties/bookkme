@@ -1,5 +1,6 @@
 package com.bookk.core.data.eventstreaming
 
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 data class ExhaustedEvent(
@@ -7,6 +8,7 @@ data class ExhaustedEvent(
     val originalTopic: String,
     val payload: ParkedPayload,
     val delayedAttempts: Int,
+    val parkedAt: Instant,
 ) {
     companion object {
         fun stub(
@@ -14,12 +16,14 @@ data class ExhaustedEvent(
             originalTopic: String = "topic",
             payload: ParkedPayload = ParkedPayload.Readable(byteArrayOf()),
             delayedAttempts: Int = 0,
+            parkedAt: Instant = Instant.fromEpochMilliseconds(0),
         ): ExhaustedEvent {
             return ExhaustedEvent(
                 id = id,
                 originalTopic = originalTopic,
                 payload = payload,
                 delayedAttempts = delayedAttempts,
+                parkedAt = parkedAt,
             )
         }
     }

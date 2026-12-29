@@ -3,8 +3,14 @@ package library.outbox
 import com.bookk.core.data.eventstreaming.EventRelay
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.EventStreaming.RawRecord
+import com.bookk.core.data.eventstreaming.Publication
+import com.bookk.core.data.eventstreaming.RunningPublications
+import com.bookk.core.data.eventstreaming.RunningPublications.Finished
+import com.bookk.core.data.eventstreaming.TakenMark
 import com.bookk.core.domain.datasource.transaction.TransactionIsolation
 import com.bookk.core.domain.datasource.transaction.TransactionManager
+import com.bookk.core.domain.datasource.transaction.transactionOrThrow
+import com.bookk.core.domain.entity.runSuspendCatching
 import io.ktor.util.logging.KtorSimpleLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -16,6 +22,7 @@ import library.outbox.personal.PersonalDataCipher
 import library.outbox.personal.StoredPayload
 import library.outbox.personal.UnreadableSealedPayload
 import library.outbox.personal.readablePayload
+import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -26,37 +33,69 @@ class OutboxRelay(
     private val personalDataCipher: PersonalDataCipher,
     private val batchSize: Int = DEFAULT_BATCH_SIZE,
     private val idleDelay: Duration = DEFAULT_IDLE_DELAY,
+    private val maxRunning: Int = DEFAULT_MAX_RUNNING,
+    private val clock: Clock = Clock.System,
 ) : EventRelay {
 
     private val logger = KtorSimpleLogger("OutboxRelay")
+    private val publications = RunningPublications<Long>()
 
     override fun start(scope: CoroutineScope) {
         scope.launch {
             while (isActive) {
-                val relayed = relayBatchOrZero()
-                if (isDrained(relayed)) delay(idleDelay)
+                val taken = relayBatchOrZero()
+                if (isDrained(taken)) delay(idleDelay)
             }
         }
     }
 
-    suspend fun relayBatch(): Result<Int> = transactionManager.transaction(TransactionIsolation.READ_COMMITTED) {
-        val recordsById = outboxEventDataSource.lockPending(batchSize).associate { it.id to it.toPublishedRecord() }
-        val undelivered = rawProducer.publishAll(recordsById.values.filterNotNull()).undelivered
-        val relayed = recordsById.filterValues { it !in undelivered }.keys.toList()
-        outboxEventDataSource.delete(relayed)
-        logKept(recordsById.size - relayed.size)
-        relayed.size
+    suspend fun relayBatch(): Result<Int> = runSuspendCatching {
+        val finished = publications.finished()
+        val batch = transactionManager.transactionOrThrow(TransactionIsolation.READ_COMMITTED) {
+            settle(finished)
+            takeBatch()
+        }
+        publications.forget(finished)
+        publish(batch.recordsById)
+        batch.size
     }
 
-    private fun logKept(count: Int) {
-        if (count > 0) logger.warn("Kept {} undelivered outbox events, delivering them again in {}", count, idleDelay)
+    private suspend fun settle(finished: Finished<Long>) {
+        outboxEventDataSource.delete(finished.settled)
+        outboxEventDataSource.release(finished.undelivered)
+        logUndelivered(finished.undelivered.size)
+    }
+
+    private fun logUndelivered(count: Int) {
+        if (count > 0) logger.warn("Delivering {} outbox events again, since nobody could settle them", count)
+    }
+
+    private suspend fun takeBatch(): TakenBatch {
+        val now = clock.now()
+        val until = TakenMark.until(now)
+        val running = publications.running()
+        outboxEventDataSource.renew(running, TakenMark.renewedWhenExpiringBefore(now), until)
+        val taken = outboxEventDataSource.take(minOf(batchSize, maxRunning - running.size), now, until)
+        val recordsById = taken
+            .filterNot { publications.isRunning(it.id) }
+            .associate { it.id to it.toPublishedRecord() }
+
+        outboxEventDataSource.delete(recordsById.filterValues { it == null }.keys.toList())
+        return TakenBatch(size = taken.size, recordsById = recordsById.filterValuesNotNull())
+    }
+
+    private suspend fun publish(recordsById: Map<Long, RawRecord<String>>) {
+        val published = runSuspendCatching { rawProducer.publishAll(recordsById.values.toList()) }
+            .onFailure { recordsById.keys.forEach { id -> publications.start(id, Publication.Undelivered) } }
+            .getOrThrow()
+        recordsById.keys.zip(published).forEach { (id, publication) -> publications.start(id, publication) }
     }
 
     private suspend fun relayBatchOrZero(): Int = relayBatch()
         .onFailure { logger.error("Failed to relay outbox events, retrying in {}. Error: {}", idleDelay, it.message) }
         .getOrDefault(0)
 
-    private fun isDrained(relayed: Int) = relayed < batchSize
+    private fun isDrained(taken: Int) = taken < batchSize
 
     private suspend fun OutboxEvent.toPublishedRecord(): RawRecord<String>? {
         val opened = try {
@@ -72,8 +111,15 @@ class OutboxRelay(
         return RawRecord(topic, partitionKey, opened.payload, opened.dataSubject)
     }
 
+    private class TakenBatch(val size: Int, val recordsById: Map<Long, RawRecord<String>>)
+
     companion object {
         const val DEFAULT_BATCH_SIZE = 100
+        const val DEFAULT_MAX_RUNNING = 1_000
         val DEFAULT_IDLE_DELAY = 500.milliseconds
     }
+}
+
+private fun Map<Long, RawRecord<String>?>.filterValuesNotNull(): Map<Long, RawRecord<String>> {
+    return mapNotNull { (id, record) -> record?.let { id to it } }.toMap()
 }

@@ -8,6 +8,7 @@ import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ParkedPayload
 import com.bookk.core.data.eventstreaming.impl.InMemoryExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
+import com.bookk.core.data.eventstreaming.impl.UndatedTestEvent
 import com.bookk.core.data.eventstreaming.impl.inMemoryEventIdempotencyStorage
 import com.bookk.core.data.eventstreaming.registerReceiver
 import com.bookk.core.domain.datasource.transaction.mockedTransactionManager
@@ -23,11 +24,11 @@ import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
-import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class KafkaEventReplayTest {
@@ -62,11 +63,33 @@ internal class KafkaEventReplayTest {
         val replayed = fixture.sut.replay(exhausted)
 
         then()
-        assertTrue(replayed)
+        assertTrue(replayed?.isFinished == true)
         assertEquals(DltRetry.dltTopic(TOPIC, GROUP), sent.captured.topic)
         assertEquals(TOPIC, sent.captured.originalTopic)
         assertEquals(0, sent.captured.attempt)
-        assertArrayEquals(readable.bytes, sent.captured.payload)
+        assertEquals(event, KafkaTestBroker.protoBuf.decodeFromByteArray<KeyedTestEvent>(sent.captured.payload))
+    }
+
+    @Test
+    fun `should date a replayed event stored without a time by when it was parked`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val sent = slot<DltEvent>()
+        coEvery { fixture.dltProducer.send(capture(sent), any()) } just Runs
+        fixture.sut.registerReceiver<PersonalTestEvent, String>(TOPIC) { }
+        val undated = UndatedTestEvent(userId = Uuid.random(), name = "Alice", topic = TOPIC)
+        val parked = ExhaustedEvent.stub(
+            originalTopic = TOPIC,
+            payload = ParkedPayload.Readable(KafkaTestBroker.protoBuf.encodeToByteArray(undated)),
+            parkedAt = Instant.parse("2026-12-01T10:00:00Z"),
+        )
+
+        whenn()
+        fixture.sut.replay(parked)
+
+        then()
+        val event = KafkaTestBroker.protoBuf.decodeFromByteArray<PersonalTestEvent>(sent.captured.payload)
+        assertEquals(parked.parkedAt, event.occurredAt)
     }
 
     @Test
@@ -94,7 +117,7 @@ internal class KafkaEventReplayTest {
         val replayed = fixture.sut.replay(exhausted)
 
         then()
-        assertFalse(replayed)
+        assertNull(replayed)
         coVerify(exactly = 0) { fixture.dltProducer.send(any<DltEvent>(), any()) }
     }
 
@@ -112,7 +135,7 @@ internal class KafkaEventReplayTest {
         val replayed = fixture.sut.replay(ExhaustedEvent.stub(originalTopic = TOPIC, payload = payload))
 
         then()
-        assertTrue(replayed)
+        assertTrue(replayed?.isFinished == true)
         assertEquals(event, KafkaTestBroker.protoBuf.decodeFromByteArray<PersonalTestEvent>(sent.captured.payload))
         assertEquals(DataSubjectIds.of(event.dataSubject), sent.captured.dataSubject)
     }
@@ -128,7 +151,7 @@ internal class KafkaEventReplayTest {
         val replayed = fixture.sut.replay(erased)
 
         then()
-        assertTrue(replayed)
+        assertTrue(replayed?.isFinished == true)
         coVerify(exactly = 0) { fixture.dltProducer.send(any<DltEvent>(), any()) }
     }
 
@@ -143,7 +166,7 @@ internal class KafkaEventReplayTest {
         val replayed = fixture.sut.replay(unreadable)
 
         then()
-        assertFalse(replayed)
+        assertNull(replayed)
         coVerify(exactly = 0) { fixture.dltProducer.send(any<DltEvent>(), any()) }
     }
 
@@ -159,7 +182,7 @@ internal class KafkaEventReplayTest {
         val replayed = fixture.sut.replay(ExhaustedEvent.stub(originalTopic = TOPIC, payload = undecodable))
 
         then()
-        assertFalse(replayed)
+        assertNull(replayed)
         coVerify(exactly = 0) { fixture.dltProducer.send(any<DltEvent>(), any()) }
     }
 

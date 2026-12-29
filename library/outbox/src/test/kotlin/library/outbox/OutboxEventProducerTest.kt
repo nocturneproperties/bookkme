@@ -50,7 +50,7 @@ internal class OutboxEventProducerTest {
         )
 
         suspend fun pendingEvents() = transactionManager.transaction {
-            outboxEventDataSource.lockPending(limit = 10)
+            outboxEventDataSource.take(limit = 10, now = Clock.System.now(), until = Clock.System.now())
         }.getOrThrow()
     }
 

@@ -1,8 +1,8 @@
 package com.bookk.core.data.eventstreaming.impl.kafka
 
 import com.bookk.core.data.eventstreaming.EventStreaming
-import com.bookk.core.data.eventstreaming.EventStreaming.PublishOutcome
 import com.bookk.core.data.eventstreaming.EventStreaming.RawRecord
+import com.bookk.core.data.eventstreaming.Publication
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.awaitAll
@@ -45,9 +45,9 @@ class KafkaEventProducer internal constructor(
         publishAll(listOf(RawRecord(topic, partitionKey, payload)))
     }
 
-    override suspend fun publishAll(records: List<RawRecord<String>>): PublishOutcome<String> {
+    override suspend fun publishAll(records: List<RawRecord<String>>): List<Publication> {
         records.map(::sendUnacknowledged).awaitAll()
-        return PublishOutcome(undelivered = emptyList())
+        return records.map { Publication.Settled }
     }
 
     private fun sendUnacknowledged(record: RawRecord<String>): Deferred<Unit> {

@@ -10,6 +10,9 @@ import com.bookk.notifications.domain.impl.notification.DataPush
 import com.bookk.notifications.domain.impl.notification.NotificationParameters
 import com.bookk.notifications.domain.impl.notification.PushNotification
 import com.bookk.notifications.domain.impl.notification.PushSubject
+import com.google.api.core.ApiFuture
+import com.google.api.core.ApiFutureCallback
+import com.google.api.core.ApiFutures
 import com.google.firebase.messaging.AndroidConfig
 import com.google.firebase.messaging.AndroidNotification
 import com.google.firebase.messaging.ApnsConfig
@@ -19,7 +22,12 @@ import com.google.firebase.messaging.FirebaseMessagingException
 import com.google.firebase.messaging.Message
 import com.google.firebase.messaging.MessagingErrorCode.UNREGISTERED
 import com.google.firebase.messaging.Notification
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
 private const val APNS_COLLAPSE_ID_HEADER = "apns-collapse-id"
@@ -56,7 +64,7 @@ internal class FirebaseNotificationSender(
     }
 
     private suspend fun push(device: Device, message: Message) {
-        runCatching { firebaseMessaging.send(message) }
+        runSuspendCatching { sendWithinTimeout(message) }
             .onFailure { error ->
                 if (error is FirebaseMessagingException && error.messagingErrorCode == UNREGISTERED) {
                     transactionManager.transactionOrThrow {
@@ -66,6 +74,11 @@ internal class FirebaseNotificationSender(
                     logger.error("Failed to send message to device: ${device.deviceUuid}", error)
                 }
             }
+    }
+
+    private suspend fun sendWithinTimeout(message: Message) {
+        withTimeoutOrNull(SEND_TIMEOUT) { firebaseMessaging.sendAsync(message).await() }
+            ?: throw PushUnanswered()
     }
 
     private fun message(token: String, content: PushNotification): Message {
@@ -106,4 +119,24 @@ internal class FirebaseNotificationSender(
             .build()
         return putAllData(subject.data).setAndroidConfig(android).setApnsConfig(apns)
     }
+
+    private class PushUnanswered : IllegalStateException("Firebase did not answer within $SEND_TIMEOUT")
+
+    private companion object {
+        val SEND_TIMEOUT = 10.seconds
+    }
+}
+
+private suspend fun <T> ApiFuture<T>.await(): T = suspendCancellableCoroutine { continuation ->
+    val callback = object : ApiFutureCallback<T> {
+        override fun onSuccess(result: T) {
+            continuation.resume(result)
+        }
+
+        override fun onFailure(error: Throwable) {
+            continuation.resumeWithException(error)
+        }
+    }
+    ApiFutures.addCallback(this, callback, Runnable::run)
+    continuation.invokeOnCancellation { cancel(true) }
 }

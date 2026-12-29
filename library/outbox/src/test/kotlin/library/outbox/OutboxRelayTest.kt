@@ -2,162 +2,393 @@ package library.outbox
 
 import com.bookk.core.data.eventstreaming.DataSubject
 import com.bookk.core.data.eventstreaming.EventStreaming
-import com.bookk.core.data.eventstreaming.EventStreaming.PublishOutcome
 import com.bookk.core.data.eventstreaming.EventStreaming.RawRecord
+import com.bookk.core.data.eventstreaming.Publication
+import com.bookk.core.data.eventstreaming.TakenMark
 import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
+import com.bookk.core.domain.datasource.transaction.TransactionIsolation
 import com.bookk.core.domain.datasource.transaction.TransactionManager
-import com.bookk.core.domain.datasource.transaction.mockTransaction
+import com.bookk.core.domain.datasource.transaction.mockedTransactionManager
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
-import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.coVerifyOrder
-import io.mockk.just
-import io.mockk.mockk
-import io.mockk.runs
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.serialization.protobuf.ProtoBuf
 import library.outbox.datasource.OutboxEvent
 import library.outbox.datasource.OutboxEventDataSource
 import library.outbox.personal.MarkingPersonalDataCipher
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class OutboxRelayTest {
 
-    private class SutFixture {
-        val outboxEventDataSource = mockk<OutboxEventDataSource>()
-        val transactionManager = mockk<TransactionManager>()
-        val rawProducer = mockk<EventStreaming.RawProducer<String>>()
-        val batchSize = 2
-        val idleDelay = 1.seconds
-        val protoBuf = ProtoBuf { encodeDefaults = true }
+    private class SutFixture(testScope: TestScope) {
+        val clock = VirtualClock(testScope)
+        val transactionManager = mockedTransactionManager()
+        val outbox = InMemoryOutbox(transactionManager)
+        val producer = ScriptedProducer(transactionManager)
         val cipher = MarkingPersonalDataCipher()
-        val sut = OutboxRelay(
-            outboxEventDataSource = outboxEventDataSource,
-            transactionManager = transactionManager,
-            rawProducer = rawProducer,
-            personalDataCipher = cipher,
-            batchSize = batchSize,
-            idleDelay = idleDelay,
-        )
-        val published = mutableListOf<RawRecord<String>>()
-        val undeliverableTopics = mutableSetOf<String>()
+        val protoBuf = ProtoBuf { encodeDefaults = true }
+        val sut = relay()
 
-        init {
-            transactionManager.mockTransaction()
-            coEvery { rawProducer.publishAll(any()) } coAnswers {
-                published += firstArg<List<RawRecord<String>>>()
-                PublishOutcome(undelivered = published.filter { it.topic in undeliverableTopics })
-            }
-            coEvery { outboxEventDataSource.delete(any()) } just runs
+        fun relay(): OutboxRelay {
+            return OutboxRelay(
+                outboxEventDataSource = outbox,
+                transactionManager = transactionManager,
+                rawProducer = producer,
+                personalDataCipher = cipher,
+                batchSize = BATCH_SIZE,
+                idleDelay = IDLE_DELAY,
+                maxRunning = MAX_RUNNING,
+                clock = clock,
+            )
         }
 
         fun plaintextOf(event: PersonalTestEvent): ByteArray {
             return protoBuf.encodeToByteArray(PersonalTestEvent.serializer(), event)
         }
 
-        fun sealedRow(event: PersonalTestEvent) = OutboxEvent.stub(
-            id = 1,
-            topic = event.topic,
-            partitionKey = event.partitionKey,
-            payload = MarkingPersonalDataCipher.sealed(event.dataSubject, plaintextOf(event)),
-            personalDataEncrypted = true,
-        )
-
-        fun plaintextRow(event: PersonalTestEvent) = OutboxEvent.stub(
-            id = 1,
-            topic = event.topic,
-            partitionKey = event.partitionKey,
-            payload = plaintextOf(event),
-            personalDataEncrypted = false,
-        )
-
-        fun publishedPersonalEvents() = published.map {
-            protoBuf.decodeFromByteArray(PersonalTestEvent.serializer(), it.payload)
+        fun storeSealed(event: PersonalTestEvent) {
+            outbox.store(
+                event.topic,
+                payload = MarkingPersonalDataCipher.sealed(event.dataSubject, plaintextOf(event)),
+                personalDataEncrypted = true,
+            )
         }
 
-        fun OutboxEvent.isPublished() = assertEquals(
-            1,
-            published.count {
-                it.topic == topic && it.partitionKey == partitionKey && it.payload.contentEquals(payload)
-            },
-        )
+        fun publishedPersonalEvents(): List<PersonalTestEvent> {
+            return producer.published.map { protoBuf.decodeFromByteArray(PersonalTestEvent.serializer(), it.payload) }
+        }
+    }
+
+    private class VirtualClock(private val testScope: TestScope) : Clock {
+        override fun now(): Instant {
+            return Instant.parse("2026-12-29T12:00:00Z") + testScope.currentTime.milliseconds
+        }
+    }
+
+    private class InMemoryOutbox(private val transactionManager: TransactionManager) : OutboxEventDataSource {
+        private class Row(val event: OutboxEvent, var takenUntil: Instant? = null)
+
+        private val rows = mutableListOf<Row>()
+        private var lastId = 0L
+        var takes = 0
+        var isDown = false
+
+        fun store(topic: String, payload: ByteArray = byteArrayOf(1), personalDataEncrypted: Boolean = false) {
+            rows += Row(OutboxEvent.stub(++lastId, topic, "key", payload, personalDataEncrypted))
+        }
+
+        fun topics(): List<String> {
+            return rows.map { it.event.topic }
+        }
+
+        override suspend fun enqueue(
+            topic: String,
+            partitionKey: String?,
+            payload: ByteArray,
+            personalDataEncrypted: Boolean,
+        ) {
+            store(topic, payload, personalDataEncrypted)
+        }
+
+        override suspend fun take(limit: Int, now: Instant, until: Instant): List<OutboxEvent> {
+            requireTransaction()
+            takes++
+            check(!isDown) { "database down" }
+            return rows
+                .filter { row -> row.takenUntil?.let { it < now } ?: true }
+                .take(limit)
+                .onEach { it.takenUntil = until }
+                .map { it.event }
+        }
+
+        override suspend fun renew(ids: List<Long>, expiringBefore: Instant, until: Instant) {
+            requireTransaction()
+            rows.filter { row -> row.event.id in ids && row.takenUntil?.let { it < expiringBefore } == true }
+                .forEach { it.takenUntil = until }
+        }
+
+        override suspend fun release(ids: List<Long>) {
+            requireTransaction()
+            rows.filter { it.event.id in ids }.forEach { it.takenUntil = null }
+        }
+
+        override suspend fun delete(ids: List<Long>) {
+            requireTransaction()
+            rows.removeIf { it.event.id in ids }
+        }
+
+        private suspend fun requireTransaction() {
+            check(transactionManager.isInTransaction()) { "No transaction in context." }
+        }
+    }
+
+    private class ScriptedProducer(
+        private val transactionManager: TransactionManager,
+    ) : EventStreaming.RawProducer<String> {
+        val published = mutableListOf<RawRecord<String>>()
+        val outcomes = mutableMapOf<String, Publication>()
+        var isBrokerDown = false
+        var hasPublishedInTransaction = false
+
+        fun topics(): List<String> {
+            return published.map { it.topic }
+        }
+
+        override suspend fun publish(topic: String, partitionKey: String?, payload: ByteArray) {
+            publishAll(listOf(RawRecord(topic, partitionKey, payload)))
+        }
+
+        override suspend fun publishAll(records: List<RawRecord<String>>): List<Publication> {
+            check(!isBrokerDown) { "broker down" }
+            hasPublishedInTransaction = hasPublishedInTransaction || transactionManager.isInTransaction()
+            published += records
+            return records.map { outcomes[it.topic] ?: Publication.Settled }
+        }
+    }
+
+    private class RunningPublication : Publication {
+        private val settled = CompletableDeferred<Boolean>()
+
+        override val isFinished: Boolean get() = settled.isCompleted
+
+        override suspend fun awaitSettled(): Boolean {
+            return settled.await()
+        }
+
+        fun settle() {
+            settled.complete(true)
+        }
     }
 
     @Test
-    fun `should publish every locked event in order and then delete them`() = runUnitTest {
+    fun `should publish every taken event in order outside the transaction`() = runUnitTest {
         given()
-        val fixture = SutFixture()
-        val first = OutboxEvent.stub(id = 1, topic = "topic.first", partitionKey = "key", payload = byteArrayOf(1))
-        val second = OutboxEvent.stub(id = 2, topic = "topic.second", partitionKey = null, payload = byteArrayOf(2))
-        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } returns listOf(first, second)
+        val fixture = SutFixture(this)
+        fixture.outbox.store("topic.first", payload = byteArrayOf(1))
+        fixture.outbox.store("topic.second", payload = byteArrayOf(2))
 
         whenn()
-        val result = fixture.sut.relayBatch()
+        val taken = fixture.sut.relayBatch()
 
         then()
-        assertEquals(2, result.getOrNull())
-        assertEquals(
-            listOf("topic.first" to "key", "topic.second" to null),
-            fixture.published.map {
-                it.topic to
-                    it.partitionKey
-            },
-        )
-        assertEquals(listOf(first.payload, second.payload), fixture.published.map { it.payload })
-        coVerifyOrder {
-            fixture.rawProducer.publishAll(any())
-            fixture.outboxEventDataSource.delete(listOf(1L, 2L))
-        }
+        assertEquals(2, taken.getOrNull())
+        assertEquals(listOf("topic.first", "topic.second"), fixture.producer.topics())
+        assertEquals(listOf<Byte>(1, 2), fixture.producer.published.map { it.payload.single() })
+        assertEquals(listOf("key", "key"), fixture.producer.published.map { it.partitionKey })
+        assertFalse(fixture.producer.hasPublishedInTransaction)
+    }
+
+    @Test
+    fun `should delete an event on the pass after it was settled`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.outbox.store("topic.first")
+        fixture.sut.relayBatch()
+        val storedWhilePublished = fixture.outbox.topics()
+
+        whenn()
+        fixture.sut.relayBatch()
+
+        then()
+        assertEquals(listOf("topic.first"), storedWhilePublished)
+        assertTrue(fixture.outbox.topics().isEmpty())
+        assertEquals(1, fixture.producer.published.size)
+    }
+
+    @Test
+    fun `should take events in a read committed transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+
+        whenn()
+        fixture.sut.relayBatch()
+
+        then()
+        coVerify { fixture.transactionManager.transaction<Any>(TransactionIsolation.READ_COMMITTED, any()) }
     }
 
     @Test
     fun `should publish nothing when the outbox is empty`() = runUnitTest {
         given()
-        val fixture = SutFixture()
-        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } returns emptyList()
+        val fixture = SutFixture(this)
 
         whenn()
-        val result = fixture.sut.relayBatch()
+        val taken = fixture.sut.relayBatch()
 
         then()
-        assertEquals(0, result.getOrNull())
-        assertTrue(fixture.published.isEmpty())
+        assertEquals(0, taken.getOrNull())
+        assertTrue(fixture.producer.published.isEmpty())
+    }
+
+    @Test
+    fun `should relay later events while a full batch is still being handled`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.producer.outcomes["topic.slow"] = RunningPublication()
+        repeat(BATCH_SIZE) { fixture.outbox.store("topic.slow") }
+        fixture.outbox.store("topic.later")
+
+        whenn()
+        repeat(3) { fixture.sut.relayBatch() }
+
+        then()
+        assertEquals(listOf("topic.slow", "topic.slow", "topic.later"), fixture.producer.topics())
+        assertEquals(listOf("topic.slow", "topic.slow"), fixture.outbox.topics())
+    }
+
+    @Test
+    fun `should take no more events than may be handled at once until some are settled`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        val slow = RunningPublication()
+        fixture.producer.outcomes["topic.slow"] = slow
+        repeat(MAX_RUNNING + 1) { fixture.outbox.store("topic.slow") }
+
+        whenn()
+        repeat(MAX_RUNNING + 1) { fixture.sut.relayBatch() }
+        val publishedWhileFull = fixture.producer.published.size
+        slow.settle()
+        fixture.sut.relayBatch()
+
+        then()
+        assertEquals(MAX_RUNNING, publishedWhileFull)
+        assertEquals(MAX_RUNNING + 1, fixture.producer.published.size)
+    }
+
+    @Test
+    fun `should publish an event only once however long it is being handled`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        val slow = RunningPublication()
+        fixture.producer.outcomes["topic.slow"] = slow
+        fixture.outbox.store("topic.slow")
+        fixture.sut.start(backgroundScope)
+
+        whenn()
+        advanceTimeBy(TakenMark.DURATION * 5)
+        val otherInstance = fixture.relay()
+        val takenByOther = otherInstance.relayBatch()
+        slow.settle()
+        advanceTimeBy(IDLE_DELAY * 2)
+
+        then()
+        assertEquals(0, takenByOther.getOrNull())
+        assertEquals(1, fixture.producer.published.size)
+        assertTrue(fixture.outbox.topics().isEmpty())
+    }
+
+    @Test
+    fun `should not publish a running event again when its mark could not be renewed in time`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.producer.outcomes["topic.slow"] = RunningPublication()
+        fixture.outbox.store("topic.slow")
+        fixture.sut.start(backgroundScope)
+        runCurrent()
+
+        whenn()
+        fixture.outbox.isDown = true
+        advanceTimeBy(TakenMark.DURATION * 2)
+        fixture.outbox.isDown = false
+        advanceTimeBy(1.minutes)
+
+        then()
+        assertEquals(1, fixture.producer.published.size)
+    }
+
+    @Test
+    fun `should let another instance take the events of a stopped one once their marks expire`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.producer.outcomes["topic.first"] = RunningPublication()
+        fixture.outbox.store("topic.first")
+        fixture.sut.relayBatch()
+        val otherInstance = fixture.relay()
+
+        whenn()
+        val takenAtOnce = otherInstance.relayBatch()
+        advanceTimeBy(TakenMark.DURATION + 1.seconds)
+        val takenAfterExpiry = otherInstance.relayBatch()
+
+        then()
+        assertEquals(0, takenAtOnce.getOrNull())
+        assertEquals(1, takenAfterExpiry.getOrNull())
+        assertEquals(2, fixture.producer.published.size)
+    }
+
+    @Test
+    fun `should publish an event nobody could settle again on the next pass`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.producer.outcomes["topic.stuck"] = Publication.Undelivered
+        fixture.outbox.store("topic.stuck")
+        fixture.outbox.store("topic.delivered")
+        fixture.sut.relayBatch()
+
+        whenn()
+        fixture.sut.relayBatch()
+
+        then()
+        assertEquals(listOf("topic.stuck", "topic.delivered", "topic.stuck"), fixture.producer.topics())
+        assertEquals(listOf("topic.stuck"), fixture.outbox.topics())
+    }
+
+    @Test
+    fun `should fail and publish the batch again on the next pass when publishing fails`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.outbox.store("topic.first")
+        fixture.outbox.store("topic.second")
+        fixture.producer.isBrokerDown = true
+
+        whenn()
+        val failed = fixture.sut.relayBatch()
+        fixture.producer.isBrokerDown = false
+        val recovered = fixture.sut.relayBatch()
+
+        then()
+        assertTrue(failed.isFailure)
+        assertEquals(2, recovered.getOrNull())
+        assertEquals(listOf("topic.first", "topic.second"), fixture.producer.topics())
     }
 
     @Test
     fun `should publish a sealed event opened`() = runUnitTest {
         given()
-        val fixture = SutFixture()
+        val fixture = SutFixture(this)
         val event = PersonalTestEvent(userId = Uuid.random(), name = "Alice", topic = PERSONAL_TOPIC)
-        val row = fixture.sealedRow(event)
-        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } returns listOf(row)
+        fixture.storeSealed(event)
 
         whenn()
         fixture.sut.relayBatch()
 
         then()
         assertEquals(listOf(event), fixture.publishedPersonalEvents())
-        assertEquals(event.dataSubject, fixture.published.single().dataSubject)
-        coVerify(exactly = 1) { fixture.outboxEventDataSource.delete(listOf(row.id)) }
+        assertEquals(event.dataSubject, fixture.producer.published.single().dataSubject)
     }
 
     @Test
     fun `should publish a plaintext event as it was stored`() = runUnitTest {
         given()
-        val fixture = SutFixture()
+        val fixture = SutFixture(this)
         val event = PersonalTestEvent(userId = Uuid.random(), name = "Alice", topic = PERSONAL_TOPIC)
-        coEvery {
-            fixture.outboxEventDataSource.lockPending(fixture.batchSize)
-        } returns listOf(fixture.plaintextRow(event))
+        fixture.outbox.store(PERSONAL_TOPIC, payload = fixture.plaintextOf(event))
 
         whenn()
         fixture.sut.relayBatch()
@@ -169,162 +400,91 @@ internal class OutboxRelayTest {
     @Test
     fun `should drop a sealed event whose data subject was erased since it was stored`() = runUnitTest {
         given()
-        val fixture = SutFixture()
+        val fixture = SutFixture(this)
         val userId = Uuid.random()
-        val row = fixture.sealedRow(PersonalTestEvent(userId = userId, name = "Alice", topic = PERSONAL_TOPIC))
+        fixture.storeSealed(PersonalTestEvent(userId = userId, name = "Alice", topic = PERSONAL_TOPIC))
         fixture.cipher.erase(DataSubject.User(userId))
-        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } returns listOf(row)
 
         whenn()
-        val result = fixture.sut.relayBatch()
+        fixture.sut.relayBatch()
 
         then()
-        assertEquals(1, result.getOrNull())
-        assertTrue(fixture.published.isEmpty())
-        coVerify(exactly = 1) { fixture.outboxEventDataSource.delete(listOf(row.id)) }
+        assertTrue(fixture.producer.published.isEmpty())
+        assertTrue(fixture.outbox.topics().isEmpty())
     }
 
     @Test
     fun `should drop a sealed event that cannot be opened and relay the rest of the batch`() = runUnitTest {
         given()
-        val fixture = SutFixture()
-        val broken = OutboxEvent.stub(
-            id = 1,
-            topic = PERSONAL_TOPIC,
-            payload = byteArrayOf(0x7f, 0x7f, 0x7f),
-            personalDataEncrypted = true,
-        )
-        val plain = OutboxEvent.stub(id = 2, topic = "topic.plain", payload = byteArrayOf(2))
-        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } returns listOf(broken, plain)
+        val fixture = SutFixture(this)
+        fixture.outbox.store(PERSONAL_TOPIC, payload = byteArrayOf(0x7f, 0x7f, 0x7f), personalDataEncrypted = true)
+        fixture.outbox.store("topic.plain")
 
         whenn()
-        val result = fixture.sut.relayBatch()
+        fixture.sut.relayBatch()
 
         then()
-        assertEquals(2, result.getOrNull())
-        assertEquals(listOf("topic.plain"), fixture.published.map { it.topic })
-        coVerify(exactly = 1) { fixture.outboxEventDataSource.delete(listOf(1L, 2L)) }
-    }
-
-    @Test
-    fun `should fail and keep the batch in the outbox when publishing an event fails`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        val first = OutboxEvent.stub(id = 1, topic = "topic.first")
-        val second = OutboxEvent.stub(id = 2, topic = "topic.second")
-        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } returns listOf(first, second)
-        coEvery { fixture.rawProducer.publishAll(any()) } throws IllegalStateException("broker down")
-
-        whenn()
-        val result = fixture.sut.relayBatch()
-
-        then()
-        assertTrue(result.isFailure)
-        coVerify(exactly = 0) { fixture.outboxEventDataSource.delete(any()) }
-    }
-
-    @Test
-    fun `should keep only the events that could not be delivered`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        val stuck = OutboxEvent.stub(id = 1, topic = "topic.stuck")
-        val delivered = OutboxEvent.stub(id = 2, topic = "topic.delivered")
-        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } returns listOf(stuck, delivered)
-        fixture.undeliverableTopics += stuck.topic
-
-        whenn()
-        val result = fixture.sut.relayBatch()
-
-        then()
-        assertEquals(1, result.getOrNull())
-        coVerify(exactly = 1) { fixture.outboxEventDataSource.delete(listOf(delivered.id)) }
-    }
-
-    @Test
-    fun `should wait for the idle delay before delivering a kept event again`() = runUnitTest {
-        given()
-        val fixture = SutFixture()
-        val stuck = List(fixture.batchSize) { OutboxEvent.stub(id = it.toLong(), topic = "topic.stuck") }
-        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } returns stuck
-        fixture.undeliverableTopics += "topic.stuck"
-
-        whenn()
-        fixture.sut.start(backgroundScope)
-        advanceTimeBy(fixture.idleDelay)
-
-        then()
-        coVerify(exactly = 1) { fixture.outboxEventDataSource.lockPending(fixture.batchSize) }
+        assertEquals(listOf("topic.plain"), fixture.producer.topics())
+        assertEquals(listOf("topic.plain"), fixture.outbox.topics())
     }
 
     @Test
     fun `should relay the next batch immediately while the previous batch was full`() = runUnitTest {
         given()
-        val fixture = SutFixture()
-        val first = OutboxEvent.stub(id = 1, topic = "topic.first")
-        val second = OutboxEvent.stub(id = 2, topic = "topic.second")
-        val third = OutboxEvent.stub(id = 3, topic = "topic.third")
-        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } returnsMany listOf(
-            listOf(first, second),
-            listOf(third),
-            emptyList(),
-        )
+        val fixture = SutFixture(this)
+        val topics = listOf("topic.first", "topic.second", "topic.third")
+        topics.forEach { fixture.outbox.store(it) }
 
         whenn()
         fixture.sut.start(backgroundScope)
         runCurrent()
 
         then()
-        with(fixture) {
-            first.isPublished()
-            second.isPublished()
-            third.isPublished()
-        }
-        coVerify(exactly = 2) { fixture.outboxEventDataSource.lockPending(fixture.batchSize) }
+        assertEquals(topics, fixture.producer.topics())
+        assertEquals(2, fixture.outbox.takes)
     }
 
     @Test
     fun `should wait for the idle delay before polling again after a partial batch`() = runUnitTest {
         given()
-        val fixture = SutFixture()
-        var polls = 0
-        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } coAnswers {
-            polls++
-            emptyList()
-        }
+        val fixture = SutFixture(this)
         fixture.sut.start(backgroundScope)
         runCurrent()
 
         whenn()
-        advanceTimeBy(fixture.idleDelay - 1.milliseconds)
+        advanceTimeBy(IDLE_DELAY - 1.milliseconds)
         runCurrent()
-        val pollsJustBeforeIdleDelay = polls
+        val takesJustBeforeIdleDelay = fixture.outbox.takes
         advanceTimeBy(1.milliseconds)
         runCurrent()
 
         then()
-        assertEquals(1, pollsJustBeforeIdleDelay)
-        assertEquals(2, polls)
+        assertEquals(1, takesJustBeforeIdleDelay)
+        assertEquals(2, fixture.outbox.takes)
     }
 
     @Test
     fun `should keep relaying after a batch fails`() = runUnitTest {
         given()
-        val fixture = SutFixture()
-        val event = OutboxEvent.stub(id = 1, topic = "topic.first")
-        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } throws
-            IllegalStateException("database down") andThen listOf(event) andThen emptyList()
+        val fixture = SutFixture(this)
+        fixture.outbox.store("topic.first")
+        fixture.outbox.isDown = true
 
         whenn()
         fixture.sut.start(backgroundScope)
         runCurrent()
-        advanceTimeBy(fixture.idleDelay)
+        fixture.outbox.isDown = false
+        advanceTimeBy(IDLE_DELAY)
         runCurrent()
 
         then()
-        with(fixture) { event.isPublished() }
+        assertEquals(listOf("topic.first"), fixture.producer.topics())
     }
 
     private companion object {
         const val PERSONAL_TOPIC = "personal.topic"
+        const val BATCH_SIZE = 2
+        const val MAX_RUNNING = 5
+        val IDLE_DELAY = 1.seconds
     }
 }

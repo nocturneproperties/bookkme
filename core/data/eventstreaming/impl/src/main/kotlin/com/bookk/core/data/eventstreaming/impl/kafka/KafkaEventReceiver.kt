@@ -10,6 +10,7 @@ import com.bookk.core.data.eventstreaming.Parked
 import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
 import com.bookk.core.data.eventstreaming.impl.causeTypes
+import com.bookk.core.data.eventstreaming.impl.datedPayload
 import com.bookk.core.data.eventstreaming.impl.isPersonalEvent
 import com.bookk.core.data.eventstreaming.impl.logDelivered
 import com.bookk.core.data.eventstreaming.impl.logFailed
@@ -55,6 +56,10 @@ internal class KafkaEventReceiver<T : Event<String>>(
     @Suppress("UNCHECKED_CAST")
     fun decode(payload: ByteArray): T {
         return protoBuf.decodeFromByteArray(protoBuf.serializersModule.serializer(type), payload) as T
+    }
+
+    fun datedPayload(payload: ByteArray, parkedAt: Instant): ByteArray {
+        return protoBuf.datedPayload(protoBuf.serializersModule.serializer(type).descriptor, payload, parkedAt)
     }
 
     private suspend fun retry(record: ConsumerRecord<String, ByteArray>) {

@@ -11,8 +11,8 @@ and a background `OutboxRelay` publishes committed rows afterwards.
   so no event exists for a write that never happened.
 - A committed row stays in the outbox until the relay has handed it to the
   transport, so an unreachable broker delays the event instead of losing it.
-- Delivery is **at-least-once**: a relay that publishes and then fails before
-  committing its delete publishes the batch again on the next pass.
+- Delivery is **at-least-once**: an event whose relay stops before deleting its
+  row is published again once the relay's mark on the row expires.
 
 Code: `library/outbox` (`OutboxEventProducer`, `OutboxRelay`,
 `OutboxEventDataSourceImpl`, `OutboxEventTable`, `outboxModule`) and
@@ -63,18 +63,24 @@ flowchart TB
     Outcome -- "rollback / conflict retry" --> Gone["row discarded with the write<br/>no event"]
     Outcome -- commit --> Table[("outbox_event<br/>id BIGINT AUTO_INCREMENT")]
 
-    subgraph RELAY["OutboxRelay.relayBatch() - its own READ COMMITTED transaction"]
+    subgraph RELAY["OutboxRelay.relayBatch()"]
         direction TB
-        Lock["lockPending(100)<br/>SELECT ... ORDER BY id LIMIT 100 FOR UPDATE<br/>record locks only, no gap lock, so new inserts never wait"]
-        Publish["RawProducer.publishAll(records)<br/>Kafka: sends every row in id order, then awaits all acks<br/>monolith: awaits every subscriber handling or parking it"]
-        Acked{"publishAll<br/>returned?"}
-        Delete["delete(ids of the delivered rows)<br/>then COMMIT, undelivered rows stay"]
-        Rollback["whole batch rolls back<br/>rows stay for the next pass"]
-        Lock --> Publish --> Acked
-        Acked -- yes --> Delete
-        Acked -- no --> Rollback
+        subgraph PASS["one short READ COMMITTED transaction"]
+            direction TB
+            Settle["delete(settled ids), release(undelivered ids)<br/>of earlier passes, renew(marks of running events)"]
+            Take["take(100)<br/>SELECT ... WHERE taken_until IS NULL OR taken_until < now<br/>ORDER BY id LIMIT 100 FOR UPDATE<br/>UPDATE taken_until = now + 2 minutes"]
+            Settle --> Take
+        end
+        Publish["RawProducer.publishAll(records), no transaction open<br/>Kafka: sends every row in id order, then awaits all acks<br/>monolith: queues every row and returns at once"]
+        Outcome2{"Publication<br/>of each event"}
+        Settled["settled: row deleted by the next pass"]
+        Undelivered["undelivered, or publishAll threw:<br/>mark cleared by the next pass, which takes it again"]
+        Take -- COMMIT --> Publish --> Outcome2
+        Outcome2 -- settled --> Settled
+        Outcome2 -- "running" --> Running["mark renewed by every later pass"]
+        Outcome2 -- undelivered --> Undelivered
     end
-    Table --> Lock
+    Table --> Settle
 
     subgraph TRANSPORT["RawProducer - chosen by the DI wiring"]
         direction LR
@@ -96,12 +102,32 @@ earlier could lose events left in the outbox by the previous run.
 ```mermaid
 flowchart LR
     Start(["startEventHandling(scope)"]) --> Batch["relayBatch()"]
-    Batch --> Full{"relayed == batchSize?"}
+    Batch --> Full{"taken == batchSize?"}
     Full -- "yes - backlog" --> Batch
     Full -- "no - partial or empty" --> Idle["delay(idleDelay = 500 ms)"]
     Batch -- failure --> Log["log error"] --> Idle
     Idle --> Batch
 ```
+
+### Marks
+
+No transaction stays open while events are published or handled. A row in
+progress is held by a mark instead, `taken_until`:
+
+- The relay sets it 2 minutes ahead when it takes the row, and moves it forward
+  once it has less than 90 seconds left, for as long as the event is running.
+- Another relay on the same schema, such as the second instance during a
+  deploy, skips a marked row.
+- After a crash nobody renews the marks, so the next instance takes those rows
+  when they expire, up to 2 minutes later.
+- A relay remembers in memory what it is running, so it never publishes its own
+  running event twice, even when it couldn't renew the mark in time.
+- At most 1,000 events of a service run at once
+  (`OutboxRelay.DEFAULT_MAX_RUNNING`), so a backlog isn't loaded into memory as
+  a whole. The rest wait in the table.
+
+`exhausted_event.taken_until` works the same way for the replayer
+([Exhausted events](exhausted-events.md#replay)).
 
 ## Standalone microservice (Kafka)
 
@@ -125,9 +151,8 @@ sequenceDiagram
     Op->>DB: COMMIT
     Op-->>Client: 200
     loop every pass
-        Relay->>DB: BEGIN (READ COMMITTED), SELECT outbox rows FOR UPDATE
+        Relay->>DB: BEGIN (READ COMMITTED), DELETE rows acked in the last pass, mark the next rows as taken, COMMIT
         Relay->>Kafka: publishAll: send every row, then await all acks
-        Relay->>DB: DELETE relayed rows, COMMIT
     end
     Kafka->>Consumer: record (same partition for same partitionKey)
     Consumer->>Consumer: decode payload with the receiver's registered KType
@@ -137,6 +162,7 @@ sequenceDiagram
     end
     alt ALREADY_PROCESSED (relay re-sent a batch)
         Consumer->>Consumer: skip
+        Consumer->>Store: markProcessed again (another 1h)
     else still IN_PROGRESS after the claim TTL
         Consumer->>Kafka: DltEvent to topic_consumerGroup_dlt, retried like a handler failure
     else CLAIMED
@@ -170,10 +196,9 @@ sequenceDiagram
 
     Op->>DB: BEGIN, write rows, INSERT outbox_event, COMMIT
     loop every pass
-        Relay->>DB: BEGIN (READ COMMITTED), SELECT outbox rows FOR UPDATE
+        Relay->>DB: BEGIN (READ COMMITTED), DELETE rows settled since the last pass, mark the next rows as taken, COMMIT
         Relay->>Queue: publishAll = one Delivery of an EmbeddedEncodedEvent per row and subscriber
-        Note over Relay,Queue: waits until every Delivery is settled
-        Relay->>DB: DELETE settled rows, COMMIT
+        Note over Relay,Queue: returns at once, later passes see which rows are settled
     end
     par fan-out to every subscriber of the topic
         Queue->>A: EmbeddedEncodedEvent
@@ -189,15 +214,12 @@ sequenceDiagram
 
 An event lives only in memory between the relay and its handlers, so its outbox
 row is what survives a crash: the relay deletes it only when every subscriber
-has settled its `Delivery`. A retry passes the same `Delivery` on. This has two
-costs. The relay's transaction, one connection of the service's pool, stays open
-while the handlers run, and so does the replayer's during a replay, so a pool
-needs at least three connections. And the next batch of a service waits for the
-slowest handler of the current one. Failing events add about 1.2 seconds to a
-batch however many they are, since their quick retries wait at the same time;
-after those they are saved in `exhausted_event` and retried from there. A
-handler must therefore never wait without a limit: give every outgoing call a
-timeout.
+has settled its `Delivery`. A retry passes the same `Delivery` on. The relay
+doesn't wait for the handlers, so a slow or hanging one delays only the later
+events of its own topic and consumer, until 1,000 events of the service are
+running. Failing events are retried from memory twice and then saved in
+`exhausted_event`. A handler must still never wait without a limit, since its
+event would never be settled: give every outgoing call a timeout.
 
 ## What happens when something fails
 
@@ -206,19 +228,19 @@ timeout.
 | Operation throws or its transaction rolls back | The outbox row rolls back with the write. No event. |
 | `ExposedTransactionManager` retries a conflicting block | Only the attempt that commits leaves a row, so retries don't multiply events. |
 | `send` called outside a transaction | `IllegalStateException`. The event is never stored. |
-| Broker unreachable, or `publish` throws | The relay's batch rolls back and the rows stay. Retried after `idleDelay`. Business writes keep inserting outbox rows meanwhile: the relay runs at READ COMMITTED, so its `FOR UPDATE` takes no gap lock (`OutboxRelayMariaDbTest`). |
-| Crash after publish, before the delete commits | The batch is published again. Kafka and embedded consumers skip it through `EventIdempotencyStorage` (same `idempotencyKey`, keyed per consumer group, so every consuming service still handles it once). |
+| Broker unreachable, or `publish` throws | The rows stay and the next pass, after `idleDelay`, clears their marks and publishes the batch again. Business writes keep inserting outbox rows meanwhile, since no transaction is open while the relay publishes (`OutboxRelayMariaDbTest`). |
+| Crash after publish, before the delete commits | The rows are published again once their marks expire, up to 2 minutes later. Kafka and embedded consumers skip it through `EventIdempotencyStorage` (same `idempotencyKey`, keyed per consumer group, so every consuming service still handles it once). |
 | Consumer crashes mid-handler | Its claim stays for up to 1 minute. A redelivery in that window waits for it (re-claiming every second), then handles the event once the claim expires. Only a claim still held after the TTL sends the event through the DLT retries. A handler is expected to finish within the claim TTL. |
 | Handler outlives its claim, then fails | Another delivery may already have claimed the event (or finished it). The late `release` is a compare-and-delete on its own `deliveryId` (`CacheClient.deleteIfEquals`, a Lua script on Redis), so it frees neither the other delivery's claim nor the processed marker, and a later duplicate is still skipped. The event itself can be handled twice in this case: the slow handler and the one that took over both ran. |
 | Idempotency store (Redis) unreachable | A failed claim is retried through the DLT like a handler failure. A failed `markProcessed` is logged only: the handler already succeeded and is not run again. |
-| Two relays for the same schema | The second relay's `FOR UPDATE` waits for the first to commit, then finds the rows deleted. Each row is published once, in id order (`OutboxRelayMariaDbTest`). |
+| Two relays for the same schema | Each takes different rows: one marked by the other is skipped until its mark expires (`OutboxRelayMariaDbTest`). Events of one aggregate taken by different relays can then be handled out of order, which `occurredAt` guards against. |
 | Kafka consumer can neither handle an event nor hand it over (its DLT send or its park fails) | The event keeps its offset. Its partition is rewound to it and delivered again after 1 second, in order, while the other partitions go on. Offsets are committed per partition, never past an unsettled event (`KafkaUnsettledEventTest`). |
 | Kafka consumer stops | It closes its `KafkaConsumer`, so its partitions move to the next instance at once instead of after the 45-second session timeout. Uncommitted events are delivered again there. |
 | Consumer can't decode a payload (Kafka or embedded) | Parked as it arrived in `exhausted_event` without running the handler, and later events keep flowing ([Exhausted events](exhausted-events.md#events-that-cant-be-decoded)). Only a personal event that names no data subject is dropped, logged as `Dropped an undecodable event` at ERROR. |
 | Kafka retry message (`DltEvent`) is unreadable itself | Dropped, and later events keep flowing. Logged as `Dropped an unreadable dlt record` at ERROR with its topic, partition and offset, so it can be found in Kafka until Kafka deletes it. |
 | Receiver keeps failing | Two quick DLT retries, then three delayed ones from `exhausted_event` after 1, 4 and 16 minutes. Then the event is given up, which raises the `EventsExhausted` alert and is replayed on the next start or by hand ([Exhausted events](exhausted-events.md)). Consumer-side DLT sends go to the transport directly, never through the outbox. Each consumer group has its own DLT topic (`<topic>_<consumerGroup>_dlt`), so a service retries only its own failures. |
-| Monolith process dies or is stopped | Every event not yet handled or parked by all its subscribers is still in `outbox_event` and is relayed on restart. Subscribers that had handled it skip it. |
-| Embedded consumer can neither handle an event nor park it (4 parking attempts or more fail) | Logged as `Could neither handle nor park an event`. Its row alone stays in the outbox and is delivered again after `idleDelay`, handler included, while the other rows go on. After an hour, subscribers that had handled it no longer recognise it and handle it again. |
+| Monolith process dies or is stopped | Every event not yet handled or parked by all its subscribers is still in `outbox_event` and is relayed after the restart, once its mark has expired (up to 2 minutes). Subscribers that had handled it skip it. |
+| Embedded consumer can neither handle an event nor park it (4 parking attempts or more fail) | Logged as `Could neither handle nor park an event`. Its row alone stays in the outbox and is delivered again after `idleDelay`, handler included, while the other rows go on. Subscribers that had handled it skip it every time, and each skip keeps their processed marker for another hour. |
 
 ## Ordering
 
@@ -226,5 +248,5 @@ Rows leave the relay in `id` order. Two writes to the same aggregate are
 serialized by its row lock, so the later one inserts (and commits) its outbox
 row after the earlier one. A higher id from another aggregate can commit
 before a lower one. The relay never tracks a "last sent id"; each pass takes
-every pending row, so a late-committing lower id is still picked up. Kafka
+the oldest rows nobody holds, so a late-committing lower id is still picked up. Kafka
 then keeps per-`partitionKey` order within a partition.
