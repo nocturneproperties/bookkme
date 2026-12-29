@@ -10,6 +10,7 @@ tasks.withType<Test> {
 dependencies {
     api(libs.kotlin.coroutines)
     api(libs.ktor.core)
+    implementation(projects.core)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.mockk)
     testImplementation(testFixtures(projects.core))

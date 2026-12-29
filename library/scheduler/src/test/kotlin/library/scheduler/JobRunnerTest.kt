@@ -4,6 +4,7 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.core.trace.Trace
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -131,6 +132,31 @@ internal class JobRunnerTest {
         then()
         assertEquals(2, executions)
         runner.stop()
+    }
+
+    @Test
+    fun `should start a trace of its own for every run and name the job in it`() = runUnitTest {
+        given()
+        val traces = mutableListOf<Trace?>()
+        val job = ScheduledJob(
+            name = "auth-deleteExpired",
+            interval = 10.seconds,
+            initialDelay = Duration.ZERO,
+            logSuccessfulRuns = true,
+            action = { traces += Trace.current() },
+        )
+        val runner = JobRunner(listOf(job), StandardTestDispatcher(testScheduler), mockk<Logger>(relaxed = true))
+
+        whenn()
+        runner.start()
+        runCurrent()
+        advanceTimeBy(10.seconds)
+        runCurrent()
+        runner.stop()
+
+        then()
+        assertEquals(List(2) { "job:auth-deleteExpired" to null }, traces.map { it?.step to it?.cause })
+        assertEquals(2, traces.distinctBy { it?.id }.size)
     }
 
     @Test

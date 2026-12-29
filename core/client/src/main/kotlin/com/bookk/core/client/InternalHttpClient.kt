@@ -55,6 +55,7 @@ fun <T : HttpClientEngineConfig> internalHttpClient(
                 SupportedSerializers.PROTOBUF.STR -> protobuf(ProtoBuf { encodeDefaults = true })
             }
         }
+        install(TracePropagation)
         installInternalCallLogging()
         defaultRequest {
             host =

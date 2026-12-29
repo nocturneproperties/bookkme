@@ -5,10 +5,12 @@
         <message>Allowed origin is not a valid URL, it will match only by exact string equality: {}</message>
     </turboFilter>
 
+    <conversionRule conversionWord="safeEx" class="com.bookk.core.log.DatabaseErrorConverter"/>
+
     <!-- Rolling and compressing are done on the Dockers side-->
     <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{ISO8601} [%-5level] [${APPLICATION_SERVICE_NAME}:${APPLICATION_SERVICE_VERSION}] [%logger{35}]: %msg%n</pattern>
+            <pattern>%d{ISO8601} [%-5level] [${APPLICATION_SERVICE_NAME}:${APPLICATION_SERVICE_VERSION}] [%logger{35}] [trace=%X{trace:--}]: %msg%n%safeEx</pattern>
         </encoder>
     </appender>
 

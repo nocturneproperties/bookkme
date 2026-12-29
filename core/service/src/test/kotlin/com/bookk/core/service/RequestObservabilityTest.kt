@@ -224,7 +224,7 @@ internal class RequestObservabilityTest {
         assertTrue(
             fixture.appender.list.any {
                 it.level == Level.INFO &&
-                    it.formattedMessage == "[204 No Content], GET /ping"
+                    it.formattedMessage == "[204 No Content], GET /ping, by anonymous"
             },
         ) {
             fixture.appender.list.joinToString { "${it.level} ${it.formattedMessage}" }

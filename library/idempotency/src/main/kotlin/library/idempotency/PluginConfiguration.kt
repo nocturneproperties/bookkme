@@ -76,5 +76,7 @@ class PluginConfiguration {
      */
     var cleanUpWorkerJitter: Duration = Duration.ofMinutes(10)
 
+    var headersOfEachAnswer: Set<String> = emptySet()
+
     var callerIdentity: ((ApplicationCall) -> String?)? = null
 }

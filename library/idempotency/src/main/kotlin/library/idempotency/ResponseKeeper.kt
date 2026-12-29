@@ -43,7 +43,7 @@ internal class ResponseKeeper(
         val now = OffsetDateTime.now()
         return IdempotentResponse(
             status = status.value,
-            headers = call.response.headers.allValues().toMap(),
+            headers = call.response.headers.allValues().toMap() - config.headersOfEachAnswer,
             responseType = typeOf(content),
             contentType = content.contentType?.toString(),
             content = bytesOf(content),
