@@ -2,7 +2,7 @@ package library.idempotency
 
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
-import io.ktor.util.AttributeKey
+import io.ktor.server.application.ApplicationCall
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +76,5 @@ class PluginConfiguration {
      */
     var cleanUpWorkerJitter: Duration = Duration.ofMinutes(10)
 
-    companion object {
-        val attributeKey = AttributeKey<Boolean>("isIdempotentResponse")
-    }
+    var callerIdentity: ((ApplicationCall) -> String?)? = null
 }

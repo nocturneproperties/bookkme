@@ -48,6 +48,7 @@ internal class GetClientsByIdsTest {
                 responseRepository?.let { repository ->
                     install(IdempotencyPlugin) {
                         idempotentResponseRepository = repository
+                        callerIdentity = { userId.toString() }
                         cleanUpWorkerEnabled = false
                     }
                 }
@@ -103,7 +104,7 @@ internal class GetClientsByIdsTest {
         val businessId = Uuid.random()
         val client = ClientRemote.stub()
         coEvery { useCase.invoke(userId, businessId, listOf(client.id)) } returns Result.success(listOf(client))
-        coEvery { responseRepository.getResponseOrLock(any(), any()) } returns null
+        coEvery { responseRepository.getResponseOrLock(any(), any(), any()) } returns null
         serve(useCase, userId, responseRepository)
 
         whenn()
@@ -114,8 +115,8 @@ internal class GetClientsByIdsTest {
 
         then()
         assertEquals(HttpStatusCode.OK, response.status)
-        coVerify(exactly = 0) { responseRepository.storeResponse(any(), any(), any()) }
-        coVerify(exactly = 1) { responseRepository.release(any(), IdempotencyKey("key")) }
+        coVerify(exactly = 0) { responseRepository.storeResponse(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { responseRepository.release(any(), IdempotencyKey("key"), any()) }
     }
 
     @Test

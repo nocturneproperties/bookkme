@@ -1,5 +1,22 @@
 # Release notes
 
+## 0.27.0
+
+Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user and the request body.
+
+### Clients
+
+- On signed-in routes a stored response for an `Idempotency-Key` is returned only to the user who sent the request, and only with a valid access token; with an expired one the answer is 401, so refresh the token and retry with the same key.
+- The same `Idempotency-Key` with another request body answers 422 `IDEMPOTENCY_KEY_REUSED` (920001); use a new key for every new request.
+- Public routes, such as sign-in, sign-up and token refresh, ignore `Idempotency-Key`.
+- A 5xx answer is no longer stored, so a retry with the same key runs the request again.
+- A key whose request was cut off, for example by a server restart, answers 409 for at most 3 minutes instead of 5.
+- A replayed response keeps its `Content-Type`: ProtoBuf no longer comes back as the malformed `application/protobuf/protobuf`, which Ktor clients refused to read, and text no longer as `application/json`.
+
+### Operators
+
+- `http_server_response_size_bytes` counts replayed idempotent responses under their route instead of `route="unrouted"`.
+
 ## 0.26.0
 
 Changes since `monolith/0.25.0`. Lets a business ask for some notice before an online booking and keeps personal data of failed events out of the logs.
