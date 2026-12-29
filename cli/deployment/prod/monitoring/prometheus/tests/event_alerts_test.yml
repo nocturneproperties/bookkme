@@ -1,0 +1,32 @@
+rule_files:
+  - ../node_alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: events that are delivered within seconds keep OutboxStuck quiet
+    interval: 15s
+    input_series:
+      - series: 'outbox_oldest_event_age_seconds{service="user", instance="a"}'
+        values: '0 12 0 30 0x80'
+    promql_expr_test:
+      - expr: ALERTS{alertname="OutboxStuck", alertstate="firing"}
+        eval_time: 15m
+        exp_samples: []
+
+  - name: an event waiting for more than 10 minutes fires OutboxStuck for its service only
+    interval: 15s
+    input_series:
+      - series: 'outbox_oldest_event_age_seconds{service="user", instance="a"}'
+        values: '0+15x60'
+      - series: 'outbox_oldest_event_age_seconds{service="business", instance="a"}'
+        values: '0x60'
+    promql_expr_test:
+      - expr: ALERTS{alertname="OutboxStuck", alertstate="firing"}
+        eval_time: 10m
+        exp_samples: []
+      - expr: ALERTS{alertname="OutboxStuck", alertstate="firing"}
+        eval_time: 12m
+        exp_samples:
+          - labels: 'ALERTS{alertname="OutboxStuck", alertstate="firing", severity="critical", service="user"}'
+            value: 1

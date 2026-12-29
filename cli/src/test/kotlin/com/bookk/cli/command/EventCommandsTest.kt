@@ -36,6 +36,7 @@ internal class EventCommandsTest {
                 accounts = Environment.entries.associateWith { unusedAccountOperations() },
                 legal = Environment.entries.associateWith { mockLegalOperations() },
                 flags = Environment.entries.associateWith { mockFlagOperations() },
+                traces = Environment.entries.associateWith { mockk() },
                 events = mapOf(
                     Environment.PROD to EventOperations(Environment.PROD, ParkedEvents(prod), console),
                     Environment.DEV to EventOperations(Environment.DEV, ParkedEvents(dev), console),

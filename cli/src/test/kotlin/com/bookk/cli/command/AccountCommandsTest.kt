@@ -39,6 +39,7 @@ internal class AccountCommandsTest {
                 ),
                 legal = Environment.entries.associateWith { mockLegalOperations() },
                 flags = Environment.entries.associateWith { mockFlagOperations() },
+                traces = Environment.entries.associateWith { mockk() },
                 events = Environment.entries.associateWith { mockEventOperations() },
             ),
         )

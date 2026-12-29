@@ -35,6 +35,7 @@ internal class FlagCommandsTest {
                 dev = mockDevOperations(),
                 accounts = Environment.entries.associateWith { unusedAccountOperations() },
                 legal = Environment.entries.associateWith { mockLegalOperations() },
+                traces = Environment.entries.associateWith { mockk() },
                 events = Environment.entries.associateWith { mockEventOperations() },
                 flags = mapOf(
                     Environment.PROD to FlagOperations(Environment.PROD, FeatureFlags(prod), console),

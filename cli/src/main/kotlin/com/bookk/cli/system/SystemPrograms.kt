@@ -12,6 +12,11 @@ internal class SystemPrograms : Programs {
         return leavingInterruptsToTheProgram { readOutput(builder) }
     }
 
+    override fun readQuietly(command: List<String>, place: Place): String? {
+        val builder = ProcessBuilder(command).startingIn(place).redirectError(Redirect.DISCARD)
+        return leavingInterruptsToTheProgram { readOutput(builder) }
+    }
+
     override fun send(command: List<String>, input: String, place: Place): String? {
         val builder = ProcessBuilder(command).startingIn(place).redirectError(Redirect.INHERIT)
         return leavingInterruptsToTheProgram { readOutput(builder) { it.write(input) } }

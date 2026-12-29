@@ -30,6 +30,9 @@ import com.bookk.cli.system.OperatorFolder
 import com.bookk.cli.system.Place
 import com.bookk.cli.system.SystemConsole
 import com.bookk.cli.system.SystemPrograms
+import com.bookk.cli.trace.DevTraceLogs
+import com.bookk.cli.trace.ServerTraceLogs
+import com.bookk.cli.trace.ShowTrace
 import com.bookk.cli.vault.VaultOperations
 import kotlin.io.path.Path
 import kotlin.system.exitProcess
@@ -75,6 +78,10 @@ private fun installedCli(): BookkmeCli {
         events = mapOf(
             Environment.PROD to EventOperations(Environment.PROD, ParkedEvents(operationsLogin), console),
             Environment.DEV to EventOperations(Environment.DEV, ParkedEvents(devStack), console),
+        ),
+        traces = mapOf(
+            Environment.PROD to ShowTrace(ServerTraceLogs(operationsLogin), console),
+            Environment.DEV to ShowTrace(DevTraceLogs(localDocker), console),
         ),
         playbooks = Playbooks(build, ansible, programs, console),
         serverReleases = serverReleases,

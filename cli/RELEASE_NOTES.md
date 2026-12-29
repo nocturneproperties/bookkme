@@ -1,5 +1,13 @@
 # bookkme release notes
 
+## 0.3.0
+
+Shows everything one request or scheduled job caused in the logs.
+
+- `bookkme prod trace <id>` and `bookkme dev trace <id>` print every log line of a trace, oldest first; a request's id is in the `X-Trace-Id` header of its answer. It needs a server of 0.27.0 or newer.
+- **Before using any command on production data**, run `bookkme prod infra apply --tags ssh`, as the program on the server changed.
+- `bookkme prod infra apply --tags monitoring` adds the alert `OutboxStuck` and the Grafana dashboard `Trace`, and `--tags nginx` keeps cached logos from repeating an old trace id.
+
 ## 0.2.0
 
 Reads the server's address from the vault and moves the production deployment into `cli/deployment`; nothing changes on the servers.
