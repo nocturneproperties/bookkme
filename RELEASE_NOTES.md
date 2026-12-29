@@ -35,6 +35,7 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 - An event a service can't decode is now parked in `exhausted_event`, raises `EventsExhausted` and logs `Cannot decode an event, parking it`; every start replays it, and it stays parked until a version can read it.
 - Only an undecodable event with personal data stored before this version is still dropped, logged as `Dropped an undecodable event`.
 - Separate services: an event Kafka rejects no longer holds up the others; it logs `Could not send outbox event` and is sent again about every 2 minutes until you fix the cause, such as a missing topic or permission.
+- Separate services: slow or failing events no longer make Kafka deliver the same batch over and over; a service commits its progress at least once a minute, unless a single event takes longer.
 - Separate services: a stopped service hands its Kafka partitions over at once, so events no longer wait up to 45 seconds after a restart.
 
 ## 0.26.0

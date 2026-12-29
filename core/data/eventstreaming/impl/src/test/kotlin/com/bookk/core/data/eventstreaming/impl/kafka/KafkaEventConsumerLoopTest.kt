@@ -20,6 +20,8 @@ import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.testTimeSource
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.common.KafkaException
@@ -34,11 +36,17 @@ import java.util.Optional
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlin.time.TimeSource
 
 internal class KafkaEventConsumerLoopTest {
 
-    private class SutFixture(failingCommits: Int = 0, failingSaves: Int = 0) {
+    private class SutFixture(
+        failingCommits: Int = 0,
+        failingSaves: Int = 0,
+        timeSource: TimeSource = TimeSource.Monotonic,
+    ) {
         val topic = "loop"
         val dltTopic = DltRetry.dltTopic(topic, "loop-group")
         val protoBuf = ProtoBuf { encodeDefaults = true }
@@ -55,6 +63,7 @@ internal class KafkaEventConsumerLoopTest {
             dltProducer = dltProducer,
             exhaustedEventDataSource = exhaustedEventDataSource,
             transactionManager = transactionManager,
+            timeSource = timeSource,
         )
 
         init {
@@ -86,6 +95,14 @@ internal class KafkaEventConsumerLoopTest {
 
         fun arrives(topic: String, offset: Long, payload: ByteArray) {
             kafka.schedulePollTask { kafka.addRecord(ConsumerRecord(topic, 0, offset, null, payload)) }
+        }
+
+        fun arriveTogether(events: List<KeyedTestEvent>) {
+            kafka.schedulePollTask {
+                events.forEachIndexed { offset, event ->
+                    kafka.addRecord(ConsumerRecord(topic, 0, offset.toLong(), null, encoded(event)))
+                }
+            }
         }
 
         fun retryArrives(offset: Long, sentAt: Instant) {
@@ -134,6 +151,44 @@ internal class KafkaEventConsumerLoopTest {
         then()
         assertEquals(events, fixture.handled)
         assertEquals(listOf(mapOf(fixture.topic to 2L)), fixture.kafka.commits)
+    }
+
+    @Test
+    fun `should commit and poll again after a minute instead of finishing a slow batch`() = runUnitTest {
+        given()
+        val fixture = SutFixture(timeSource = testTimeSource)
+        val events = List(5) { fixture.event(sequence = it) }
+        fixture.sut.registerReceiver<KeyedTestEvent, String>(fixture.topic) {
+            delay(25.seconds)
+            fixture.handled += it
+        }
+        fixture.arriveTogether(events)
+
+        whenn()
+        fixture.consumeEverything(this)
+
+        then()
+        assertEquals(events, fixture.handled)
+        assertEquals(listOf(mapOf(fixture.topic to 3L), mapOf(fixture.topic to 5L)), fixture.kafka.commits)
+    }
+
+    @Test
+    fun `should handle at least one event per poll however slow it is`() = runUnitTest {
+        given()
+        val fixture = SutFixture(timeSource = testTimeSource)
+        val events = List(2) { fixture.event(sequence = it) }
+        fixture.sut.registerReceiver<KeyedTestEvent, String>(fixture.topic) {
+            delay(2.minutes)
+            fixture.handled += it
+        }
+        fixture.arriveTogether(events)
+
+        whenn()
+        fixture.consumeEverything(this)
+
+        then()
+        assertEquals(events, fixture.handled)
+        assertEquals(listOf(mapOf(fixture.topic to 1L), mapOf(fixture.topic to 2L)), fixture.kafka.commits)
     }
 
     @Test

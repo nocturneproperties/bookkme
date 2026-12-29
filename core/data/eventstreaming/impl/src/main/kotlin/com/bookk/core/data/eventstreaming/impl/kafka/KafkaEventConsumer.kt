@@ -39,7 +39,10 @@ import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import org.apache.kafka.common.serialization.StringDeserializer
 import java.time.Duration
 import kotlin.reflect.KType
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 class KafkaEventConsumer internal constructor(
     private val consumer: Consumer<String, ByteArray>,
@@ -50,6 +53,7 @@ class KafkaEventConsumer internal constructor(
     private val exhaustedEventDataSource: ExhaustedEventDataSource,
     private val transactionManager: TransactionManager,
     private val maxAttempts: Int = DltRetry.DEFAULT_MAX_ATTEMPTS,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : EventStreaming.Consumer<String> {
 
     constructor(
@@ -133,9 +137,10 @@ class KafkaEventConsumer internal constructor(
     }
 
     private suspend fun settle(records: ConsumerRecords<String, ByteArray>) {
+        val deadline = timeSource.markNow() + MAX_BATCH_TIME
         val progress = coroutineScope {
             records.partitions()
-                .map { partition -> async { processPartition(partition, records.records(partition)) } }
+                .map { partition -> async { processPartition(partition, records.records(partition), deadline) } }
                 .awaitAll()
         }
         progress
@@ -151,9 +156,10 @@ class KafkaEventConsumer internal constructor(
     private suspend fun processPartition(
         partition: TopicPartition,
         records: List<ConsumerRecord<String, ByteArray>>,
+        deadline: TimeMark,
     ): PartitionProgress {
         records.forEach { record ->
-            val isSettled = withContext(traceOf(record)) { isSettled(record) }
+            val isSettled = deadline.hasNotPassedNow() && withContext(traceOf(record)) { isSettled(record) }
             if (!isSettled) return PartitionProgress(partition, nextOffset = record.offset(), isComplete = false)
         }
         return PartitionProgress(partition, nextOffset = records.last().offset() + 1, isComplete = true)
@@ -194,5 +200,6 @@ class KafkaEventConsumer internal constructor(
         val POLL_TIMEOUT: Duration = Duration.ofSeconds(1)
         val CLOSE_TIMEOUT: Duration = Duration.ofSeconds(5)
         val RETRY_DELAY = 1.seconds
+        val MAX_BATCH_TIME = 1.minutes
     }
 }
