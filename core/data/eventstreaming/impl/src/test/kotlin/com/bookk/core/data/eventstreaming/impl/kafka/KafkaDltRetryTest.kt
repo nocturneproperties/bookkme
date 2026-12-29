@@ -1,10 +1,10 @@
 package com.bookk.core.data.eventstreaming.impl.kafka
 
 import com.bookk.core.data.eventstreaming.DltRetry
+import com.bookk.core.data.eventstreaming.EventStreaming.RawRecord
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.ParkedPayload
-import com.bookk.core.data.eventstreaming.impl.CapturedLog
 import com.bookk.core.data.eventstreaming.impl.FlakyExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.impl.InMemoryExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
@@ -13,22 +13,26 @@ import com.bookk.core.data.eventstreaming.registerReceiver
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockedTransactionManager
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runIntegrationTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.core.trace.Trace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.uuid.Uuid
 
@@ -178,6 +182,7 @@ internal class KafkaDltRetryTest {
             throw RuntimeException("boom")
         }
         var job: Job? = null
+        val log = CapturedLog("KafkaEventConsumer")
 
         whenn()
         withContext(Dispatchers.IO) {
@@ -186,9 +191,13 @@ internal class KafkaDltRetryTest {
             awaitUntil { flakyStore.findByOriginalTopic(topic).isNotEmpty() }
         }
 
+        val logged = log.use { it.linesVisibleInProduction("Failed to persist exhausted event for topic: $topic") }
+
         then()
         assertEquals(DltRetry.DEFAULT_MAX_ATTEMPTS, attempts.get())
         assertTrue(flakyStore.findByOriginalTopic(topic).isNotEmpty())
+        assertEquals(2, logged.size)
+        assertTrue(logged.none { "simulated db failure" in it }) { logged.joinToString("\n") }
         job?.cancel()
     }
 
@@ -256,6 +265,68 @@ internal class KafkaDltRetryTest {
     }
 
     @Test
+    fun `should keep the trace through every retry, parking and a replay`() = runIntegrationTest {
+        given()
+        val topic = "dlt.trace.${Uuid.random()}"
+        prepareTopics(topic)
+        val trace = Trace.start("request:1").next("event:1")
+        val isBroken = AtomicBoolean(true)
+        val traces = ConcurrentLinkedQueue<Trace?>()
+        val transactionManager = mockedTransactionManager()
+        val parkedEvents = InMemoryExhaustedEventDataSource(transactionManager)
+        val sut = consumer(topic, transactionManager, parkedEvents)
+        sut.registerReceiver<KeyedTestEvent, String>(topic) {
+            traces += Trace.current()
+            if (isBroken.get()) error("boom")
+        }
+        val event = KeyedTestEvent(entityId = "entity-1", sequence = 0, topic = topic)
+        val payload = KafkaTestBroker.protoBuf.encodeToByteArray(KeyedTestEvent.serializer(), event)
+
+        whenn()
+        val parked = withContext(Dispatchers.IO) {
+            producer().publishAll(listOf(RawRecord(topic, event.partitionKey, payload, trace = trace)))
+            val job = sut.start(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+            awaitUntil { parkedEvents.parked().isNotEmpty() }
+            val parked = parkedEvents.parked()
+            isBroken.set(false)
+            withContext(checkNotNull(parked.single().trace)) { sut.replay(parked.single()) }
+            awaitUntil { traces.size > DltRetry.DEFAULT_MAX_ATTEMPTS }
+            job.cancel()
+            parked
+        }
+
+        then()
+        assertEquals(listOf(trace), parked.map { it.trace })
+        assertEquals(List(DltRetry.DEFAULT_MAX_ATTEMPTS + 1) { trace }, traces.toList())
+    }
+
+    @Test
+    fun `should give an event sent without a trace its own and keep it for the retries`() = runIntegrationTest {
+        given()
+        val topic = "dlt.untraced.${Uuid.random()}"
+        prepareTopics(topic)
+        val traces = ConcurrentLinkedQueue<Trace?>()
+        val sut = consumer(topic)
+        sut.registerReceiver<KeyedTestEvent, String>(topic) {
+            traces += Trace.current()
+            error("boom")
+        }
+
+        whenn()
+        withContext(Dispatchers.IO) {
+            producer().send(KeyedTestEvent(entityId = "entity-1", sequence = 0, topic = topic))
+            val job = sut.start(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+            awaitUntil { traces.size == DltRetry.DEFAULT_MAX_ATTEMPTS }
+            job.cancel()
+        }
+
+        then()
+        assertEquals(DltRetry.DEFAULT_MAX_ATTEMPTS, traces.size)
+        assertEquals(1, traces.toSet().size)
+        assertNotNull(traces.first())
+    }
+
+    @Test
     fun `should log a failing event without its personal data`() = runIntegrationTest {
         given()
         val topic = "dlt.log.personal.${Uuid.random()}"
@@ -279,7 +350,8 @@ internal class KafkaDltRetryTest {
 
         then()
         val expected = "Error while processing event for topic: $topic, " +
-            "idempotencyKey: ${event.idempotencyKey}. Error: java.lang.IllegalStateException"
+            "idempotencyKey: ${event.idempotencyKey}, consumer group: ${consumerGroupFor(topic)}. " +
+            "Error: java.lang.IllegalStateException"
         assertEquals(List(DltRetry.DEFAULT_MAX_ATTEMPTS) { expected }, lines)
     }
 }

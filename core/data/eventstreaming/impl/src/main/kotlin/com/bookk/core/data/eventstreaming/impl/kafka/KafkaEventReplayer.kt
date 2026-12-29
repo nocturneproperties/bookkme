@@ -9,6 +9,7 @@ import com.bookk.core.data.eventstreaming.Publication
 import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.data.eventstreaming.impl.replayReadable
 import com.bookk.core.data.eventstreaming.send
+import com.bookk.core.log.causeTypes
 import io.ktor.util.logging.Logger
 
 internal class KafkaEventReplayer(
@@ -43,7 +44,9 @@ internal class KafkaEventReplayer(
 
     private fun KafkaEventReceiver<*>.decodeOrNull(payload: ByteArray): Event<String>? {
         return runCatching { decode(payload) }
-            .onFailure { logger.error("Cannot replay an undecodable event, topic: {}. Error: {}", topic, it.message) }
+            .onFailure {
+                logger.error("Cannot replay an undecodable event, topic: {}. Error: {}", topic, it.causeTypes())
+            }
             .getOrNull()
     }
 }

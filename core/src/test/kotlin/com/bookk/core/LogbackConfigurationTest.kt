@@ -5,11 +5,17 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.LoggerContext
 import ch.qos.logback.classic.joran.JoranConfigurator
 import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.classic.spi.LoggingEvent
+import ch.qos.logback.core.ConsoleAppender
 import ch.qos.logback.core.read.ListAppender
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.core.trace.Trace
+import kotlinx.coroutines.withContext
+import org.slf4j.MDC
+import java.sql.SQLException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -29,7 +35,14 @@ internal class LogbackConfigurationTest {
             rootLogger.addAppender(logged)
         }
 
+        fun printed(error: Throwable): String {
+            val appender = rootLogger.getAppender("STDOUT") as ConsoleAppender<ILoggingEvent>
+            val event = LoggingEvent("test", rootLogger, Level.ERROR, "Failed", error, null)
+            return appender.encoder.encode(event).decodeToString()
+        }
+
         fun configure() {
+            context.mdcAdapter = MDC.getMDCAdapter()
             val configurator = JoranConfigurator()
             configurator.context = context
             configurator.doConfigure(requireNotNull(javaClass.getResource("/logback.xml")))
@@ -105,5 +118,23 @@ internal class LogbackConfigurationTest {
 
         then()
         assertEquals(1, fixture.logged.list.size)
+    }
+
+    @Test
+    fun `should print the trace of the coroutine and nothing a database error says`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.configure()
+        val trace = Trace.start("request:1")
+
+        whenn()
+        val traced = withContext(trace) { fixture.printed(SQLException("Duplicate entry 'anna@example.com'")) }
+        val untraced = fixture.printed(IllegalStateException("No file"))
+
+        then()
+        assertTrue("[trace=$trace]: Failed" in traced, traced)
+        assertFalse("anna" in traced, traced)
+        assertTrue("[trace=-]: Failed" in untraced, untraced)
+        assertTrue("java.lang.IllegalStateException: No file" in untraced, untraced)
     }
 }

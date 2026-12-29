@@ -10,9 +10,10 @@ import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Publication
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
-import com.bookk.core.data.eventstreaming.impl.causeTypes
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.entity.runCatchingUnlessCancelled
+import com.bookk.core.log.causeTypes
+import com.bookk.core.trace.Trace
 import io.ktor.util.collections.ConcurrentMap
 import io.ktor.util.logging.KtorSimpleLogger
 import io.ktor.util.logging.Logger
@@ -24,6 +25,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.apache.kafka.clients.consumer.CloseOptions
 import org.apache.kafka.clients.consumer.Consumer
@@ -37,7 +39,10 @@ import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import org.apache.kafka.common.serialization.StringDeserializer
 import java.time.Duration
 import kotlin.reflect.KType
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 class KafkaEventConsumer internal constructor(
     private val consumer: Consumer<String, ByteArray>,
@@ -48,6 +53,7 @@ class KafkaEventConsumer internal constructor(
     private val exhaustedEventDataSource: ExhaustedEventDataSource,
     private val transactionManager: TransactionManager,
     private val maxAttempts: Int = DltRetry.DEFAULT_MAX_ATTEMPTS,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : EventStreaming.Consumer<String> {
 
     constructor(
@@ -131,9 +137,10 @@ class KafkaEventConsumer internal constructor(
     }
 
     private suspend fun settle(records: ConsumerRecords<String, ByteArray>) {
+        val deadline = timeSource.markNow() + MAX_BATCH_TIME
         val progress = coroutineScope {
             records.partitions()
-                .map { partition -> async { processPartition(partition, records.records(partition)) } }
+                .map { partition -> async { processPartition(partition, records.records(partition), deadline) } }
                 .awaitAll()
         }
         progress
@@ -149,15 +156,24 @@ class KafkaEventConsumer internal constructor(
     private suspend fun processPartition(
         partition: TopicPartition,
         records: List<ConsumerRecord<String, ByteArray>>,
+        deadline: TimeMark,
     ): PartitionProgress {
         records.forEach { record ->
-            runCatchingUnlessCancelled { receiverOf(record.topic())?.receive(record) }
-                .onFailure { error ->
-                    logger.logUnsettled(record, error)
-                    return PartitionProgress(partition, nextOffset = record.offset(), isComplete = false)
-                }
+            val isSettled = deadline.hasNotPassedNow() && withContext(traceOf(record)) { isSettled(record) }
+            if (!isSettled) return PartitionProgress(partition, nextOffset = record.offset(), isComplete = false)
         }
         return PartitionProgress(partition, nextOffset = records.last().offset() + 1, isComplete = true)
+    }
+
+    private fun traceOf(record: ConsumerRecord<String, ByteArray>): Trace {
+        return record.headers().trace()
+            ?: Trace.start("event:${record.topic()}-${record.partition()}-${record.offset()}")
+    }
+
+    private suspend fun isSettled(record: ConsumerRecord<String, ByteArray>): Boolean {
+        return runCatchingUnlessCancelled { receiverOf(record.topic())?.receive(record) }
+            .onFailure { error -> logger.logUnsettled(record, error) }
+            .isSuccess
     }
 
     private fun receiverOf(topic: String): KafkaEventReceiver<*>? {
@@ -184,5 +200,6 @@ class KafkaEventConsumer internal constructor(
         val POLL_TIMEOUT: Duration = Duration.ofSeconds(1)
         val CLOSE_TIMEOUT: Duration = Duration.ofSeconds(5)
         val RETRY_DELAY = 1.seconds
+        val MAX_BATCH_TIME = 1.minutes
     }
 }

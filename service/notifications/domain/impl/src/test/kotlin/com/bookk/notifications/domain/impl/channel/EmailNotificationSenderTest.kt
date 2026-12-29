@@ -2,6 +2,7 @@ package com.bookk.notifications.domain.impl.channel
 
 import com.bookk.core.domain.datasource.transaction.mockedTransactionManager
 import com.bookk.core.domain.entity.Language
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -69,6 +70,27 @@ internal class EmailNotificationSenderTest {
         then()
         assertTrue(result.isSuccess)
         assertEquals(EmailMessage("client@example.com", params.emailContent(Language.PL)), sent.captured)
+    }
+
+    @Test
+    fun `should log a sent email by its type and user, never by its address or text`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        with(fixture) {
+            coEvery { targetDataSource.getEmail(userId) } returns "client@example.com"
+            coEvery { deviceDataSource.getLastUsedLanguage(userId) } returns Language.PL
+            coEvery { emailSender.send(any()) } returns Result.success(Unit)
+        }
+
+        whenn()
+        val lines = CapturedLog(EmailNotificationSender::class.java.name).use { log ->
+            fixture.sut.send(userId, notificationParams())
+            log.linesVisibleInProduction(containing = "$userId")
+        }
+
+        then()
+        assertEquals(listOf("Emailed a PERSONAL_APPOINTMENT notification to user $userId"), lines)
     }
 
     @Test

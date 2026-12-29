@@ -20,4 +20,12 @@ interface Publication {
             return false
         }
     }
+
+    class Rejected(val error: Throwable) : Publication {
+        override val isFinished: Boolean = true
+
+        override suspend fun awaitSettled(): Boolean {
+            return false
+        }
+    }
 }

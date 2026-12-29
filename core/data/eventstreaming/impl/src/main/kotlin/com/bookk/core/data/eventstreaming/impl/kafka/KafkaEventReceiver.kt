@@ -9,7 +9,6 @@ import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Parked
 import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
-import com.bookk.core.data.eventstreaming.impl.causeTypes
 import com.bookk.core.data.eventstreaming.impl.datedPayload
 import com.bookk.core.data.eventstreaming.impl.isPersonalEvent
 import com.bookk.core.data.eventstreaming.impl.logDelivered
@@ -18,6 +17,7 @@ import com.bookk.core.data.eventstreaming.impl.logParkingUndecodable
 import com.bookk.core.data.eventstreaming.impl.logUndecodable
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
+import com.bookk.core.log.causeTypes
 import io.ktor.util.logging.Logger
 import kotlinx.coroutines.delay
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -115,7 +115,7 @@ internal class KafkaEventReceiver<T : Event<String>>(
         idempotentDelivery.deliver(event, onEvent)
             .onSuccess { outcome -> logger.logDelivered(event, outcome) }
             .onFailure { error ->
-                logger.logFailed(event, error)
+                logger.logFailed(event, idempotentDelivery.consumerGroup, error)
                 retryLaterOrPark(event, delivery)
             }
     }
@@ -146,7 +146,7 @@ internal class KafkaEventReceiver<T : Event<String>>(
                 logger.error(
                     "Failed to persist exhausted event for topic: {}. Retrying. Error: {}",
                     topic,
-                    it.message,
+                    it.causeTypes(),
                 )
                 dltProducer.send(dltEvent.copy(attempt = dltEvent.attempt + 1))
             }

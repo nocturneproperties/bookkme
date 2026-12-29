@@ -2,6 +2,7 @@ package com.bookk.notifications.domain.impl.telegram
 
 import com.bookk.core.domain.datasource.transaction.mockedTransactionManager
 import com.bookk.core.domain.entity.Language
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -91,6 +92,23 @@ internal class TelegramConfirmationChatTest {
                 fixture.sentButton.captured.url,
             )
         }
+
+    @Test
+    fun `should log a sent confirmation by its user, never by its chat or challenge`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.chat("123456789")
+        fixture.telegramAnswers(TelegramDelivery.Sent(MESSAGE_ID))
+
+        whenn()
+        val lines = CapturedLog(TelegramConfirmationChat::class.java.name).use { log ->
+            fixture.sut(fixture.userId, TelegramActionConfirmationMessage.stub())
+            log.linesVisibleInProduction(containing = "${fixture.userId}")
+        }
+
+        then()
+        assertEquals(listOf("Sent a Telegram action confirmation to user ${fixture.userId}"), lines)
+    }
 
     @Test
     fun `should write the message and the button in the requested language`() = runUnitTest {

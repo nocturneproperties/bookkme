@@ -3,6 +3,7 @@ import argparse
 import base64
 import hashlib
 import hmac
+import json
 import os
 import re
 import shlex
@@ -15,6 +16,8 @@ RELEASE_PATH = Path("/etc/bookk/release")
 PROCEDURES_PATH = Path("/etc/bookk/procedures")
 DATABASE_COMMAND = "sudo -n /usr/local/sbin/bookkme-database"
 INDEX_KEY_COMMAND = "sudo -n /usr/local/sbin/bookkme-index-key"
+LOGS_COMMAND = "sudo -n /usr/local/sbin/bookkme-logs"
+MAX_LOG_ENTRIES = 5000
 MAX_INPUT_BYTES = 8192
 MIN_KEY_LENGTH_BYTES = 32
 TIMED_OUT_EXIT_CODES = {124, 137, -signal.SIGKILL}
@@ -22,6 +25,7 @@ PLACEHOLDER_DOMAIN = "telegramundeliverable.org"
 REFUSED_BY_PROCEDURE = re.compile(r"^ERROR 1644 \(45000\)[^:]*: (.+)$", re.MULTILINE)
 ERROR_CODE = re.compile(r"^ERROR (\d+)", re.MULTILINE)
 MISSING_PROCEDURE_CODES = {"1045", "1049", "1305", "1698"}
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
 class Refused(Exception):
@@ -81,6 +85,12 @@ def event_topic(text):
     if not re.fullmatch(r"[a-z][a-z0-9._-]{0,127}", text):
         raise Refused("That isn't the topic of an event. Nothing was changed.")
     return f"'{text}'"
+
+
+def trace_id(text):
+    if not re.fullmatch(r"[0-9a-f]{32}", text):
+        raise Refused("That isn't the id of a trace.")
+    return text
 
 
 def email_address(text):
@@ -211,6 +221,23 @@ def call(database, procedure, values):
     sys.exit(f"The database stopped with error {code.group(1)}. Check what changed before trying again.")
 
 
+def show_trace(logs_command):
+    trace = read_fields({"trace": trace_id})["trace"]
+    result = subprocess.run(shlex.split(logs_command), input=f"{trace}\n", capture_output=True, text=True)
+    if result.returncode != 0:
+        raise Refused("The logs can't be read, because the monitoring isn't running or doesn't answer.")
+    try:
+        streams = json.loads(result.stdout)["data"]["result"]
+        entries = [(int(time), entry) for stream in streams for time, entry in stream["values"]]
+    except (KeyError, TypeError, ValueError):
+        raise Refused("The logs gave an answer that can't be read.") from None
+    entries.sort(key=lambda timed: timed[0])
+    lines = [line for _, entry in entries for line in entry.rstrip("\n").split("\n")]
+    for position, line in enumerate(lines, start=1):
+        print(f"{position}={CONTROL_CHARACTERS.sub('', line)}")
+    print(f"complete={'no' if len(entries) >= MAX_LOG_ENTRIES else 'yes'}")
+
+
 def show_row(output):
     lines = output.splitlines()
     if len(lines) != 2:
@@ -235,6 +262,7 @@ def main():
     parser.add_argument("--level", required=True, choices=["infrastructure", "operations"])
     parser.add_argument("--database", default=DATABASE_COMMAND)
     parser.add_argument("--index-key", default=INDEX_KEY_COMMAND)
+    parser.add_argument("--logs", default=LOGS_COMMAND)
     arguments = parser.parse_args()
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", arguments.operator):
         sys.exit("The server's key list has an operator name that isn't valid.")
@@ -242,9 +270,12 @@ def main():
     request = os.environ.get("SSH_ORIGINAL_COMMAND", "access")
     if request == "access":
         show_access(arguments.operator, arguments.level)
-    elif request in REQUESTS:
+    elif request in REQUESTS or request == "trace-logs":
         try:
-            answer(arguments, request)
+            if request == "trace-logs":
+                show_trace(arguments.logs)
+            else:
+                answer(arguments, request)
         except Refused as refused:
             print(f"refused={refused}")
     else:

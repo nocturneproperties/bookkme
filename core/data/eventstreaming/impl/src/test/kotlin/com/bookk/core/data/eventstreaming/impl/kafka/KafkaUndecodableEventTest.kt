@@ -6,13 +6,13 @@ import com.bookk.core.data.eventstreaming.DltEvent
 import com.bookk.core.data.eventstreaming.DltRetry
 import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.EventStreaming.RawRecord
-import com.bookk.core.data.eventstreaming.impl.CapturedLog
 import com.bookk.core.data.eventstreaming.impl.FlakyExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
 import com.bookk.core.data.eventstreaming.impl.inMemoryEventIdempotencyStorage
 import com.bookk.core.data.eventstreaming.registerReceiver
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.mockedTransactionManager
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runIntegrationTest
 import com.bookk.core.test.then
@@ -167,7 +167,12 @@ internal class KafkaUndecodableEventTest {
 
         then()
         assertTrue(fixture.parked().isEmpty())
-        assertTrue(lines.single().startsWith("Dropped an undecodable event, topic: ${fixture.topic}"))
+        assertEquals(
+            1,
+            lines.count {
+                it.startsWith("Dropped an undecodable event, topic: ${fixture.topic}")
+            },
+        ) { "$lines" }
     }
 
     @Test

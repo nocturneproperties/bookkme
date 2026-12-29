@@ -1,6 +1,7 @@
 package library.email.impl
 
 import com.bookk.core.data.cache.test.InMemoryCacheClient
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -66,6 +67,22 @@ internal class EmailCodeIssuerImplTest {
             renderedCodes += code
             EmailContent.stub(textBody = "Your code is $code")
         }
+    }
+
+    @Test
+    fun `should log an emailed code by its purpose, never by its address or code`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val lines = CapturedLog(EmailCodeIssuerImpl::class.java.name).use { log ->
+            fixture.issue()
+            log.linesVisibleInProduction()
+        }
+
+        then()
+        assertTrue("Emailed a $PURPOSE code" in lines) { "$lines" }
+        assertTrue(lines.none { EMAIL in it || fixture.renderedCodes.single() in it }) { "$lines" }
     }
 
     @Test

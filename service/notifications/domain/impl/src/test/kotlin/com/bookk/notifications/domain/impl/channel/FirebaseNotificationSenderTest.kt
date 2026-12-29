@@ -3,6 +3,7 @@ package com.bookk.notifications.domain.impl.channel
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
 import com.bookk.core.domain.entity.Language
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -103,6 +104,28 @@ internal class FirebaseNotificationSenderTest {
         assertEquals("appointment_request:42", collapseId?.jsonPrimitive?.content)
         assertEquals("42", requestId?.jsonPrimitive?.content)
         assertEquals("Title-EN", message["notification"]?.jsonObject?.get("title")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `should log a push by its type and device, never by its token or text`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val device = Device.stub(userId = userId, notificationToken = "fcm-token-abc")
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { deviceDataSource.getByUserId(userId) } returns listOf(device)
+            every { firebaseMessaging.sendAsync(any()) } returns ApiFutures.immediateFuture("message-id")
+        }
+
+        whenn()
+        val lines = CapturedLog(FirebaseNotificationSender::class.java.name).use { log ->
+            fixture.sut.send(userId, notificationParams())
+            log.linesVisibleInProduction(containing = "${device.deviceUuid}")
+        }
+
+        then()
+        assertEquals(listOf("Pushed a PERSONAL_APPOINTMENT notification to device ${device.deviceUuid}"), lines)
     }
 
     @Test
@@ -348,6 +371,27 @@ internal class FirebaseNotificationSenderTest {
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 0) { fixture.deviceDataSource.updateToken(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should wait for all the devices of a user together when Firebase does not answer`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val devices = List(7) { Device.stub(userId = userId, notificationToken = "fcm-token-$it") }
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { deviceDataSource.getByUserId(userId) } returns devices
+            every { firebaseMessaging.sendAsync(any()) } answers { SettableApiFuture.create() }
+        }
+
+        whenn()
+        val result = fixture.sut.send(userId, notificationParams())
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(10.seconds.inWholeMilliseconds, currentTime)
+        verify(exactly = 7) { fixture.firebaseMessaging.sendAsync(any()) }
     }
 
     @Test

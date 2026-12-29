@@ -18,4 +18,5 @@ fun startEventHandling(coroutineScope: CoroutineScope, serviceScopes: List<Scope
     serviceScopes.flatMap { it.getAll<EventHandler>() }.forEach { it.start(coroutineScope) }
     serviceScopes.mapNotNull { it.getOrNull<EventRelay>() }.forEach { it.start(coroutineScope) }
     serviceScopes.mapNotNull { it.getOrNull<ExhaustedEventReplayer>() }.forEach { it.start(coroutineScope) }
+    serviceScopes.mapNotNull { it.getOrNull<EventMonitor>() }.forEach { it.start(coroutineScope) }
 }

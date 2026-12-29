@@ -48,7 +48,7 @@ fun authModule(environment: (String) -> String? = System::getenv) = module {
         actionConfirmationModule(AuthScope),
         emailModule(AuthScope, environment),
         eventStreamingTransportModule(AuthScope, AUTH_SERVICE_NAME),
-        outboxModule(AuthScope),
+        outboxModule(AuthScope, AUTH_SERVICE_NAME),
         cacheModule(),
         businessClientModule(AuthScope, AUTH_SERVICE_NAME),
     )
@@ -62,7 +62,7 @@ fun authEmbeddedModule(environment: (String) -> String? = System::getenv) = modu
         actionConfirmationModule(AuthScope),
         emailModule(AuthScope, environment),
         embeddedEventStreamingTransportModule(AuthScope, AUTH_SERVICE_NAME),
-        outboxModule(AuthScope),
+        outboxModule(AuthScope, AUTH_SERVICE_NAME),
         cacheModule(),
         businessClientModule(AuthScope, AUTH_SERVICE_NAME),
     )

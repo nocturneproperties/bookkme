@@ -6,6 +6,7 @@ import com.bookk.core.data.eventstreaming.Publication
 import com.bookk.core.data.eventstreaming.StandardEventConsumer
 import com.bookk.core.domain.datasource.transaction.TransactionIsolation
 import com.bookk.core.domain.datasource.transaction.mockedTransactionManager
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -91,6 +92,32 @@ internal class ExhaustedEventReplayerImplTest {
         coVerify(exactly = 1) { fixture.consumer.replay(first) }
         coVerify(exactly = 1) { fixture.consumer.replay(second) }
         assertTrue(fixture.exhaustedEventDataSource.parked().isEmpty())
+    }
+
+    @Test
+    fun `should not log what a failing database says`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val failure = IllegalStateException("database down")
+        with(fixture.exhaustedEventDataSource) {
+            coEvery { requestReplayOfGivenUp() } throws failure
+            coEvery { deleteParkedBefore(any()) } throws failure
+            coEvery { takeDue(any(), any(), any()) } throws failure
+            coEvery { countGivenUpByOriginalTopic() } throws failure
+        }
+
+        whenn()
+        val logged = CapturedLog("ExhaustedEventReplayer").use { log ->
+            fixture.sut.start(backgroundScope)
+            runCurrent()
+            log.linesVisibleInProduction("Failed to")
+        }
+
+        then()
+        assertEquals(4, logged.size) { logged.joinToString("\n") }
+        assertTrue(logged.all { "java.lang.IllegalStateException" in it && "database down" !in it }) {
+            logged.joinToString("\n")
+        }
     }
 
     @Test

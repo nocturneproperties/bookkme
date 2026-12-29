@@ -159,6 +159,14 @@ groups:
           summary: "{{ $value }} {{ $labels.topic }} event(s) parked for {{ $labels.consumer_group }}"
           description: "These events failed every delivery attempt and wait in the exhausted_event table of the consumer's schema (auth_group is authorization, every other group its service's name). Nothing applies them until they are replayed. Find the cause in the logs ('Error while processing event for topic'), fix it, then deploy (every start replays all parked events) or run 'bookkme prod events replay <service> {{ $labels.topic }}', which replays them within a minute; <service> is the name of that schema. An event that fails again is parked again. One the app can't replay any more is kept and logged as 'Cannot replay a parked event'; handle it by hand, then delete its row."
 
+      - alert: OutboxStuck
+        expr: max by (service) (outbox_oldest_event_age_seconds) > 600
+        labels:
+          severity: critical
+        annotations:
+          summary: "The oldest event of {{ $labels.service }} has waited {{ $value | humanizeDuration }}"
+          description: "An event in the outbox_event table of this service's schema (auth is authorization, every other schema has the service's name) has been neither handled nor parked, although that takes seconds. Either nothing is delivered any more, so changes don't reach the other services and no notification is sent, or one handler hangs. Look in the logs for 'Failed to relay outbox events' and 'nobody could settle them', and at the row's trace column with 'bookkme prod trace <id>', which shows the last step that worked. A restart of the app delivers every waiting event again."
+
   - name: backup_alerts
     rules:
       - alert: BackupDumpMissing

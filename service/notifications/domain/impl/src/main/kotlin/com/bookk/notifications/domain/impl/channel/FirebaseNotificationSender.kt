@@ -8,6 +8,7 @@ import com.bookk.notifications.domain.api.entity.Device
 import com.bookk.notifications.domain.datasource.DeviceDataSource
 import com.bookk.notifications.domain.impl.notification.DataPush
 import com.bookk.notifications.domain.impl.notification.NotificationParameters
+import com.bookk.notifications.domain.impl.notification.NotificationType
 import com.bookk.notifications.domain.impl.notification.PushNotification
 import com.bookk.notifications.domain.impl.notification.PushSubject
 import com.google.api.core.ApiFuture
@@ -22,6 +23,9 @@ import com.google.firebase.messaging.FirebaseMessagingException
 import com.google.firebase.messaging.Message
 import com.google.firebase.messaging.MessagingErrorCode.UNREGISTERED
 import com.google.firebase.messaging.Notification
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
@@ -45,28 +49,34 @@ internal class FirebaseNotificationSender(
     private val logger = LoggerFactory.getLogger(FirebaseNotificationSender::class.java)
 
     override suspend fun send(toUserId: Uuid, params: NotificationParameters): Result<Unit> {
-        return pushToDevices(toUserId) { device, token -> message(token, params.push(device.language)) }
+        return pushToDevices(toUserId, params.type) { device, token -> message(token, params.push(device.language)) }
     }
 
     override suspend fun sendData(toUserId: Uuid, push: DataPush): Result<Unit> {
-        return pushToDevices(toUserId) { _, token -> dataMessage(token, push) }
+        return pushToDevices(toUserId, push.type) { _, token -> dataMessage(token, push) }
     }
 
     private suspend fun pushToDevices(
         toUserId: Uuid,
+        type: NotificationType,
         message: (Device, String) -> Message,
     ): Result<Unit> = runSuspendCatching {
         val devices = transactionManager.transactionOrThrow { deviceDataSource.getByUserId(toUserId) }
-        devices
-            .mapNotNull { device -> device.notificationToken?.let { token -> device to token } }
-            .map { (device, token) -> runSuspendCatching { push(device, message(device, token)) } }
-            .throwIfAnyFailed()
+        val pushed = coroutineScope {
+            devices
+                .mapNotNull { device -> device.notificationToken?.let { token -> device to token } }
+                .map { (device, token) -> async { runSuspendCatching { push(device, type, message(device, token)) } } }
+                .awaitAll()
+        }
+        pushed.throwIfAnyFailed()
     }
 
-    private suspend fun push(device: Device, message: Message) {
+    private suspend fun push(device: Device, type: NotificationType, message: Message) {
         runSuspendCatching { sendWithinTimeout(message) }
+            .onSuccess { logger.info("Pushed a {} notification to device {}", type, device.deviceUuid) }
             .onFailure { error ->
                 if (error is FirebaseMessagingException && error.messagingErrorCode == UNREGISTERED) {
+                    logger.info("Firebase no longer knows device {}, so its token is removed", device.deviceUuid)
                     transactionManager.transactionOrThrow {
                         deviceDataSource.updateToken(device.authId, device.deviceUuid, null)
                     }

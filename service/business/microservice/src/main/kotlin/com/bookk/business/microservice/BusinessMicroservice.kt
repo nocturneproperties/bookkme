@@ -45,7 +45,7 @@ fun businessModule(environment: (String) -> String? = System::getenv) = module {
         actionConfirmationModule(BusinessScope),
         cacheModule(),
         eventStreamingTransportModule(BusinessScope, BUSINESS_SERVICE_NAME),
-        outboxModule(BusinessScope),
+        outboxModule(BusinessScope, BUSINESS_SERVICE_NAME),
         signingModule(BusinessScope),
     )
 }
@@ -57,7 +57,7 @@ fun businessEmbeddedModule(environment: (String) -> String? = System::getenv) = 
         actionConfirmationModule(BusinessScope),
         cacheModule(),
         embeddedEventStreamingTransportModule(BusinessScope, BUSINESS_SERVICE_NAME),
-        outboxModule(BusinessScope),
+        outboxModule(BusinessScope, BUSINESS_SERVICE_NAME),
         signingModule(BusinessScope),
     )
 }

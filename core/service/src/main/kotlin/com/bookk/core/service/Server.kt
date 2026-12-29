@@ -4,6 +4,7 @@ import com.bookk.core.AppLevelConstants
 import com.bookk.core.AppLevelConstants.SupportedSerializers
 import com.bookk.core.data.repository.CacheIdempotentResponseRepository
 import com.bookk.core.service.di.commonModule
+import com.bookk.core.trace.TraceHeaders
 import com.bookk.server.auth.client.AppPrincipal
 import com.bookk.server.auth.client.authTokenValidator
 import io.ktor.http.HttpStatusCode
@@ -60,6 +61,7 @@ fun startServer(
             }
         },
         module = {
+            installRequestTracing()
             val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
             installRequestMetrics(prometheusRegistry)
             install(Koin) {
@@ -76,7 +78,7 @@ fun startServer(
             installResponseSizeMetrics(prometheusRegistry)
             installAuthPlugin()
             routing {
-                get("/metrics") {
+                get(METRICS_PATH) {
                     call.respond(prometheusRegistry.scrape())
                 }
                 installSwagger(config)
@@ -86,8 +88,8 @@ fun startServer(
     ).start(wait = true)
 }
 
-private const val INTERNAL_PATH_PREFIX = "/api/internal/"
 private const val INTERNAL_CALLER = "internal"
+private const val METRICS_PATH = "/metrics"
 
 private val requestDurationBuckets = listOf(5, 10, 25, 50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000)
     .map { millis -> millis.milliseconds.inWholeNanoseconds.toDouble() }
@@ -113,7 +115,8 @@ internal fun Application.installRequestLogging() {
             val status = call.response.status()
             val httpMethod = call.request.httpMethod.value
             val path = call.request.path()
-            "[$status], $httpMethod $path"
+            val request = "[$status], $httpMethod $path"
+            if (path == METRICS_PATH) request else "$request, by ${call.initiator()}"
         }
     }
 }
@@ -123,13 +126,13 @@ internal fun Application.installIdempotency(responseRepository: IdempotentRespon
         idempotentResponseRepository = responseRepository
         callerIdentity = { call -> idempotentCaller(call) }
         storedResponseTTL = CacheIdempotentResponseRepository.RESPONSE_TTL.toJavaDuration()
+        headersOfEachAnswer = setOf(TraceHeaders.TRACE_ID)
         cleanUpWorkerEnabled = false // We use Redis expiration time for cache management
     }
 }
 
 private fun idempotentCaller(call: ApplicationCall): String? {
-    val isInternal = call.request.path().startsWith(INTERNAL_PATH_PREFIX)
-    return if (isInternal) INTERNAL_CALLER else call.principal<AppPrincipal>()?.userId?.toString()
+    return if (call.isInternal()) INTERNAL_CALLER else call.principal<AppPrincipal>()?.userId?.toString()
 }
 
 private fun Application.installAuthPlugin() {

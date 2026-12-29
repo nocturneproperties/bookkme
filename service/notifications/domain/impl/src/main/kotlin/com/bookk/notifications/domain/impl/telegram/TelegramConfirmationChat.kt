@@ -60,6 +60,7 @@ internal class TelegramConfirmationChat(
         }
         return when (delivery) {
             is TelegramDelivery.Sent -> {
+                logger.info("Sent a Telegram action confirmation to user {}", userId)
                 replace(userId, chatId, previous, delivery.messageId, message)
                 Outcome.SENT
             }

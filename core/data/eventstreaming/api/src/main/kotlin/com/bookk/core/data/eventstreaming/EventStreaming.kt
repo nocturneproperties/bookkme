@@ -3,6 +3,7 @@ package com.bookk.core.data.eventstreaming
 import com.bookk.core.data.eventstreaming.EventStreaming.Consumer
 import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.EventStreaming.Producer
+import com.bookk.core.trace.Trace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlin.reflect.KType
@@ -42,6 +43,7 @@ interface EventStreaming {
         val partitionKey: String?,
         val payload: ByteArray,
         val dataSubject: DataSubject? = null,
+        val trace: Trace? = null,
     )
 
     interface Event<K> {

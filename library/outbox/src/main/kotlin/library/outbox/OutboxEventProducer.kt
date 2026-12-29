@@ -2,7 +2,10 @@ package library.outbox
 
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.dataSubjectOrNull
+import com.bookk.core.data.eventstreaming.nextAt
+import com.bookk.core.data.eventstreaming.startAt
 import com.bookk.core.domain.datasource.transaction.TransactionManager
+import com.bookk.core.trace.Trace
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.serializer
 import library.outbox.datasource.OutboxEventDataSource
@@ -30,6 +33,7 @@ class OutboxEventProducer(
             partitionKey = data.partitionKey,
             payload = stored.payload,
             personalDataEncrypted = stored.personalDataEncrypted,
+            trace = Trace.current()?.nextAt(data) ?: Trace.startAt(data),
         )
     }
 }

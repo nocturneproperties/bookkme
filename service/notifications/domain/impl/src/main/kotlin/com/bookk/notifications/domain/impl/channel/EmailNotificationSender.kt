@@ -27,6 +27,7 @@ internal class EmailNotificationSender(
         val recipient = transactionManager.transactionOrThrow { findRecipient(toUserId) } ?: return@runSuspendCatching
         val message = EmailMessage(to = recipient.address, content = params.emailContent(recipient.language))
         emailSender.send(message)
+            .onSuccess { logger.info("Emailed a {} notification to user {}", params.type, toUserId) }
             .onFailure { logger.warn("Failed to email a {} notification to user {}", params.type, toUserId, it) }
             .getOrThrow()
     }

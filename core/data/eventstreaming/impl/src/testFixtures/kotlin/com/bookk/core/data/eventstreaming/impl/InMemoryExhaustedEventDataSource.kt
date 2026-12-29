@@ -10,6 +10,7 @@ import com.bookk.core.data.eventstreaming.Parked
 import com.bookk.core.data.eventstreaming.ParkedPayload
 import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.domain.datasource.transaction.TransactionManager
+import com.bookk.core.trace.Trace
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
@@ -25,6 +26,7 @@ open class InMemoryExhaustedEventDataSource(
         val id: Uuid,
         val dltEvent: DltEvent,
         val payload: ParkedPayload,
+        val trace: Trace?,
         @Volatile var replayRequested: Boolean = false,
         @Volatile var nextAttemptAt: Instant? = null,
         @Volatile var parkedAt: Instant = Clock.System.now(),
@@ -37,6 +39,7 @@ open class InMemoryExhaustedEventDataSource(
                 payload = payload,
                 delayedAttempts = dltEvent.delayedAttempts,
                 parkedAt = parkedAt,
+                trace = trace,
             )
         }
 
@@ -67,13 +70,14 @@ open class InMemoryExhaustedEventDataSource(
         return store(dltEvent, dltEvent.dataSubject?.toDataSubject(), nextAttemptAt = null)
     }
 
-    private fun store(dltEvent: DltEvent, subject: DataSubject?, nextAttemptAt: Instant?): Parked {
+    private suspend fun store(dltEvent: DltEvent, subject: DataSubject?, nextAttemptAt: Instant?): Parked {
         if (subject != null && subject in erased) return Parked.SubjectErased
         if (rows.none { it.dltEvent.idempotencyKey == dltEvent.idempotencyKey }) {
             rows += Row(
                 id = Uuid.random(),
                 dltEvent = dltEvent,
                 payload = ParkedPayload.Readable(dltEvent.payload),
+                trace = Trace.current(),
                 nextAttemptAt = nextAttemptAt,
             )
         }
@@ -141,11 +145,13 @@ open class InMemoryExhaustedEventDataSource(
         parkedAt: Instant = Clock.System.now(),
         payload: ParkedPayload = ParkedPayload.Readable(dltEvent.payload),
         nextAttemptAt: Instant? = null,
+        trace: Trace? = null,
     ): ExhaustedEvent {
         val row = Row(
             id = Uuid.random(),
             dltEvent = dltEvent,
             payload = payload,
+            trace = trace,
             replayRequested = replayRequested,
             parkedAt = parkedAt,
             nextAttemptAt = nextAttemptAt,

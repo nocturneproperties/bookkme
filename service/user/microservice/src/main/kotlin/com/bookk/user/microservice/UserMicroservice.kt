@@ -34,7 +34,7 @@ fun userModule(environment: (String) -> String? = System::getenv) = module {
         actionConfirmationModule(UserScope),
         cacheModule(),
         eventStreamingTransportModule(UserScope, USER_SERVICE_NAME),
-        outboxModule(UserScope),
+        outboxModule(UserScope, USER_SERVICE_NAME),
     )
 }
 
@@ -45,7 +45,7 @@ fun userEmbeddedModule(environment: (String) -> String? = System::getenv) = modu
         actionConfirmationModule(UserScope),
         cacheModule(),
         embeddedEventStreamingTransportModule(UserScope, USER_SERVICE_NAME),
-        outboxModule(UserScope),
+        outboxModule(UserScope, USER_SERVICE_NAME),
     )
 }
 

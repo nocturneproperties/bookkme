@@ -27,7 +27,7 @@ configs:
     name: prometheus_cfg-v3
     file: prometheus/prometheus.yml
   prometheus_alerts_cfg:
-    name: prometheus_alerts_cfg-v10
+    name: prometheus_alerts_cfg-v11
     file: prometheus/node_alerts.yml
   prometheus_security_alerts_cfg:
     name: prometheus_security_alerts_cfg-v3
@@ -53,6 +53,9 @@ configs:
   grafana_dashboard_logs:
     name: grafana_dashboard_logs-v1
     file: grafana/dashboards/logs.json
+  grafana_dashboard_trace:
+    name: grafana_dashboard_trace-v1
+    file: grafana/dashboards/trace.json
   grafana_dashboard_website:
     name: grafana_dashboard_website-v1
     file: grafana/dashboards/website.json
@@ -281,6 +284,8 @@ services:
         target: /var/lib/grafana/dashboards/infrastructure.json
       - source: grafana_dashboard_logs
         target: /var/lib/grafana/dashboards/logs.json
+      - source: grafana_dashboard_trace
+        target: /var/lib/grafana/dashboards/trace.json
       - source: grafana_dashboard_website
         target: /var/lib/grafana/dashboards/website.json
     environment:

@@ -1,5 +1,6 @@
 package library.scheduler
 
+import com.bookk.core.trace.Trace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
@@ -9,6 +10,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.slf4j.Logger
 import kotlin.time.measureTime
 
@@ -24,14 +26,7 @@ internal class JobRunner(
             scope.launch(CoroutineName(job.name)) {
                 delay(job.initialDelay)
                 while (isActive) {
-                    try {
-                        val duration = measureTime { job.action() }
-                        if (job.logSuccessfulRuns) logger.debug("Scheduled job '${job.name}' completed in $duration")
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        logger.error("Scheduled job '${job.name}' failed", e)
-                    }
+                    withContext(Trace.start("job:${job.name}")) { runOnce(job) }
                     delay(job.interval)
                 }
             }
@@ -40,5 +35,16 @@ internal class JobRunner(
 
     fun stop() {
         scope.cancel()
+    }
+
+    private suspend fun runOnce(job: ScheduledJob) {
+        try {
+            val duration = measureTime { job.action() }
+            if (job.logSuccessfulRuns) logger.debug("Scheduled job '${job.name}' completed in $duration")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Scheduled job '${job.name}' failed", e)
+        }
     }
 }

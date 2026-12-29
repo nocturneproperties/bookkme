@@ -12,6 +12,7 @@ import com.bookk.cli.command.flag.flagCommands
 import com.bookk.cli.command.infra.infraCommands
 import com.bookk.cli.command.legal.legalCommands
 import com.bookk.cli.command.recovery.recoveryCommands
+import com.bookk.cli.command.trace.TraceCommand
 import com.bookk.cli.command.vault.vaultCommands
 import com.github.ajalt.clikt.core.CoreCliktCommand
 import com.github.ajalt.clikt.core.subcommands
@@ -55,5 +56,6 @@ private fun commandsForEvery(environment: Environment, operations: Operations): 
         legalCommands(legal),
         flagCommands(flags),
         eventCommands(events),
+        TraceCommand(operations.traces.getValue(environment)),
     )
 }

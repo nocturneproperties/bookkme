@@ -11,6 +11,10 @@ internal class LocalDocker(private val programs: Programs, operatorPlace: Place)
         return programs.read(commandOf(arguments), place)
     }
 
+    fun readQuietly(arguments: List<String>): String? {
+        return programs.readQuietly(commandOf(arguments), place)
+    }
+
     fun send(arguments: List<String>, input: String): String? {
         return programs.send(commandOf(arguments), input, place)
     }

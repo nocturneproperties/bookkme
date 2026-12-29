@@ -11,6 +11,7 @@ import com.bookk.cli.flag.FlagOperations
 import com.bookk.cli.legal.LegalOperations
 import com.bookk.cli.release.ServerReleases
 import com.bookk.cli.release.UpdateCli
+import com.bookk.cli.trace.ShowTrace
 import com.bookk.cli.vault.VaultOperations
 
 internal class Operations(
@@ -18,6 +19,7 @@ internal class Operations(
     val legal: Map<Environment, LegalOperations>,
     val flags: Map<Environment, FlagOperations>,
     val events: Map<Environment, EventOperations>,
+    val traces: Map<Environment, ShowTrace>,
     val playbooks: Playbooks,
     val serverReleases: ServerReleases,
     val backups: BackupOperations,

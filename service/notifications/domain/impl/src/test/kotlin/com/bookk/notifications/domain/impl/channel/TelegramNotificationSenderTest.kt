@@ -2,6 +2,7 @@ package com.bookk.notifications.domain.impl.channel
 
 import com.bookk.core.domain.datasource.transaction.mockedTransactionManager
 import com.bookk.core.domain.entity.Language
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -23,6 +24,7 @@ import com.bookk.notifications.domain.impl.notification.TextNotification
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -69,6 +71,27 @@ internal class TelegramNotificationSenderTest {
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) { fixture.telegramMessenger.send(123456789, "Text UK") }
+    }
+
+    @Test
+    fun `should log a sent message by its type and user, never by its chat or text`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        with(fixture) {
+            coEvery { targetDataSource.getTelegram(userId) } returns "123456789"
+            coEvery { deviceDataSource.getLastUsedLanguage(userId) } returns Language.UK
+            coEvery { telegramMessenger.send(any(), any()) } returns TelegramDelivery.Sent(messageId = 1)
+        }
+
+        whenn()
+        val lines = CapturedLog(TelegramNotificationSender::class.java.name).use { log ->
+            fixture.sut.send(userId, notificationParams())
+            log.linesVisibleInProduction(containing = "$userId")
+        }
+
+        then()
+        assertEquals(listOf("Sent a PERSONAL_APPOINTMENT notification to user $userId on Telegram"), lines)
     }
 
     @Test

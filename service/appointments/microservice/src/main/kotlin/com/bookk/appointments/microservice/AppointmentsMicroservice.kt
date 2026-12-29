@@ -38,7 +38,7 @@ fun appointmentsModule(environment: (String) -> String? = System::getenv) = modu
         appointmentsDataModule(environment),
         cacheModule(),
         eventStreamingTransportModule(AppointmentsScope, APPOINTMENTS_SERVICE_NAME),
-        outboxModule(AppointmentsScope),
+        outboxModule(AppointmentsScope, APPOINTMENTS_SERVICE_NAME),
         businessClientModule(AppointmentsScope, APPOINTMENTS_SERVICE_NAME),
     )
 }
@@ -49,7 +49,7 @@ fun appointmentsEmbeddedModule(environment: (String) -> String? = System::getenv
         appointmentsDataModule(environment),
         cacheModule(),
         embeddedEventStreamingTransportModule(AppointmentsScope, APPOINTMENTS_SERVICE_NAME),
-        outboxModule(AppointmentsScope),
+        outboxModule(AppointmentsScope, APPOINTMENTS_SERVICE_NAME),
         businessClientModule(AppointmentsScope, APPOINTMENTS_SERVICE_NAME),
     )
 }

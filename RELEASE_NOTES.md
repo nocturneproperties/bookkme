@@ -2,7 +2,7 @@
 
 ## 0.27.0
 
-Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user and the request body, and stops events from being lost when the monolith stops or Kafka is briefly unreachable.
+Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user and the request body, stops events from being lost when the monolith stops or Kafka is briefly unreachable, and gives every request and job a trace id.
 
 ### Clients
 
@@ -13,8 +13,15 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 - A key whose request was cut off, for example by a server restart, answers 409 for at most 3 minutes instead of 5.
 - A replayed response keeps its `Content-Type`: ProtoBuf no longer comes back as the malformed `application/protobuf/protobuf`, which Ktor clients refused to read, and text no longer as `application/json`.
 
+- Every answer carries its trace id in the `X-Trace-Id` header; put it into bug reports, since it finds everything the request caused in the logs.
+
 ### Operators
 
+- Every log line names its trace (`[trace=<id> <step> <cause>]`), which follows a request or scheduled job through internal calls, events, retries, parking and replay (new `trace` column on `outbox_event` and `exhausted_event`, same migrations as the retries below); `bookkme prod trace <id>` (0.3.0) or the new Grafana dashboard `Trace` shows it.
+- The request log line ends with who sent it (`by user:<id>`, `anonymous` or `internal:<service>`), so adjust anything that parses it.
+- The message of a database error is left out of the logs, because it can quote stored values.
+- New gauge `outbox_oldest_event_age_seconds{service}` and alert `OutboxStuck`, when an event has waited more than 10 minutes to be handled or parked.
+- **After upgrading**, apply the `monitoring`, `nginx` and `ssh` parts of the infrastructure with `bookkme` 0.3.0.
 - `http_server_response_size_bytes` counts replayed idempotent responses under their route instead of `route="unrouted"`.
 - Monolith: events waiting in memory are no longer lost by a crash or deploy; an event leaves `outbox_event` only after every service handled or parked it, and the next start delivers the rest within about 2 minutes.
 - A slow or hanging event handler no longer holds a database connection or stops other events of its service (`taken_until` on `outbox_event` and `exhausted_event`, same migrations as the retries below).
@@ -23,10 +30,12 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 - Every event now carries the time it happened, and a late retry can no longer undo a newer change to permissions, a device, its language or a Telegram target, or bring back a deleted device (migrations: appointments V20, notifications V11).
 - **Before upgrading**, look for parked `business.employee_permissions_changed` events (`bookkme prod events list`, or the SQL in `docs/exhausted-events.md`). If there are any, note the time and the affected business's permission changes, and save those employees' permissions again after the upgrade, since the replay on start can't tell whether an older change was already replaced.
 - New daily job `notifications-deleteExpiredTombstones`: notifications remembers deleted devices (account and device id) for 60 days in `deleted_device`.
-- A push now fails after 10 seconds without an answer from Firebase, the SDK's own retries included, instead of waiting forever.
+- A push now fails after 10 seconds without an answer from Firebase, the SDK's own retries included, instead of waiting forever, and all of a user's devices are pushed to at once.
 - Separate services: an event whose retry can't be sent to Kafka or parked is now delivered again instead of being skipped, and logs `Could neither handle nor hand over an event`.
 - An event a service can't decode is now parked in `exhausted_event`, raises `EventsExhausted` and logs `Cannot decode an event, parking it`; every start replays it, and it stays parked until a version can read it.
 - Only an undecodable event with personal data stored before this version is still dropped, logged as `Dropped an undecodable event`.
+- Separate services: an event Kafka rejects no longer holds up the others; it logs `Could not send outbox event` and is sent again about every 2 minutes until you fix the cause, such as a missing topic or permission.
+- Separate services: slow or failing events no longer make Kafka deliver the same batch over and over; a service commits its progress at least once a minute, unless a single event takes longer.
 - Separate services: a stopped service hands its Kafka partitions over at once, so events no longer wait up to 45 seconds after a restart.
 
 ## 0.26.0

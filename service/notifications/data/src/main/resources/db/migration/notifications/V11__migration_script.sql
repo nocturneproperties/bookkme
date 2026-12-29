@@ -5,3 +5,5 @@ ALTER TABLE notification_telegram_targets ADD COLUMN IF NOT EXISTS source_update
 CREATE TABLE IF NOT EXISTS deleted_device (auth_id BINARY(16) NOT NULL, device_uuid BINARY(16) NOT NULL, deleted_at TIMESTAMP(6) NOT NULL, PRIMARY KEY (auth_id, device_uuid));
 UPDATE device SET source_updated_at = COALESCE(updatedAt, createdAt) WHERE source_updated_at IS NULL;
 UPDATE notification_telegram_targets SET source_updated_at = COALESCE(updatedAt, createdAt) WHERE source_updated_at IS NULL;
+ALTER TABLE exhausted_event ADD COLUMN IF NOT EXISTS trace VARCHAR(255) NULL;
+ALTER TABLE outbox_event ADD COLUMN IF NOT EXISTS trace VARCHAR(255) NULL;

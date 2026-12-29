@@ -4,6 +4,8 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.core.trace.Trace
+import com.bookk.core.trace.TraceHeaders
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -13,6 +15,7 @@ import io.ktor.client.request.get
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -55,6 +58,25 @@ internal class InternalHttpClientTest {
         val request = fixture.requests.single()
         assertEquals("http://business.service/api/internal/export/business/user", request.url.toString())
         assertEquals("user", request.headers[HttpHeaders.UserAgent])
+    }
+
+    @Test
+    fun `should pass on the trace it runs in, on a retry too`() = runUnitTest {
+        given()
+        val calls = AtomicInteger()
+        val fixture = SutFixture {
+            val isFirst = calls.incrementAndGet() == 1
+            respond("", if (isFirst) HttpStatusCode.InternalServerError else HttpStatusCode.OK)
+        }
+        val trace = Trace.start("event:1")
+
+        whenn()
+        withContext(trace) { fixture.sut.get("/traced") }
+        fixture.sut.get("/untraced")
+
+        then()
+        val traces = fixture.requests.map { it.headers[TraceHeaders.INTERNAL_TRACE] }
+        assertEquals(listOf("$trace", "$trace", null), traces)
     }
 
     @Test

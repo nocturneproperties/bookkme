@@ -5,6 +5,7 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.core.trace.Trace
 import library.outbox.orm.table.OutboxEventTable
 import org.jetbrains.exposed.v1.core.statements.api.ExposedBlob
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -107,6 +108,57 @@ internal class OutboxEventDataSourceImplTest {
 
         then()
         assertFalse(pending.single().personalDataEncrypted)
+    }
+
+    @Test
+    fun `should keep an event's trace and read one stored without a trace`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val trace = Trace.start("request:1").next("event:1")
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.enqueue("traced", null, byteArrayOf(1), personalDataEncrypted = false, trace = trace)
+            fixture.sut.enqueue("untraced", null, byteArrayOf(1), personalDataEncrypted = false)
+        }
+        val pending = suspendTransaction { fixture.take() }
+
+        then()
+        assertEquals(listOf(trace, null), pending.map { it.trace })
+    }
+
+    @Test
+    fun `should tell when the oldest event was stored, taken or not`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        suspendTransaction {
+            listOf(NOW - 5.minutes, NOW).forEach { storedAt ->
+                OutboxEventTable.insert {
+                    it[topic] = "topic.first"
+                    it[payload] = ExposedBlob(byteArrayOf(1))
+                    it[createdAt] = storedAt
+                }
+            }
+            fixture.take()
+        }
+
+        whenn()
+        val oldest = suspendTransaction { fixture.sut.getOldestCreatedAt() }
+
+        then()
+        assertEquals(NOW - 5.minutes, oldest)
+    }
+
+    @Test
+    fun `should tell no oldest event of an empty outbox`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val oldest = suspendTransaction { fixture.sut.getOldestCreatedAt() }
+
+        then()
+        assertNull(oldest)
     }
 
     @Test

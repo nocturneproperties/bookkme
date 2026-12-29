@@ -4,6 +4,7 @@ import com.bookk.core.data.DataSource
 import com.bookk.core.data.eventstreaming.DltEvent
 import com.bookk.core.data.map.toDomain
 import com.bookk.core.domain.entity.Error
+import com.bookk.core.trace.Trace
 import library.outbox.orm.entity.ExhaustedEventEntity
 import library.outbox.orm.table.ExhaustedEventTable
 import org.jetbrains.exposed.v1.core.Op
@@ -26,7 +27,12 @@ import kotlin.uuid.Uuid
 
 internal class ExhaustedEventRowDataSourceImpl : DataSource(), ExhaustedEventRowDataSource {
 
-    override suspend fun save(dltEvent: DltEvent, personalDataEncrypted: Boolean, nextAttemptAt: Instant?) {
+    override suspend fun save(
+        dltEvent: DltEvent,
+        personalDataEncrypted: Boolean,
+        nextAttemptAt: Instant?,
+        trace: Trace?,
+    ) {
         dbQuery {
             runCatching {
                 ExhaustedEventTable.insertAndGetId {
@@ -37,6 +43,7 @@ internal class ExhaustedEventRowDataSourceImpl : DataSource(), ExhaustedEventRow
                     it[ExhaustedEventTable.nextAttemptAt] = nextAttemptAt
                     it[payload] = ExposedBlob(dltEvent.payload)
                     it[ExhaustedEventTable.personalDataEncrypted] = personalDataEncrypted
+                    it[ExhaustedEventTable.trace] = trace?.toString()
                 }
             }.onFailure { failure -> if (failure.toDomain() !is Error.UniqueConstraintFailed) throw failure }
         }

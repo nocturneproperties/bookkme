@@ -29,7 +29,7 @@ internal class BuildDataExportsImpl(
     override suspend fun invoke(): Result<Unit> = runSuspendCatching {
         queuedOwnerIds().forEach { ownerId ->
             runSuspendCatching { build(ownerId) }
-                .onFailure { logger.error("Data export of $ownerId could not be recorded: ${it.message}", it) }
+                .onFailure { logger.error("Data export of $ownerId could not be recorded", it) }
         }
     }
 
@@ -45,7 +45,7 @@ internal class BuildDataExportsImpl(
         val claim = claim(ownerId) ?: return
         runSuspendCatching { claim.store(assembler.assemble(ownerId).gzipped()) }
             .onFailure { failure ->
-                logger.warn("Data export of $ownerId failed: ${failure.message}", failure)
+                logger.warn("Data export of $ownerId failed", failure)
                 claim.giveBack()
             }
     }

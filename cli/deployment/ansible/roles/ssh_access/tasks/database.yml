@@ -3,20 +3,20 @@
     name: sudo
     state: present
 
-- name: Install the only ways from the operations login to the database and to the key that finds an account
+- name: Install the only ways from the operations login to the database, the key that finds an account and the logs
   ansible.builtin.copy:
     src: "{{ item }}.sh"
     dest: "/usr/local/sbin/{{ item }}"
     owner: root
     group: root
     mode: "0755"
-  loop: [bookkme-database, bookkme-index-key]
+  loop: [bookkme-database, bookkme-index-key, bookkme-logs]
 
 - name: Let the operations login start them as root, without arguments, and nothing else
   ansible.builtin.copy:
     dest: /etc/sudoers.d/bookkme-operations
     content: |
-      operations ALL=(root) NOPASSWD: /usr/local/sbin/bookkme-database "", /usr/local/sbin/bookkme-index-key ""
+      operations ALL=(root) NOPASSWD: /usr/local/sbin/bookkme-database "", /usr/local/sbin/bookkme-index-key "", /usr/local/sbin/bookkme-logs ""
     owner: root
     group: root
     mode: "0440"

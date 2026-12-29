@@ -260,6 +260,7 @@ erDiagram
         timestamp createdAt
         timestamp updatedAt
         timestamp taken_until "nullable; the replayer handling this event holds it until then"
+        varchar trace "nullable; the trace the event belongs to"
     }
 
     ERASED_CLIENT {
@@ -290,6 +291,7 @@ erDiagram
         timestamp createdAt
         bool personal_data_encrypted "payload sealed under a person's key"
         timestamp taken_until "nullable; the relay handling this event holds it until then"
+        varchar trace "nullable; the trace the event belongs to"
     }
 
     SUBJECT_KEY {
