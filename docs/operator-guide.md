@@ -299,7 +299,7 @@ The change applies at once to everyone, without a restart. The apps read the fla
 
 ## Replay parked events
 
-**When:** the `EventsExhausted` alert fires, and what made the events fail is fixed. An event is parked when a service failed to handle it 3 times, for example because the mail provider was down, or when separate services on Kafka can't read it at all (`Cannot decode an event, parking it` in the log). Until it is replayed, its work isn't done: a parked `auth.user_deleted` is an erasure that hasn't run. How parking works is in [Exhausted events](exhausted-events.md).
+**When:** the `EventsExhausted` alert fires, and what made the events fail is fixed. An event is parked when a service failed to handle it 3 times, for example because the mail provider was down, or when the service can't read it at all (`Cannot decode an event, parking it` in the log). Until it is replayed, its work isn't done: a parked `auth.user_deleted` is an erasure that hasn't run. How parking works is in [Exhausted events](exhausted-events.md).
 
 **Check first:** why the events failed. Look in the server's log for `Error while processing event for topic`. If the cause is still there, they fail again. A fix in the code needs no command, because every start of the server replays all parked events. Before replaying `auth.device_created`, read [Device events after account scoping](exhausted-events.md#device-events-after-account-scoping).
 

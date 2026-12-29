@@ -18,8 +18,8 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 - `http_server_response_size_bytes` counts replayed idempotent responses under their route instead of `route="unrouted"`.
 - Monolith: events left in the outbox by a stop or crash are no longer lost when the next start relays them before every service listens.
 - Separate services: an event whose retry can't be sent to Kafka or parked is now delivered again instead of being skipped, and logs `Could neither handle nor hand over an event`.
-- Separate services: an event a service can't decode is now parked in `exhausted_event`, raises `EventsExhausted` and logs `Cannot decode an event, parking it`; every start replays it, and it stays parked until a version can read it.
-- Separate services: only an undecodable event with personal data stored before this version is still dropped, logged as `Dropped an undecodable event`.
+- An event a service can't decode is now parked in `exhausted_event`, raises `EventsExhausted` and logs `Cannot decode an event, parking it`; every start replays it, and it stays parked until a version can read it.
+- Only an undecodable event with personal data stored before this version is still dropped, logged as `Dropped an undecodable event`.
 - Separate services: a stopped service hands its Kafka partitions over at once, so events no longer wait up to 45 seconds after a restart.
 
 ## 0.26.0

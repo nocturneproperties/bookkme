@@ -8,12 +8,12 @@ Each consumer group (`<service>_group`) retries a failing event through its own 
 
 ## Events that can't be decoded
 
-A Kafka consumer parks an event it can't decode at once, since trying again with the same code can't help. The usual cause is a changed event format, so a later version often reads it: every start replays parked rows, and one that still doesn't decode is refused and kept.
+A consumer, Kafka or embedded, parks an event it can't decode at once, since trying again with the same code can't help. The usual cause is a changed event format, so a later version often reads it: every start replays parked rows, and one that still doesn't decode is refused and kept.
 
-- `payload` holds the bytes as they arrived and `idempotency_key` is `<topic>-<partition>-<offset>-<timestamp>`, so one Kafka record is parked once. `attempt` is 0 when the handler never ran.
+- `payload` holds the bytes as they arrived and on Kafka `idempotency_key` is `<topic>-<partition>-<offset>-<timestamp>`, so one record is parked once. `attempt` is 0 when the handler never ran.
 - A personal event is sealed under the key of the data subject named in the record's `data-subject` header (or in the `DltEvent`, for one that stopped decoding between retries). If that person was erased it is dropped, and if no subject is named it is dropped and logged as `Dropped an undecodable event`, since it could only be stored readable.
 - The log line is `Cannot decode an event, parking it`, with the topic and the error type.
-- The embedded transport still drops an undecodable event.
+- In the monolith the subject comes from the sealed outbox row, and the `idempotency_key` is `<topic>-<UUID made from the payload>`: every event carries its own random id, so an event relayed twice is parked once.
 
 ## Replay
 

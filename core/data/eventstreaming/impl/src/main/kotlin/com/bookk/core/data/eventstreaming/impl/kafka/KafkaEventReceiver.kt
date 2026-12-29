@@ -7,10 +7,10 @@ import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Parked
-import com.bookk.core.data.eventstreaming.PersonalEvent
 import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
 import com.bookk.core.data.eventstreaming.impl.causeTypes
+import com.bookk.core.data.eventstreaming.impl.isPersonalEvent
 import com.bookk.core.data.eventstreaming.impl.logDelivered
 import com.bookk.core.data.eventstreaming.impl.logFailed
 import com.bookk.core.data.eventstreaming.impl.logParkingUndecodable
@@ -22,7 +22,6 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.serializer
 import org.apache.kafka.clients.consumer.ConsumerRecord
-import kotlin.reflect.KClass
 import kotlin.reflect.KType
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -40,7 +39,7 @@ internal class KafkaEventReceiver<T : Event<String>>(
     private val logger: Logger,
 ) {
 
-    private val isPersonal = PersonalEvent::class.java.isAssignableFrom((type.classifier as KClass<*>).java)
+    private val isPersonal = type.isPersonalEvent()
 
     suspend fun receive(record: ConsumerRecord<String, ByteArray>) {
         if (record.topic() == dltTopic) {
