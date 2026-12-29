@@ -64,7 +64,13 @@ internal class EnableAppointmentsForBusinessImplTest {
     private fun SutFixture.acceptAttach() {
         coEvery { subscriptionSource.attachBusiness(any()) } coAnswers { attached += firstArg<BusinessSnapshot>() }
         coEvery {
-            appointmentPermissionDataSource.setPermission(testUserId, testBusinessId, ResourcePermission.FULL, false)
+            appointmentPermissionDataSource.setPermission(
+                testUserId,
+                testBusinessId,
+                ResourcePermission.FULL,
+                false,
+                null,
+            )
         } returns Unit
         coEvery { settingsDataSource.create(any()) } returns AppointmentSettings.stub(testBusinessId)
         coEvery { businessClient.getPermission(testUserId, testBusinessId, BusinessResource.BUSINESS) } returns
@@ -93,6 +99,7 @@ internal class EnableAppointmentsForBusinessImplTest {
                 testBusinessId,
                 ResourcePermission.FULL,
                 false,
+                changedAt = null,
             )
         }
     }
@@ -184,7 +191,9 @@ internal class EnableAppointmentsForBusinessImplTest {
         then()
         assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
         coVerify(exactly = 0) { fixture.subscriptionSource.attachBusiness(any()) }
-        coVerify(exactly = 0) { fixture.appointmentPermissionDataSource.setPermission(any(), any(), any(), any()) }
+        coVerify(exactly = 0) {
+            fixture.appointmentPermissionDataSource.setPermission(any(), any(), any(), any(), any())
+        }
     }
 
     @Test

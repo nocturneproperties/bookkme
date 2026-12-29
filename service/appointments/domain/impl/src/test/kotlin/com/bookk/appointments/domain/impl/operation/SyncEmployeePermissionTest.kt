@@ -14,9 +14,12 @@ import io.mockk.mockk
 import library.permissions.ResourcePermission
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class SyncEmployeePermissionTest {
+
+    private val changedAt = Instant.fromEpochSeconds(10)
 
     private class SutFixture {
         val subscriptionDataSource = mockk<AppointmentSubscriptionDataSource>()
@@ -35,17 +38,19 @@ internal class SyncEmployeePermissionTest {
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { subscriptionDataSource.isBusinessEnabled(businessId) } returns true
-            coEvery { appointmentPermissionDataSource.setPermission(userId, businessId, permission, false) } returns
+            coEvery {
+                appointmentPermissionDataSource.setPermission(userId, businessId, permission, false, changedAt)
+            } returns
                 Unit
         }
 
         whenn()
-        val result = fixture.sut.invoke(userId, businessId, permission, suspended = false)
+        val result = fixture.sut.invoke(userId, businessId, permission, suspended = false, changedAt)
 
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) {
-            fixture.appointmentPermissionDataSource.setPermission(userId, businessId, permission, false)
+            fixture.appointmentPermissionDataSource.setPermission(userId, businessId, permission, false, changedAt)
         }
     }
 
@@ -66,11 +71,14 @@ internal class SyncEmployeePermissionTest {
             businessId,
             ResourcePermission(view = false, update = true, delete = false),
             suspended = false,
+            changedAt = changedAt,
         )
 
         then()
         assertTrue(result.isSuccess)
-        coVerify(exactly = 0) { fixture.appointmentPermissionDataSource.setPermission(any(), any(), any(), any()) }
+        coVerify(exactly = 0) {
+            fixture.appointmentPermissionDataSource.setPermission(any(), any(), any(), any(), any())
+        }
     }
 
     @Test
@@ -83,18 +91,30 @@ internal class SyncEmployeePermissionTest {
             transactionManager.mockTransaction()
             coEvery { subscriptionDataSource.isBusinessEnabled(businessId) } returns true
             coEvery {
-                appointmentPermissionDataSource.setPermission(userId, businessId, ResourcePermission.NONE, true)
+                appointmentPermissionDataSource.setPermission(
+                    userId,
+                    businessId,
+                    ResourcePermission.NONE,
+                    true,
+                    changedAt,
+                )
             } returns
                 Unit
         }
 
         whenn()
-        val result = fixture.sut.invoke(userId, businessId, ResourcePermission.NONE, suspended = true)
+        val result = fixture.sut.invoke(userId, businessId, ResourcePermission.NONE, suspended = true, changedAt)
 
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) {
-            fixture.appointmentPermissionDataSource.setPermission(userId, businessId, ResourcePermission.NONE, true)
+            fixture.appointmentPermissionDataSource.setPermission(
+                userId,
+                businessId,
+                ResourcePermission.NONE,
+                true,
+                changedAt,
+            )
         }
     }
 }

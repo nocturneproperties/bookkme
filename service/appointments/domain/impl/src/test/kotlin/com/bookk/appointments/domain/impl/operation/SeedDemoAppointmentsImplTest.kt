@@ -151,6 +151,7 @@ internal class SeedDemoAppointmentsImplTest {
                 fixture.business.id,
                 ResourcePermission.FULL,
                 suspended = false,
+                changedAt = null,
             )
         }
         coVerify(exactly = 1) { fixture.settingsDataSource.create(match { it.businessId == fixture.business.id }) }

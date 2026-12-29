@@ -7,6 +7,8 @@ import com.bookk.business.domain.api.employee.operation.SetEmployeePermissions
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.BusinessPermissionDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
+import com.bookk.business.domain.datasource.LockedBusiness
+import com.bookk.business.domain.datasource.RowLock
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
@@ -18,6 +20,7 @@ import com.bookk.core.test.whenn
 import com.bookk.server.business.client.api.event.BusinessEvent
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import library.permissions.ResourcePermission
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -47,6 +50,7 @@ internal class SetEmployeePermissionsImplTest {
             )
 
         init {
+            coEvery { businessDataSource.lockBusiness(businessId, RowLock.EXCLUSIVE) } returns LockedBusiness.stub()
             coEvery { businessDataSource.isOwner(any(), any()) } returns false
             coEvery { businessDataSource.isOwner(requestUserId, businessId) } returns true
         }
@@ -117,7 +121,7 @@ internal class SetEmployeePermissionsImplTest {
             fixture.eventProducer.send(
                 match<BusinessEvent.EmployeePermissionsChanged> {
                     it.employeeUserId == employee.userId && it.businessId == businessId && it.permissions == expected &&
-                        !it.suspended
+                        !it.suspended && it.changedAt != null
                 },
                 any(),
             )
@@ -150,6 +154,46 @@ internal class SetEmployeePermissionsImplTest {
                 any(),
             )
         }
+    }
+
+    @Test
+    fun `should lock the business before reading the employee so a suspension can't slip in between`() = runUnitTest {
+        given()
+        val fixture = SutFixture(requestUserId, businessId)
+        val employee = Employee.stub(businessId = businessId)
+        val grants = mapOf(BusinessResource.APPOINTMENTS to ResourcePermission.FULL)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { employeeDataSource.getEmployee(businessId, employee.id) } returns employee
+            coEvery { businessPermissionDataSource.setPermissions(employee, grants) } returns Unit
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, employee.id, grants)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerifyOrder {
+            fixture.businessDataSource.lockBusiness(businessId, RowLock.EXCLUSIVE)
+            fixture.businessDataSource.isOwner(requestUserId, businessId)
+            fixture.employeeDataSource.getEmployee(businessId, employee.id)
+        }
+    }
+
+    @Test
+    fun `should return failure when the business does not exist`() = runUnitTest {
+        given()
+        val fixture = SutFixture(requestUserId, businessId)
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { businessDataSource.lockBusiness(businessId, RowLock.EXCLUSIVE) } returns null
+        }
+
+        whenn()
+        val result = fixture.sut(requestUserId, businessId, Uuid.random(), emptyMap())
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.NotFound)
     }
 
     @Test

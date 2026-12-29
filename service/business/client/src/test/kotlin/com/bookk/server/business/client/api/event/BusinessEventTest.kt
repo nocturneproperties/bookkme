@@ -108,7 +108,7 @@ internal class BusinessEventTest {
     }
 
     @Test
-    fun `should decode a permissions changed event from before the suspended flag as not suspended`() = runUnitTest {
+    fun `should decode a permissions changed event from before the suspended flag and the time of change`() = runUnitTest {
         given()
         val legacy = LegacyEmployeePermissionsChanged(Uuid.random(), businessId, BusinessPermissions.VIEW_ONLY, "key")
         val bytes = protoBuf.encodeToByteArray(LegacyEmployeePermissionsChanged.serializer(), legacy)
@@ -124,6 +124,7 @@ internal class BusinessEventTest {
                 BusinessPermissions.VIEW_ONLY,
                 "key",
                 suspended = false,
+                changedAt = null,
             ),
             decoded,
         )
@@ -139,6 +140,7 @@ internal class BusinessEventTest {
             BusinessPermissions.NONE,
             "key",
             suspended = true,
+            changedAt = Instant.fromEpochSeconds(10, 123_456_789),
         )
         val bytes = protoBuf.encodeToByteArray(BusinessEvent.EmployeePermissionsChanged.serializer(), event)
 
@@ -154,13 +156,14 @@ internal class BusinessEventTest {
     }
 
     @Test
-    fun `should round trip the suspended flag`() = runUnitTest {
+    fun `should round trip the suspended flag and the time of change`() = runUnitTest {
         given()
         val event = BusinessEvent.EmployeePermissionsChanged(
             Uuid.random(),
             businessId,
             BusinessPermissions.NONE,
             suspended = true,
+            changedAt = Instant.fromEpochSeconds(10, 123_456_789),
         )
 
         whenn()

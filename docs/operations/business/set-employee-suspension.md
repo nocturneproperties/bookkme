@@ -89,7 +89,7 @@ flowchart TD
     Same -- No --> Reinstate{reinstating and EmployeeDataSource.countActiveEmployees businessId >= limits.maxEmployees?}
     Reinstate -- Yes --> R422l([422 BUSINESS_EMPLOYEES_LIMIT_REACHED 200044])
     Reinstate -- No --> Set[EmployeeDataSource.setSuspendedAt id, now or null - findByIdAndUpdate row lock]
-    Set --> Event[eventProducer.send BusinessEvent.EmployeePermissionsChanged updated.permissions, suspended = updated.isSuspended]
+    Set --> Event[eventProducer.send BusinessEvent.EmployeePermissionsChanged updated.permissions, suspended = updated.isSuspended, changedAt = now]
     Event --> R200([200 Employee with updated suspendedAt])
 ```
 

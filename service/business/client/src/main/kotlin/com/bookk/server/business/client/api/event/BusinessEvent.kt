@@ -131,6 +131,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(3) val permissions: BusinessPermissions,
         @ProtoNumber(4) override val idempotencyKey: String = Uuid.random().toString(),
         @ProtoNumber(6) val suspended: Boolean = false,
+        @ProtoNumber(7) val changedAt: Instant?,
     ) : BusinessEvent {
         @ProtoNumber(5)
         override val topic: String = TOPIC

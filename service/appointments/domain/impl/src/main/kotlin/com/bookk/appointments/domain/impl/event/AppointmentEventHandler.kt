@@ -48,6 +48,7 @@ internal class AppointmentEventHandler(
                     event.businessId,
                     event.permissions.appointments,
                     event.suspended,
+                    event.changedAt,
                 )
             }
             .registerResultReceiver(BusinessEvent.ClientLinked.TOPIC) { event: BusinessEvent.ClientLinked ->

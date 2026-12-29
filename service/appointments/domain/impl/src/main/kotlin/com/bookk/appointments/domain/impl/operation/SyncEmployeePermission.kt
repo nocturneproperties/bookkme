@@ -4,6 +4,7 @@ import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import library.permissions.ResourcePermission
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class SyncEmployeePermission(
@@ -17,9 +18,10 @@ internal class SyncEmployeePermission(
         businessId: Uuid,
         permission: ResourcePermission,
         suspended: Boolean,
+        changedAt: Instant?,
     ) = transactionManager.transaction {
         if (subscriptionDataSource.isBusinessEnabled(businessId)) {
-            appointmentPermissionDataSource.setPermission(userId, businessId, permission, suspended)
+            appointmentPermissionDataSource.setPermission(userId, businessId, permission, suspended, changedAt)
         }
     }
 }

@@ -107,6 +107,7 @@ internal class JoinBusinessImpl(
                 employeeUserId = employee.userId,
                 businessId = business.id,
                 permissions = employee.permissions,
+                changedAt = Clock.System.now(),
             ),
         )
         return employee

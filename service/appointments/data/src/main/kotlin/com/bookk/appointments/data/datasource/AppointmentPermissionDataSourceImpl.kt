@@ -11,6 +11,7 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.upsert
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class AppointmentPermissionDataSourceImpl : DataSource(), AppointmentPermissionDataSource {
@@ -20,8 +21,11 @@ internal class AppointmentPermissionDataSourceImpl : DataSource(), AppointmentPe
         businessId: Uuid,
         permission: ResourcePermission,
         suspended: Boolean,
+        changedAt: Instant?,
     ) {
         dbQuery {
+            if (isOutdated(userId, businessId, changedAt)) return@dbQuery
+
             AppointmentPermissionGrantsTable.upsert {
                 it[this.userId] = userId
                 it[this.businessId] = businessId
@@ -29,8 +33,23 @@ internal class AppointmentPermissionDataSourceImpl : DataSource(), AppointmentPe
                 it[this.canUpdate] = permission.update
                 it[this.canDelete] = permission.delete
                 it[this.suspended] = suspended
+                it[this.changedAt] = changedAt
             }
         }
+    }
+
+    private fun isOutdated(userId: Uuid, businessId: Uuid, changedAt: Instant?): Boolean {
+        val storedChangedAt = AppointmentPermissionGrantsTable
+            .select(AppointmentPermissionGrantsTable.changedAt)
+            .where {
+                (AppointmentPermissionGrantsTable.userId eq userId) and
+                    (AppointmentPermissionGrantsTable.businessId eq businessId)
+            }
+            .forUpdate()
+            .singleOrNull()
+            ?.get(AppointmentPermissionGrantsTable.changedAt)
+            ?: return false
+        return changedAt == null || changedAt < storedChangedAt
     }
 
     override suspend fun getPermission(userId: Uuid, businessId: Uuid): ResourcePermission {

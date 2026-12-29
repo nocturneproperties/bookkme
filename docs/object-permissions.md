@@ -205,7 +205,9 @@ Every producer of `BusinessEvent.EmployeePermissionsChanged` publishes the
 stored `permissions` together with `suspended = employee.isSuspended`, so the
 appointments copy mirrors the real grants at all times — including when the
 owner edits a suspended employee's grants — and the flag alone decides
-whether they apply. The owner cannot be
+whether they apply. It locks the business first and stamps the event with
+`changedAt`; the appointments service ignores an event older than the one it
+stored, so a late retry can't undo a later revocation. The owner cannot be
 suspended (`BUSINESS_OWNER_SUSPENSION_NOT_ALLOWED`, 200032). Client booking is
 not permission-gated, so `GetAppointmentBookingContext` checks
 `employee.isSuspended` explicitly (`BUSINESS_EMPLOYEE_SUSPENDED`, 200033). A

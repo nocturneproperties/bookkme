@@ -49,6 +49,7 @@ internal class EnableAppointmentsForBusinessImpl(
                 businessId,
                 ResourcePermission.FULL,
                 suspended = false,
+                changedAt = null,
             )
             settingsDataSource.create(AppointmentSettings(businessId, business.timeZone))
         }.onConstraintFailure {

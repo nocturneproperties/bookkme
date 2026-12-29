@@ -183,7 +183,7 @@ internal class SetEmployeeSuspensionImplTest {
                 match<BusinessEvent.EmployeePermissionsChanged> {
                     it.employeeUserId == employee.userId && it.businessId == businessId &&
                         it.permissions == BusinessPermissions.FULL &&
-                        it.suspended
+                        it.suspended && it.changedAt != null
                 },
                 any(),
             )
@@ -237,7 +237,7 @@ internal class SetEmployeeSuspensionImplTest {
             fixture.eventProducer.send(
                 match<BusinessEvent.EmployeePermissionsChanged> {
                     it.employeeUserId == employee.userId && it.permissions == BusinessPermissions.VIEW_ONLY &&
-                        !it.suspended
+                        !it.suspended && it.changedAt != null
                 },
                 any(),
             )

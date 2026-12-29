@@ -22,7 +22,9 @@ the `Employee` with its merged `permissions`, computed in memory as
 `employee.permissions.with(grants)` rather than re-read. Grants can be
 changed while the employee is [suspended](set-employee-suspension.md): they
 are stored, returned and published as usual, with `suspended = true` on
-the event, so the appointments copy stays blocked until reinstatement. See [Resource permissions](../../object-permissions.md) for
+the event, so the appointments copy stays blocked until reinstatement. The
+business row is locked first, as in suspension, so the event never carries a
+suspension state that a concurrent suspension has just changed. See [Resource permissions](../../object-permissions.md) for
 the full model.
 
 ```mermaid
@@ -30,7 +32,9 @@ flowchart TD
     Start([PUT /api/business/businessId/employee/id/permissions]) --> Auth{JWT valid?}
     Auth -- No --> R401([401 Unauthorized])
     Auth -- Yes --> Tx[[Begin transaction]]
-    Tx --> PermCheck{BusinessDataSource.isOwner caller, businessId?}
+    Tx --> Lock{BusinessDataSource.lockBusiness EXCLUSIVE - business found?}
+    Lock -- No --> R404c([404 Error.NotFound])
+    Lock -- Yes --> PermCheck{BusinessDataSource.isOwner caller, businessId?}
     PermCheck -- No --> R404a([404 Error.OperationNotAllowed])
     PermCheck -- Yes --> Lookup[EmployeeDataSource.getEmployee businessId, id]
     Lookup --> Found{employee found?}
@@ -41,7 +45,7 @@ flowchart TD
     Empty -- Yes --> R200a([200 Employee unchanged])
     Empty -- No --> Set[BusinessPermissionDataSource.setPermissions employee, grants - one batch upsert keyed by employee_id/user_id/business_id]
     Set --> Merge[employee.copy permissions = employee.permissions.with grants]
-    Merge --> Event[eventProducer.send BusinessEvent.EmployeePermissionsChanged updated.permissions, suspended = updated.isSuspended - once per request]
+    Merge --> Event[eventProducer.send BusinessEvent.EmployeePermissionsChanged updated.permissions, suspended = updated.isSuspended, changedAt = now - once per request]
     Event --> R200([200 Employee with updated permissions])
 ```
 

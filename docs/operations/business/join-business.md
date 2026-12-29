@@ -94,7 +94,7 @@ flowchart TD
     GetBiz -- found --> CreateEmployee[EmployeeDataSource.createEmployee from requestUser, schedule = business.schedule.workingWeek, scheduleFollowing = OWN, permissions = BusinessPermissions.VIEW_ONLY - also upserts the five business_permission_grants rows]
     CreateEmployee -- employee_business_id_user_id_unique violated, concurrent join --> R422b
     CreateEmployee -- ok --> Event[eventProducer.send BusinessEvent.EmployeeInvitationRedeemed]
-    Event --> PermEvent[eventProducer.send BusinessEvent.EmployeePermissionsChanged employee.permissions]
+    Event --> PermEvent[eventProducer.send BusinessEvent.EmployeePermissionsChanged employee.permissions, changedAt = now]
     PermEvent --> R200([200 Created Employee])
 ```
 
