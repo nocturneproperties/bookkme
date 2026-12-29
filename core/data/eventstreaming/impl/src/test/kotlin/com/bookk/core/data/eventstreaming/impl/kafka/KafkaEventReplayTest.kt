@@ -45,7 +45,8 @@ internal class KafkaEventReplayTest {
         )
     }
 
-    private val readable = ParkedPayload.Readable(byteArrayOf(1, 2, 3))
+    private val event = KeyedTestEvent(entityId = "entity-1", sequence = 0, topic = TOPIC)
+    private val readable = ParkedPayload.Readable(KafkaTestBroker.protoBuf.encodeToByteArray(event))
     private val exhausted = ExhaustedEvent.stub(originalTopic = TOPIC, payload = readable)
 
     @Test
@@ -123,6 +124,22 @@ internal class KafkaEventReplayTest {
 
         whenn()
         val replayed = fixture.sut.replay(unreadable)
+
+        then()
+        assertFalse(replayed)
+        coVerify(exactly = 0) { fixture.dltProducer.send(any<DltEvent>(), any()) }
+    }
+
+    @Test
+    fun `should not replay an event its receiver can no longer decode`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.sut.registerReceiver<KeyedTestEvent, String>(TOPIC) { }
+        val undecodable = ParkedPayload.Readable(byteArrayOf(1, 2, 3))
+        coEvery { fixture.dltProducer.send(any<DltEvent>(), any()) } just Runs
+
+        whenn()
+        val replayed = fixture.sut.replay(ExhaustedEvent.stub(originalTopic = TOPIC, payload = undecodable))
 
         then()
         assertFalse(replayed)

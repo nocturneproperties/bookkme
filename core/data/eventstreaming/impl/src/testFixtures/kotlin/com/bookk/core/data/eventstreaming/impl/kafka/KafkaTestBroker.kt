@@ -32,6 +32,16 @@ object KafkaTestBroker {
         }
     }
 
+    fun committedOffsets(consumerGroup: String): Map<String, Long> {
+        return Admin.create(mapOf(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG to servers.single())).use { admin ->
+            admin.listConsumerGroupOffsets(consumerGroup)
+                .partitionsToOffsetAndMetadata()
+                .get()
+                .entries
+                .associate { (partition, offset) -> partition.topic() to offset.offset() }
+        }
+    }
+
     fun drain(topic: String, expected: Int): List<ConsumerRecord<String, ByteArray>> = awaitRecords(topic, expected) {
         true
     }

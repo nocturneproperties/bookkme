@@ -41,7 +41,11 @@ internal fun Logger.logFailed(event: Event<String>, error: Throwable) {
     )
 }
 
-private fun Throwable.causeTypes(): String {
+internal fun Logger.logUndecodable(topic: String, error: Throwable) {
+    error("Dropped an undecodable event, topic: {}. Error: {}", topic, error.causeTypes())
+}
+
+internal fun Throwable.causeTypes(): String {
     return generateSequence(this) { it.cause }
         .take(MAX_LOGGED_CAUSES)
         .joinToString(", caused by ") { it.javaClass.name }

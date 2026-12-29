@@ -4,7 +4,7 @@ An event whose handler fails every attempt is parked in its consumer's `exhauste
 
 ## How an event gets parked
 
-Each consumer group (`<service>_group`) retries a failing event through its own DLT topic (`<topic>_<consumerGroup>_dlt`, `DltRetry`), with backoff, up to `DltRetry.DEFAULT_MAX_ATTEMPTS` (3) attempts. The last failure is saved to the consumer's own schema (`KafkaEventConsumer` / `EmbeddedEventConsumer` → `ExhaustedEventDataSource.save`): the original topic, the encoded event, the attempt count and the DLT chain's own random key (`idempotency_key`, unique). Only the consumer group that failed parks the event. Other services that handled the same event successfully are unaffected.
+Each consumer group (`<service>_group`) retries a failing event through its own DLT topic (`<topic>_<consumerGroup>_dlt`, `DltRetry`), with backoff, up to `DltRetry.DEFAULT_MAX_ATTEMPTS` (3) attempts. The last failure is saved to the consumer's own schema (`KafkaEventReceiver` / `EmbeddedEventConsumer` → `ExhaustedEventDataSource.save`): the original topic, the encoded event, the attempt count and the DLT chain's own random key (`idempotency_key`, unique). Only the consumer group that failed parks the event. Other services that handled the same event successfully are unaffected.
 
 ## Replay
 

@@ -2,7 +2,7 @@
 
 ## 0.27.0
 
-Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user and the request body.
+Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user and the request body, and stops the separate services from losing events when Kafka is briefly unreachable.
 
 ### Clients
 
@@ -16,6 +16,9 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 ### Operators
 
 - `http_server_response_size_bytes` counts replayed idempotent responses under their route instead of `route="unrouted"`.
+- Separate services: an event whose retry can't be sent to Kafka or parked is now delivered again instead of being skipped, and logs `Could neither handle nor hand over an event`.
+- Separate services: an event a service can't decode now logs `Dropped an undecodable event` as an error, and a parked one stays in `exhausted_event` instead of being deleted by the replay.
+- Separate services: a stopped service hands its Kafka partitions over at once, so events no longer wait up to 45 seconds after a restart.
 
 ## 0.26.0
 
