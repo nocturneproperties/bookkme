@@ -3,6 +3,8 @@ package com.bookk.core.data.eventstreaming.impl.embedded
 import com.bookk.core.data.eventstreaming.DataSubject
 import com.bookk.core.data.eventstreaming.EventStreaming
 import java.util.UUID
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 class EmbeddedEncodedEvent(
     override val topic: String,
@@ -10,6 +12,7 @@ class EmbeddedEncodedEvent(
     val payload: ByteArray,
     val dataSubject: DataSubject?,
     override val idempotencyKey: String = "$topic-${UUID.nameUUIDFromBytes(payload)}",
+    override val occurredAt: Instant = Clock.System.now(),
 ) : EventStreaming.Event<String> {
 
     override fun equals(other: Any?): Boolean {
@@ -19,7 +22,8 @@ class EmbeddedEncodedEvent(
             partitionKey == other.partitionKey &&
             payload.contentEquals(other.payload) &&
             dataSubject == other.dataSubject &&
-            idempotencyKey == other.idempotencyKey
+            idempotencyKey == other.idempotencyKey &&
+            occurredAt == other.occurredAt
     }
 
     override fun hashCode(): Int {
@@ -28,6 +32,7 @@ class EmbeddedEncodedEvent(
         result = 31 * result + payload.contentHashCode()
         result = 31 * result + dataSubject.hashCode()
         result = 31 * result + idempotencyKey.hashCode()
+        result = 31 * result + occurredAt.hashCode()
         return result
     }
 }

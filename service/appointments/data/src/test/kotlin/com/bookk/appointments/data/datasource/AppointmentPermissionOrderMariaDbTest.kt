@@ -64,14 +64,14 @@ internal class AppointmentPermissionOrderMariaDbTest {
 
         suspend fun suspendWhileAnOlderGrantArrives(userId: Uuid): List<Result<Unit>> = withContext(Dispatchers.IO) {
             listOf(
-                async { setPermission(userId, suspended = true, changedAt = Instant.fromEpochSeconds(20)) },
-                async { setPermission(userId, suspended = false, changedAt = Instant.fromEpochSeconds(10)) },
+                async { setPermission(userId, suspended = true, updatedAt = Instant.fromEpochSeconds(20)) },
+                async { setPermission(userId, suspended = false, updatedAt = Instant.fromEpochSeconds(10)) },
             ).awaitAll()
         }
 
-        private suspend fun setPermission(userId: Uuid, suspended: Boolean, changedAt: Instant): Result<Unit> {
+        private suspend fun setPermission(userId: Uuid, suspended: Boolean, updatedAt: Instant): Result<Unit> {
             return transactionManager.transaction {
-                sut.setPermission(userId, business.id, ResourcePermission.FULL, suspended, changedAt)
+                sut.setPermission(userId, business.id, ResourcePermission.FULL, suspended, updatedAt)
             }
         }
 

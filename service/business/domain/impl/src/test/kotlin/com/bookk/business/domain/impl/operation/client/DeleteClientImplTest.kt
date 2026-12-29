@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class DeleteClientImplTest {
@@ -115,9 +116,16 @@ internal class DeleteClientImplTest {
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) { fixture.clientDataSource.deleteClient(fixture.businessId, id) }
         assertEquals(
-            listOf(BusinessEvent.ClientDeleted(fixture.businessId, id, idempotencyKey = "")),
+            listOf(
+                BusinessEvent.ClientDeleted(
+                    fixture.businessId,
+                    id,
+                    idempotencyKey = "",
+                    occurredAt = Instant.DISTANT_PAST,
+                ),
+            ),
             fixture.sentEvents.map {
-                it.copy(idempotencyKey = "")
+                it.copy(idempotencyKey = "", occurredAt = Instant.DISTANT_PAST)
             },
         )
         assertEquals(listOf(true), fixture.sentInTransaction)

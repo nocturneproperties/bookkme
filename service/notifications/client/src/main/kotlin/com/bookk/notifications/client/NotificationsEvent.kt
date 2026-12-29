@@ -18,6 +18,7 @@ interface NotificationsEvent : EventStreaming.Event<String> {
         @ProtoNumber(6)
         override val topic: String = TOPIC
         override val partitionKey: String get() = authId.toString()
+        override val occurredAt: Instant get() = replacedAt
 
         companion object {
             const val TOPIC = "notifications.device_replaced"

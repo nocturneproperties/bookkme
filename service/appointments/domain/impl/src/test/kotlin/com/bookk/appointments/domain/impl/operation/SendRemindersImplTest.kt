@@ -118,9 +118,10 @@ internal class SendRemindersImplTest {
                     address = candidate.address,
                     serviceNames = listOf("Haircut", "Beard"),
                     idempotencyKey = "",
+                    occurredAt = Instant.DISTANT_PAST,
                 ),
             ),
-            fixture.reminders().map { it.copy(idempotencyKey = "") },
+            fixture.reminders().map { it.copy(idempotencyKey = "", occurredAt = Instant.DISTANT_PAST) },
         )
     }
 
@@ -211,9 +212,10 @@ internal class SendRemindersImplTest {
                     businessName = candidate.businessName,
                     serviceNames = listOf("Manicure"),
                     idempotencyKey = "",
+                    occurredAt = Instant.DISTANT_PAST,
                 ),
             ),
-            fixture.employeeReminders().map { it.copy(idempotencyKey = "") },
+            fixture.employeeReminders().map { it.copy(idempotencyKey = "", occurredAt = Instant.DISTANT_PAST) },
         )
     }
 
@@ -243,9 +245,10 @@ internal class SendRemindersImplTest {
                     appointmentCount = 4,
                     firstStart = Instant.parse("2027-03-11T09:00:00Z"),
                     idempotencyKey = "",
+                    occurredAt = Instant.DISTANT_PAST,
                 ),
             ),
-            fixture.daySummaries().map { it.copy(idempotencyKey = "") },
+            fixture.daySummaries().map { it.copy(idempotencyKey = "", occurredAt = Instant.DISTANT_PAST) },
         )
     }
 

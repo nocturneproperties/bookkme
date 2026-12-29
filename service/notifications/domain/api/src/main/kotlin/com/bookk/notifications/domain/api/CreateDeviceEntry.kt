@@ -1,7 +1,7 @@
 package com.bookk.notifications.domain.api
 
 import com.bookk.core.domain.entity.Language
-import com.bookk.notifications.domain.api.entity.Device
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 interface CreateDeviceEntry {
@@ -10,5 +10,6 @@ interface CreateDeviceEntry {
         authId: Uuid,
         userId: Uuid,
         language: Language,
-    ): Result<Device>
+        createdAt: Instant,
+    ): Result<Unit>
 }

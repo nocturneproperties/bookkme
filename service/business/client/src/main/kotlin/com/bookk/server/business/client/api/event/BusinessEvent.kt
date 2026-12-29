@@ -8,6 +8,7 @@ import com.bookk.server.business.client.api.BusinessDTO
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -17,6 +18,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
     data class Deleted(
         @ProtoNumber(1) val businessId: Uuid,
         @ProtoNumber(2) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(4) override val occurredAt: Instant = Clock.System.now(),
     ) : BusinessEvent {
         @ProtoNumber(3)
         override val topic: String = TOPIC
@@ -35,6 +37,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(4) val serviceIds: List<Uuid>,
         @ProtoNumber(5) val clientIds: List<Uuid>,
         @ProtoNumber(6) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(8) override val occurredAt: Instant = Clock.System.now(),
     ) : BusinessEvent {
         @ProtoNumber(7)
         override val topic: String = TOPIC
@@ -54,6 +57,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(4)
         override val topic: String = TOPIC
         override val partitionKey: String get() = business.id.toString()
+        override val occurredAt: Instant get() = updatedAt
 
         companion object {
             const val TOPIC = "business.updated"
@@ -69,6 +73,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(5) val businessName: String,
         @ProtoNumber(8) val employeeId: Uuid,
         @ProtoNumber(6) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(9) override val occurredAt: Instant = Clock.System.now(),
     ) : BusinessEvent, PersonalEvent {
         @ProtoNumber(7)
         override val topic: String = TOPIC
@@ -91,6 +96,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(7) val leavesAt: Instant,
         @ProtoNumber(8) val timeZone: TimeZone,
         @ProtoNumber(9) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(11) override val occurredAt: Instant = Clock.System.now(),
     ) : BusinessEvent, PersonalEvent {
         @ProtoNumber(10)
         override val topic: String = TOPIC
@@ -112,6 +118,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(5) val businessId: Uuid,
         @ProtoNumber(6) val businessName: String,
         @ProtoNumber(7) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(9) override val occurredAt: Instant = Clock.System.now(),
     ) : BusinessEvent, PersonalEvent {
         @ProtoNumber(8)
         override val topic: String = TOPIC
@@ -131,7 +138,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(3) val permissions: BusinessPermissions,
         @ProtoNumber(4) override val idempotencyKey: String = Uuid.random().toString(),
         @ProtoNumber(6) val suspended: Boolean = false,
-        @ProtoNumber(7) val changedAt: Instant?,
+        @ProtoNumber(7) override val occurredAt: Instant = Clock.System.now(),
     ) : BusinessEvent {
         @ProtoNumber(5)
         override val topic: String = TOPIC
@@ -150,6 +157,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(7) val details: ClientDetails?,
         @ProtoNumber(4) val mergedClientIds: List<Uuid> = emptyList(),
         @ProtoNumber(5) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(8) override val occurredAt: Instant = Clock.System.now(),
     ) : BusinessEvent, PersonalEvent {
         @ProtoNumber(6)
         override val topic: String = TOPIC
@@ -169,6 +177,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(3) val userId: Uuid?,
         @ProtoNumber(4) val details: ClientDetails,
         @ProtoNumber(5) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(7) override val occurredAt: Instant = Clock.System.now(),
     ) : BusinessEvent, PersonalEvent {
         @ProtoNumber(6)
         override val topic: String = TOPIC
@@ -186,6 +195,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(1) val businessId: Uuid,
         @ProtoNumber(2) val clientId: Uuid,
         @ProtoNumber(3) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(5) override val occurredAt: Instant = Clock.System.now(),
     ) : BusinessEvent {
         @ProtoNumber(4)
         override val topic: String = TOPIC
@@ -202,6 +212,7 @@ interface BusinessEvent : EventStreaming.Event<String> {
         @ProtoNumber(2) val ownerUserId: Uuid,
         @ProtoNumber(3) val expiresAt: Instant,
         @ProtoNumber(4) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(6) override val occurredAt: Instant = Clock.System.now(),
     ) : BusinessEvent {
         @ProtoNumber(5)
         override val topic: String = TOPIC

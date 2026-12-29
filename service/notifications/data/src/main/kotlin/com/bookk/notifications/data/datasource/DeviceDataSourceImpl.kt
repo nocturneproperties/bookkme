@@ -9,9 +9,11 @@ import com.bookk.notifications.domain.api.entity.Device
 import com.bookk.notifications.domain.datasource.DeviceDataSource
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.upsert
-import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -22,6 +24,7 @@ internal class DeviceDataSourceImpl : DataSource(), DeviceDataSource {
         deviceUUID: Uuid,
         userId: Uuid,
         language: Language,
+        updatedAt: Instant,
     ): Device = dbQuery {
         DeviceTable.upsert(onUpdate = { it[DeviceTable.id] = DeviceTable.id }) {
             it[DeviceTable.authId] = authId
@@ -29,11 +32,9 @@ internal class DeviceDataSourceImpl : DataSource(), DeviceDataSource {
             it[DeviceTable.userId] = userId
             it[notificationToken] = null
             it[DeviceTable.language] = language
+            it[sourceUpdatedAt] = updatedAt
         }
-        val device = DeviceEntity.find { (DeviceTable.authId eq authId) and (DeviceTable.deviceUuid eq deviceUUID) }
-            .forUpdate()
-            .single()
-            .domain()
+        val device = checkNotNull(DeviceEntity.findAndUpdateLanguage(authId, deviceUUID, language, updatedAt)).domain()
         if (device.userId != userId) throw Error.OperationNotAllowed()
         device
     }
@@ -59,16 +60,13 @@ internal class DeviceDataSourceImpl : DataSource(), DeviceDataSource {
         DeviceEntity.findAndClearTokenRegisteredBefore(authId, deviceUuid, before)
     }
 
-    override suspend fun updateLanguage(authId: Uuid, deviceUuid: Uuid, language: Language): Device = dbQuery {
-        DeviceEntity
-            .find { (DeviceTable.authId eq authId) and (DeviceTable.deviceUuid eq deviceUuid) }
-            .firstOrNull()
-            ?.also {
-                it.language = language
-                it.updatedAt = Clock.System.now()
-            }
-            ?.domain()
-            ?: throw Error.NotFound()
+    override suspend fun updateLanguage(
+        authId: Uuid,
+        deviceUuid: Uuid,
+        language: Language,
+        updatedAt: Instant,
+    ) = dbQuery<Unit> {
+        DeviceEntity.findAndUpdateLanguage(authId, deviceUuid, language, updatedAt) ?: throw Error.NotFound()
     }
 
     override suspend fun getOlderDevicesWithSameToken(authId: Uuid, deviceUuid: Uuid): List<Uuid> = dbQuery {
@@ -77,7 +75,10 @@ internal class DeviceDataSourceImpl : DataSource(), DeviceDataSource {
         DeviceEntity.findOlderWithSameToken(registering).map { it.deviceUUID }
     }
 
-    override suspend fun delete(authId: Uuid, deviceUuid: Uuid) = dbQuery<Unit> {
-        DeviceTable.deleteWhere { (DeviceTable.authId eq authId) and (DeviceTable.deviceUuid eq deviceUuid) }
+    override suspend fun deleteUpdatedBy(authId: Uuid, deviceUuid: Uuid, deletedAt: Instant) = dbQuery<Unit> {
+        val isUpdatedBy = DeviceTable.sourceUpdatedAt.isNull() or (DeviceTable.sourceUpdatedAt lessEq deletedAt)
+        DeviceTable.deleteWhere {
+            (DeviceTable.authId eq authId) and (DeviceTable.deviceUuid eq deviceUuid) and isUpdatedBy
+        }
     }
 }

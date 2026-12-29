@@ -77,7 +77,6 @@ internal class SetEmployeeSuspensionImpl(
                 businessId = businessId,
                 permissions = employee.permissions,
                 suspended = employee.isSuspended,
-                changedAt = Clock.System.now(),
             ),
         )
     }

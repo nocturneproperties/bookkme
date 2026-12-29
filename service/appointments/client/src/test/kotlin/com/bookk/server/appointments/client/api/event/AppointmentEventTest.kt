@@ -69,7 +69,7 @@ internal class AppointmentEventTest {
         )
 
         then()
-        assertEquals(event.copy(idempotencyKey = "key"), decoded)
+        assertEquals(event.copy(idempotencyKey = "key", occurredAt = decoded.occurredAt), decoded)
     }
 
     @Test
@@ -137,7 +137,7 @@ internal class AppointmentEventTest {
             idempotencyKey = "key",
             reasonKind = CancellationReasonKind.EMPLOYEE_DELETED,
         )
-        assertEquals(expected, decoded)
+        assertEquals(expected.copy(occurredAt = decoded.occurredAt), decoded)
     }
 
     @Test
@@ -187,7 +187,13 @@ internal class AppointmentEventTest {
 
         then()
         assertEquals(
-            AppointmentEvent.ClientVisitBooked(pinned.businessId, pinned.clientId, pinned.visitEnd, "key"),
+            AppointmentEvent.ClientVisitBooked(
+                pinned.businessId,
+                pinned.clientId,
+                pinned.visitEnd,
+                idempotencyKey = "key",
+                occurredAt = decoded.occurredAt,
+            ),
             decoded,
         )
         assertEquals(AppointmentEvent.ClientVisitBooked.TOPIC, decoded.topic)
@@ -245,7 +251,7 @@ internal class AppointmentEventTest {
             idempotencyKey = "key",
             serviceNames = pinned.serviceNames,
         )
-        assertEquals(expected, decoded)
+        assertEquals(expected.copy(occurredAt = decoded.occurredAt), decoded)
     }
 
     @Test
@@ -310,7 +316,7 @@ internal class AppointmentEventTest {
             businessId = pinned.businessId,
             idempotencyKey = "key",
         )
-        assertEquals(expected, decoded)
+        assertEquals(expected.copy(occurredAt = decoded.occurredAt), decoded)
         assertEquals(AppointmentEvent.RequestApproved.TOPIC, decoded.topic)
     }
 
@@ -352,7 +358,7 @@ internal class AppointmentEventTest {
             businessId = pinned.businessId,
             idempotencyKey = "key",
         )
-        assertEquals(expected, decoded)
+        assertEquals(expected.copy(occurredAt = decoded.occurredAt), decoded)
         assertEquals(AppointmentEvent.RequestRejected.TOPIC, decoded.topic)
     }
 

@@ -21,10 +21,10 @@ internal class AppointmentPermissionDataSourceImpl : DataSource(), AppointmentPe
         businessId: Uuid,
         permission: ResourcePermission,
         suspended: Boolean,
-        changedAt: Instant?,
+        updatedAt: Instant?,
     ) {
         dbQuery {
-            if (isOutdated(userId, businessId, changedAt)) return@dbQuery
+            if (isOutdated(userId, businessId, updatedAt)) return@dbQuery
 
             AppointmentPermissionGrantsTable.upsert {
                 it[this.userId] = userId
@@ -33,23 +33,23 @@ internal class AppointmentPermissionDataSourceImpl : DataSource(), AppointmentPe
                 it[this.canUpdate] = permission.update
                 it[this.canDelete] = permission.delete
                 it[this.suspended] = suspended
-                it[this.changedAt] = changedAt
+                it[this.sourceUpdatedAt] = updatedAt
             }
         }
     }
 
-    private fun isOutdated(userId: Uuid, businessId: Uuid, changedAt: Instant?): Boolean {
-        val storedChangedAt = AppointmentPermissionGrantsTable
-            .select(AppointmentPermissionGrantsTable.changedAt)
+    private fun isOutdated(userId: Uuid, businessId: Uuid, updatedAt: Instant?): Boolean {
+        val storedUpdatedAt = AppointmentPermissionGrantsTable
+            .select(AppointmentPermissionGrantsTable.sourceUpdatedAt)
             .where {
                 (AppointmentPermissionGrantsTable.userId eq userId) and
                     (AppointmentPermissionGrantsTable.businessId eq businessId)
             }
             .forUpdate()
             .singleOrNull()
-            ?.get(AppointmentPermissionGrantsTable.changedAt)
+            ?.get(AppointmentPermissionGrantsTable.sourceUpdatedAt)
             ?: return false
-        return changedAt == null || changedAt < storedChangedAt
+        return updatedAt == null || updatedAt < storedUpdatedAt
     }
 
     override suspend fun getPermission(userId: Uuid, businessId: Uuid): ResourcePermission {

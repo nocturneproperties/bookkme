@@ -5,6 +5,7 @@ import com.bookk.notifications.client.api.export.ExportUserNotificationData
 import com.bookk.notifications.client.api.telegram.SendTelegramActionConfirmation
 import com.bookk.notifications.domain.api.CreateDeviceEntry
 import com.bookk.notifications.domain.api.DeleteDeviceByUUID
+import com.bookk.notifications.domain.api.DeleteExpiredTombstones
 import com.bookk.notifications.domain.api.DeletePushNotificationToken
 import com.bookk.notifications.domain.api.DeleteUserNotificationData
 import com.bookk.notifications.domain.api.GetNotificationSettings
@@ -15,6 +16,7 @@ import com.bookk.notifications.domain.api.entity.CommunicationChannel
 import com.bookk.notifications.domain.impl.ClearPushNotificationToken
 import com.bookk.notifications.domain.impl.CreateDeviceEntryImpl
 import com.bookk.notifications.domain.impl.DeleteDeviceByUUIDImpl
+import com.bookk.notifications.domain.impl.DeleteExpiredTombstonesImpl
 import com.bookk.notifications.domain.impl.DeletePushNotificationTokenImpl
 import com.bookk.notifications.domain.impl.DeleteUserNotificationDataImpl
 import com.bookk.notifications.domain.impl.ExportUserNotificationDataImpl
@@ -60,6 +62,7 @@ private fun notificationsDomainModule(
         scopedOf(::NotificationEventHandler) bind EventHandler::class
         scopedOf(::CreateDeviceEntryImpl) bind CreateDeviceEntry::class
         scopedOf(::DeleteDeviceByUUIDImpl) bind DeleteDeviceByUUID::class
+        scopedOf(::DeleteExpiredTombstonesImpl) bind DeleteExpiredTombstones::class
         scopedOf(::DeleteUserNotificationDataImpl) bind DeleteUserNotificationData::class
         scopedOf(::UpdatePushNotificationTokenImpl) bind UpdatePushNotificationToken::class
         scopedOf(::DeletePushNotificationTokenImpl) bind DeletePushNotificationToken::class

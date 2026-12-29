@@ -11,7 +11,7 @@ object AppointmentPermissionGrantsTable : BaseUUIDTable("appointment_permission_
     val canUpdate = bool("can_update")
     val canDelete = bool("can_delete")
     val suspended = bool("suspended").default(false)
-    val changedAt = timestamp("changed_at").nullable()
+    val sourceUpdatedAt = timestamp("source_updated_at").nullable()
 
     init {
         index(true, userId, businessId)

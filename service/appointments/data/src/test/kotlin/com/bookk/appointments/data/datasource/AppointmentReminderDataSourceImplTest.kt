@@ -142,7 +142,7 @@ internal class AppointmentReminderDataSourceImplTest {
                     businessId,
                     ResourcePermission.NONE,
                     suspended = true,
-                    changedAt = null,
+                    updatedAt = null,
                 )
             }
         }

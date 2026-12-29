@@ -39,7 +39,6 @@ import library.schedule.DayOffRange
 import library.schedule.Schedule
 import library.schedule.WorkHour
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Instant
@@ -227,7 +226,6 @@ internal class JoinBusinessImplTest {
         assertEquals(requestUserId, event.captured.employeeUserId)
         assertEquals(invitation.businessId, event.captured.businessId)
         assertEquals(viewOnlyPermissions, event.captured.permissions)
-        assertNotNull(event.captured.changedAt)
     }
 
     @Test

@@ -45,7 +45,7 @@ flowchart TD
     Empty -- Yes --> R200a([200 Employee unchanged])
     Empty -- No --> Set[BusinessPermissionDataSource.setPermissions employee, grants - one batch upsert keyed by employee_id/user_id/business_id]
     Set --> Merge[employee.copy permissions = employee.permissions.with grants]
-    Merge --> Event[eventProducer.send BusinessEvent.EmployeePermissionsChanged updated.permissions, suspended = updated.isSuspended, changedAt = now - once per request]
+    Merge --> Event[eventProducer.send BusinessEvent.EmployeePermissionsChanged updated.permissions, suspended = updated.isSuspended, occurredAt = now - once per request]
     Event --> R200([200 Employee with updated permissions])
 ```
 

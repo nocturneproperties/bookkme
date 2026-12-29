@@ -26,6 +26,10 @@ internal class ExhaustedEventRowDataSourceImplTest {
     private class SutFixture {
         val db = createTestDatabase(ExhaustedEventTable)
         val sut = ExhaustedEventRowDataSourceImpl()
+
+        suspend fun findWithoutTime(originalTopic: String): List<DltEvent> {
+            return suspendTransaction { sut.findByOriginalTopic(originalTopic) }.map { it.withoutTime() }
+        }
     }
 
     private fun dltEvent(originalTopic: String = "topic.one", attempt: Int = 3) = DltEvent(
@@ -35,6 +39,7 @@ internal class ExhaustedEventRowDataSourceImplTest {
         topic = originalTopic,
         idempotencyKey = Uuid.random().toString(),
         dataSubject = null,
+        occurredAt = Instant.DISTANT_PAST,
     )
 
     @Test
@@ -49,7 +54,7 @@ internal class ExhaustedEventRowDataSourceImplTest {
 
         then()
         assertEquals(1, found.size)
-        assertEquals(event, found.single())
+        assertEquals(event, found.single().withoutTime())
     }
 
     @Test
@@ -121,7 +126,7 @@ internal class ExhaustedEventRowDataSourceImplTest {
         val locked = suspendTransaction { fixture.sut.lockReplayRequested(limit = 10) }
 
         then()
-        assertEquals(setOf(first, second), locked.map(ExhaustedEventRow::event).toSet())
+        assertEquals(setOf(first, second), locked.map { it.event.withoutTime() }.toSet())
     }
 
     @Test
@@ -196,7 +201,7 @@ internal class ExhaustedEventRowDataSourceImplTest {
         val locked = suspendTransaction { fixture.sut.lockReplayRequested(limit = 10) }
 
         then()
-        assertEquals(listOf(requested), locked.map(ExhaustedEventRow::event))
+        assertEquals(listOf(requested), locked.map { it.event.withoutTime() })
     }
 
     @Test
@@ -212,13 +217,13 @@ internal class ExhaustedEventRowDataSourceImplTest {
         }
         val deletedId = suspendTransaction {
             fixture.sut.lockReplayRequested(limit = 10)
-        }.single { it.event == deleted }.id
+        }.single { it.event.withoutTime() == deleted }.id
 
         whenn()
         suspendTransaction { fixture.sut.delete(listOf(deletedId)) }
 
         then()
-        assertEquals(listOf(kept), suspendTransaction { fixture.sut.findByOriginalTopic(kept.originalTopic) })
+        assertEquals(listOf(kept), fixture.findWithoutTime(kept.originalTopic))
     }
 
     @Test
@@ -237,7 +242,7 @@ internal class ExhaustedEventRowDataSourceImplTest {
 
         then()
         assertTrue(suspendTransaction { fixture.sut.lockReplayRequested(limit = 10) }.isEmpty())
-        assertEquals(listOf(event), suspendTransaction { fixture.sut.findByOriginalTopic(event.originalTopic) })
+        assertEquals(listOf(event), fixture.findWithoutTime(event.originalTopic))
     }
 
     @Test
@@ -254,7 +259,7 @@ internal class ExhaustedEventRowDataSourceImplTest {
         }
 
         then()
-        assertEquals(listOf(event), suspendTransaction { fixture.sut.findByOriginalTopic(event.originalTopic) })
+        assertEquals(listOf(event), fixture.findWithoutTime(event.originalTopic))
     }
 
     @Test
@@ -305,6 +310,28 @@ internal class ExhaustedEventRowDataSourceImplTest {
         then()
         assertEquals(1, deleted)
         assertTrue(suspendTransaction { fixture.sut.findByOriginalTopic(expired.originalTopic) }.isEmpty())
-        assertEquals(listOf(recent), suspendTransaction { fixture.sut.findByOriginalTopic(recent.originalTopic) })
+        assertEquals(listOf(recent), fixture.findWithoutTime(recent.originalTopic))
     }
+
+    @Test
+    fun `should date an event read back by the time it was parked`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val parkedAt = Instant.fromEpochSeconds(1_000)
+        val event = dltEvent()
+        suspendTransaction {
+            fixture.sut.save(event, personalDataEncrypted = false)
+            ExhaustedEventTable.update { it[createdAt] = parkedAt }
+        }
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.findByOriginalTopic(event.originalTopic) }
+
+        then()
+        assertEquals(parkedAt, found.single().occurredAt)
+    }
+}
+
+private fun DltEvent.withoutTime(): DltEvent {
+    return copy(occurredAt = Instant.DISTANT_PAST)
 }

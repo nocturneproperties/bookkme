@@ -2,6 +2,7 @@ package com.bookk.appointments.domain.impl.operation
 
 import com.bookk.appointments.domain.datasource.AppointmentPermissionDataSource
 import com.bookk.appointments.domain.datasource.AppointmentSubscriptionDataSource
+import com.bookk.appointments.domain.datasource.DeletedUserDataSource
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
 import com.bookk.core.test.given
@@ -19,13 +20,23 @@ import kotlin.uuid.Uuid
 
 internal class SyncEmployeePermissionTest {
 
-    private val changedAt = Instant.fromEpochSeconds(10)
+    private val updatedAt = Instant.fromEpochSeconds(10)
 
     private class SutFixture {
+        val deletedUserDataSource = mockk<DeletedUserDataSource>()
         val subscriptionDataSource = mockk<AppointmentSubscriptionDataSource>()
         val appointmentPermissionDataSource = mockk<AppointmentPermissionDataSource>()
         val transactionManager = mockk<TransactionManager>()
-        val sut = SyncEmployeePermission(subscriptionDataSource, appointmentPermissionDataSource, transactionManager)
+        val sut = SyncEmployeePermission(
+            deletedUserDataSource,
+            subscriptionDataSource,
+            appointmentPermissionDataSource,
+            transactionManager,
+        )
+
+        init {
+            coEvery { deletedUserDataSource.isDeletedForShare(any()) } returns false
+        }
     }
 
     @Test
@@ -39,18 +50,18 @@ internal class SyncEmployeePermissionTest {
             transactionManager.mockTransaction()
             coEvery { subscriptionDataSource.isBusinessEnabled(businessId) } returns true
             coEvery {
-                appointmentPermissionDataSource.setPermission(userId, businessId, permission, false, changedAt)
+                appointmentPermissionDataSource.setPermission(userId, businessId, permission, false, updatedAt)
             } returns
                 Unit
         }
 
         whenn()
-        val result = fixture.sut.invoke(userId, businessId, permission, suspended = false, changedAt)
+        val result = fixture.sut.invoke(userId, businessId, permission, suspended = false, updatedAt)
 
         then()
         assertTrue(result.isSuccess)
         coVerify(exactly = 1) {
-            fixture.appointmentPermissionDataSource.setPermission(userId, businessId, permission, false, changedAt)
+            fixture.appointmentPermissionDataSource.setPermission(userId, businessId, permission, false, updatedAt)
         }
     }
 
@@ -71,7 +82,7 @@ internal class SyncEmployeePermissionTest {
             businessId,
             ResourcePermission(view = false, update = true, delete = false),
             suspended = false,
-            changedAt = changedAt,
+            updatedAt = updatedAt,
         )
 
         then()
@@ -96,14 +107,14 @@ internal class SyncEmployeePermissionTest {
                     businessId,
                     ResourcePermission.NONE,
                     true,
-                    changedAt,
+                    updatedAt,
                 )
             } returns
                 Unit
         }
 
         whenn()
-        val result = fixture.sut.invoke(userId, businessId, ResourcePermission.NONE, suspended = true, changedAt)
+        val result = fixture.sut.invoke(userId, businessId, ResourcePermission.NONE, suspended = true, updatedAt)
 
         then()
         assertTrue(result.isSuccess)
@@ -113,8 +124,31 @@ internal class SyncEmployeePermissionTest {
                 businessId,
                 ResourcePermission.NONE,
                 true,
-                changedAt,
+                updatedAt,
             )
+        }
+    }
+
+    @Test
+    fun `should not grant anything to a user who is already erased`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val businessId = Uuid.random()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { deletedUserDataSource.isDeletedForShare(userId) } returns true
+            coEvery { subscriptionDataSource.isBusinessEnabled(businessId) } returns true
+            coEvery { appointmentPermissionDataSource.setPermission(any(), any(), any(), any(), any()) } returns Unit
+        }
+
+        whenn()
+        val result = fixture.sut.invoke(userId, businessId, ResourcePermission.FULL, suspended = false, updatedAt)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 0) {
+            fixture.appointmentPermissionDataSource.setPermission(any(), any(), any(), any(), any())
         }
     }
 }

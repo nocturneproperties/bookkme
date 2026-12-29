@@ -99,7 +99,7 @@ internal class EnableAppointmentsForBusinessImplTest {
                 testBusinessId,
                 ResourcePermission.FULL,
                 false,
-                changedAt = null,
+                updatedAt = null,
             )
         }
     }

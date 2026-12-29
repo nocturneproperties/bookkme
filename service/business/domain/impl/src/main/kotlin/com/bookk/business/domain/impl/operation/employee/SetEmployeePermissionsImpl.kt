@@ -45,7 +45,6 @@ internal class SetEmployeePermissionsImpl(
                 businessId = businessId,
                 permissions = updated.permissions,
                 suspended = updated.isSuspended,
-                changedAt = Clock.System.now(),
             ),
         )
         updated

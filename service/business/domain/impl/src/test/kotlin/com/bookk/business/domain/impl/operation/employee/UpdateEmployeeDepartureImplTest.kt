@@ -88,9 +88,10 @@ internal class UpdateEmployeeDepartureImplTest {
                 leavesAt = leavesAt,
                 timeZone = TimeZone.of("Europe/Kyiv"),
                 idempotencyKey = "",
+                occurredAt = Instant.DISTANT_PAST,
             )
         }
-        assertEquals(expected.toSet(), fixture.sentWithoutKeys().toSet())
+        assertEquals(expected.toSet(), fixture.sentWithoutKeysAndTimes().toSet())
         assertEquals(listOf(true, true), fixture.sentInTransaction)
     }
 
@@ -179,9 +180,10 @@ internal class UpdateEmployeeDepartureImplTest {
                 businessId = business.id,
                 businessName = "Studio",
                 idempotencyKey = "",
+                occurredAt = Instant.DISTANT_PAST,
             )
         }
-        assertEquals(expected.toSet(), fixture.sentWithoutKeys().toSet())
+        assertEquals(expected.toSet(), fixture.sentWithoutKeysAndTimes().toSet())
     }
 
     @Test
@@ -285,11 +287,11 @@ internal class UpdateEmployeeDepartureImplTest {
         coEvery { getAccountDeletion(userId) } returns Result.success(AccountDeletionStatus.stub(deletesAt))
     }
 
-    private fun SutFixture.sentWithoutKeys(): List<EventStreaming.Event<String>> {
+    private fun SutFixture.sentWithoutKeysAndTimes(): List<EventStreaming.Event<String>> {
         return sent.map {
             when (it) {
-                is BusinessEvent.EmployeeLeaving -> it.copy(idempotencyKey = "")
-                is BusinessEvent.EmployeeStaying -> it.copy(idempotencyKey = "")
+                is BusinessEvent.EmployeeLeaving -> it.copy(idempotencyKey = "", occurredAt = Instant.DISTANT_PAST)
+                is BusinessEvent.EmployeeStaying -> it.copy(idempotencyKey = "", occurredAt = Instant.DISTANT_PAST)
                 else -> it
             }
         }

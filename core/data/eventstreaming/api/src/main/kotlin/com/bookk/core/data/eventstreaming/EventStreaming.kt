@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlin.reflect.KType
 import kotlin.reflect.typeOf
+import kotlin.time.Instant
 
 interface EventStreaming {
     interface Consumer<K> {
@@ -43,6 +44,7 @@ interface EventStreaming {
     interface Event<K> {
         val topic: K
         val idempotencyKey: String
+        val occurredAt: Instant
         val partitionKey: String? get() = null
 
         override fun equals(other: Any?): Boolean

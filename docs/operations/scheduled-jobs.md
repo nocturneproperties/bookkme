@@ -238,7 +238,11 @@ flowchart TD
 
 ## Notifications service
 
-No recurring jobs, so it installs no `Scheduler`.
+Registered in `registerNotificationsJobs` (`NotificationsMicroservice.kt`).
+
+| Job | Interval | Operation | What it does |
+|---|---|---|---|
+| `notifications-deleteExpiredTombstones` | 1 day | `DeleteExpiredTombstones` | `DeletedDeviceDataSource.deleteMarkedBefore` with `now - 60 days` in a `READ_COMMITTED` transaction. Longer than the 30 days a parked event lives, so a late replay still finds the deletion. |
 
 ## Adding a new job
 

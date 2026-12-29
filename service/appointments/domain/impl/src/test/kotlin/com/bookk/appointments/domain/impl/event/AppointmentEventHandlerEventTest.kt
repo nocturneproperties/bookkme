@@ -242,14 +242,14 @@ internal class AppointmentEventHandlerEventTest {
         given()
         val fixture = SutFixture()
         val employeeUserId = Uuid.random()
-        val changedAt = Instant.fromEpochSeconds(10)
+        val occurredAt = Instant.fromEpochSeconds(10)
         val businessId = Uuid.random()
         val permissions = BusinessPermissions.stub(
             appointments = ResourcePermission(view = true, update = false, delete = false),
         )
         val arrived = CountDownLatch(1)
         coEvery {
-            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, false, changedAt)
+            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, false, occurredAt)
         } answers {
             arrived.countDown()
             Result.success(Unit)
@@ -263,7 +263,7 @@ internal class AppointmentEventHandlerEventTest {
                     employeeUserId,
                     businessId,
                     permissions,
-                    changedAt = changedAt,
+                    occurredAt = occurredAt,
                 ),
             )
             arrived.await(20, TimeUnit.SECONDS)
@@ -272,7 +272,7 @@ internal class AppointmentEventHandlerEventTest {
 
         then()
         coVerify(exactly = 1) {
-            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, false, changedAt)
+            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, false, occurredAt)
         }
     }
 
@@ -281,12 +281,12 @@ internal class AppointmentEventHandlerEventTest {
         given()
         val fixture = SutFixture()
         val employeeUserId = Uuid.random()
-        val changedAt = Instant.fromEpochSeconds(10)
+        val occurredAt = Instant.fromEpochSeconds(10)
         val businessId = Uuid.random()
         val permissions = BusinessPermissions.NONE
         val arrived = CountDownLatch(1)
         coEvery {
-            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, true, changedAt)
+            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, true, occurredAt)
         } answers {
             arrived.countDown()
             Result.success(Unit)
@@ -301,7 +301,7 @@ internal class AppointmentEventHandlerEventTest {
                     businessId,
                     permissions,
                     suspended = true,
-                    changedAt = changedAt,
+                    occurredAt = occurredAt,
                 ),
             )
             arrived.await(20, TimeUnit.SECONDS)
@@ -310,7 +310,7 @@ internal class AppointmentEventHandlerEventTest {
 
         then()
         coVerify(exactly = 1) {
-            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, true, changedAt)
+            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, true, occurredAt)
         }
     }
 

@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class SubjectKeysPersonalDataCipherTest {
@@ -27,6 +29,7 @@ internal class SubjectKeysPersonalDataCipherTest {
         val clientUserId: Uuid?,
         override val topic: String = TOPIC,
         override val idempotencyKey: String = Uuid.random().toString(),
+        override val occurredAt: Instant = Clock.System.now(),
     ) : PersonalEvent {
         override val dataSubject: DataSubject get() = DataSubject.Client(clientId, clientUserId)
     }
@@ -35,6 +38,7 @@ internal class SubjectKeysPersonalDataCipherTest {
         val userId: Uuid,
         override val topic: String = TOPIC,
         override val idempotencyKey: String = Uuid.random().toString(),
+        override val occurredAt: Instant = Clock.System.now(),
     ) : PersonalEvent {
         override val dataSubject: DataSubject get() = DataSubject.User(userId)
     }

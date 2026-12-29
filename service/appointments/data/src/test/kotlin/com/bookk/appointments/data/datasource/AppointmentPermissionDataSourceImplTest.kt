@@ -44,12 +44,12 @@ internal class AppointmentPermissionDataSourceImplTest {
             businessId = snapshot.id
         }
 
-        suspend fun suspendAt(changedAt: Instant?) = suspendTransaction {
-            sut.setPermission(userId, businessId, ResourcePermission.FULL, suspended = true, changedAt = changedAt)
+        suspend fun suspendAt(updatedAt: Instant?) = suspendTransaction {
+            sut.setPermission(userId, businessId, ResourcePermission.FULL, suspended = true, updatedAt = updatedAt)
         }
 
-        suspend fun grantAt(changedAt: Instant?) = suspendTransaction {
-            sut.setPermission(userId, businessId, ResourcePermission.FULL, suspended = false, changedAt = changedAt)
+        suspend fun grantAt(updatedAt: Instant?) = suspendTransaction {
+            sut.setPermission(userId, businessId, ResourcePermission.FULL, suspended = false, updatedAt = updatedAt)
         }
 
         suspend fun currentPermission(): Result<ResourcePermission> = runSuspendCatching {
@@ -80,7 +80,7 @@ internal class AppointmentPermissionDataSourceImplTest {
 
         whenn()
         suspendTransaction {
-            fixture.sut.setPermission(userId, fixture.businessId, permission, suspended = false, changedAt = null)
+            fixture.sut.setPermission(userId, fixture.businessId, permission, suspended = false, updatedAt = null)
         }
         val stored = suspendTransaction { fixture.sut.getPermission(userId, fixture.businessId) }
 
@@ -100,7 +100,7 @@ internal class AppointmentPermissionDataSourceImplTest {
                 fixture.businessId,
                 ResourcePermission(view = true, update = false, delete = false),
                 suspended = false,
-                changedAt = null,
+                updatedAt = null,
             )
         }
 
@@ -111,7 +111,7 @@ internal class AppointmentPermissionDataSourceImplTest {
                 fixture.businessId,
                 ResourcePermission.FULL,
                 suspended = false,
-                changedAt = null,
+                updatedAt = null,
             )
         }
         val stored = suspendTransaction { fixture.sut.getPermission(userId, fixture.businessId) }
@@ -188,7 +188,7 @@ internal class AppointmentPermissionDataSourceImplTest {
                 fixture.businessId,
                 ResourcePermission.FULL,
                 suspended = false,
-                changedAt = null,
+                updatedAt = null,
             )
         }
 
@@ -225,7 +225,7 @@ internal class AppointmentPermissionDataSourceImplTest {
                 fixture.businessId,
                 ResourcePermission.NONE,
                 suspended = true,
-                changedAt = null,
+                updatedAt = null,
             )
         }
 
@@ -248,7 +248,7 @@ internal class AppointmentPermissionDataSourceImplTest {
                 fixture.businessId,
                 ResourcePermission.NONE,
                 suspended = true,
-                changedAt = null,
+                updatedAt = null,
             )
         }
 
@@ -259,7 +259,7 @@ internal class AppointmentPermissionDataSourceImplTest {
                 fixture.businessId,
                 ResourcePermission.FULL,
                 suspended = false,
-                changedAt = null,
+                updatedAt = null,
             )
         }
         val stored = suspendTransaction { fixture.sut.getPermission(userId, fixture.businessId) }
@@ -280,7 +280,7 @@ internal class AppointmentPermissionDataSourceImplTest {
                 fixture.businessId,
                 ResourcePermission.NONE,
                 suspended = false,
-                changedAt = null,
+                updatedAt = null,
             )
         }
 
@@ -305,7 +305,7 @@ internal class AppointmentPermissionDataSourceImplTest {
                 otherBusiness.id,
                 ResourcePermission.NONE,
                 suspended = false,
-                changedAt = null,
+                updatedAt = null,
             )
         }
 
@@ -328,7 +328,7 @@ internal class AppointmentPermissionDataSourceImplTest {
                 fixture.businessId,
                 ResourcePermission.NONE,
                 suspended = true,
-                changedAt = null,
+                updatedAt = null,
             )
         }
 
@@ -356,22 +356,22 @@ internal class AppointmentPermissionDataSourceImplTest {
         val suspendedUpdater = Uuid.random()
         val canUpdate = ResourcePermission(view = true, update = true, delete = false)
         suspendTransaction {
-            fixture.sut.setPermission(updater, fixture.businessId, canUpdate, suspended = false, changedAt = null)
-            fixture.sut.setPermission(otherUpdater, other.id, canUpdate, suspended = false, changedAt = null)
-            fixture.sut.setPermission(Uuid.random(), notAsked.id, canUpdate, suspended = false, changedAt = null)
+            fixture.sut.setPermission(updater, fixture.businessId, canUpdate, suspended = false, updatedAt = null)
+            fixture.sut.setPermission(otherUpdater, other.id, canUpdate, suspended = false, updatedAt = null)
+            fixture.sut.setPermission(Uuid.random(), notAsked.id, canUpdate, suspended = false, updatedAt = null)
             fixture.sut.setPermission(
                 viewer,
                 fixture.businessId,
                 ResourcePermission(view = true, update = false, delete = true),
                 suspended = false,
-                changedAt = null,
+                updatedAt = null,
             )
             fixture.sut.setPermission(
                 suspendedUpdater,
                 fixture.businessId,
                 canUpdate,
                 suspended = true,
-                changedAt = null,
+                updatedAt = null,
             )
         }
 

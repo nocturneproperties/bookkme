@@ -16,8 +16,15 @@ erDiagram
         text notification_token
         timestamp notification_token_updated_at "set whenever the token changes; null for tokens stored before 0.21.0"
         enum language
+        timestamp source_updated_at "nullable; occurredAt of the last event applied, an older one is ignored"
         timestamp createdAt
         timestamp updatedAt
+    }
+
+    DELETED_DEVICE {
+        uuid auth_id PK "logical FK -> authentication.id; composite with device_uuid"
+        uuid device_uuid PK "composite with auth_id"
+        timestamp deleted_at "latest deletion; rows older than 60 days are deleted by notifications-deleteExpiredTombstones"
     }
 
     NOTIFICATION_SETTINGS {
@@ -56,6 +63,7 @@ erDiagram
         uuid id PK
         uuid user_id UK "logical FK -> user.profile.id"
         bytes telegram_tag_encrypted "the Telegram user id, the chat a bot writes to"
+        timestamp source_updated_at "nullable; UserEvent.Updated.updatedAt of the stored id, an older event is ignored"
         timestamp createdAt
         timestamp updatedAt
     }

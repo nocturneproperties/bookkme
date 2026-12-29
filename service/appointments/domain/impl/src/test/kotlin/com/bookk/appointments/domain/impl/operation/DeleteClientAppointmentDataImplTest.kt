@@ -96,7 +96,10 @@ internal class DeleteClientAppointmentDataImplTest {
         }
     }
 
-    private fun AppointmentEvent.Cancelled.withoutIdempotencyKey() = copy(idempotencyKey = "")
+    private fun AppointmentEvent.Cancelled.withoutKeyAndTime() = copy(
+        idempotencyKey = "",
+        occurredAt = Instant.DISTANT_PAST,
+    )
 
     @Test
     fun `should erase the client from the business's appointments and requests in one transaction`() = runUnitTest {
@@ -251,9 +254,10 @@ internal class DeleteClientAppointmentDataImplTest {
             appointmentId = appointment.id,
             businessId = appointment.businessId,
             idempotencyKey = "",
+            occurredAt = Instant.DISTANT_PAST,
             reasonKind = CancellationReasonKind.CLIENT_REMOVED,
         )
-        assertEquals(listOf(expected), fixture.clientNotifications().map { it.withoutIdempotencyKey() })
+        assertEquals(listOf(expected), fixture.clientNotifications().map { it.withoutKeyAndTime() })
     }
 
     @Test

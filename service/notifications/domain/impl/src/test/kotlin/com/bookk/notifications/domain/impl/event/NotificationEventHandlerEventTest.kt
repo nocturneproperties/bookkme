@@ -75,6 +75,8 @@ internal class NotificationEventHandlerEventTest {
         }
     }
 
+    private val occurredAt = Instant.fromEpochSeconds(10)
+
     private class SutFixture {
         val createDeviceEntry = mockk<CreateDeviceEntry>()
         val deleteDeviceByUUID = mockk<DeleteDeviceByUUID>()
@@ -169,7 +171,7 @@ internal class NotificationEventHandlerEventTest {
         val authId = Uuid.random()
         val arrived = CountDownLatch(1)
         coEvery {
-            fixture.updateDeviceLanguage(authId, deviceUuid, any<Language>())
+            fixture.updateDeviceLanguage(authId, deviceUuid, any<Language>(), any())
         } answers {
             arrived.countDown()
             Result.success(Unit)
@@ -179,14 +181,14 @@ internal class NotificationEventHandlerEventTest {
         withContext(Dispatchers.IO) {
             fixture.start()
             producer().send(
-                AuthEvent.DeviceLanguageUpdated(deviceUuid = deviceUuid, language = Language.EN, authId = authId),
+                AuthEvent.DeviceLanguageUpdated(deviceUuid, Language.EN, authId, occurredAt = occurredAt),
             )
             arrived.await(20, TimeUnit.SECONDS)
         }
         fixture.stop()
 
         then()
-        coVerify(exactly = 1) { fixture.updateDeviceLanguage(authId, deviceUuid, Language.EN) }
+        coVerify(exactly = 1) { fixture.updateDeviceLanguage(authId, deviceUuid, Language.EN, occurredAt) }
     }
 
     private val from = Instant.fromEpochMilliseconds(1_700_000_000_000)
@@ -274,22 +276,22 @@ internal class NotificationEventHandlerEventTest {
         val userId = Uuid.random()
         val arrived = CountDownLatch(1)
         coEvery {
-            fixture.createDeviceEntry(deviceUuid, authId, userId, any())
+            fixture.createDeviceEntry(deviceUuid, authId, userId, any(), any())
         } answers {
             arrived.countDown()
-            Result.success(Device.stub(deviceId = deviceUuid))
+            Result.success(Unit)
         }
 
         whenn()
         publishAndAwait(
             fixture,
             arrived,
-            AuthEvent.DeviceCreated(authId = authId, userId = userId, deviceUuid = deviceUuid, language = Language.EN),
+            AuthEvent.DeviceCreated(authId, userId, deviceUuid, Language.EN, occurredAt = occurredAt),
             typeOf<AuthEvent.DeviceCreated>(),
         )
 
         then()
-        coVerify(exactly = 1) { fixture.createDeviceEntry(deviceUuid, authId, userId, Language.EN) }
+        coVerify(exactly = 1) { fixture.createDeviceEntry(deviceUuid, authId, userId, Language.EN, occurredAt) }
     }
 
     @Test
@@ -299,7 +301,7 @@ internal class NotificationEventHandlerEventTest {
         val deviceUuid = Uuid.random()
         val authId = Uuid.random()
         val arrived = CountDownLatch(1)
-        coEvery { fixture.deleteDeviceByUUID(authId, deviceUuid) } answers {
+        coEvery { fixture.deleteDeviceByUUID(authId, deviceUuid, occurredAt) } answers {
             arrived.countDown()
             Result.success(Unit)
         }
@@ -308,12 +310,12 @@ internal class NotificationEventHandlerEventTest {
         publishAndAwait(
             fixture,
             arrived,
-            AuthEvent.DeviceDeleted(deviceUuid = deviceUuid, authId = authId),
+            AuthEvent.DeviceDeleted(deviceUuid, authId, occurredAt = occurredAt),
             typeOf<AuthEvent.DeviceDeleted>(),
         )
 
         then()
-        coVerify(exactly = 1) { fixture.deleteDeviceByUUID(authId, deviceUuid) }
+        coVerify(exactly = 1) { fixture.deleteDeviceByUUID(authId, deviceUuid, occurredAt) }
     }
 
     @Test

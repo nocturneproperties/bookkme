@@ -5,6 +5,7 @@ import com.bookk.core.domain.entity.DemoBusinessKind
 import com.bookk.core.domain.entity.Language
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -16,6 +17,7 @@ interface AuthEvent : EventStreaming.Event<String> {
         @ProtoNumber(2) val deletesAt: Instant,
         @ProtoNumber(3) val final: Boolean,
         @ProtoNumber(4) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(6) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(5)
         override val topic: String = TOPIC
@@ -32,6 +34,7 @@ interface AuthEvent : EventStreaming.Event<String> {
         @ProtoNumber(2) val deletesAt: Instant,
         @ProtoNumber(3) val reminder: Boolean,
         @ProtoNumber(4) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(6) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(5)
         override val topic: String = TOPIC
@@ -47,6 +50,7 @@ interface AuthEvent : EventStreaming.Event<String> {
         @ProtoNumber(1) val userId: Uuid,
         @ProtoNumber(2) val challengeId: String,
         @ProtoNumber(3) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(5) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(4)
         override val topic: String = TOPIC
@@ -61,6 +65,7 @@ interface AuthEvent : EventStreaming.Event<String> {
     data class AccountDeletionCancelled(
         @ProtoNumber(1) val userId: Uuid,
         @ProtoNumber(2) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(4) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(3)
         override val topic: String = TOPIC
@@ -75,6 +80,7 @@ interface AuthEvent : EventStreaming.Event<String> {
     data class AccountRecovered(
         @ProtoNumber(1) val userId: Uuid,
         @ProtoNumber(2) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(4) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(3)
         override val topic: String = TOPIC
@@ -90,6 +96,7 @@ interface AuthEvent : EventStreaming.Event<String> {
         @ProtoNumber(1) val userId: Uuid,
         @ProtoNumber(2) val allowedUntil: Instant,
         @ProtoNumber(3) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(5) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(4)
         override val topic: String = TOPIC
@@ -109,6 +116,7 @@ interface AuthEvent : EventStreaming.Event<String> {
         @ProtoNumber(5) override val idempotencyKey: String = Uuid.random().toString(),
         @ProtoNumber(7) val businessKind: DemoBusinessKind = DemoBusinessKind.GENERAL,
         @ProtoNumber(8) val startedAt: Instant = expiresAt - LENGTH_WHEN_START_IS_MISSING,
+        @ProtoNumber(9) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(6)
         override val topic: String = TOPIC
@@ -124,6 +132,7 @@ interface AuthEvent : EventStreaming.Event<String> {
     data class DemoUpgraded(
         @ProtoNumber(1) val userId: Uuid,
         @ProtoNumber(2) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(4) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(3)
         override val topic: String = TOPIC
@@ -138,6 +147,7 @@ interface AuthEvent : EventStreaming.Event<String> {
     data class UserDeleted(
         @ProtoNumber(1) val userId: Uuid,
         @ProtoNumber(2) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(4) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(3)
         override val topic: String = TOPIC
@@ -154,6 +164,7 @@ interface AuthEvent : EventStreaming.Event<String> {
         @ProtoNumber(3) val deviceUuid: Uuid,
         @ProtoNumber(4) val language: Language,
         @ProtoNumber(5) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(7) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(6)
         override val topic: String = TOPIC
@@ -169,6 +180,7 @@ interface AuthEvent : EventStreaming.Event<String> {
         @ProtoNumber(2) val language: Language,
         @ProtoNumber(5) val authId: Uuid = Uuid.NIL,
         @ProtoNumber(3) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(6) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(4)
         override val topic: String = TOPIC
@@ -184,6 +196,7 @@ interface AuthEvent : EventStreaming.Event<String> {
         @ProtoNumber(1) val deviceUuid: Uuid,
         @ProtoNumber(4) val authId: Uuid = Uuid.NIL,
         @ProtoNumber(2) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(5) override val occurredAt: Instant = Clock.System.now(),
     ) : AuthEvent {
         @ProtoNumber(3)
         override val topic: String = TOPIC
@@ -203,6 +216,7 @@ interface AuthEvent : EventStreaming.Event<String> {
         @ProtoNumber(5)
         override val topic: String = TOPIC
         override val partitionKey: String get() = deviceUuid.toString()
+        override val occurredAt: Instant get() = signedOutAt
 
         companion object {
             const val TOPIC = "auth.device_signed_out"

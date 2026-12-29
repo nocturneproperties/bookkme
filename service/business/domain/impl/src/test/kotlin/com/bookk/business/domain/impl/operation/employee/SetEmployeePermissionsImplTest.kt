@@ -121,7 +121,7 @@ internal class SetEmployeePermissionsImplTest {
             fixture.eventProducer.send(
                 match<BusinessEvent.EmployeePermissionsChanged> {
                     it.employeeUserId == employee.userId && it.businessId == businessId && it.permissions == expected &&
-                        !it.suspended && it.changedAt != null
+                        !it.suspended
                 },
                 any(),
             )

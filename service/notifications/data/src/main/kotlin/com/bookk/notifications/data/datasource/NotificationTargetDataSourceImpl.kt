@@ -6,7 +6,9 @@ import com.bookk.notifications.data.orm.table.NotificationTelegramTargetTable
 import com.bookk.notifications.domain.datasource.NotificationTargetDataSource
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
@@ -70,20 +72,24 @@ internal class NotificationTargetDataSourceImpl(
         } > 0
     }
 
-    override suspend fun insertTelegram(userId: Uuid, telegramUserId: String) = dbQuery<Unit> {
+    override suspend fun insertTelegram(userId: Uuid, telegramUserId: String, updatedAt: Instant) = dbQuery<Unit> {
         val ciphertext = targetCipher.encrypt(userId, telegramUserId) ?: return@dbQuery
         NotificationTelegramTargetTable.insert {
             it[NotificationTelegramTargetTable.userId] = userId
             it[NotificationTelegramTargetTable.telegramTagEncrypted] = ciphertext
+            it[NotificationTelegramTargetTable.sourceUpdatedAt] = updatedAt
         }
     }
 
-    override suspend fun updateTelegram(userId: Uuid, telegramUserId: String): Boolean = dbQuery {
+    override suspend fun updateTelegram(userId: Uuid, telegramUserId: String, updatedAt: Instant): Boolean = dbQuery {
         val ciphertext = targetCipher.encrypt(userId, telegramUserId) ?: return@dbQuery false
+        val isOutdated = NotificationTelegramTargetTable.sourceUpdatedAt.isNull() or
+            (NotificationTelegramTargetTable.sourceUpdatedAt less updatedAt)
         NotificationTelegramTargetTable.update(
-            where = { NotificationTelegramTargetTable.userId eq userId },
+            where = { (NotificationTelegramTargetTable.userId eq userId) and isOutdated },
         ) {
             it[NotificationTelegramTargetTable.telegramTagEncrypted] = ciphertext
+            it[NotificationTelegramTargetTable.sourceUpdatedAt] = updatedAt
         } > 0
     }
 

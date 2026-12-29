@@ -11,7 +11,9 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -252,4 +254,47 @@ internal class AuthEventTest {
         @ProtoNumber(4) val language: Language,
         @ProtoNumber(5) val idempotencyKey: String,
     )
+
+    @Test
+    fun `should carry the time a device event happened`() = runUnitTest {
+        given()
+        val occurredAt = Instant.fromEpochSeconds(10, 123_456_789)
+        val created = AuthEvent.DeviceCreated(Uuid.random(), Uuid.random(), deviceUuid, Language.UK, "key", occurredAt)
+        val protoBuf = ProtoBuf { encodeDefaults = true }
+
+        whenn()
+        val bytes = protoBuf.encodeToByteArray(AuthEvent.DeviceCreated.serializer(), created)
+        val decoded = protoBuf.decodeFromByteArray(AuthEvent.DeviceCreated.serializer(), bytes)
+
+        then()
+        assertEquals(occurredAt, decoded.occurredAt)
+        assertEquals(created, decoded)
+    }
+
+    @Test
+    fun `should date an event sent before events carried a time by when it is read`() = runUnitTest {
+        given()
+        val protoBuf = ProtoBuf { encodeDefaults = true }
+        val older = LegacyDeviceLanguageUpdated(deviceUuid, Language.UK, "old-update")
+        val bytes = protoBuf.encodeToByteArray(LegacyDeviceLanguageUpdated.serializer(), older)
+        val readFrom = Clock.System.now()
+
+        whenn()
+        val decoded = protoBuf.decodeFromByteArray(AuthEvent.DeviceLanguageUpdated.serializer(), bytes)
+
+        then()
+        assertTrue(decoded.occurredAt in readFrom..Clock.System.now())
+    }
+
+    @Test
+    fun `should date a sign out by the time the device signed out`() = runUnitTest {
+        given()
+        val signedOutAt = Instant.fromEpochMilliseconds(1_700_000_000_123)
+
+        whenn()
+        val event = AuthEvent.DeviceSignedOut(Uuid.random(), deviceUuid, signedOutAt)
+
+        then()
+        assertEquals(signedOutAt, event.occurredAt)
+    }
 }

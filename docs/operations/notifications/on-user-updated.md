@@ -17,8 +17,8 @@ off. The same goes for email: the event that saves the account's first
 email target turns the EMAIL channel on, unless that address is a Telegram
 or demo placeholder. An account created with an email therefore starts with
 only EMAIL on, and one created through Telegram with only TELEGRAM on. Both targets are written in one
-transaction. The Telegram user id never changes, so its target has no
-`updatedAt` ordering: an existing row is overwritten with the same id. An update that arrives
+transaction. Each target
+keeps the event's `updatedAt` in `source_updated_at` and ignores an older event. An update that arrives
 after the account was deleted (`SubjectKeys.isShredded`) creates neither
 settings nor a target and is still marked processed. That check is the
 transaction's first statement and holds a shared lock on the user's key
@@ -62,11 +62,11 @@ flowchart TD
     EmailOn -- No --> TurnOnEmail[NotificationSettingsDataSource.upsert EMAIL channel enabled true]
     TurnOnEmail --> HasTelegramId{event.telegramUserId set?}
     HasTelegramId -- No --> Ack([Marked processed])
-    HasTelegramId -- Yes --> UpdateTelegram{NotificationTargetDataSource.updateTelegram userId telegramUserId - encrypted, row matched?}
+    HasTelegramId -- Yes --> UpdateTelegram{NotificationTargetDataSource.updateTelegram userId telegramUserId event.updatedAt - encrypted, older row matched?}
     UpdateTelegram -- Yes --> Offered
     UpdateTelegram -- No --> HasTelegram{NotificationTargetDataSource.hasTelegram userId - row exists?}
-    HasTelegram -- No --> InsertTelegram[NotificationTargetDataSource.insertTelegram userId telegramUserId - encrypted under the user's key]
-    HasTelegram -- Yes, inserted concurrently --> Offered
+    HasTelegram -- No --> InsertTelegram[NotificationTargetDataSource.insertTelegram userId telegramUserId event.updatedAt - encrypted under the user's key]
+    HasTelegram -- Yes, stale or inserted concurrently --> Offered
     InsertTelegram --> OnAlready{"NotificationSettingsDataSource.getByUserId userId - TELEGRAM channel already availableToClients and enabled?"}
     OnAlready -- Yes --> Ack
     OnAlready -- No --> TurnOn[NotificationSettingsDataSource.upsert TELEGRAM channel availableToClients true, enabled true]

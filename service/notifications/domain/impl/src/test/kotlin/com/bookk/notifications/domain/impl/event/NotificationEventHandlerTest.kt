@@ -409,8 +409,8 @@ internal class NotificationEventHandlerTest {
         val fixture = SutFixture()
         val authId = Uuid.random()
         val deviceUuid = Uuid.random()
-        coEvery { fixture.updateDeviceLanguage(authId, deviceUuid, Language.UK) } returns Result.success(Unit)
-        coEvery { fixture.deleteDeviceByUUID(authId, deviceUuid) } returns Result.success(Unit)
+        coEvery { fixture.updateDeviceLanguage(authId, deviceUuid, Language.UK, any()) } returns Result.success(Unit)
+        coEvery { fixture.deleteDeviceByUUID(authId, deviceUuid, any()) } returns Result.success(Unit)
         fixture.start(this)
 
         whenn()
@@ -421,8 +421,8 @@ internal class NotificationEventHandlerTest {
         fixture.dispatch(AuthEvent.DeviceDeleted.TOPIC, AuthEvent.DeviceDeleted(deviceUuid, authId = authId))
 
         then()
-        coVerify(exactly = 1) { fixture.updateDeviceLanguage(authId, deviceUuid, Language.UK) }
-        coVerify(exactly = 1) { fixture.deleteDeviceByUUID(authId, deviceUuid) }
+        coVerify(exactly = 1) { fixture.updateDeviceLanguage(authId, deviceUuid, Language.UK, any()) }
+        coVerify(exactly = 1) { fixture.deleteDeviceByUUID(authId, deviceUuid, any()) }
     }
 
     @Test
@@ -446,8 +446,8 @@ internal class NotificationEventHandlerTest {
         then()
         assertTrue(update.exceptionOrNull() is IllegalArgumentException)
         assertTrue(deletion.exceptionOrNull() is IllegalArgumentException)
-        coVerify(exactly = 0) { fixture.updateDeviceLanguage(any(), any(), any()) }
-        coVerify(exactly = 0) { fixture.deleteDeviceByUUID(any(), any()) }
+        coVerify(exactly = 0) { fixture.updateDeviceLanguage(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.deleteDeviceByUUID(any(), any(), any()) }
     }
 
     @Test

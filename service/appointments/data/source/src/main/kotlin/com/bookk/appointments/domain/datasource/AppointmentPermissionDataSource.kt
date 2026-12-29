@@ -10,7 +10,7 @@ interface AppointmentPermissionDataSource {
         businessId: Uuid,
         permission: ResourcePermission,
         suspended: Boolean,
-        changedAt: Instant?,
+        updatedAt: Instant?,
     )
     suspend fun getPermission(userId: Uuid, businessId: Uuid): ResourcePermission
     suspend fun isMember(userId: Uuid, businessId: Uuid): Boolean
