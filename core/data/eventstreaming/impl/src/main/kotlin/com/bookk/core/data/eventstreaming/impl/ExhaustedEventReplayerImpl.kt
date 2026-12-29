@@ -12,7 +12,11 @@ import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.MultiGauge
 import io.micrometer.core.instrument.Tags
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -36,7 +40,7 @@ class ExhaustedEventReplayerImpl(
 
     private val logger = KtorSimpleLogger("ExhaustedEventReplayer")
     private val parkedEvents = MultiGauge.builder(PARKED_EVENTS_METRIC)
-        .description("Events that failed every delivery attempt and wait in exhausted_event")
+        .description("Events given up after every delivery attempt and kept in exhausted_event")
         .register(meterRegistry)
 
     override fun start(scope: CoroutineScope): Job = ticks(interval)
@@ -44,13 +48,13 @@ class ExhaustedEventReplayerImpl(
         .drop(1)
         .onEach {
             deleteExpired()
-            replayRequested()
+            replayDue()
             exportParkedEvents()
         }
         .launchIn(scope)
 
     private suspend fun requestReplayOfParked(): Boolean = transactionManager.transaction {
-        exhaustedEventDataSource.requestReplayOfAll()
+        exhaustedEventDataSource.requestReplayOfGivenUp()
     }.onFailure {
         logger.error(
             "Failed to request a replay of the events parked by {}, retrying in {}. Error: {}",
@@ -77,7 +81,7 @@ class ExhaustedEventReplayerImpl(
             }
     }
 
-    private suspend fun replayRequested() {
+    private suspend fun replayDue() {
         do {
             val locked = transactionManager.transaction(TransactionIsolation.READ_COMMITTED) { replayBatch() }
                 .onFailure {
@@ -93,10 +97,11 @@ class ExhaustedEventReplayerImpl(
     }
 
     private suspend fun replayBatch(): Int {
-        val requested = exhaustedEventDataSource.lockReplayRequested(batchSize)
-        val (replayed, unreplayable) = requested.partition { consumer.replay(it) }
+        val due = exhaustedEventDataSource.lockDue(clock.now(), batchSize)
+        val isReplayed = replayAtOnce(due)
+        val (replayed, unreplayable) = due.partition(isReplayed::getValue)
         exhaustedEventDataSource.delete(replayed.map(ExhaustedEvent::id))
-        exhaustedEventDataSource.clearReplayRequest(unreplayable.map(ExhaustedEvent::id))
+        exhaustedEventDataSource.giveUp(unreplayable.map(ExhaustedEvent::id))
         replayed.forEach {
             logger.info("Replayed a parked event, topic: {}, consumer group: {}", it.originalTopic, consumerGroup)
         }
@@ -108,11 +113,18 @@ class ExhaustedEventReplayerImpl(
                 consumerGroup,
             )
         }
-        return requested.size
+        return due.size
+    }
+
+    private suspend fun replayAtOnce(events: List<ExhaustedEvent>): Map<ExhaustedEvent, Boolean> = coroutineScope {
+        events
+            .map { event -> async(start = CoroutineStart.UNDISPATCHED) { event to consumer.replay(event) } }
+            .awaitAll()
+            .toMap()
     }
 
     private suspend fun exportParkedEvents() {
-        transactionManager.transaction { exhaustedEventDataSource.countByOriginalTopic() }
+        transactionManager.transaction { exhaustedEventDataSource.countGivenUpByOriginalTopic() }
             .onSuccess { counts ->
                 parkedEvents.register(counts.map { (topic, count) -> parkedRow(topic, count) }, true)
             }

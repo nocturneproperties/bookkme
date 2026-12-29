@@ -70,6 +70,21 @@ internal class KafkaEventReplayTest {
     }
 
     @Test
+    fun `should count a replay as one more delayed attempt`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val sent = slot<DltEvent>()
+        coEvery { fixture.dltProducer.send(capture(sent), any()) } just Runs
+        fixture.sut.registerReceiver<KeyedTestEvent, String>(TOPIC) { }
+
+        whenn()
+        fixture.sut.replay(exhausted.copy(delayedAttempts = 1))
+
+        then()
+        assertEquals(2, sent.captured.delayedAttempts)
+    }
+
+    @Test
     fun `should not replay an event of a topic it has no receiver for`() = runUnitTest {
         given()
         val fixture = SutFixture()

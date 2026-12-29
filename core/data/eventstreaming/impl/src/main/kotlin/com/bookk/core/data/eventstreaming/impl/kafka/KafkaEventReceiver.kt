@@ -23,7 +23,10 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.serializer
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import kotlin.reflect.KType
+import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Instant
 
 internal class KafkaEventReceiver<T : Event<String>>(
     val topic: String,
@@ -57,12 +60,19 @@ internal class KafkaEventReceiver<T : Event<String>>(
     private suspend fun retry(record: ConsumerRecord<String, ByteArray>) {
         val dltEvent = decodeDltEventOrNull(record) ?: return
 
-        delay(DltRetry.backoffMillis(dltEvent.attempt).milliseconds)
+        delay(remainingBackoff(dltEvent, record))
         if (dltEvent.isExhausted()) {
             parkOrRequeue(dltEvent)
         } else {
             deliver(dltEvent)
         }
+    }
+
+    private fun remainingBackoff(dltEvent: DltEvent, record: ConsumerRecord<String, ByteArray>): Duration {
+        val backoff = DltRetry.backoffMillis(dltEvent.attempt).milliseconds
+        val sentAt = Instant.fromEpochMilliseconds(record.timestamp())
+        val waited = Clock.System.now() - sentAt
+        return (backoff - waited).coerceIn(Duration.ZERO, backoff)
     }
 
     private fun decodeDltEventOrNull(record: ConsumerRecord<String, ByteArray>): DltEvent? {
@@ -112,6 +122,7 @@ internal class KafkaEventReceiver<T : Event<String>>(
             attempt = delivery.attempt + 1,
             topic = dltTopic,
             dataSubject = event.dataSubjectOrNull()?.let(DataSubjectIds::of),
+            delayedAttempts = delivery.delayedAttempts,
         )
         if (dltEvent.isExhausted()) {
             parkOrRequeue(dltEvent)

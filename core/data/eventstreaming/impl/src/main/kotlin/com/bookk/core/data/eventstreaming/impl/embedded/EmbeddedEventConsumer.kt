@@ -7,20 +7,24 @@ import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.impl.IdempotentDelivery
-import com.bookk.core.data.eventstreaming.impl.logFailed
+import com.bookk.core.data.eventstreaming.impl.causeTypes
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.entity.runCatchingUnlessCancelled
 import io.ktor.util.collections.ConcurrentMap
 import io.ktor.util.logging.KtorSimpleLogger
+import io.ktor.util.logging.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlin.reflect.KType
+import kotlin.time.Duration.Companion.milliseconds
 
 class EmbeddedEventConsumer(
     private val topicQueueHolder: TopicQueueHolder<String>,
@@ -52,7 +56,6 @@ class EmbeddedEventConsumer(
             onEvent = onEvent,
             protoBuf = protoBuf,
             idempotentDelivery = idempotentDelivery,
-            topicQueueHolder = topicQueueHolder,
             exhaustedEventDataSource = exhaustedEventDataSource,
             transactionManager = transactionManager,
             maxAttempts = maxAttempts,
@@ -62,14 +65,14 @@ class EmbeddedEventConsumer(
     }
 
     override fun start(scope: CoroutineScope): Job {
-        val events = receivers.values.flatMap {
+        val deliveries = receivers.values.flatMap {
             listOf(
-                eventsOf(it.topic, it),
-                eventsOf(it.dltTopic, it),
+                deliveriesOf(it.topic, it, scope),
+                deliveriesOf(it.dltTopic, it, scope),
             )
         }
         isSubscribed = true
-        return events.merge().launchIn(scope)
+        return deliveries.merge().launchIn(scope)
     }
 
     override suspend fun replay(parked: ExhaustedEvent): Boolean {
@@ -77,12 +80,34 @@ class EmbeddedEventConsumer(
         return replayer.replay(parked)
     }
 
-    private fun eventsOf(topic: String, receiver: EmbeddedEventReceiver<*>): Flow<Event<String>> {
+    private fun deliveriesOf(
+        topic: String,
+        receiver: EmbeddedEventReceiver<*>,
+        scope: CoroutineScope,
+    ): Flow<Delivery<String>> {
         return topicQueueHolder.subscribe(topic)
             .receiveAsFlow()
-            .onEach { event ->
-                runCatchingUnlessCancelled { receiver.receive(event) }
-                    .onFailure { error -> logger.logFailed(event, error) }
+            .onEach { delivery -> settle(delivery, receiver, scope) }
+    }
+
+    private suspend fun settle(delivery: Delivery<String>, receiver: EmbeddedEventReceiver<*>, scope: CoroutineScope) {
+        val result = runCatchingUnlessCancelled { receiver.receive(delivery.event) }
+            .getOrElse { error ->
+                logger.logUnsettled(receiver.topic, error)
+                return delivery.giveUp()
             }
+        when (result) {
+            is ReceiveResult.Settled -> delivery.settle()
+            is ReceiveResult.RetryLater -> scope.launch { requeueAfterBackoff(delivery, result.dltEvent) }
+        }
+    }
+
+    private suspend fun requeueAfterBackoff(delivery: Delivery<String>, dltEvent: EmbeddedDltEvent) {
+        delay(DltRetry.backoffMillis(dltEvent.attempt).milliseconds)
+        topicQueueHolder.requeue(delivery.retriedAs(dltEvent))
+    }
+
+    private fun Logger.logUnsettled(topic: String, error: Throwable) {
+        error("Could neither handle nor park an event, keeping it, topic: {}. Error: {}", topic, error.causeTypes())
     }
 }

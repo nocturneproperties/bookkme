@@ -2,6 +2,7 @@ package library.outbox
 
 import com.bookk.core.data.eventstreaming.DataSubject
 import com.bookk.core.data.eventstreaming.EventStreaming
+import com.bookk.core.data.eventstreaming.EventStreaming.PublishOutcome
 import com.bookk.core.data.eventstreaming.EventStreaming.RawRecord
 import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -48,10 +49,14 @@ internal class OutboxRelayTest {
             idleDelay = idleDelay,
         )
         val published = mutableListOf<RawRecord<String>>()
+        val undeliverableTopics = mutableSetOf<String>()
 
         init {
             transactionManager.mockTransaction()
-            coEvery { rawProducer.publishAll(any()) } coAnswers { published += firstArg<List<RawRecord<String>>>() }
+            coEvery { rawProducer.publishAll(any()) } coAnswers {
+                published += firstArg<List<RawRecord<String>>>()
+                PublishOutcome(undelivered = published.filter { it.topic in undeliverableTopics })
+            }
             coEvery { outboxEventDataSource.delete(any()) } just runs
         }
 
@@ -216,6 +221,39 @@ internal class OutboxRelayTest {
         then()
         assertTrue(result.isFailure)
         coVerify(exactly = 0) { fixture.outboxEventDataSource.delete(any()) }
+    }
+
+    @Test
+    fun `should keep only the events that could not be delivered`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val stuck = OutboxEvent.stub(id = 1, topic = "topic.stuck")
+        val delivered = OutboxEvent.stub(id = 2, topic = "topic.delivered")
+        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } returns listOf(stuck, delivered)
+        fixture.undeliverableTopics += stuck.topic
+
+        whenn()
+        val result = fixture.sut.relayBatch()
+
+        then()
+        assertEquals(1, result.getOrNull())
+        coVerify(exactly = 1) { fixture.outboxEventDataSource.delete(listOf(delivered.id)) }
+    }
+
+    @Test
+    fun `should wait for the idle delay before delivering a kept event again`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val stuck = List(fixture.batchSize) { OutboxEvent.stub(id = it.toLong(), topic = "topic.stuck") }
+        coEvery { fixture.outboxEventDataSource.lockPending(fixture.batchSize) } returns stuck
+        fixture.undeliverableTopics += "topic.stuck"
+
+        whenn()
+        fixture.sut.start(backgroundScope)
+        advanceTimeBy(fixture.idleDelay)
+
+        then()
+        coVerify(exactly = 1) { fixture.outboxEventDataSource.lockPending(fixture.batchSize) }
     }
 
     @Test

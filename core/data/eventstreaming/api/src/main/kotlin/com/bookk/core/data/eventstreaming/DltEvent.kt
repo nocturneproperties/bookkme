@@ -14,6 +14,7 @@ data class DltEvent(
     @ProtoNumber(4) override val topic: String,
     @ProtoNumber(5) override val idempotencyKey: String = Uuid.random().toString(),
     @ProtoNumber(6) val dataSubject: DataSubjectIds?,
+    @ProtoNumber(7) val delayedAttempts: Int = 0,
     @ProtoNumber(8) override val occurredAt: Instant = Clock.System.now(),
 ) : EventStreaming.Event<String> {
 
@@ -26,6 +27,7 @@ data class DltEvent(
             topic == other.topic &&
             idempotencyKey == other.idempotencyKey &&
             dataSubject == other.dataSubject &&
+            delayedAttempts == other.delayedAttempts &&
             occurredAt == other.occurredAt
     }
 
@@ -36,6 +38,7 @@ data class DltEvent(
         result = 31 * result + topic.hashCode()
         result = 31 * result + idempotencyKey.hashCode()
         result = 31 * result + dataSubject.hashCode()
+        result = 31 * result + delayedAttempts
         result = 31 * result + occurredAt.hashCode()
         return result
     }
@@ -47,6 +50,7 @@ data class DltEvent(
             attempt: Int = DltRetry.DEFAULT_MAX_ATTEMPTS,
             idempotencyKey: String = Uuid.random().toString(),
             dataSubject: DataSubjectIds? = null,
+            delayedAttempts: Int = 0,
         ): DltEvent {
             return DltEvent(
                 payload = payload,
@@ -55,6 +59,7 @@ data class DltEvent(
                 topic = originalTopic,
                 idempotencyKey = idempotencyKey,
                 dataSubject = dataSubject,
+                delayedAttempts = delayedAttempts,
             )
         }
     }

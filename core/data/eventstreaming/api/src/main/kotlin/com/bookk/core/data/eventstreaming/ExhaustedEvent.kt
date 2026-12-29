@@ -6,14 +6,21 @@ data class ExhaustedEvent(
     val id: Uuid,
     val originalTopic: String,
     val payload: ParkedPayload,
+    val delayedAttempts: Int,
 ) {
     companion object {
         fun stub(
             id: Uuid = Uuid.random(),
             originalTopic: String = "topic",
             payload: ParkedPayload = ParkedPayload.Readable(byteArrayOf()),
+            delayedAttempts: Int = 0,
         ): ExhaustedEvent {
-            return ExhaustedEvent(id = id, originalTopic = originalTopic, payload = payload)
+            return ExhaustedEvent(
+                id = id,
+                originalTopic = originalTopic,
+                payload = payload,
+                delayedAttempts = delayedAttempts,
+            )
         }
     }
 }

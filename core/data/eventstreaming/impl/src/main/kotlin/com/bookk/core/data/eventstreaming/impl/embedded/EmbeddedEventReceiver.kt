@@ -16,11 +16,9 @@ import com.bookk.core.data.eventstreaming.impl.logParkingUndecodable
 import com.bookk.core.data.eventstreaming.impl.logUndecodable
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import io.ktor.util.logging.Logger
-import kotlinx.coroutines.delay
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.serializer
 import kotlin.reflect.KType
-import kotlin.time.Duration.Companion.milliseconds
 
 internal class EmbeddedEventReceiver<T : Event<String>>(
     val topic: String,
@@ -29,7 +27,6 @@ internal class EmbeddedEventReceiver<T : Event<String>>(
     private val onEvent: suspend (T) -> Unit,
     private val protoBuf: ProtoBuf,
     private val idempotentDelivery: IdempotentDelivery,
-    private val topicQueueHolder: TopicQueueHolder<String>,
     private val exhaustedEventDataSource: ExhaustedEventDataSource,
     private val transactionManager: TransactionManager,
     private val maxAttempts: Int,
@@ -39,12 +36,12 @@ internal class EmbeddedEventReceiver<T : Event<String>>(
     private val isPersonal = type.isPersonalEvent()
 
     @Suppress("UNCHECKED_CAST")
-    suspend fun receive(event: Event<String>) {
+    suspend fun receive(event: Event<String>): ReceiveResult {
         logger.debug("Event received: topic:{}, event:{}", event.topic, event)
-        when (event) {
+        return when (event) {
             is EmbeddedDltEvent -> retry(event)
             is EmbeddedEncodedEvent -> deliverEncoded(event)
-            else -> deliver(event as T, FIRST_ATTEMPT)
+            else -> deliver(firstDeliveryOf(event as T))
         }
     }
 
@@ -53,54 +50,65 @@ internal class EmbeddedEventReceiver<T : Event<String>>(
         return protoBuf.decodeFromByteArray(protoBuf.serializersModule.serializer(type), payload) as T
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private suspend fun retry(dltEvent: EmbeddedDltEvent) {
-        delay(DltRetry.backoffMillis(dltEvent.attempt).milliseconds)
-        if (dltEvent.isExhausted() || dltEvent.originalEvent is EmbeddedEncodedEvent) {
-            parkOrRequeue(dltEvent)
+    private suspend fun retry(dltEvent: EmbeddedDltEvent): ReceiveResult {
+        return if (dltEvent.isExhausted() || dltEvent.originalEvent is EmbeddedEncodedEvent) {
+            parkOrRetry(dltEvent)
         } else {
-            deliver(dltEvent.originalEvent as T, dltEvent.attempt)
+            deliver(dltEvent)
         }
     }
 
-    private suspend fun deliverEncoded(encoded: EmbeddedEncodedEvent) {
+    private suspend fun deliverEncoded(encoded: EmbeddedEncodedEvent): ReceiveResult {
         val event = runCatching { decode(encoded.payload) }
             .getOrElse { return parkUndecodable(encoded, it) }
 
-        deliver(event, FIRST_ATTEMPT)
+        return deliver(firstDeliveryOf(event))
     }
 
-    private suspend fun parkUndecodable(encoded: EmbeddedEncodedEvent, error: Throwable) {
+    private suspend fun parkUndecodable(encoded: EmbeddedEncodedEvent, error: Throwable): ReceiveResult {
         if (isPersonal && encoded.dataSubject == null) {
-            return logger.logUndecodable(topic, error)
+            logger.logUndecodable(topic, error)
+            return ReceiveResult.Settled
         }
 
         logger.logParkingUndecodable(topic, error)
-        parkOrRequeue(
+        return parkOrRetry(
             EmbeddedDltEvent(
                 originalEvent = encoded,
                 attempt = FIRST_ATTEMPT,
+                delayedAttempts = 0,
                 topic = dltTopic,
                 idempotencyKey = encoded.idempotencyKey,
             ),
         )
     }
 
-    private suspend fun deliver(event: T, attempt: Int) {
-        idempotentDelivery.deliver(event, onEvent)
-            .onSuccess { outcome -> logger.logDelivered(event, outcome) }
-            .onFailure { error ->
-                retryLaterOrPark(event, attempt)
-                logger.logFailed(event, error)
-            }
+    private fun firstDeliveryOf(event: T): EmbeddedDltEvent {
+        return EmbeddedDltEvent(originalEvent = event, attempt = FIRST_ATTEMPT, delayedAttempts = 0, topic = dltTopic)
     }
 
-    private suspend fun retryLaterOrPark(event: T, attempt: Int) {
-        val dltEvent = EmbeddedDltEvent(originalEvent = event, attempt = attempt + 1, topic = dltTopic)
-        if (dltEvent.isExhausted()) {
-            parkOrRequeue(dltEvent)
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun deliver(delivery: EmbeddedDltEvent): ReceiveResult {
+        val event = delivery.originalEvent as T
+        val failure = idempotentDelivery.deliver(event, onEvent)
+            .onSuccess { outcome -> logger.logDelivered(event, outcome) }
+            .exceptionOrNull() ?: return ReceiveResult.Settled
+
+        logger.logFailed(event, failure)
+        return retryLaterOrPark(delivery)
+    }
+
+    private suspend fun retryLaterOrPark(delivery: EmbeddedDltEvent): ReceiveResult {
+        val dltEvent = EmbeddedDltEvent(
+            originalEvent = delivery.originalEvent,
+            attempt = delivery.attempt + 1,
+            delayedAttempts = delivery.delayedAttempts,
+            topic = dltTopic,
+        )
+        return if (dltEvent.isExhausted()) {
+            parkOrRetry(dltEvent)
         } else {
-            topicQueueHolder.publish(dltEvent)
+            ReceiveResult.RetryLater(dltEvent)
         }
     }
 
@@ -108,16 +116,13 @@ internal class EmbeddedEventReceiver<T : Event<String>>(
         return DltRetry.isExhausted(attempt, maxAttempts)
     }
 
-    private suspend fun parkOrRequeue(dltEvent: EmbeddedDltEvent) {
-        transactionManager.transaction { park(dltEvent) }
-            .onFailure {
-                logger.error(
-                    "Failed to persist exhausted event for topic: {}. Retrying. Error: {}",
-                    topic,
-                    it.message,
-                )
-                topicQueueHolder.publish(dltEvent.copy(attempt = dltEvent.attempt + 1))
-            }
+    private suspend fun parkOrRetry(dltEvent: EmbeddedDltEvent): ReceiveResult {
+        val failure = transactionManager.transaction { park(dltEvent) }
+            .exceptionOrNull() ?: return ReceiveResult.Settled
+        if (dltEvent.attempt >= maxAttempts + PARKING_RETRIES) throw failure
+
+        logger.error("Failed to persist exhausted event for topic: {}. Retrying. Error: {}", topic, failure.message)
+        return ReceiveResult.RetryLater(dltEvent.copy(attempt = dltEvent.attempt + 1))
     }
 
     private suspend fun park(dltEvent: EmbeddedDltEvent) {
@@ -140,6 +145,7 @@ internal class EmbeddedEventReceiver<T : Event<String>>(
             topic = this@EmbeddedEventReceiver.topic,
             idempotencyKey = idempotencyKey,
             dataSubject = dataSubject?.let(DataSubjectIds::of),
+            delayedAttempts = delayedAttempts,
         )
     }
 
@@ -149,5 +155,6 @@ internal class EmbeddedEventReceiver<T : Event<String>>(
 
     private companion object {
         const val FIRST_ATTEMPT = 0
+        const val PARKING_RETRIES = 3
     }
 }

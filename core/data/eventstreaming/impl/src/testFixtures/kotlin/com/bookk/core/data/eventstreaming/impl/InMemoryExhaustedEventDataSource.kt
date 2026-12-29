@@ -2,6 +2,7 @@ package com.bookk.core.data.eventstreaming.impl
 
 import com.bookk.core.data.eventstreaming.DataSubject
 import com.bookk.core.data.eventstreaming.DltEvent
+import com.bookk.core.data.eventstreaming.DltRetry
 import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
@@ -18,16 +19,27 @@ import kotlin.uuid.Uuid
 
 open class InMemoryExhaustedEventDataSource(
     private val transactionManager: TransactionManager,
+    private val clock: Clock = Clock.System,
 ) : ExhaustedEventDataSource {
     private class Row(
         val id: Uuid,
         val dltEvent: DltEvent,
         val payload: ParkedPayload,
         @Volatile var replayRequested: Boolean = false,
+        @Volatile var nextAttemptAt: Instant? = null,
         @Volatile var parkedAt: Instant = Clock.System.now(),
     ) {
         fun exhausted(): ExhaustedEvent {
-            return ExhaustedEvent(id = id, originalTopic = dltEvent.originalTopic, payload = payload)
+            return ExhaustedEvent(
+                id = id,
+                originalTopic = dltEvent.originalTopic,
+                payload = payload,
+                delayedAttempts = dltEvent.delayedAttempts,
+            )
+        }
+
+        fun isDue(now: Instant): Boolean {
+            return nextAttemptAt?.let { it <= now } ?: false
         }
     }
 
@@ -40,31 +52,37 @@ open class InMemoryExhaustedEventDataSource(
 
     override suspend fun save(event: Event<String>, dltEvent: DltEvent): Parked {
         requireTransaction()
-        return store(dltEvent, event.dataSubjectOrNull())
+        val nextAttemptAt = DltRetry.nextDelayedAttemptAt(dltEvent.delayedAttempts, clock.now())
+        return store(dltEvent, event.dataSubjectOrNull(), nextAttemptAt)
     }
 
     override suspend fun saveUndecodable(dltEvent: DltEvent): Parked {
         requireTransaction()
-        return store(dltEvent, dltEvent.dataSubject?.toDataSubject())
+        return store(dltEvent, dltEvent.dataSubject?.toDataSubject(), nextAttemptAt = null)
     }
 
-    private fun store(dltEvent: DltEvent, subject: DataSubject?): Parked {
+    private fun store(dltEvent: DltEvent, subject: DataSubject?, nextAttemptAt: Instant?): Parked {
         if (subject != null && subject in erased) return Parked.SubjectErased
         if (rows.none { it.dltEvent.idempotencyKey == dltEvent.idempotencyKey }) {
-            rows += Row(id = Uuid.random(), dltEvent = dltEvent, payload = ParkedPayload.Readable(dltEvent.payload))
+            rows += Row(
+                id = Uuid.random(),
+                dltEvent = dltEvent,
+                payload = ParkedPayload.Readable(dltEvent.payload),
+                nextAttemptAt = nextAttemptAt,
+            )
         }
         return Parked.Stored
     }
 
-    override suspend fun requestReplayOfAll() {
+    override suspend fun requestReplayOfGivenUp() {
         requireTransaction()
-        rows.forEach { it.replayRequested = true }
+        rows.filter { it.nextAttemptAt == null }.forEach { it.replayRequested = true }
     }
 
-    override suspend fun lockReplayRequested(limit: Int): List<ExhaustedEvent> {
+    override suspend fun lockDue(now: Instant, limit: Int): List<ExhaustedEvent> {
         requireTransaction()
         return rows
-            .filter { it.replayRequested }
+            .filter { it.replayRequested || it.isDue(now) }
             .take(limit)
             .map { it.exhausted() }
     }
@@ -74,14 +92,18 @@ open class InMemoryExhaustedEventDataSource(
         rows.removeIf { it.id in ids }
     }
 
-    override suspend fun clearReplayRequest(ids: List<Uuid>) {
+    override suspend fun giveUp(ids: List<Uuid>) {
         requireTransaction()
-        rows.filter { it.id in ids }.forEach { it.replayRequested = false }
+        rows.filter { it.id in ids }.forEach {
+            it.replayRequested = false
+            it.nextAttemptAt = null
+        }
     }
 
-    override suspend fun countByOriginalTopic(): Map<String, Long> {
+    override suspend fun countGivenUpByOriginalTopic(): Map<String, Long> {
         requireTransaction()
         return rows
+            .filter { it.nextAttemptAt == null }
             .groupingBy { it.dltEvent.originalTopic }
             .eachCount()
             .mapValues { it.value.toLong() }
@@ -99,6 +121,7 @@ open class InMemoryExhaustedEventDataSource(
         replayRequested: Boolean = false,
         parkedAt: Instant = Clock.System.now(),
         payload: ParkedPayload = ParkedPayload.Readable(dltEvent.payload),
+        nextAttemptAt: Instant? = null,
     ): ExhaustedEvent {
         val row = Row(
             id = Uuid.random(),
@@ -106,6 +129,7 @@ open class InMemoryExhaustedEventDataSource(
             payload = payload,
             replayRequested = replayRequested,
             parkedAt = parkedAt,
+            nextAttemptAt = nextAttemptAt,
         )
         rows += row
         return row.exhausted()
@@ -113,6 +137,10 @@ open class InMemoryExhaustedEventDataSource(
 
     fun findByOriginalTopic(originalTopic: String): List<DltEvent> {
         return rows.map { it.dltEvent }.filter { it.originalTopic == originalTopic }
+    }
+
+    fun nextAttemptsAt(originalTopic: String): List<Instant?> {
+        return rows.filter { it.dltEvent.originalTopic == originalTopic }.map { it.nextAttemptAt }
     }
 
     fun parked(): List<ExhaustedEvent> {

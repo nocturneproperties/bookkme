@@ -1,6 +1,7 @@
 package com.bookk.core.data.eventstreaming.impl
 
 import com.bookk.core.data.eventstreaming.DltEvent
+import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.StandardEventConsumer
 import com.bookk.core.domain.datasource.transaction.TransactionIsolation
 import com.bookk.core.domain.datasource.transaction.mockedTransactionManager
@@ -13,6 +14,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.spyk
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 internal class ExhaustedEventReplayerImplTest {
@@ -90,7 +93,7 @@ internal class ExhaustedEventReplayerImplTest {
         then()
         coVerify(exactly = 0) { fixture.consumer.replay(any()) }
         assertEquals(listOf(parked), fixture.exhaustedEventDataSource.parked())
-        coVerify(exactly = 1) { fixture.exhaustedEventDataSource.requestReplayOfAll() }
+        coVerify(exactly = 1) { fixture.exhaustedEventDataSource.requestReplayOfGivenUp() }
     }
 
     @Test
@@ -107,6 +110,23 @@ internal class ExhaustedEventReplayerImplTest {
         then()
         coVerify(exactly = 1) { fixture.consumer.replay(requested) }
         assertTrue(fixture.exhaustedEventDataSource.parked().isEmpty())
+    }
+
+    @Test
+    fun `should replay an event once its next attempt is due and not before`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val due = fixture.exhaustedEventDataSource.park(dltEvent(), nextAttemptAt = NOW)
+        val waiting = fixture.exhaustedEventDataSource.park(dltEvent(), nextAttemptAt = NOW + 1.minutes)
+
+        whenn()
+        fixture.sut.start(backgroundScope)
+        runCurrent()
+
+        then()
+        coVerify(exactly = 1) { fixture.consumer.replay(due) }
+        assertEquals(listOf(waiting), fixture.exhaustedEventDataSource.parked())
+        assertNull(fixture.parkedGauge(TOPIC))
     }
 
     @Test
@@ -143,6 +163,27 @@ internal class ExhaustedEventReplayerImplTest {
     }
 
     @Test
+    fun `should wait for the events of a batch at the same time and start them in order`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val started = mutableListOf<ExhaustedEvent>()
+        coEvery { fixture.consumer.replay(capture(started)) } coAnswers {
+            delay(1.seconds)
+            true
+        }
+        val parked = List(10) { fixture.exhaustedEventDataSource.park(dltEvent()) }
+
+        whenn()
+        fixture.sut.start(backgroundScope)
+        advanceTimeBy(1.seconds)
+        runCurrent()
+
+        then()
+        assertEquals(parked, started)
+        assertTrue(fixture.exhaustedEventDataSource.parked().isEmpty())
+    }
+
+    @Test
     fun `should keep requested events and retry them on the next tick when replaying fails`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -165,7 +206,7 @@ internal class ExhaustedEventReplayerImplTest {
         val fixture = SutFixture()
         val parked = fixture.exhaustedEventDataSource.park(dltEvent())
         coEvery {
-            fixture.exhaustedEventDataSource.requestReplayOfAll()
+            fixture.exhaustedEventDataSource.requestReplayOfGivenUp()
         } throws RuntimeException("database down") andThenAnswer
             { callOriginal() }
 
@@ -220,7 +261,7 @@ internal class ExhaustedEventReplayerImplTest {
         fixture.exhaustedEventDataSource.park(dltEvent())
         nextTick()
         assertEquals(1.0, fixture.parkedGauge(TOPIC))
-        fixture.transactionManager.transaction { fixture.exhaustedEventDataSource.requestReplayOfAll() }
+        fixture.transactionManager.transaction { fixture.exhaustedEventDataSource.requestReplayOfGivenUp() }
 
         whenn()
         nextTick()

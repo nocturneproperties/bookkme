@@ -29,8 +29,9 @@ interface EventStreaming {
     interface RawProducer<K> {
         suspend fun publish(topic: K, partitionKey: String?, payload: ByteArray)
 
-        suspend fun publishAll(records: List<RawRecord<K>>) {
+        suspend fun publishAll(records: List<RawRecord<K>>): PublishOutcome<K> {
             records.forEach { publish(it.topic, it.partitionKey, it.payload) }
+            return PublishOutcome(undelivered = emptyList())
         }
     }
 
@@ -40,6 +41,8 @@ interface EventStreaming {
         val payload: ByteArray,
         val dataSubject: DataSubject? = null,
     )
+
+    class PublishOutcome<K>(val undelivered: List<RawRecord<K>>)
 
     interface Event<K> {
         val topic: K

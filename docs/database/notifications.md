@@ -82,6 +82,8 @@ erDiagram
         string original_topic
         string idempotency_key UK
         int attempt
+        int delayed_attempts "retries already made from this table"
+        timestamp next_attempt_at "nullable; when the replayer retries it, null once given up"
         blob payload
         bool replay_requested
         bool personal_data_encrypted "payload sealed under a person's key"

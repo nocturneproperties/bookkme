@@ -18,16 +18,21 @@ internal class KafkaEventReplayer(
 
     suspend fun replay(parked: ExhaustedEvent): Boolean {
         val receiver = receivers[parked.originalTopic] ?: return false
-        return parked.replayReadable(logger) { payload -> sendToDlt(payload, receiver) }
+        return parked.replayReadable(logger) { payload -> sendToDlt(parked, payload, receiver) }
     }
 
-    private suspend fun sendToDlt(payload: ByteArray, receiver: KafkaEventReceiver<*>): Boolean {
+    private suspend fun sendToDlt(
+        parked: ExhaustedEvent,
+        payload: ByteArray,
+        receiver: KafkaEventReceiver<*>,
+    ): Boolean {
         val event = receiver.decodeOrNull(payload) ?: return false
         val dltEvent = DltEvent(
             payload = payload,
             originalTopic = receiver.topic,
             topic = receiver.dltTopic,
             dataSubject = event.dataSubjectOrNull()?.let(DataSubjectIds::of),
+            delayedAttempts = parked.delayedAttempts + 1,
         )
         dltProducer.send(dltEvent)
         return true

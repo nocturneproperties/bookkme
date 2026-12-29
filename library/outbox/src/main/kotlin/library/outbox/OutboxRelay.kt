@@ -40,10 +40,16 @@ class OutboxRelay(
     }
 
     suspend fun relayBatch(): Result<Int> = transactionManager.transaction(TransactionIsolation.READ_COMMITTED) {
-        val events = outboxEventDataSource.lockPending(batchSize)
-        rawProducer.publishAll(events.mapNotNull { it.toPublishedRecord() })
-        outboxEventDataSource.delete(events.map(OutboxEvent::id))
-        events.size
+        val recordsById = outboxEventDataSource.lockPending(batchSize).associate { it.id to it.toPublishedRecord() }
+        val undelivered = rawProducer.publishAll(recordsById.values.filterNotNull()).undelivered
+        val relayed = recordsById.filterValues { it !in undelivered }.keys.toList()
+        outboxEventDataSource.delete(relayed)
+        logKept(recordsById.size - relayed.size)
+        relayed.size
+    }
+
+    private fun logKept(count: Int) {
+        if (count > 0) logger.warn("Kept {} undelivered outbox events, delivering them again in {}", count, idleDelay)
     }
 
     private suspend fun relayBatchOrZero(): Int = relayBatch()

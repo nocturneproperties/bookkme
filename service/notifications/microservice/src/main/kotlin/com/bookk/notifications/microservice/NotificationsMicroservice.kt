@@ -72,12 +72,20 @@ fun Application.registerNotificationsJobs(scheduler: SchedulerConfiguration) {
     }
 }
 
+private const val FIREBASE_TIMEOUT_MILLIS = 10_000
+
 fun initFirebase() {
-    val options = FirebaseOptions.builder()
-        .setCredentials(GoogleCredentials.fromStream(AppLevelConstants.firebasePrivateKey.byteInputStream()))
-        .build()
+    val credentials = GoogleCredentials.fromStream(AppLevelConstants.firebasePrivateKey.byteInputStream())
 
     if (FirebaseApp.getApps().isEmpty()) {
-        FirebaseApp.initializeApp(options)
+        FirebaseApp.initializeApp(firebaseOptions(credentials))
     }
+}
+
+internal fun firebaseOptions(credentials: GoogleCredentials): FirebaseOptions {
+    return FirebaseOptions.builder()
+        .setCredentials(credentials)
+        .setConnectTimeout(FIREBASE_TIMEOUT_MILLIS)
+        .setReadTimeout(FIREBASE_TIMEOUT_MILLIS)
+        .build()
 }

@@ -2,7 +2,7 @@
 
 ## 0.27.0
 
-Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user and the request body, and stops events from being lost when the monolith starts or Kafka is briefly unreachable.
+Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user and the request body, and stops events from being lost when the monolith stops or Kafka is briefly unreachable.
 
 ### Clients
 
@@ -16,9 +16,13 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 ### Operators
 
 - `http_server_response_size_bytes` counts replayed idempotent responses under their route instead of `route="unrouted"`.
-- Monolith: events left in the outbox by a stop or crash are no longer lost when the next start relays them before every service listens.
+- Monolith: events waiting in memory are no longer lost by a crash or deploy; an event leaves `outbox_event` only after every service handled or parked it, and the next start delivers the rest.
+- Monolith: `APPLICATION_DB_POOL_SIZE` must be at least 3 (10 by default), since delivering and replaying events can each keep one connection per service busy.
+- Monolith: an event that can be neither handled nor parked stays in `outbox_event`, is tried again and logs `Could neither handle nor park an event`.
+- An event that fails its quick attempts is retried after 1, 4 and 16 minutes, so the `EventsExhausted` alert now comes about 25 minutes after the first failure instead of within a minute or two (migrations: authorization V9, user V10, business V27, appointments V20, notifications V11).
 - Every event now carries the time it happened, and a late retry can no longer undo a newer change to permissions, a device, its language or a Telegram target, or bring back a deleted device (migrations: appointments V20, notifications V11).
 - New daily job `notifications-deleteExpiredTombstones`: notifications remembers deleted devices (account and device id) for 60 days in `deleted_device`.
+- A push request to Firebase now fails after 10 seconds without an answer instead of waiting forever.
 - Separate services: an event whose retry can't be sent to Kafka or parked is now delivered again instead of being skipped, and logs `Could neither handle nor hand over an event`.
 - An event a service can't decode is now parked in `exhausted_event`, raises `EventsExhausted` and logs `Cannot decode an event, parking it`; every start replays it, and it stays parked until a version can read it.
 - Only an undecodable event with personal data stored before this version is still dropped, logged as `Dropped an undecodable event`.

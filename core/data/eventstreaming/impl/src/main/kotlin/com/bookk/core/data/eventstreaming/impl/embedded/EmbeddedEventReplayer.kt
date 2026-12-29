@@ -13,15 +13,22 @@ internal class EmbeddedEventReplayer(
 
     suspend fun replay(parked: ExhaustedEvent): Boolean {
         val receiver = receivers[parked.originalTopic] ?: return false
-        return parked.replayReadable(logger) { payload -> publishToDlt(payload, receiver) }
+        return parked.replayReadable(logger) { payload -> publishToDlt(parked, payload, receiver) }
     }
 
-    private suspend fun publishToDlt(payload: ByteArray, receiver: EmbeddedEventReceiver<*>): Boolean {
+    private suspend fun publishToDlt(
+        parked: ExhaustedEvent,
+        payload: ByteArray,
+        receiver: EmbeddedEventReceiver<*>,
+    ): Boolean {
         val event = receiver.decodeOrNull(payload) ?: return false
-        topicQueueHolder.publish(
-            EmbeddedDltEvent(originalEvent = event, attempt = NO_ATTEMPTS, topic = receiver.dltTopic),
+        val dltEvent = EmbeddedDltEvent(
+            originalEvent = event,
+            attempt = NO_ATTEMPTS,
+            delayedAttempts = parked.delayedAttempts + 1,
+            topic = receiver.dltTopic,
         )
-        return true
+        return topicQueueHolder.publish(dltEvent).awaitAllSettled()
     }
 
     private fun EmbeddedEventReceiver<*>.decodeOrNull(payload: ByteArray): Event<String>? {

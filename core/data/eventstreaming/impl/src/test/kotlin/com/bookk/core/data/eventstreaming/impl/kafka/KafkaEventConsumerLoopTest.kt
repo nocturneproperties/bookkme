@@ -12,19 +12,29 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.common.KafkaException
 import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.header.internals.RecordHeaders
+import org.apache.kafka.common.record.TimestampType
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.Optional
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 internal class KafkaEventConsumerLoopTest {
 
@@ -64,17 +74,36 @@ internal class KafkaEventConsumerLoopTest {
             return protoBuf.encodeToByteArray(KeyedTestEvent.serializer(), event)
         }
 
-        fun encodedDlt(payload: ByteArray, attempt: Int): ByteArray {
+        fun encodedDlt(payload: ByteArray, attempt: Int, delayedAttempts: Int = 0): ByteArray {
             val dltEvent = DltEvent.stub(
                 payload = payload,
                 originalTopic = topic,
                 attempt = attempt,
+                delayedAttempts = delayedAttempts,
             )
             return protoBuf.encodeToByteArray(DltEvent.serializer(), dltEvent)
         }
 
         fun arrives(topic: String, offset: Long, payload: ByteArray) {
             kafka.schedulePollTask { kafka.addRecord(ConsumerRecord(topic, 0, offset, null, payload)) }
+        }
+
+        fun retryArrives(offset: Long, sentAt: Instant) {
+            val payload = encodedDlt(encoded(event(sequence = offset.toInt())), attempt = 1)
+            val record = ConsumerRecord<String, ByteArray>(
+                dltTopic,
+                0,
+                offset,
+                sentAt.toEpochMilliseconds(),
+                TimestampType.CREATE_TIME,
+                ConsumerRecord.NULL_SIZE,
+                payload.size,
+                null,
+                payload,
+                RecordHeaders(),
+                Optional.empty(),
+            )
+            kafka.schedulePollTask { kafka.addRecord(record) }
         }
 
         fun pollFails() {
@@ -105,6 +134,51 @@ internal class KafkaEventConsumerLoopTest {
         then()
         assertEquals(events, fixture.handled)
         assertEquals(listOf(mapOf(fixture.topic to 2L)), fixture.kafka.commits)
+    }
+
+    @Test
+    fun `should not wait again for retries whose delay has already passed`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        repeat(3) { fixture.retryArrives(offset = it.toLong(), sentAt = Clock.System.now() - 1.minutes) }
+
+        whenn()
+        fixture.consumeEverything(this)
+
+        then()
+        assertEquals(3, fixture.handled.size)
+        assertEquals(0, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `should wait no longer than the delay for a retry sent by a server whose clock is ahead`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.retryArrives(offset = 0, sentAt = Clock.System.now() + 1.hours)
+
+        whenn()
+        fixture.consumeEverything(this)
+
+        then()
+        assertEquals(1, fixture.handled.size)
+        assertEquals(DltRetry.backoffMillis(1), testScheduler.currentTime)
+    }
+
+    @Test
+    fun `should keep the number of delayed attempts when retrying an event`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val sent = slot<DltEvent>()
+        coEvery { fixture.dltProducer.send(capture(sent), any()) } just Runs
+        fixture.sut.registerReceiver<KeyedTestEvent, String>(fixture.topic) { throw IllegalStateException("boom") }
+        val payload = fixture.encoded(fixture.event(sequence = 0))
+        fixture.arrives(fixture.dltTopic, 0, fixture.encodedDlt(payload, attempt = 0, delayedAttempts = 2))
+
+        whenn()
+        fixture.consumeEverything(this)
+
+        then()
+        assertEquals(2, sent.captured.delayedAttempts)
     }
 
     @Test

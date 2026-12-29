@@ -66,9 +66,9 @@ flowchart TB
     subgraph RELAY["OutboxRelay.relayBatch() - its own READ COMMITTED transaction"]
         direction TB
         Lock["lockPending(100)<br/>SELECT ... ORDER BY id LIMIT 100 FOR UPDATE<br/>record locks only, no gap lock, so new inserts never wait"]
-        Publish["RawProducer.publishAll(records)<br/>Kafka sends every row in id order, then awaits all acks"]
-        Acked{"every record<br/>acknowledged?"}
-        Delete["delete(ids)<br/>then COMMIT"]
+        Publish["RawProducer.publishAll(records)<br/>Kafka: sends every row in id order, then awaits all acks<br/>monolith: awaits every subscriber handling or parking it"]
+        Acked{"publishAll<br/>returned?"}
+        Delete["delete(ids of the delivered rows)<br/>then COMMIT, undelivered rows stay"]
         Rollback["whole batch rolls back<br/>rows stay for the next pass"]
         Lock --> Publish --> Acked
         Acked -- yes --> Delete
@@ -146,7 +146,7 @@ sequenceDiagram
         else handler fails (a cancellation it threw itself counts as a failure)
             Consumer->>Store: release(deliveryId): deleted only while the claim is still this delivery's, so the retry can claim it again
             Consumer->>Kafka: DltEvent to topic_consumerGroup_dlt via KafkaEventProducer directly (not the outbox)
-            Note over Consumer,Kafka: retried with backoff, after DEFAULT_MAX_ATTEMPTS saved to exhausted_event
+            Note over Consumer,Kafka: retried with backoff, after DEFAULT_MAX_ATTEMPTS saved to exhausted_event, retried after 1, 4 and 16 minutes
         end
     end
 ```
@@ -171,8 +171,9 @@ sequenceDiagram
     Op->>DB: BEGIN, write rows, INSERT outbox_event, COMMIT
     loop every pass
         Relay->>DB: BEGIN (READ COMMITTED), SELECT outbox rows FOR UPDATE
-        Relay->>Queue: publishAll = one EmbeddedEncodedEvent(topic, partitionKey, payload) per row
-        Relay->>DB: DELETE relayed rows, COMMIT
+        Relay->>Queue: publishAll = one Delivery of an EmbeddedEncodedEvent per row and subscriber
+        Note over Relay,Queue: waits until every Delivery is settled
+        Relay->>DB: DELETE settled rows, COMMIT
     end
     par fan-out to every subscriber of the topic
         Queue->>A: EmbeddedEncodedEvent
@@ -182,8 +183,21 @@ sequenceDiagram
         N->>N: decode with own KType, run receiver
     end
     Note over A,N: undecodable payload - parked in exhausted_event without running the receiver
-    Note over A,N: failing receiver - in-memory EmbeddedDltEvent retries, then exhausted_event
+    Note over A,N: failing receiver - in-memory EmbeddedDltEvent retries, then exhausted_event, retried after 1, 4 and 16 minutes
+    Note over A,N: Delivery settled once handled, skipped as a duplicate, parked or dropped
 ```
+
+An event lives only in memory between the relay and its handlers, so its outbox
+row is what survives a crash: the relay deletes it only when every subscriber
+has settled its `Delivery`. A retry passes the same `Delivery` on. This has two
+costs. The relay's transaction, one connection of the service's pool, stays open
+while the handlers run, and so does the replayer's during a replay, so a pool
+needs at least three connections. And the next batch of a service waits for the
+slowest handler of the current one. Failing events add about 1.2 seconds to a
+batch however many they are, since their quick retries wait at the same time;
+after those they are saved in `exhausted_event` and retried from there. A
+handler must therefore never wait without a limit: give every outgoing call a
+timeout.
 
 ## What happens when something fails
 
@@ -202,8 +216,9 @@ sequenceDiagram
 | Kafka consumer stops | It closes its `KafkaConsumer`, so its partitions move to the next instance at once instead of after the 45-second session timeout. Uncommitted events are delivered again there. |
 | Consumer can't decode a payload (Kafka or embedded) | Parked as it arrived in `exhausted_event` without running the handler, and later events keep flowing ([Exhausted events](exhausted-events.md#events-that-cant-be-decoded)). Only a personal event that names no data subject is dropped, logged as `Dropped an undecodable event` at ERROR. |
 | Kafka retry message (`DltEvent`) is unreadable itself | Dropped, and later events keep flowing. Logged as `Dropped an unreadable dlt record` at ERROR with its topic, partition and offset, so it can be found in Kafka until Kafka deletes it. |
-| Receiver keeps failing | DLT retries with backoff, then `exhausted_event`, which raises the `EventsExhausted` alert and is replayed on the next start or by hand ([Exhausted events](exhausted-events.md)). Consumer-side DLT sends go to the transport directly, never through the outbox. Each consumer group has its own DLT topic (`<topic>_<consumerGroup>_dlt`), so a service retries only its own failures. |
-| Monolith process dies | Rows still in `outbox_event` survive and are relayed on restart. Events already handed to the in-memory queue but not yet consumed are lost. |
+| Receiver keeps failing | Two quick DLT retries, then three delayed ones from `exhausted_event` after 1, 4 and 16 minutes. Then the event is given up, which raises the `EventsExhausted` alert and is replayed on the next start or by hand ([Exhausted events](exhausted-events.md)). Consumer-side DLT sends go to the transport directly, never through the outbox. Each consumer group has its own DLT topic (`<topic>_<consumerGroup>_dlt`), so a service retries only its own failures. |
+| Monolith process dies or is stopped | Every event not yet handled or parked by all its subscribers is still in `outbox_event` and is relayed on restart. Subscribers that had handled it skip it. |
+| Embedded consumer can neither handle an event nor park it (4 parking attempts or more fail) | Logged as `Could neither handle nor park an event`. Its row alone stays in the outbox and is delivered again after `idleDelay`, handler included, while the other rows go on. After an hour, subscribers that had handled it no longer recognise it and handle it again. |
 
 ## Ordering
 
