@@ -11,3 +11,7 @@ sealed interface DataSubject {
 
     data class Client(val clientId: Uuid, val userId: Uuid?) : DataSubject
 }
+
+fun EventStreaming.Event<String>.dataSubjectOrNull(): DataSubject? {
+    return (this as? PersonalEvent)?.dataSubject
+}

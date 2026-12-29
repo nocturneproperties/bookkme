@@ -106,6 +106,7 @@ internal class SeedDemoAppointmentsImpl(
             business.id,
             ResourcePermission.FULL,
             suspended = false,
+            updatedAt = null,
         )
         settingsDataSource.create(AppointmentSettings(business.id, business.timeZone))
     }

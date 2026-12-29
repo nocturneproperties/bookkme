@@ -118,7 +118,7 @@ internal class DeleteUserAppointmentDataImplTest {
         fun clientNotifications() = sentEvents.filterIsInstance<AppointmentEvent.Cancelled>()
 
         fun leftWithoutEmployee() = sentEvents.filterIsInstance<AppointmentEvent.LeftWithoutEmployee>()
-            .map { it.copy(idempotencyKey = "") }
+            .map { it.copy(idempotencyKey = "", occurredAt = Instant.DISTANT_PAST) }
 
         fun resolvedRequests(): List<PendingRequestRef> {
             return sentEvents.filterIsInstance<AppointmentEvent.RequestResolved>()
@@ -126,9 +126,15 @@ internal class DeleteUserAppointmentDataImplTest {
         }
     }
 
-    private fun AppointmentEvent.CancelledForDeletedClient.withoutIdempotencyKey() = copy(idempotencyKey = "")
+    private fun AppointmentEvent.CancelledForDeletedClient.withoutKeyAndTime() = copy(
+        idempotencyKey = "",
+        occurredAt = Instant.DISTANT_PAST,
+    )
 
-    private fun AppointmentEvent.Cancelled.withoutIdempotencyKey() = copy(idempotencyKey = "")
+    private fun AppointmentEvent.Cancelled.withoutKeyAndTime() = copy(
+        idempotencyKey = "",
+        occurredAt = Instant.DISTANT_PAST,
+    )
 
     private fun bookedBy(clientUserId: Uuid, businessId: Uuid) = Appointment.stub(
         initiatorUserId = clientUserId,
@@ -307,9 +313,10 @@ internal class DeleteUserAppointmentDataImplTest {
                 appointmentId = it.id,
                 businessId = business.id,
                 idempotencyKey = "",
+                occurredAt = Instant.DISTANT_PAST,
             )
         }
-        assertEquals(expected, fixture.employeeNotifications().map { it.withoutIdempotencyKey() })
+        assertEquals(expected, fixture.employeeNotifications().map { it.withoutKeyAndTime() })
         assertTrue(fixture.clientNotifications().isEmpty())
         assertEquals(listOf(true, true), fixture.sentInTransaction)
     }
@@ -341,9 +348,10 @@ internal class DeleteUserAppointmentDataImplTest {
             appointmentId = appointment.id,
             businessId = business.id,
             idempotencyKey = "",
+            occurredAt = Instant.DISTANT_PAST,
             reasonKind = CancellationReasonKind.EMPLOYEE_DELETED,
         )
-        assertEquals(listOf(expected), fixture.clientNotifications().map { it.withoutIdempotencyKey() })
+        assertEquals(listOf(expected), fixture.clientNotifications().map { it.withoutKeyAndTime() })
         assertTrue(fixture.employeeNotifications().isEmpty())
         assertEquals(listOf(true), fixture.sentInTransaction)
     }
@@ -675,6 +683,7 @@ internal class DeleteUserAppointmentDataImplTest {
                     appointmentCount = 2,
                     requestCount = 1,
                     idempotencyKey = "",
+                    occurredAt = Instant.DISTANT_PAST,
                 )
             }
             assertEquals(expected.toSet(), fixture.leftWithoutEmployee().toSet())
@@ -733,6 +742,7 @@ internal class DeleteUserAppointmentDataImplTest {
                 appointmentCount = 0,
                 requestCount = 1,
                 idempotencyKey = "",
+                occurredAt = Instant.DISTANT_PAST,
             )
         }
         assertEquals(expected.toSet(), fixture.leftWithoutEmployee().toSet())

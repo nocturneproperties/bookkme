@@ -17,6 +17,8 @@ import com.bookk.notifications.domain.impl.notification.PushNotification
 import com.bookk.notifications.domain.impl.notification.PushSubject
 import com.bookk.notifications.domain.impl.notification.TextNotification
 import com.google.api.client.json.gson.GsonFactory
+import com.google.api.core.ApiFutures
+import com.google.api.core.SettableApiFuture
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingException
 import com.google.firebase.messaging.Message
@@ -27,6 +29,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.test.currentTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -36,6 +39,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
 internal class FirebaseNotificationSenderTest {
@@ -62,6 +66,12 @@ internal class FirebaseNotificationSenderTest {
         )
     }
 
+    private fun FirebaseMessagingException.answers(errorCode: MessagingErrorCode) {
+        every { messagingErrorCode } returns errorCode
+        every { cause } returns null
+        every { stackTrace } returns arrayOf()
+    }
+
     private fun Message.json(): JsonObject {
         return Json.parseToJsonElement(GsonFactory.getDefaultInstance().toString(this)).jsonObject
     }
@@ -77,7 +87,7 @@ internal class FirebaseNotificationSenderTest {
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { deviceDataSource.getByUserId(userId) } returns listOf(device)
-            every { firebaseMessaging.send(capture(sent)) } returns "message-id"
+            every { firebaseMessaging.sendAsync(capture(sent)) } returns ApiFutures.immediateFuture("message-id")
         }
 
         whenn()
@@ -113,7 +123,7 @@ internal class FirebaseNotificationSenderTest {
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { deviceDataSource.getByUserId(userId) } returns devices
-            every { firebaseMessaging.send(capture(sent)) } returns "message-id"
+            every { firebaseMessaging.sendAsync(capture(sent)) } returns ApiFutures.immediateFuture("message-id")
         }
 
         whenn()
@@ -147,8 +157,8 @@ internal class FirebaseNotificationSenderTest {
             coEvery { deviceDataSource.getByUserId(userId) } returns listOf(device)
             coEvery { deviceDataSource.updateToken(device.authId, device.deviceUuid, null) } returns
                 device.copy(notificationToken = null)
-            every { firebaseMessaging.send(any()) } throws exception
-            every { exception.messagingErrorCode } returns MessagingErrorCode.UNREGISTERED
+            every { firebaseMessaging.sendAsync(any()) } returns ApiFutures.immediateFailedFuture(exception)
+            exception.answers(MessagingErrorCode.UNREGISTERED)
         }
 
         whenn()
@@ -173,7 +183,7 @@ internal class FirebaseNotificationSenderTest {
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { deviceDataSource.getByUserId(userId) } returns listOf(device)
-            every { firebaseMessaging.send(any()) } returns "message-id"
+            every { firebaseMessaging.sendAsync(any()) } returns ApiFutures.immediateFuture("message-id")
         }
 
         whenn()
@@ -181,7 +191,7 @@ internal class FirebaseNotificationSenderTest {
 
         then()
         assertTrue(result.isSuccess)
-        verify(exactly = 1) { fixture.firebaseMessaging.send(any()) }
+        verify(exactly = 1) { fixture.firebaseMessaging.sendAsync(any()) }
     }
 
     @Test
@@ -205,7 +215,7 @@ internal class FirebaseNotificationSenderTest {
                 PushNotification("Title-EN", "Subtitle-EN", PushSubject("key", emptyMap()))
             every { pushRenderer(Language.UK) } returns
                 PushNotification("Title-UK", "Subtitle-UK", PushSubject("key", emptyMap()))
-            every { firebaseMessaging.send(any()) } returns "message-id"
+            every { firebaseMessaging.sendAsync(any()) } returns ApiFutures.immediateFuture("message-id")
         }
 
         whenn()
@@ -215,7 +225,7 @@ internal class FirebaseNotificationSenderTest {
         assertTrue(result.isSuccess)
         verify(exactly = 1) { pushRenderer(Language.EN) }
         verify(exactly = 1) { pushRenderer(Language.UK) }
-        verify(exactly = 2) { fixture.firebaseMessaging.send(any()) }
+        verify(exactly = 2) { fixture.firebaseMessaging.sendAsync(any()) }
     }
 
     @Test
@@ -232,9 +242,9 @@ internal class FirebaseNotificationSenderTest {
                 readInTransaction = transactionManager.isInTransaction()
                 listOf(device)
             }
-            coEvery { firebaseMessaging.send(any()) } coAnswers {
+            coEvery { firebaseMessaging.sendAsync(any()) } coAnswers {
                 sentInTransaction = transactionManager.isInTransaction()
-                "message-id"
+                ApiFutures.immediateFuture("message-id")
             }
         }
 
@@ -261,8 +271,8 @@ internal class FirebaseNotificationSenderTest {
                 clearedInTransaction = transactionManager.isInTransaction()
                 device.copy(notificationToken = null)
             }
-            every { firebaseMessaging.send(any()) } throws exception
-            every { exception.messagingErrorCode } returns MessagingErrorCode.UNREGISTERED
+            every { firebaseMessaging.sendAsync(any()) } returns ApiFutures.immediateFailedFuture(exception)
+            exception.answers(MessagingErrorCode.UNREGISTERED)
         }
 
         whenn()
@@ -288,7 +298,7 @@ internal class FirebaseNotificationSenderTest {
 
         then()
         assertTrue(result.isSuccess)
-        verify(exactly = 0) { fixture.firebaseMessaging.send(any()) }
+        verify(exactly = 0) { fixture.firebaseMessaging.sendAsync(any()) }
     }
 
     @Test
@@ -304,8 +314,8 @@ internal class FirebaseNotificationSenderTest {
             coEvery { deviceDataSource.getByUserId(userId) } returns listOf(device)
             coEvery { deviceDataSource.updateToken(device.authId, deviceId, null) } returns
                 device.copy(notificationToken = null)
-            every { firebaseMessaging.send(any()) } throws exception
-            every { exception.messagingErrorCode } returns MessagingErrorCode.UNREGISTERED
+            every { firebaseMessaging.sendAsync(any()) } returns ApiFutures.immediateFailedFuture(exception)
+            exception.answers(MessagingErrorCode.UNREGISTERED)
         }
 
         whenn()
@@ -326,12 +336,10 @@ internal class FirebaseNotificationSenderTest {
         with(fixture) {
             transactionManager.mockTransaction()
             coEvery { deviceDataSource.getByUserId(userId) } returns listOf(device)
-            every { firebaseMessaging.send(any()) } throws exception
+            every { firebaseMessaging.sendAsync(any()) } returns ApiFutures.immediateFailedFuture(exception)
             every { exception.suppressed } returns arrayOf()
-            every { exception.cause } returns null
-            every { exception.stackTrace } returns arrayOf()
             every { exception.message } returns "message"
-            every { exception.messagingErrorCode } returns MessagingErrorCode.INTERNAL
+            exception.answers(MessagingErrorCode.INTERNAL)
         }
 
         whenn()
@@ -339,6 +347,34 @@ internal class FirebaseNotificationSenderTest {
 
         then()
         assertTrue(result.isSuccess)
+        coVerify(exactly = 0) { fixture.deviceDataSource.updateToken(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should give up on a push Firebase does not answer and still push to the next device`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val devices = listOf(
+            Device.stub(userId = userId, notificationToken = "fcm-token-hanging"),
+            Device.stub(userId = userId, notificationToken = "fcm-token-answering"),
+        )
+        val unanswered = SettableApiFuture.create<String>()
+        with(fixture) {
+            transactionManager.mockTransaction()
+            coEvery { deviceDataSource.getByUserId(userId) } returns devices
+            every { firebaseMessaging.sendAsync(any()) } returns unanswered andThen
+                ApiFutures.immediateFuture("message-id")
+        }
+
+        whenn()
+        val result = fixture.sut.send(userId, notificationParams())
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(10.seconds.inWholeMilliseconds, currentTime)
+        assertTrue(unanswered.isCancelled)
+        verify(exactly = 2) { fixture.firebaseMessaging.sendAsync(any()) }
         coVerify(exactly = 0) { fixture.deviceDataSource.updateToken(any(), any(), any()) }
     }
 }

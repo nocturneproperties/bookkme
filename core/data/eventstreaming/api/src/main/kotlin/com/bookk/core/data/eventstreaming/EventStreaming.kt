@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlin.reflect.KType
 import kotlin.reflect.typeOf
+import kotlin.time.Instant
 
 interface EventStreaming {
     interface Consumer<K> {
@@ -18,7 +19,7 @@ interface EventStreaming {
 
         fun start(scope: CoroutineScope): Job
 
-        suspend fun replay(parked: ExhaustedEvent): Boolean
+        suspend fun replay(parked: ExhaustedEvent): Publication?
     }
 
     interface Producer<K> {
@@ -28,8 +29,11 @@ interface EventStreaming {
     interface RawProducer<K> {
         suspend fun publish(topic: K, partitionKey: String?, payload: ByteArray)
 
-        suspend fun publishAll(records: List<RawRecord<K>>) {
-            records.forEach { publish(it.topic, it.partitionKey, it.payload) }
+        suspend fun publishAll(records: List<RawRecord<K>>): List<Publication> {
+            return records.map {
+                publish(it.topic, it.partitionKey, it.payload)
+                Publication.Settled
+            }
         }
     }
 
@@ -37,11 +41,13 @@ interface EventStreaming {
         val topic: K,
         val partitionKey: String?,
         val payload: ByteArray,
+        val dataSubject: DataSubject? = null,
     )
 
     interface Event<K> {
         val topic: K
         val idempotencyKey: String
+        val occurredAt: Instant
         val partitionKey: String? get() = null
 
         override fun equals(other: Any?): Boolean

@@ -124,7 +124,7 @@ internal class UpdateTargetInformationTest {
         val fixture = SutFixture()
         with(fixture) {
             settingsFound()
-            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns true
+            coEvery { targetDataSource.updateTelegram(userId, "123456789", updatedAt) } returns true
         }
 
         whenn()
@@ -132,7 +132,7 @@ internal class UpdateTargetInformationTest {
 
         then()
         assertTrue(result.isSuccess)
-        coVerify(exactly = 0) { fixture.targetDataSource.insertTelegram(any(), any()) }
+        coVerify(exactly = 0) { fixture.targetDataSource.insertTelegram(any(), any(), any()) }
         coVerify(exactly = 0) { fixture.targetDataSource.updateEmail(any(), any(), any()) }
     }
 
@@ -142,9 +142,9 @@ internal class UpdateTargetInformationTest {
         val fixture = SutFixture()
         with(fixture) {
             settingsFound()
-            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns false
+            coEvery { targetDataSource.updateTelegram(userId, "123456789", updatedAt) } returns false
             coEvery { targetDataSource.hasTelegram(userId) } returns false
-            coEvery { targetDataSource.insertTelegram(userId, "123456789") } just Runs
+            coEvery { targetDataSource.insertTelegram(userId, "123456789", updatedAt) } just Runs
         }
 
         whenn()
@@ -152,7 +152,7 @@ internal class UpdateTargetInformationTest {
 
         then()
         assertTrue(result.isSuccess)
-        coVerify(exactly = 1) { fixture.targetDataSource.insertTelegram(userId, "123456789") }
+        coVerify(exactly = 1) { fixture.targetDataSource.insertTelegram(userId, "123456789", updatedAt) }
     }
 
     @Test
@@ -161,7 +161,7 @@ internal class UpdateTargetInformationTest {
         val fixture = SutFixture()
         with(fixture) {
             settingsFound()
-            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns false
+            coEvery { targetDataSource.updateTelegram(userId, "123456789", updatedAt) } returns false
             coEvery { targetDataSource.hasTelegram(userId) } returns true
         }
 
@@ -170,7 +170,7 @@ internal class UpdateTargetInformationTest {
 
         then()
         assertTrue(result.isSuccess)
-        coVerify(exactly = 0) { fixture.targetDataSource.insertTelegram(any(), any()) }
+        coVerify(exactly = 0) { fixture.targetDataSource.insertTelegram(any(), any(), any()) }
     }
 
     @Test
@@ -184,9 +184,9 @@ internal class UpdateTargetInformationTest {
         )
         with(fixture) {
             settingsFound(telegram)
-            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns false
+            coEvery { targetDataSource.updateTelegram(userId, "123456789", updatedAt) } returns false
             coEvery { targetDataSource.hasTelegram(userId) } returns false
-            coEvery { targetDataSource.insertTelegram(userId, "123456789") } just Runs
+            coEvery { targetDataSource.insertTelegram(userId, "123456789", updatedAt) } just Runs
         }
 
         whenn()
@@ -206,9 +206,9 @@ internal class UpdateTargetInformationTest {
         val telegram = offeredTelegram().copy(enabled = false)
         with(fixture) {
             settingsFound(telegram)
-            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns false
+            coEvery { targetDataSource.updateTelegram(userId, "123456789", updatedAt) } returns false
             coEvery { targetDataSource.hasTelegram(userId) } returns false
-            coEvery { targetDataSource.insertTelegram(userId, "123456789") } just Runs
+            coEvery { targetDataSource.insertTelegram(userId, "123456789", updatedAt) } just Runs
         }
 
         whenn()
@@ -229,7 +229,7 @@ internal class UpdateTargetInformationTest {
         )
         with(fixture) {
             settingsFound(telegram)
-            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns true
+            coEvery { targetDataSource.updateTelegram(userId, "123456789", updatedAt) } returns true
         }
 
         whenn()
@@ -247,7 +247,7 @@ internal class UpdateTargetInformationTest {
         val fixture = SutFixture()
         with(fixture) {
             settingsFound(offeredTelegram().copy(enabled = false))
-            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns true
+            coEvery { targetDataSource.updateTelegram(userId, "123456789", updatedAt) } returns true
         }
 
         whenn()
@@ -263,7 +263,7 @@ internal class UpdateTargetInformationTest {
         val fixture = SutFixture()
         with(fixture) {
             settingsFound(offeredTelegram().copy(enabled = false))
-            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns false
+            coEvery { targetDataSource.updateTelegram(userId, "123456789", updatedAt) } returns false
             coEvery { targetDataSource.hasTelegram(userId) } returns true
         }
 
@@ -280,9 +280,9 @@ internal class UpdateTargetInformationTest {
         val fixture = SutFixture()
         with(fixture) {
             settingsFound(offeredTelegram().copy(enabled = true))
-            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns false
+            coEvery { targetDataSource.updateTelegram(userId, "123456789", updatedAt) } returns false
             coEvery { targetDataSource.hasTelegram(userId) } returns false
-            coEvery { targetDataSource.insertTelegram(userId, "123456789") } just Runs
+            coEvery { targetDataSource.insertTelegram(userId, "123456789", updatedAt) } just Runs
         }
 
         whenn()
@@ -340,9 +340,9 @@ internal class UpdateTargetInformationTest {
             coEvery { targetDataSource.updateEmail(userId, placeholder, updatedAt) } returns false
             coEvery { targetDataSource.hasEmail(userId) } returns false
             coEvery { targetDataSource.insertEmail(userId, placeholder, updatedAt) } just Runs
-            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns false
+            coEvery { targetDataSource.updateTelegram(userId, "123456789", updatedAt) } returns false
             coEvery { targetDataSource.hasTelegram(userId) } returns false
-            coEvery { targetDataSource.insertTelegram(userId, "123456789") } just Runs
+            coEvery { targetDataSource.insertTelegram(userId, "123456789", updatedAt) } just Runs
         }
 
         whenn()
@@ -437,9 +437,9 @@ internal class UpdateTargetInformationTest {
         with(fixture) {
             settingsFound()
             coEvery { targetDataSource.updateEmail(userId, "user@example.com", updatedAt) } returns true
-            coEvery { targetDataSource.updateTelegram(userId, "123456789") } returns false
+            coEvery { targetDataSource.updateTelegram(userId, "123456789", updatedAt) } returns false
             coEvery { targetDataSource.hasTelegram(userId) } returns false
-            coEvery { targetDataSource.insertTelegram(userId, "123456789") } just Runs
+            coEvery { targetDataSource.insertTelegram(userId, "123456789", updatedAt) } just Runs
         }
 
         whenn()
@@ -453,7 +453,7 @@ internal class UpdateTargetInformationTest {
         assertTrue(result.isSuccess) { result.toString() }
         coVerify(exactly = 1) { fixture.transactionManager.transaction<Unit>(any()) }
         coVerify(exactly = 1) { fixture.targetDataSource.updateEmail(userId, "user@example.com", updatedAt) }
-        coVerify(exactly = 1) { fixture.targetDataSource.insertTelegram(userId, "123456789") }
+        coVerify(exactly = 1) { fixture.targetDataSource.insertTelegram(userId, "123456789", updatedAt) }
     }
 
     @Test
@@ -533,7 +533,7 @@ internal class UpdateTargetInformationTest {
         val fixture = SutFixture()
         with(fixture) {
             settingsFound()
-            coEvery { targetDataSource.updateTelegram(userId, any()) } throws RuntimeException("db error")
+            coEvery { targetDataSource.updateTelegram(userId, any(), any()) } throws RuntimeException("db error")
         }
 
         whenn()

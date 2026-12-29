@@ -13,9 +13,12 @@ import com.bookk.core.test.whenn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -113,5 +116,58 @@ internal class KafkaEventIdempotencyTest {
 
         then()
         assertEquals(listOf(0, 1), received.map { it.sequence })
+    }
+
+    @Test
+    fun `should skip a handled event when its offset was never committed before a restart`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val consumerGroup = "business-${Uuid.random()}"
+        val handledTopic = "idempotency.handled.${Uuid.random()}"
+        val interruptedTopic = "idempotency.interrupted.${Uuid.random()}"
+        listOf(handledTopic, interruptedTopic).forEach { KafkaTestBroker.createTopic(it, partitions = 1) }
+        val handled = KeyedTestEvent(entityId = "entity-1", sequence = 0, topic = handledTopic)
+        val later = KeyedTestEvent(entityId = "entity-1", sequence = 1, topic = handledTopic)
+        val interrupted = KeyedTestEvent(entityId = "entity-1", sequence = 0, topic = interruptedTopic)
+        val beforeRestart = ConcurrentLinkedQueue<KeyedTestEvent>()
+        val afterRestart = ConcurrentLinkedQueue<KeyedTestEvent>()
+        val bothReceived = CountDownLatch(2)
+        val bothSettled = CountDownLatch(2)
+        val stopped = fixture.newConsumer(consumerGroup)
+        stopped.registerReceiver<KeyedTestEvent, String>(handledTopic) {
+            beforeRestart += it
+            bothReceived.countDown()
+        }
+        stopped.registerReceiver<KeyedTestEvent, String>(interruptedTopic) {
+            bothReceived.countDown()
+            awaitCancellation()
+        }
+        val restarted = fixture.newConsumer(consumerGroup)
+        listOf(handledTopic, interruptedTopic).forEach { topic ->
+            restarted.registerReceiver<KeyedTestEvent, String>(topic) {
+                afterRestart += it
+                bothSettled.countDown()
+            }
+        }
+
+        whenn()
+        val committed = withContext(Dispatchers.IO) {
+            fixture.producer.send(handled)
+            fixture.producer.send(interrupted)
+            val job = stopped.start(fixture.scope)
+            bothReceived.await(10, TimeUnit.SECONDS)
+            job.cancelAndJoin()
+            val committedBeforeRestart = KafkaTestBroker.committedOffsets(consumerGroup)[handledTopic]
+            fixture.producer.send(later)
+            restarted.start(fixture.scope)
+            bothSettled.await(10, TimeUnit.SECONDS)
+            committedBeforeRestart
+        }
+        fixture.scope.cancel()
+
+        then()
+        assertNull(committed)
+        assertEquals(listOf(handled), beforeRestart.toList())
+        assertEquals(setOf(interrupted, later), afterRestart.toSet())
     }
 }

@@ -15,12 +15,25 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 internal class OutboxEventDataSourceImplTest {
 
     private class SutFixture {
         val db = createTestDatabase(OutboxEventTable)
         val sut = OutboxEventDataSourceImpl()
+
+        suspend fun enqueue(vararg topics: String) {
+            topics.forEach { topic ->
+                sut.enqueue(topic = topic, partitionKey = null, payload = byteArrayOf(1), personalDataEncrypted = false)
+            }
+        }
+
+        suspend fun take(limit: Int = 10, now: Instant = NOW, until: Instant = UNTIL): List<OutboxEvent> {
+            return sut.take(limit, now, until)
+        }
     }
 
     @Test
@@ -38,7 +51,7 @@ internal class OutboxEventDataSourceImplTest {
                 personalDataEncrypted = false,
             )
         }
-        val pending = suspendTransaction { fixture.sut.lockPending(limit = 10) }
+        val pending = suspendTransaction { fixture.take(limit = 10) }
 
         then()
         val event = pending.single()
@@ -67,7 +80,7 @@ internal class OutboxEventDataSourceImplTest {
                 personalDataEncrypted = false,
             )
         }
-        val pending = suspendTransaction { fixture.sut.lockPending(limit = 10) }
+        val pending = suspendTransaction { fixture.take(limit = 10) }
 
         then()
         assertEquals(
@@ -90,7 +103,7 @@ internal class OutboxEventDataSourceImplTest {
         }
 
         whenn()
-        val pending = suspendTransaction { fixture.sut.lockPending(limit = 10) }
+        val pending = suspendTransaction { fixture.take(limit = 10) }
 
         then()
         assertFalse(pending.single().personalDataEncrypted)
@@ -110,7 +123,7 @@ internal class OutboxEventDataSourceImplTest {
                 personalDataEncrypted = false,
             )
         }
-        val pending = suspendTransaction { fixture.sut.lockPending(limit = 10) }
+        val pending = suspendTransaction { fixture.take(limit = 10) }
 
         then()
         assertNull(pending.single().partitionKey)
@@ -133,7 +146,7 @@ internal class OutboxEventDataSourceImplTest {
                 )
             }
         }
-        val pending = suspendTransaction { fixture.sut.lockPending(limit = 10) }
+        val pending = suspendTransaction { fixture.take(limit = 10) }
 
         then()
         assertEquals(topics, pending.map { it.topic })
@@ -155,7 +168,7 @@ internal class OutboxEventDataSourceImplTest {
         }
 
         whenn()
-        val pending = suspendTransaction { fixture.sut.lockPending(limit = 2) }
+        val pending = suspendTransaction { fixture.take(limit = 2) }
 
         then()
         assertEquals(listOf("topic.first", "topic.second"), pending.map { it.topic })
@@ -167,7 +180,7 @@ internal class OutboxEventDataSourceImplTest {
         val fixture = SutFixture()
 
         whenn()
-        val pending = suspendTransaction { fixture.sut.lockPending(limit = 10) }
+        val pending = suspendTransaction { fixture.take(limit = 10) }
 
         then()
         assertTrue(pending.isEmpty())
@@ -187,11 +200,11 @@ internal class OutboxEventDataSourceImplTest {
                 )
             }
         }
-        val enqueued = suspendTransaction { fixture.sut.lockPending(limit = 10) }
+        val enqueued = suspendTransaction { fixture.take(limit = 10) }
 
         whenn()
         suspendTransaction { fixture.sut.delete(enqueued.take(2).map { it.id }) }
-        val remaining = suspendTransaction { fixture.sut.lockPending(limit = 10) }
+        val remaining = suspendTransaction { fixture.take(now = UNTIL + 1.seconds) }
 
         then()
         assertEquals(listOf("topic.third"), remaining.map { it.topic })
@@ -214,9 +227,81 @@ internal class OutboxEventDataSourceImplTest {
                 throw IllegalStateException("business write failed")
             }
         }
-        val pending = suspendTransaction { fixture.sut.lockPending(limit = 10) }
+        val pending = suspendTransaction { fixture.take(limit = 10) }
 
         then()
         assertTrue(pending.isEmpty())
+    }
+
+    @Test
+    fun `should not return an event again before its mark expires`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        suspendTransaction { fixture.enqueue("topic.first", "topic.second") }
+        suspendTransaction { fixture.take(limit = 1) }
+
+        whenn()
+        val whileMarked = suspendTransaction { fixture.take(now = UNTIL) }
+        val afterExpiry = suspendTransaction { fixture.take(limit = 1, now = UNTIL + 1.seconds) }
+
+        then()
+        assertEquals(listOf("topic.second"), whileMarked.map { it.topic })
+        assertEquals(listOf("topic.first"), afterExpiry.map { it.topic })
+    }
+
+    @Test
+    fun `should return a released event again at once`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        suspendTransaction { fixture.enqueue("topic.first", "topic.second") }
+        val taken = suspendTransaction { fixture.take() }
+
+        whenn()
+        suspendTransaction { fixture.sut.release(listOf(taken.first().id)) }
+
+        then()
+        assertEquals(listOf("topic.first"), suspendTransaction { fixture.take() }.map { it.topic })
+    }
+
+    @Test
+    fun `should renew only the given marks that expire soon`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        suspendTransaction { fixture.enqueue("topic.renewed", "topic.other") }
+        val renewed = suspendTransaction { fixture.take() }.first()
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.renew(listOf(renewed.id), expiringBefore = UNTIL, until = UNTIL + 9.minutes)
+            fixture.sut.renew(listOf(renewed.id), expiringBefore = UNTIL + 1.seconds, until = UNTIL + 5.minutes)
+        }
+
+        then()
+        val afterOldExpiry = suspendTransaction { fixture.take(now = UNTIL + 1.seconds, until = UNTIL + 9.minutes) }
+        val afterNewExpiry = suspendTransaction { fixture.take(now = UNTIL + 6.minutes) }
+        assertEquals(listOf("topic.other"), afterOldExpiry.map { it.topic })
+        assertEquals(listOf("topic.renewed"), afterNewExpiry.map { it.topic })
+    }
+
+    @Test
+    fun `should ignore an empty list of ids`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        suspendTransaction { fixture.enqueue("topic.first") }
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.renew(emptyList(), expiringBefore = UNTIL, until = UNTIL)
+            fixture.sut.release(emptyList())
+            fixture.sut.delete(emptyList())
+        }
+
+        then()
+        assertEquals(1, suspendTransaction { fixture.take() }.size)
+    }
+
+    private companion object {
+        val NOW: Instant = Instant.parse("2026-12-29T12:00:00Z")
+        val UNTIL: Instant = NOW + 2.minutes
     }
 }

@@ -1,19 +1,30 @@
 package com.bookk.core.data.eventstreaming
 
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 data class ExhaustedEvent(
     val id: Uuid,
     val originalTopic: String,
     val payload: ParkedPayload,
+    val delayedAttempts: Int,
+    val parkedAt: Instant,
 ) {
     companion object {
         fun stub(
             id: Uuid = Uuid.random(),
             originalTopic: String = "topic",
             payload: ParkedPayload = ParkedPayload.Readable(byteArrayOf()),
+            delayedAttempts: Int = 0,
+            parkedAt: Instant = Instant.fromEpochMilliseconds(0),
         ): ExhaustedEvent {
-            return ExhaustedEvent(id = id, originalTopic = originalTopic, payload = payload)
+            return ExhaustedEvent(
+                id = id,
+                originalTopic = originalTopic,
+                payload = payload,
+                delayedAttempts = delayedAttempts,
+                parkedAt = parkedAt,
+            )
         }
     }
 }

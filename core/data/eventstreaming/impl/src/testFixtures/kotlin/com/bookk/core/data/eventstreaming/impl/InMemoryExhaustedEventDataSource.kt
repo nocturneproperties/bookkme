@@ -2,12 +2,13 @@ package com.bookk.core.data.eventstreaming.impl
 
 import com.bookk.core.data.eventstreaming.DataSubject
 import com.bookk.core.data.eventstreaming.DltEvent
+import com.bookk.core.data.eventstreaming.DltRetry
 import com.bookk.core.data.eventstreaming.EventStreaming.Event
 import com.bookk.core.data.eventstreaming.ExhaustedEvent
 import com.bookk.core.data.eventstreaming.ExhaustedEventDataSource
 import com.bookk.core.data.eventstreaming.Parked
 import com.bookk.core.data.eventstreaming.ParkedPayload
-import com.bookk.core.data.eventstreaming.PersonalEvent
+import com.bookk.core.data.eventstreaming.dataSubjectOrNull
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -18,16 +19,33 @@ import kotlin.uuid.Uuid
 
 open class InMemoryExhaustedEventDataSource(
     private val transactionManager: TransactionManager,
+    private val clock: Clock = Clock.System,
 ) : ExhaustedEventDataSource {
     private class Row(
         val id: Uuid,
         val dltEvent: DltEvent,
         val payload: ParkedPayload,
         @Volatile var replayRequested: Boolean = false,
+        @Volatile var nextAttemptAt: Instant? = null,
         @Volatile var parkedAt: Instant = Clock.System.now(),
+        @Volatile var takenUntil: Instant? = null,
     ) {
         fun exhausted(): ExhaustedEvent {
-            return ExhaustedEvent(id = id, originalTopic = dltEvent.originalTopic, payload = payload)
+            return ExhaustedEvent(
+                id = id,
+                originalTopic = dltEvent.originalTopic,
+                payload = payload,
+                delayedAttempts = dltEvent.delayedAttempts,
+                parkedAt = parkedAt,
+            )
+        }
+
+        fun isDue(now: Instant): Boolean {
+            return replayRequested || nextAttemptAt?.let { it <= now } ?: false
+        }
+
+        fun isFree(now: Instant): Boolean {
+            return takenUntil?.let { it < now } ?: true
         }
     }
 
@@ -40,24 +58,51 @@ open class InMemoryExhaustedEventDataSource(
 
     override suspend fun save(event: Event<String>, dltEvent: DltEvent): Parked {
         requireTransaction()
-        if (event is PersonalEvent && event.dataSubject in erased) return Parked.SubjectErased
+        val nextAttemptAt = DltRetry.nextDelayedAttemptAt(dltEvent.delayedAttempts, clock.now())
+        return store(dltEvent, event.dataSubjectOrNull(), nextAttemptAt)
+    }
+
+    override suspend fun saveUndecodable(dltEvent: DltEvent): Parked {
+        requireTransaction()
+        return store(dltEvent, dltEvent.dataSubject?.toDataSubject(), nextAttemptAt = null)
+    }
+
+    private fun store(dltEvent: DltEvent, subject: DataSubject?, nextAttemptAt: Instant?): Parked {
+        if (subject != null && subject in erased) return Parked.SubjectErased
         if (rows.none { it.dltEvent.idempotencyKey == dltEvent.idempotencyKey }) {
-            rows += Row(id = Uuid.random(), dltEvent = dltEvent, payload = ParkedPayload.Readable(dltEvent.payload))
+            rows += Row(
+                id = Uuid.random(),
+                dltEvent = dltEvent,
+                payload = ParkedPayload.Readable(dltEvent.payload),
+                nextAttemptAt = nextAttemptAt,
+            )
         }
         return Parked.Stored
     }
 
-    override suspend fun requestReplayOfAll() {
+    override suspend fun requestReplayOfGivenUp() {
         requireTransaction()
-        rows.forEach { it.replayRequested = true }
+        rows.filter { it.nextAttemptAt == null }.forEach { it.replayRequested = true }
     }
 
-    override suspend fun lockReplayRequested(limit: Int): List<ExhaustedEvent> {
+    override suspend fun takeDue(now: Instant, until: Instant, limit: Int): List<ExhaustedEvent> {
         requireTransaction()
         return rows
-            .filter { it.replayRequested }
+            .filter { it.isDue(now) && it.isFree(now) }
             .take(limit)
+            .onEach { it.takenUntil = until }
             .map { it.exhausted() }
+    }
+
+    override suspend fun renew(ids: List<Uuid>, expiringBefore: Instant, until: Instant) {
+        requireTransaction()
+        rows.filter { row -> row.id in ids && row.takenUntil?.let { it < expiringBefore } == true }
+            .forEach { it.takenUntil = until }
+    }
+
+    override suspend fun release(ids: List<Uuid>) {
+        requireTransaction()
+        rows.filter { it.id in ids }.forEach { it.takenUntil = null }
     }
 
     override suspend fun delete(ids: List<Uuid>) {
@@ -65,14 +110,19 @@ open class InMemoryExhaustedEventDataSource(
         rows.removeIf { it.id in ids }
     }
 
-    override suspend fun clearReplayRequest(ids: List<Uuid>) {
+    override suspend fun giveUp(ids: List<Uuid>) {
         requireTransaction()
-        rows.filter { it.id in ids }.forEach { it.replayRequested = false }
+        rows.filter { it.id in ids }.forEach {
+            it.replayRequested = false
+            it.nextAttemptAt = null
+            it.takenUntil = null
+        }
     }
 
-    override suspend fun countByOriginalTopic(): Map<String, Long> {
+    override suspend fun countGivenUpByOriginalTopic(): Map<String, Long> {
         requireTransaction()
         return rows
+            .filter { it.nextAttemptAt == null }
             .groupingBy { it.dltEvent.originalTopic }
             .eachCount()
             .mapValues { it.value.toLong() }
@@ -90,6 +140,7 @@ open class InMemoryExhaustedEventDataSource(
         replayRequested: Boolean = false,
         parkedAt: Instant = Clock.System.now(),
         payload: ParkedPayload = ParkedPayload.Readable(dltEvent.payload),
+        nextAttemptAt: Instant? = null,
     ): ExhaustedEvent {
         val row = Row(
             id = Uuid.random(),
@@ -97,6 +148,7 @@ open class InMemoryExhaustedEventDataSource(
             payload = payload,
             replayRequested = replayRequested,
             parkedAt = parkedAt,
+            nextAttemptAt = nextAttemptAt,
         )
         rows += row
         return row.exhausted()
@@ -104,6 +156,10 @@ open class InMemoryExhaustedEventDataSource(
 
     fun findByOriginalTopic(originalTopic: String): List<DltEvent> {
         return rows.map { it.dltEvent }.filter { it.originalTopic == originalTopic }
+    }
+
+    fun nextAttemptsAt(originalTopic: String): List<Instant?> {
+        return rows.filter { it.dltEvent.originalTopic == originalTopic }.map { it.nextAttemptAt }
     }
 
     fun parked(): List<ExhaustedEvent> {
@@ -127,9 +183,16 @@ class FlakyExhaustedEventDataSource(
     private val attempts = AtomicInteger(0)
 
     override suspend fun save(event: Event<String>, dltEvent: DltEvent): Parked {
-        if (attempts.getAndIncrement() < failuresBeforeSuccess) {
-            throw RuntimeException("simulated db failure")
-        }
+        failAtFirst()
         return super.save(event, dltEvent)
+    }
+
+    override suspend fun saveUndecodable(dltEvent: DltEvent): Parked {
+        failAtFirst()
+        return super.saveUndecodable(dltEvent)
+    }
+
+    private fun failAtFirst() {
+        if (attempts.getAndIncrement() < failuresBeforeSuccess) throw RuntimeException("simulated db failure")
     }
 }

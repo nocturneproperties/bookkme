@@ -17,6 +17,7 @@ import com.bookk.core.test.whenn
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.spyk
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -101,7 +102,9 @@ internal class EmbeddedDltRetryTest {
         fixture.consumer.start(backgroundScope)
 
         whenn()
-        fixture.producer.publishEncoded(KeyedTestEvent(entityId = "entity-1", sequence = 0, topic = topic))
+        backgroundScope.launch {
+            fixture.producer.publishEncoded(KeyedTestEvent(entityId = "entity-1", sequence = 0, topic = topic))
+        }
         runCurrent()
 
         then()

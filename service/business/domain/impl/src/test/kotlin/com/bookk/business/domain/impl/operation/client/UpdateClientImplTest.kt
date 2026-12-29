@@ -538,7 +538,12 @@ internal class UpdateClientImplTest {
         then()
         assertTrue(result.isSuccess)
         val expected = BusinessEvent.ClientUpdated(businessId, clientId, null, ClientDetails.of(updated))
-        assertEquals(listOf(expected), sent.map { it.copy(idempotencyKey = expected.idempotencyKey) })
+        assertEquals(
+            listOf(expected),
+            sent.map {
+                it.copy(idempotencyKey = expected.idempotencyKey, occurredAt = expected.occurredAt)
+            },
+        )
     }
 
     @Test

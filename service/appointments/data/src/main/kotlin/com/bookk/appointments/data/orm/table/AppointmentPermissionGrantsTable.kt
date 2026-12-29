@@ -2,6 +2,7 @@ package com.bookk.appointments.data.orm.table
 
 import com.bookk.core.data.database.BaseUUIDTable
 import org.jetbrains.exposed.v1.core.ReferenceOption
+import org.jetbrains.exposed.v1.datetime.timestamp
 
 object AppointmentPermissionGrantsTable : BaseUUIDTable("appointment_permission_grants") {
     val userId = uuid("userId")
@@ -10,6 +11,7 @@ object AppointmentPermissionGrantsTable : BaseUUIDTable("appointment_permission_
     val canUpdate = bool("can_update")
     val canDelete = bool("can_delete")
     val suspended = bool("suspended").default(false)
+    val sourceUpdatedAt = timestamp("source_updated_at").nullable()
 
     init {
         index(true, userId, businessId)

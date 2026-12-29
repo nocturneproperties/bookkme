@@ -7,6 +7,7 @@ import com.bookk.user.domain.api.entity.LegalDocument
 import com.bookk.user.domain.api.entity.LegalDocumentChanges
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -26,6 +27,7 @@ sealed interface UserEvent : EventStreaming.Event<String> {
         @ProtoNumber(8)
         override val topic: String = TOPIC
         override val partitionKey: String get() = userId.toString()
+        override val occurredAt: Instant get() = updatedAt
         override val dataSubject: DataSubject get() = DataSubject.User(userId)
 
         companion object {
@@ -38,6 +40,7 @@ sealed interface UserEvent : EventStreaming.Event<String> {
         @ProtoNumber(1) val userId: Uuid,
         @ProtoNumber(2) val expiresAt: Instant,
         @ProtoNumber(3) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(5) override val occurredAt: Instant = Clock.System.now(),
     ) : UserEvent {
         @ProtoNumber(4)
         override val topic: String = TOPIC
@@ -57,6 +60,7 @@ sealed interface UserEvent : EventStreaming.Event<String> {
         @ProtoNumber(5) val effectiveAt: Instant,
         @ProtoNumber(8) val changes: LegalDocumentChanges,
         @ProtoNumber(6) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(9) override val occurredAt: Instant = Clock.System.now(),
     ) : UserEvent {
         @ProtoNumber(7)
         override val topic: String = TOPIC

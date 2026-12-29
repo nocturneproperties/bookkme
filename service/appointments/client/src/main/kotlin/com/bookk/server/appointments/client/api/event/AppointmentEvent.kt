@@ -5,6 +5,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -22,6 +23,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(16) val businessId: Uuid,
         @ProtoNumber(11) override val idempotencyKey: String = Uuid.random().toString(),
         @ProtoNumber(14) val serviceNames: List<String> = emptyList(),
+        @ProtoNumber(17) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(12)
         override val topic: String = TOPIC
@@ -36,6 +38,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(1) val requestId: Uuid,
         @ProtoNumber(2) val employeeUserId: Uuid,
         @ProtoNumber(3) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(5) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(4)
         override val topic: String = TOPIC
@@ -58,6 +61,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(13) val appointmentId: Uuid,
         @ProtoNumber(14) val businessId: Uuid,
         @ProtoNumber(11) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(15) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(12)
         override val topic: String = TOPIC
@@ -80,6 +84,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(14) val requestId: Uuid,
         @ProtoNumber(15) val businessId: Uuid,
         @ProtoNumber(12) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(16) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(13)
         override val topic: String = TOPIC
@@ -103,6 +108,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(16) val businessId: Uuid,
         @ProtoNumber(12) override val idempotencyKey: String = Uuid.random().toString(),
         @ProtoNumber(14) val reasonKind: CancellationReasonKind = CancellationReasonKind.STATED,
+        @ProtoNumber(17) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(13)
         override val topic: String = TOPIC
@@ -122,6 +128,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(9) val appointmentId: Uuid,
         @ProtoNumber(10) val businessId: Uuid,
         @ProtoNumber(6) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(11) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(7)
         override val topic: String = TOPIC
@@ -140,6 +147,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(5) val appointmentCount: Int,
         @ProtoNumber(6) val requestCount: Int,
         @ProtoNumber(7) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(9) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(8)
         override val topic: String = TOPIC
@@ -161,6 +169,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(8) val businessName: String,
         @ProtoNumber(9) val serviceNames: List<String>,
         @ProtoNumber(10) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(13) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(11)
         override val topic: String = TOPIC
@@ -183,6 +192,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(9) val businessName: String,
         @ProtoNumber(10) val serviceNames: List<String>,
         @ProtoNumber(11) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(13) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(12)
         override val topic: String = TOPIC
@@ -206,6 +216,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(12) val servicesChanged: Boolean,
         @ProtoNumber(13) val employeeChanged: Boolean,
         @ProtoNumber(9) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(14) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(10)
         override val topic: String = TOPIC
@@ -227,6 +238,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(8) val address: String,
         @ProtoNumber(9) val serviceNames: List<String> = emptyList(),
         @ProtoNumber(10) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(12) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(11)
         override val topic: String = TOPIC
@@ -247,6 +259,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(7) val businessName: String,
         @ProtoNumber(8) val serviceNames: List<String> = emptyList(),
         @ProtoNumber(9) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(11) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(10)
         override val topic: String = TOPIC
@@ -266,6 +279,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(6) val appointmentCount: Int,
         @ProtoNumber(7) val firstStart: Instant,
         @ProtoNumber(8) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(10) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(9)
         override val topic: String = TOPIC
@@ -281,6 +295,7 @@ interface AppointmentEvent : EventStreaming.Event<String> {
         @ProtoNumber(2) val clientId: Uuid,
         @ProtoNumber(3) val visitEnd: Instant,
         @ProtoNumber(4) override val idempotencyKey: String = Uuid.random().toString(),
+        @ProtoNumber(6) override val occurredAt: Instant = Clock.System.now(),
     ) : AppointmentEvent {
         @ProtoNumber(5)
         override val topic: String = TOPIC

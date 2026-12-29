@@ -6,12 +6,14 @@ import com.bookk.business.domain.api.employee.operation.SetEmployeePermissions
 import com.bookk.business.domain.datasource.BusinessDataSource
 import com.bookk.business.domain.datasource.BusinessPermissionDataSource
 import com.bookk.business.domain.datasource.EmployeeDataSource
+import com.bookk.business.domain.datasource.RowLock
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.entity.Error
 import com.bookk.server.business.client.api.event.BusinessEvent
 import library.permissions.ResourcePermission
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 internal class SetEmployeePermissionsImpl(
@@ -27,12 +29,14 @@ internal class SetEmployeePermissionsImpl(
         employeeId: Uuid,
         grants: Map<BusinessResource, ResourcePermission>,
     ): Result<Employee> = transactionManager.transaction {
+        businessDataSource.lockBusiness(businessId, RowLock.EXCLUSIVE) ?: throw Error.NotFound()
         if (!businessDataSource.isOwner(requestUserId, businessId)) throw Error.OperationNotAllowed()
         val employee = employeeDataSource.getEmployee(businessId, employeeId) ?: throw Error.NotFound()
         if (businessDataSource.isOwner(employee.userId, businessId)) {
             throw SetEmployeePermissions.Error.OwnerPermissionsImmutable()
         }
         if (grants.isEmpty()) return@transaction employee
+
         businessPermissionDataSource.setPermissions(employee, grants)
         val updated = employee.copy(permissions = employee.permissions.with(grants))
         eventProducer.send(

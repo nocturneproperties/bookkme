@@ -137,7 +137,13 @@ internal class AppointmentReminderDataSourceImplTest {
 
         suspend fun suspend(employeeUserId: Uuid, businessId: Uuid) {
             suspendTransaction {
-                permissionSut.setPermission(employeeUserId, businessId, ResourcePermission.NONE, suspended = true)
+                permissionSut.setPermission(
+                    employeeUserId,
+                    businessId,
+                    ResourcePermission.NONE,
+                    suspended = true,
+                    updatedAt = null,
+                )
             }
         }
 

@@ -1,6 +1,7 @@
 package com.bookk.notifications.data.orm.entity
 
 import com.bookk.core.data.DecoratorUuidEntityClass
+import com.bookk.core.domain.entity.Language
 import com.bookk.notifications.data.orm.table.DeviceTable
 import com.bookk.notifications.domain.api.entity.Device
 import org.jetbrains.exposed.v1.core.and
@@ -22,6 +23,7 @@ internal class DeviceEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var notificationToken by DeviceTable.notificationToken
     var notificationTokenUpdatedAt by DeviceTable.notificationTokenUpdatedAt
     var language by DeviceTable.language
+    var sourceUpdatedAt by DeviceTable.sourceUpdatedAt
     val createdAt by DeviceTable.createdAt
     var updatedAt by DeviceTable.updatedAt
 
@@ -58,6 +60,26 @@ internal class DeviceEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             val token = registering.notificationToken ?: return emptyList()
             val sameToken = (DeviceTable.authId eq registering.authId) and (DeviceTable.notificationToken eq token)
             return find { sameToken and (DeviceTable.createdAt less registering.createdAt) }.toList()
+        }
+
+        fun findAndUpdateLanguage(
+            authId: Uuid,
+            deviceUuid: Uuid,
+            language: Language,
+            sourceUpdatedAt: Instant,
+        ): DeviceEntity? {
+            return find { (DeviceTable.authId eq authId) and (DeviceTable.deviceUuid eq deviceUuid) }
+                .forUpdate()
+                .firstOrNull()
+                ?.also { it.writeLanguage(language, sourceUpdatedAt) }
+        }
+
+        private fun DeviceEntity.writeLanguage(language: Language, sourceUpdatedAt: Instant) {
+            val storedAt = this.sourceUpdatedAt
+            if (storedAt != null && storedAt >= sourceUpdatedAt) return
+            this.language = language
+            this.sourceUpdatedAt = sourceUpdatedAt
+            updatedAt = Clock.System.now()
         }
 
         private fun DeviceEntity.writeToken(token: String?) {

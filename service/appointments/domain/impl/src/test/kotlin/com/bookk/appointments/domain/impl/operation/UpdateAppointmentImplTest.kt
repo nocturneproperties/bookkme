@@ -1428,7 +1428,7 @@ internal class UpdateAppointmentImplTest {
         assertEquals(
             listOf(expected),
             fixture.changeNotices().map {
-                it.copy(idempotencyKey = expected.idempotencyKey)
+                it.copy(idempotencyKey = expected.idempotencyKey, occurredAt = expected.occurredAt)
             },
         )
         assertTrue(fixture.sentInTransaction.all { it })

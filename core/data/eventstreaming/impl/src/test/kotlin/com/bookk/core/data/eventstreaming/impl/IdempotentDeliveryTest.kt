@@ -91,6 +91,21 @@ internal class IdempotentDeliveryTest {
     }
 
     @Test
+    fun `should remember an already processed event for longer when it is delivered again`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.claimReturns(EventClaim.ALREADY_PROCESSED)
+
+        whenn()
+        fixture.deliver()
+
+        then()
+        coVerify(exactly = 1) {
+            fixture.storage.markProcessed("business_group", fixture.event.topic, fixture.event.idempotencyKey)
+        }
+    }
+
+    @Test
     fun `should wait for an unfinished delivery and handle the event once its claim expires`() = runUnitTest {
         given()
         val fixture = SutFixture()

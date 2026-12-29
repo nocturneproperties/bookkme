@@ -41,7 +41,15 @@ internal fun Logger.logFailed(event: Event<String>, error: Throwable) {
     )
 }
 
-private fun Throwable.causeTypes(): String {
+internal fun Logger.logUndecodable(topic: String, error: Throwable) {
+    error("Dropped an undecodable event, topic: {}. Error: {}", topic, error.causeTypes())
+}
+
+internal fun Logger.logParkingUndecodable(topic: String, error: Throwable) {
+    error("Cannot decode an event, parking it, topic: {}. Error: {}", topic, error.causeTypes())
+}
+
+internal fun Throwable.causeTypes(): String {
     return generateSequence(this) { it.cause }
         .take(MAX_LOGGED_CAUSES)
         .joinToString(", caused by ") { it.javaClass.name }
@@ -66,7 +74,7 @@ internal class IdempotentDelivery(
                 EventClaimedByUnfinishedDelivery(event.topic, event.idempotencyKey),
             )
 
-            EventClaim.ALREADY_PROCESSED -> Result.success(DeliveryOutcome.SKIPPED_DUPLICATE)
+            EventClaim.ALREADY_PROCESSED -> skipDuplicate(event)
         }
     }
 
@@ -102,6 +110,11 @@ internal class IdempotentDelivery(
             .onSuccess { markProcessed(event) }
             .onFailure { release(event, deliveryId) }
         return handled.map { DeliveryOutcome.HANDLED }
+    }
+
+    private suspend fun skipDuplicate(event: Event<String>): Result<DeliveryOutcome> {
+        markProcessed(event)
+        return Result.success(DeliveryOutcome.SKIPPED_DUPLICATE)
     }
 
     private suspend fun markProcessed(event: Event<String>) {

@@ -12,7 +12,9 @@ internal class ExhaustedEventEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var originalTopic by ExhaustedEventTable.originalTopic
     var idempotencyKey by ExhaustedEventTable.idempotencyKey
     var attempt by ExhaustedEventTable.attempt
+    var delayedAttempts by ExhaustedEventTable.delayedAttempts
     var payload by ExhaustedEventTable.payload
+    val createdAt by ExhaustedEventTable.createdAt
     var personalDataEncrypted by ExhaustedEventTable.personalDataEncrypted
 
     fun domain(): DltEvent = DltEvent(
@@ -21,6 +23,9 @@ internal class ExhaustedEventEntity(id: EntityID<Uuid>) : UuidEntity(id) {
         attempt = attempt,
         topic = originalTopic,
         idempotencyKey = idempotencyKey,
+        dataSubject = null,
+        delayedAttempts = delayedAttempts,
+        occurredAt = createdAt,
     )
 
     fun row(): ExhaustedEventRow {

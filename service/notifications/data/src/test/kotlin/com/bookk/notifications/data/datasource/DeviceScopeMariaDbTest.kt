@@ -23,6 +23,8 @@ import org.junit.jupiter.api.Test
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.utility.DockerImageName
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class DeviceScopeMariaDbTest {
@@ -30,6 +32,8 @@ internal class DeviceScopeMariaDbTest {
     companion object {
         private const val PASSWORD = "test-password"
         private const val PORT = 3306
+        private val CREATED_AT = Instant.fromEpochSeconds(1_000)
+        private val LATER = CREATED_AT + 10.minutes
         private val container = GenericContainer(DockerImageName.parse("mariadb:11.8.3-ubi9"))
             .withEnv("MARIADB_ROOT_PASSWORD", PASSWORD)
             .withExposedPorts(PORT)
@@ -70,17 +74,17 @@ internal class DeviceScopeMariaDbTest {
                 async {
                     ready.await()
                     fixture.transactionManager.transactionOrThrow {
-                        fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN)
+                        fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN, CREATED_AT)
                     }
                 }
             }.also { ready.complete(Unit) }.awaitAll()
         }
         suspendTransaction(db = database) {
             fixture.sut.updateToken(authId, deviceUuid, "current-token")
-            fixture.sut.updateLanguage(authId, deviceUuid, Language.UK)
+            fixture.sut.updateLanguage(authId, deviceUuid, Language.UK, LATER)
         }
         val replayed = fixture.transactionManager.transactionOrThrow {
-            fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN)
+            fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN, CREATED_AT)
         }
 
         then()
@@ -98,20 +102,20 @@ internal class DeviceScopeMariaDbTest {
         val deviceUuid = Uuid.random()
         val first =
             suspendTransaction(db = database) {
-                fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN)
+                fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN, CREATED_AT)
             }
         val second =
             suspendTransaction(db = database) {
-                fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.UK)
+                fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.UK, CREATED_AT)
             }
 
         whenn()
         suspendTransaction(db = database) {
             fixture.sut.updateToken(first.authId, deviceUuid, "first-token")
             fixture.sut.updateToken(second.authId, deviceUuid, "second-token")
-            fixture.sut.updateLanguage(first.authId, deviceUuid, Language.PL)
-            fixture.sut.delete(first.authId, deviceUuid)
-            fixture.sut.delete(first.authId, deviceUuid)
+            fixture.sut.updateLanguage(first.authId, deviceUuid, Language.PL, LATER)
+            fixture.sut.deleteUpdatedBy(first.authId, deviceUuid, LATER)
+            fixture.sut.deleteUpdatedBy(first.authId, deviceUuid, LATER)
         }
 
         then()
@@ -130,16 +134,50 @@ internal class DeviceScopeMariaDbTest {
         val fixture = SutFixture()
         val device =
             suspendTransaction(db = database) {
-                fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN)
+                fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN, CREATED_AT)
             }
 
         whenn()
         val result = fixture.transactionManager.transaction {
-            fixture.sut.getOrCreate(device.authId, device.deviceUuid, Uuid.random(), Language.UK)
+            fixture.sut.getOrCreate(device.authId, device.deviceUuid, Uuid.random(), Language.UK, CREATED_AT)
         }
 
         then()
         assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
         assertEquals(listOf(device), suspendTransaction(db = database) { fixture.sut.getByUserId(device.userId) })
+    }
+
+    @Test
+    fun `should not bring back a device whose creation races with its deletion`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val deletedDevices = DeletedDeviceDataSourceImpl()
+        val authId = Uuid.random()
+        val deviceUuids = List(20) { Uuid.random() }
+
+        whenn()
+        withContext(Dispatchers.IO) {
+            deviceUuids.flatMap { deviceUuid ->
+                listOf(
+                    async {
+                        fixture.transactionManager.transactionOrThrow {
+                            if (deletedDevices.isDeletedSinceForShare(authId, deviceUuid, CREATED_AT)) {
+                                return@transactionOrThrow
+                            }
+                            fixture.sut.getOrCreate(authId, deviceUuid, authId, Language.EN, CREATED_AT)
+                        }
+                    },
+                    async {
+                        fixture.transactionManager.transactionOrThrow {
+                            deletedDevices.markDeleted(authId, deviceUuid, LATER)
+                            fixture.sut.deleteUpdatedBy(authId, deviceUuid, LATER)
+                        }
+                    },
+                )
+            }.awaitAll()
+        }
+
+        then()
+        assertTrue(suspendTransaction(db = database) { fixture.sut.getByUserId(authId) }.isEmpty())
     }
 }

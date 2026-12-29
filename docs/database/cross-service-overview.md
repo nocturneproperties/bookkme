@@ -18,6 +18,7 @@ erDiagram
     PROFILE ||--o{ NOTIFICATION_SETTINGS : "user_id"
     PROFILE ||--o{ DEVICE : "user_id"
     AUTHENTICATION ||--o{ DEVICE : "auth_id"
+    AUTHENTICATION ||--o{ DELETED_DEVICE : "auth_id of a deleted device, kept 60 days by notifications"
     BUSINESS ||--|| BUSINESS_HAS_APPOINTMENTS : "id (replicated via events)"
     PROFILE ||--o{ BUSINESS_HAS_APPOINTMENTS : "owner_user_id (business.user_id, set on enable, kept by BusinessEvent.Updated, erased by AuthEvent.UserDeleted)"
     EMPLOYEE ||--o{ APPOINTMENT : "employee_id"
@@ -81,6 +82,10 @@ erDiagram
     }
     APPOINTMENT_SERVICES {
         uuid id PK
+    }
+    DELETED_DEVICE {
+        uuid auth_id PK
+        uuid device_uuid PK
     }
     DELETED_USER {
         uuid user_id PK

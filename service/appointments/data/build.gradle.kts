@@ -22,4 +22,5 @@ dependencies {
     testImplementation(testFixtures(projects.core.data))
     testImplementation(testFixtures(projects.core.data.cache.impl))
     testImplementation(libs.testcontainers.junit)
+    testImplementation(libs.flyway.core)
 }

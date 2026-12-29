@@ -299,9 +299,9 @@ The change applies at once to everyone, without a restart. The apps read the fla
 
 ## Replay parked events
 
-**When:** the `EventsExhausted` alert fires, and what made the events fail is fixed. An event is parked when a service failed to handle it 3 times, for example because the mail provider was down. Until it is replayed, its work isn't done: a parked `auth.user_deleted` is an erasure that hasn't run. How parking works is in [Exhausted events](exhausted-events.md).
+**When:** the `EventsExhausted` alert fires, and what made the events fail is fixed. The alert means that a service failed to handle an event for about 25 minutes, all its retries included, for example because the mail provider was down, or when the service can't read it at all (`Cannot decode an event, parking it` in the log). Until it is replayed, its work isn't done: a parked `auth.user_deleted` is an erasure that hasn't run. How parking works is in [Exhausted events](exhausted-events.md).
 
-**Check first:** why the events failed. Look in the server's log for `Error while processing event for topic`. If the cause is still there, they fail again. A fix in the code needs no command, because every start of the server replays all parked events. Before replaying `auth.device_created`, read [Device events after account scoping](exhausted-events.md#device-events-after-account-scoping).
+**Check first:** why the events failed. Look in the server's log for `Error while processing event for topic`. If the cause is still there, they fail again. A fix in the code needs no command, because every start of the server replays all parked events. Before replaying an `auth.device_created` parked before 0.27.0, read [Device events after account scoping](exhausted-events.md#device-events-after-account-scoping).
 
 ```sh
 bookkme prod events list
@@ -309,7 +309,7 @@ bookkme prod events replay notifications appointment.cancelled --check
 bookkme prod events replay notifications appointment.cancelled
 ```
 
-`events list` shows how many events are parked for each service and topic, since when, and whether their replay is already requested. It shows nothing of what an event contains, and changes and records nothing. The alert names the same service as a consumer group: `auth_group` is `authorization`, every other one is the service's name with `_group`.
+`events list` shows how many events are parked for each service and topic, since when, and whether their replay is already requested. That includes events the server will still retry by itself, which raise no alert. It shows nothing of what an event contains, and changes and records nothing. The alert names the same service as a consumer group: `auth_group` is `authorization`, every other one is the service's name with `_group`.
 
 `events replay` takes the service and the topic as the list shows them, asks for the request number and requests the replay of all their parked events after you confirm. `--check` only shows how many that are. If their number changes after it was shown, nothing happens and you start again. The server then replays them within a minute.
 

@@ -1,6 +1,6 @@
 package library.outbox.di
 
-import com.bookk.core.data.eventstreaming.EventHandler
+import com.bookk.core.data.eventstreaming.EventRelay
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -13,7 +13,6 @@ import library.outbox.OutboxEventProducer
 import library.outbox.OutboxRelay
 import library.outbox.personal.NoPersonalDataCipher
 import library.outbox.personal.PersonalDataCipher
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.core.qualifier.named
@@ -49,15 +48,14 @@ internal class OutboxModuleTest {
     }
 
     @Test
-    fun `should register the relay as an event handler so event handling starts it`() = runUnitTest {
+    fun `should register the relay so event handling starts it`() = runUnitTest {
         given()
         val fixture = SutFixture()
 
         whenn()
-        val handlers = fixture.scope.getAll<EventHandler>()
+        val relay = fixture.scope.getOrNull<EventRelay>()
 
         then()
-        assertEquals(1, handlers.size)
-        assertTrue(handlers.single() is OutboxRelay)
+        assertTrue(relay is OutboxRelay)
     }
 }

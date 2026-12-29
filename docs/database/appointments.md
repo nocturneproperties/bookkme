@@ -276,6 +276,7 @@ erDiagram
         bool can_update
         bool can_delete
         bool suspended "mirrors business employee.suspended_at; set = 403 on every check"
+        timestamp source_updated_at "nullable; EmployeePermissionsChanged.occurredAt of the stored grant, an older event is ignored"
         timestamp createdAt
         timestamp updatedAt
     }
@@ -304,11 +305,14 @@ erDiagram
         string original_topic
         string idempotency_key UK
         int attempt
+        int delayed_attempts "retries already made from this table"
+        timestamp next_attempt_at "nullable; when the replayer retries it, null once given up"
         blob payload
         bool replay_requested
         bool personal_data_encrypted "payload sealed under a person's key"
         timestamp createdAt
         timestamp updatedAt
+        timestamp taken_until "nullable; the replayer handling this event holds it until then"
     }
 
     OUTBOX_EVENT {
@@ -318,6 +322,7 @@ erDiagram
         blob payload "ProtoBuf-encoded event, idempotency key included"
         timestamp createdAt
         bool personal_data_encrypted "payload sealed under a person's key"
+        timestamp taken_until "nullable; the relay handling this event holds it until then"
     }
 
     DELETED_USER {

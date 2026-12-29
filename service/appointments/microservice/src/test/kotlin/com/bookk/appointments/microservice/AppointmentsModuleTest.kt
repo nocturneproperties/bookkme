@@ -2,7 +2,7 @@ package com.bookk.appointments.microservice
 
 import com.bookk.appointments.domain.api.operation.GetAppointment
 import com.bookk.appointments.domain.impl.di.AppointmentsScope
-import com.bookk.core.data.eventstreaming.EventHandler
+import com.bookk.core.data.eventstreaming.EventRelay
 import com.bookk.core.data.eventstreaming.ExhaustedEventReplayer
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.test.given
@@ -45,10 +45,10 @@ internal class AppointmentsModuleTest {
         val fixture = SutFixture(appointmentsModule(subjectKeyTestEnvironment::get))
 
         whenn()
-        val handlers = fixture.scope.getAll<EventHandler>()
+        val relay = fixture.scope.getOrNull<EventRelay>()
 
         then()
-        assertTrue(handlers.any { it is OutboxRelay })
+        assertTrue(relay is OutboxRelay)
     }
 
     @Test
@@ -69,10 +69,10 @@ internal class AppointmentsModuleTest {
         val fixture = SutFixture(appointmentsEmbeddedModule(subjectKeyTestEnvironment::get))
 
         whenn()
-        val handlers = fixture.scope.getAll<EventHandler>()
+        val relay = fixture.scope.getOrNull<EventRelay>()
 
         then()
-        assertTrue(handlers.any { it is OutboxRelay })
+        assertTrue(relay is OutboxRelay)
     }
 
     @Test

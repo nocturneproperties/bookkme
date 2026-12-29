@@ -108,7 +108,7 @@ internal class BusinessEventTest {
     }
 
     @Test
-    fun `should decode a permissions changed event from before the suspended flag as not suspended`() = runUnitTest {
+    fun `should decode a permissions changed event from before the suspended flag and the time of change`() = runUnitTest {
         given()
         val legacy = LegacyEmployeePermissionsChanged(Uuid.random(), businessId, BusinessPermissions.VIEW_ONLY, "key")
         val bytes = protoBuf.encodeToByteArray(LegacyEmployeePermissionsChanged.serializer(), legacy)
@@ -124,6 +124,7 @@ internal class BusinessEventTest {
                 BusinessPermissions.VIEW_ONLY,
                 "key",
                 suspended = false,
+                occurredAt = decoded.occurredAt,
             ),
             decoded,
         )
@@ -139,6 +140,7 @@ internal class BusinessEventTest {
             BusinessPermissions.NONE,
             "key",
             suspended = true,
+            occurredAt = Instant.fromEpochSeconds(10, 123_456_789),
         )
         val bytes = protoBuf.encodeToByteArray(BusinessEvent.EmployeePermissionsChanged.serializer(), event)
 
@@ -154,13 +156,14 @@ internal class BusinessEventTest {
     }
 
     @Test
-    fun `should round trip the suspended flag`() = runUnitTest {
+    fun `should round trip the suspended flag and the time of change`() = runUnitTest {
         given()
         val event = BusinessEvent.EmployeePermissionsChanged(
             Uuid.random(),
             businessId,
             BusinessPermissions.NONE,
             suspended = true,
+            occurredAt = Instant.fromEpochSeconds(10, 123_456_789),
         )
 
         whenn()
@@ -212,6 +215,7 @@ internal class BusinessEventTest {
                 details = null,
                 mergedClientIds = pinned.mergedClientIds,
                 idempotencyKey = "key",
+                occurredAt = decoded.occurredAt,
             ),
             decoded,
         )
@@ -312,7 +316,7 @@ internal class BusinessEventTest {
             employeeId = pinned.employeeId,
             idempotencyKey = "key",
         )
-        assertEquals(expected, decoded)
+        assertEquals(expected.copy(occurredAt = decoded.occurredAt), decoded)
     }
 
     @Test
@@ -424,6 +428,21 @@ internal class BusinessEventTest {
         assertEquals(event, decoded)
         assertEquals(BusinessEvent.DemoBusinessSeeded.TOPIC, decoded.topic)
         assertEquals(businessId.toString(), event.partitionKey)
+    }
+
+    @Test
+    fun `should date a business update by its time of change without sending it twice`() = runUnitTest {
+        given()
+        val updatedAt = Instant.fromEpochMilliseconds(1000)
+        val event = BusinessEvent.Updated(BusinessDTO.stub(id = businessId), updatedAt)
+        val descriptor = BusinessEvent.Updated.serializer().descriptor
+
+        whenn()
+        val serializedFields = (0 until descriptor.elementsCount).map { descriptor.getElementName(it) }
+
+        then()
+        assertEquals(updatedAt, event.occurredAt)
+        assertFalse(serializedFields.contains("occurredAt"))
     }
 }
 

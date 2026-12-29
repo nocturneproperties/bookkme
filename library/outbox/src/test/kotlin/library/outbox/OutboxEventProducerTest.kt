@@ -20,6 +20,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 internal class OutboxEventProducerTest {
@@ -29,6 +31,7 @@ internal class OutboxEventProducerTest {
         @ProtoNumber(1) val value: String,
         @ProtoNumber(2) override val idempotencyKey: String,
         @ProtoNumber(3) override val partitionKey: String?,
+        @ProtoNumber(5) override val occurredAt: Instant = Clock.System.now(),
     ) : EventStreaming.Event<String> {
         @ProtoNumber(4)
         override val topic: String = "sample.topic"
@@ -47,7 +50,7 @@ internal class OutboxEventProducerTest {
         )
 
         suspend fun pendingEvents() = transactionManager.transaction {
-            outboxEventDataSource.lockPending(limit = 10)
+            outboxEventDataSource.take(limit = 10, now = Clock.System.now(), until = Clock.System.now())
         }.getOrThrow()
     }
 

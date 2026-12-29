@@ -1,7 +1,7 @@
 package library.outbox.personal
 
 import com.bookk.core.data.eventstreaming.DataSubject
-import com.bookk.core.data.eventstreaming.PersonalEvent
+import com.bookk.core.data.eventstreaming.DataSubjectIds
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -9,31 +9,32 @@ import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 private class MarkedPayload(
-    @ProtoNumber(1) val subject: String,
+    @ProtoNumber(1) val subject: DataSubjectIds,
     @ProtoNumber(2) val payload: ByteArray,
 )
 
 class MarkingPersonalDataCipher : PersonalDataCipher {
-    private val erased = ConcurrentHashMap.newKeySet<String>()
+    private val erased = ConcurrentHashMap.newKeySet<DataSubjectIds>()
 
     fun erase(subject: DataSubject) {
-        erased += subject.toString()
+        erased += DataSubjectIds.of(subject)
     }
 
-    override suspend fun seal(event: PersonalEvent, payload: ByteArray): ByteArray? {
-        if (event.dataSubject.toString() in erased) return null
-        return sealed(event.dataSubject, payload)
+    override suspend fun seal(topic: String, subject: DataSubject, payload: ByteArray): ByteArray? {
+        if (DataSubjectIds.of(subject) in erased) return null
+        return sealed(subject, payload)
     }
 
-    override suspend fun open(topic: String, sealed: ByteArray): ByteArray? {
+    override suspend fun open(topic: String, sealed: ByteArray): OpenedPayload? {
         val marked = marked(sealed)
         if (marked.subject in erased) return null
-        return marked.payload
+        return OpenedPayload(marked.payload, marked.subject.toDataSubject())
     }
 
     companion object {
         fun sealed(subject: DataSubject, payload: ByteArray): ByteArray {
-            return ProtoBuf.encodeToByteArray(MarkedPayload.serializer(), MarkedPayload(subject.toString(), payload))
+            val marked = MarkedPayload(DataSubjectIds.of(subject), payload)
+            return ProtoBuf.encodeToByteArray(MarkedPayload.serializer(), marked)
         }
 
         fun plaintextOf(sealed: ByteArray): ByteArray {

@@ -242,42 +242,14 @@ internal class AppointmentEventHandlerEventTest {
         given()
         val fixture = SutFixture()
         val employeeUserId = Uuid.random()
+        val occurredAt = Instant.fromEpochSeconds(10)
         val businessId = Uuid.random()
         val permissions = BusinessPermissions.stub(
             appointments = ResourcePermission(view = true, update = false, delete = false),
         )
         val arrived = CountDownLatch(1)
         coEvery {
-            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, false)
-        } answers {
-            arrived.countDown()
-            Result.success(Unit)
-        }
-
-        whenn()
-        withContext(Dispatchers.IO) {
-            fixture.start()
-            producer().send(BusinessEvent.EmployeePermissionsChanged(employeeUserId, businessId, permissions))
-            arrived.await(20, TimeUnit.SECONDS)
-        }
-        fixture.stop()
-
-        then()
-        coVerify(exactly = 1) {
-            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, false)
-        }
-    }
-
-    @Test
-    fun `should sync the suspension when the business service publishes a suspended employee`() = runIntegrationTest {
-        given()
-        val fixture = SutFixture()
-        val employeeUserId = Uuid.random()
-        val businessId = Uuid.random()
-        val permissions = BusinessPermissions.NONE
-        val arrived = CountDownLatch(1)
-        coEvery {
-            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, true)
+            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, false, occurredAt)
         } answers {
             arrived.countDown()
             Result.success(Unit)
@@ -287,7 +259,12 @@ internal class AppointmentEventHandlerEventTest {
         withContext(Dispatchers.IO) {
             fixture.start()
             producer().send(
-                BusinessEvent.EmployeePermissionsChanged(employeeUserId, businessId, permissions, suspended = true),
+                BusinessEvent.EmployeePermissionsChanged(
+                    employeeUserId,
+                    businessId,
+                    permissions,
+                    occurredAt = occurredAt,
+                ),
             )
             arrived.await(20, TimeUnit.SECONDS)
         }
@@ -295,7 +272,45 @@ internal class AppointmentEventHandlerEventTest {
 
         then()
         coVerify(exactly = 1) {
-            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, true)
+            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, false, occurredAt)
+        }
+    }
+
+    @Test
+    fun `should sync the suspension when the business service publishes a suspended employee`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val employeeUserId = Uuid.random()
+        val occurredAt = Instant.fromEpochSeconds(10)
+        val businessId = Uuid.random()
+        val permissions = BusinessPermissions.NONE
+        val arrived = CountDownLatch(1)
+        coEvery {
+            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, true, occurredAt)
+        } answers {
+            arrived.countDown()
+            Result.success(Unit)
+        }
+
+        whenn()
+        withContext(Dispatchers.IO) {
+            fixture.start()
+            producer().send(
+                BusinessEvent.EmployeePermissionsChanged(
+                    employeeUserId,
+                    businessId,
+                    permissions,
+                    suspended = true,
+                    occurredAt = occurredAt,
+                ),
+            )
+            arrived.await(20, TimeUnit.SECONDS)
+        }
+        fixture.stop()
+
+        then()
+        coVerify(exactly = 1) {
+            fixture.syncEmployeePermission(employeeUserId, businessId, permissions.appointments, true, occurredAt)
         }
     }
 

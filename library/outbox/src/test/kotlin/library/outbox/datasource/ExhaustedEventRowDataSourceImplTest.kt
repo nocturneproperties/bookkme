@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -26,6 +28,10 @@ internal class ExhaustedEventRowDataSourceImplTest {
     private class SutFixture {
         val db = createTestDatabase(ExhaustedEventTable)
         val sut = ExhaustedEventRowDataSourceImpl()
+
+        suspend fun findWithoutTime(originalTopic: String): List<DltEvent> {
+            return suspendTransaction { sut.findByOriginalTopic(originalTopic) }.map { it.withoutTime() }
+        }
     }
 
     private fun dltEvent(originalTopic: String = "topic.one", attempt: Int = 3) = DltEvent(
@@ -34,6 +40,8 @@ internal class ExhaustedEventRowDataSourceImplTest {
         attempt = attempt,
         topic = originalTopic,
         idempotencyKey = Uuid.random().toString(),
+        dataSubject = null,
+        occurredAt = Instant.DISTANT_PAST,
     )
 
     @Test
@@ -43,12 +51,12 @@ internal class ExhaustedEventRowDataSourceImplTest {
         val event = dltEvent()
 
         whenn()
-        suspendTransaction { fixture.sut.save(event, personalDataEncrypted = false) }
+        suspendTransaction { fixture.sut.save(event, personalDataEncrypted = false, nextAttemptAt = null) }
         val found = suspendTransaction { fixture.sut.findByOriginalTopic(event.originalTopic) }
 
         then()
         assertEquals(1, found.size)
-        assertEquals(event, found.single())
+        assertEquals(event, found.single().withoutTime())
     }
 
     @Test
@@ -67,7 +75,13 @@ internal class ExhaustedEventRowDataSourceImplTest {
     fun `should not find events saved under a different original topic`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        suspendTransaction { fixture.sut.save(dltEvent(originalTopic = "topic.other"), personalDataEncrypted = false) }
+        suspendTransaction {
+            fixture.sut.save(
+                dltEvent(originalTopic = "topic.other"),
+                personalDataEncrypted = false,
+                nextAttemptAt = null,
+            )
+        }
 
         whenn()
         val found = suspendTransaction { fixture.sut.findByOriginalTopic("topic.one") }
@@ -81,10 +95,10 @@ internal class ExhaustedEventRowDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val event = dltEvent()
-        suspendTransaction { fixture.sut.save(event, personalDataEncrypted = false) }
+        suspendTransaction { fixture.sut.save(event, personalDataEncrypted = false, nextAttemptAt = null) }
 
         whenn()
-        suspendTransaction { fixture.sut.save(event, personalDataEncrypted = false) }
+        suspendTransaction { fixture.sut.save(event, personalDataEncrypted = false, nextAttemptAt = null) }
         val found = suspendTransaction { fixture.sut.findByOriginalTopic(event.originalTopic) }
 
         then()
@@ -95,10 +109,10 @@ internal class ExhaustedEventRowDataSourceImplTest {
     fun `should not request a replay of a newly parked event`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        suspendTransaction { fixture.sut.save(dltEvent(), personalDataEncrypted = false) }
+        suspendTransaction { fixture.sut.save(dltEvent(), personalDataEncrypted = false, nextAttemptAt = null) }
 
         whenn()
-        val locked = suspendTransaction { fixture.sut.lockReplayRequested(limit = 10) }
+        val locked = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }
 
         then()
         assertTrue(locked.isEmpty())
@@ -111,16 +125,69 @@ internal class ExhaustedEventRowDataSourceImplTest {
         val first = dltEvent(originalTopic = "topic.one")
         val second = dltEvent(originalTopic = "topic.two")
         suspendTransaction {
-            fixture.sut.save(first, personalDataEncrypted = false)
-            fixture.sut.save(second, personalDataEncrypted = false)
+            fixture.sut.save(first, personalDataEncrypted = false, nextAttemptAt = null)
+            fixture.sut.save(second, personalDataEncrypted = false, nextAttemptAt = null)
         }
 
         whenn()
-        suspendTransaction { fixture.sut.requestReplayOfAll() }
-        val locked = suspendTransaction { fixture.sut.lockReplayRequested(limit = 10) }
+        suspendTransaction { fixture.sut.requestReplayOfGivenUp() }
+        val locked = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }
 
         then()
-        assertEquals(setOf(first, second), locked.map(ExhaustedEventRow::event).toSet())
+        assertEquals(setOf(first, second), locked.map { it.event.withoutTime() }.toSet())
+    }
+
+    @Test
+    fun `should lock an event once its next attempt is due and not before`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val due = dltEvent().copy(delayedAttempts = 2)
+        suspendTransaction {
+            fixture.sut.save(due, personalDataEncrypted = false, nextAttemptAt = NOW)
+            fixture.sut.save(dltEvent(), personalDataEncrypted = false, nextAttemptAt = NOW + 1.seconds)
+        }
+
+        whenn()
+        val locked = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }
+
+        then()
+        assertEquals(listOf(due), locked.map { it.event.withoutTime() })
+    }
+
+    @Test
+    fun `should leave an event waiting for its next attempt out of a replay of given up events`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val givenUp = dltEvent()
+        suspendTransaction {
+            fixture.sut.save(givenUp, personalDataEncrypted = false, nextAttemptAt = null)
+            fixture.sut.save(dltEvent(), personalDataEncrypted = false, nextAttemptAt = NOW + 1.minutes)
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.requestReplayOfGivenUp() }
+        val locked = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }
+
+        then()
+        assertEquals(listOf(givenUp), locked.map { it.event.withoutTime() })
+    }
+
+    @Test
+    fun `should count an event only once it was given up`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        suspendTransaction { fixture.sut.save(dltEvent(), personalDataEncrypted = false, nextAttemptAt = NOW) }
+        val id = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }.singleOrNull()?.id
+
+        whenn()
+        val countWhileWaiting = suspendTransaction { fixture.sut.countGivenUpByOriginalTopic() }
+        suspendTransaction { fixture.sut.giveUp(listOfNotNull(id)) }
+        val countOnceGivenUp = suspendTransaction { fixture.sut.countGivenUpByOriginalTopic() }
+
+        then()
+        assertTrue(countWhileWaiting.isEmpty())
+        assertEquals(mapOf("topic.one" to 1L), countOnceGivenUp)
+        assertTrue(suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }.isEmpty())
     }
 
     @Test
@@ -128,13 +195,13 @@ internal class ExhaustedEventRowDataSourceImplTest {
         given()
         val fixture = SutFixture()
         suspendTransaction {
-            fixture.sut.save(dltEvent(originalTopic = "sealed"), personalDataEncrypted = true)
-            fixture.sut.save(dltEvent(originalTopic = "plain"), personalDataEncrypted = false)
-            fixture.sut.requestReplayOfAll()
+            fixture.sut.save(dltEvent(originalTopic = "sealed"), personalDataEncrypted = true, nextAttemptAt = null)
+            fixture.sut.save(dltEvent(originalTopic = "plain"), personalDataEncrypted = false, nextAttemptAt = null)
+            fixture.sut.requestReplayOfGivenUp()
         }
 
         whenn()
-        val locked = suspendTransaction { fixture.sut.lockReplayRequested(limit = 10) }
+        val locked = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }
 
         then()
         assertEquals(
@@ -158,7 +225,7 @@ internal class ExhaustedEventRowDataSourceImplTest {
         }
 
         whenn()
-        val locked = suspendTransaction { fixture.sut.lockReplayRequested(limit = 10) }
+        val locked = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }
 
         then()
         assertFalse(locked.single().personalDataEncrypted)
@@ -169,12 +236,12 @@ internal class ExhaustedEventRowDataSourceImplTest {
         given()
         val fixture = SutFixture()
         suspendTransaction {
-            repeat(3) { fixture.sut.save(dltEvent(), personalDataEncrypted = false) }
-            fixture.sut.requestReplayOfAll()
+            repeat(3) { fixture.sut.save(dltEvent(), personalDataEncrypted = false, nextAttemptAt = null) }
+            fixture.sut.requestReplayOfGivenUp()
         }
 
         whenn()
-        val locked = suspendTransaction { fixture.sut.lockReplayRequested(limit = 2) }
+        val locked = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 2) }
 
         then()
         assertEquals(2, locked.size)
@@ -186,16 +253,16 @@ internal class ExhaustedEventRowDataSourceImplTest {
         val fixture = SutFixture()
         val requested = dltEvent()
         suspendTransaction {
-            fixture.sut.save(requested, personalDataEncrypted = false)
-            fixture.sut.requestReplayOfAll()
-            fixture.sut.save(dltEvent(), personalDataEncrypted = false)
+            fixture.sut.save(requested, personalDataEncrypted = false, nextAttemptAt = null)
+            fixture.sut.requestReplayOfGivenUp()
+            fixture.sut.save(dltEvent(), personalDataEncrypted = false, nextAttemptAt = null)
         }
 
         whenn()
-        val locked = suspendTransaction { fixture.sut.lockReplayRequested(limit = 10) }
+        val locked = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }
 
         then()
-        assertEquals(listOf(requested), locked.map(ExhaustedEventRow::event))
+        assertEquals(listOf(requested), locked.map { it.event.withoutTime() })
     }
 
     @Test
@@ -205,19 +272,19 @@ internal class ExhaustedEventRowDataSourceImplTest {
         val deleted = dltEvent()
         val kept = dltEvent()
         suspendTransaction {
-            fixture.sut.save(deleted, personalDataEncrypted = false)
-            fixture.sut.save(kept, personalDataEncrypted = false)
-            fixture.sut.requestReplayOfAll()
+            fixture.sut.save(deleted, personalDataEncrypted = false, nextAttemptAt = null)
+            fixture.sut.save(kept, personalDataEncrypted = false, nextAttemptAt = null)
+            fixture.sut.requestReplayOfGivenUp()
         }
         val deletedId = suspendTransaction {
-            fixture.sut.lockReplayRequested(limit = 10)
-        }.single { it.event == deleted }.id
+            fixture.sut.takeDue(NOW, until = UNTIL, limit = 10)
+        }.single { it.event.withoutTime() == deleted }.id
 
         whenn()
         suspendTransaction { fixture.sut.delete(listOf(deletedId)) }
 
         then()
-        assertEquals(listOf(kept), suspendTransaction { fixture.sut.findByOriginalTopic(kept.originalTopic) })
+        assertEquals(listOf(kept), fixture.findWithoutTime(kept.originalTopic))
     }
 
     @Test
@@ -226,17 +293,17 @@ internal class ExhaustedEventRowDataSourceImplTest {
         val fixture = SutFixture()
         val event = dltEvent()
         suspendTransaction {
-            fixture.sut.save(event, personalDataEncrypted = false)
-            fixture.sut.requestReplayOfAll()
+            fixture.sut.save(event, personalDataEncrypted = false, nextAttemptAt = null)
+            fixture.sut.requestReplayOfGivenUp()
         }
-        val id = suspendTransaction { fixture.sut.lockReplayRequested(limit = 10) }.single().id
+        val id = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }.single().id
 
         whenn()
-        suspendTransaction { fixture.sut.clearReplayRequest(listOf(id)) }
+        suspendTransaction { fixture.sut.giveUp(listOf(id)) }
 
         then()
-        assertTrue(suspendTransaction { fixture.sut.lockReplayRequested(limit = 10) }.isEmpty())
-        assertEquals(listOf(event), suspendTransaction { fixture.sut.findByOriginalTopic(event.originalTopic) })
+        assertTrue(suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }.isEmpty())
+        assertEquals(listOf(event), fixture.findWithoutTime(event.originalTopic))
     }
 
     @Test
@@ -244,16 +311,18 @@ internal class ExhaustedEventRowDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val event = dltEvent()
-        suspendTransaction { fixture.sut.save(event, personalDataEncrypted = false) }
+        suspendTransaction { fixture.sut.save(event, personalDataEncrypted = false, nextAttemptAt = null) }
 
         whenn()
         suspendTransaction {
             fixture.sut.delete(emptyList())
-            fixture.sut.clearReplayRequest(emptyList())
+            fixture.sut.giveUp(emptyList())
+            fixture.sut.renew(emptyList(), expiringBefore = UNTIL, until = UNTIL)
+            fixture.sut.release(emptyList())
         }
 
         then()
-        assertEquals(listOf(event), suspendTransaction { fixture.sut.findByOriginalTopic(event.originalTopic) })
+        assertEquals(listOf(event), fixture.findWithoutTime(event.originalTopic))
     }
 
     @Test
@@ -261,12 +330,18 @@ internal class ExhaustedEventRowDataSourceImplTest {
         given()
         val fixture = SutFixture()
         suspendTransaction {
-            repeat(2) { fixture.sut.save(dltEvent(originalTopic = "topic.one"), personalDataEncrypted = false) }
-            fixture.sut.save(dltEvent(originalTopic = "topic.two"), personalDataEncrypted = false)
+            repeat(2) {
+                fixture.sut.save(
+                    dltEvent(originalTopic = "topic.one"),
+                    personalDataEncrypted = false,
+                    nextAttemptAt = null,
+                )
+            }
+            fixture.sut.save(dltEvent(originalTopic = "topic.two"), personalDataEncrypted = false, nextAttemptAt = null)
         }
 
         whenn()
-        val counts = suspendTransaction { fixture.sut.countByOriginalTopic() }
+        val counts = suspendTransaction { fixture.sut.countGivenUpByOriginalTopic() }
 
         then()
         assertEquals(mapOf("topic.one" to 2L, "topic.two" to 1L), counts)
@@ -278,7 +353,7 @@ internal class ExhaustedEventRowDataSourceImplTest {
         val fixture = SutFixture()
 
         whenn()
-        val counts = suspendTransaction { fixture.sut.countByOriginalTopic() }
+        val counts = suspendTransaction { fixture.sut.countGivenUpByOriginalTopic() }
 
         then()
         assertTrue(counts.isEmpty())
@@ -291,8 +366,8 @@ internal class ExhaustedEventRowDataSourceImplTest {
         val expired = dltEvent(originalTopic = "topic.expired")
         val recent = dltEvent(originalTopic = "topic.recent")
         suspendTransaction {
-            fixture.sut.save(expired, personalDataEncrypted = false)
-            fixture.sut.save(recent, personalDataEncrypted = false)
+            fixture.sut.save(expired, personalDataEncrypted = false, nextAttemptAt = null)
+            fixture.sut.save(recent, personalDataEncrypted = false, nextAttemptAt = null)
             ExhaustedEventTable.update(where = { ExhaustedEventTable.originalTopic eq expired.originalTopic }) {
                 it[createdAt] = Instant.fromEpochMilliseconds(0)
             }
@@ -304,6 +379,81 @@ internal class ExhaustedEventRowDataSourceImplTest {
         then()
         assertEquals(1, deleted)
         assertTrue(suspendTransaction { fixture.sut.findByOriginalTopic(expired.originalTopic) }.isEmpty())
-        assertEquals(listOf(recent), suspendTransaction { fixture.sut.findByOriginalTopic(recent.originalTopic) })
+        assertEquals(listOf(recent), fixture.findWithoutTime(recent.originalTopic))
     }
+
+    @Test
+    fun `should not return a due event again before its mark expires`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        suspendTransaction { fixture.sut.save(dltEvent(), personalDataEncrypted = false, nextAttemptAt = NOW) }
+        suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }
+
+        whenn()
+        val whileMarked = suspendTransaction { fixture.sut.takeDue(UNTIL, until = UNTIL, limit = 10) }
+        val afterExpiry = suspendTransaction { fixture.sut.takeDue(UNTIL + 1.seconds, until = UNTIL, limit = 10) }
+
+        then()
+        assertTrue(whileMarked.isEmpty())
+        assertEquals(1, afterExpiry.size)
+    }
+
+    @Test
+    fun `should return a released event again and keep it due`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        suspendTransaction { fixture.sut.save(dltEvent(), personalDataEncrypted = false, nextAttemptAt = NOW) }
+        val taken = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }
+
+        whenn()
+        suspendTransaction { fixture.sut.release(taken.map { it.id }) }
+
+        then()
+        val again = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }
+        assertEquals(taken.map { it.id }, again.map { it.id })
+    }
+
+    @Test
+    fun `should renew a mark that expires soon`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        suspendTransaction { fixture.sut.save(dltEvent(), personalDataEncrypted = false, nextAttemptAt = NOW) }
+        val taken = suspendTransaction { fixture.sut.takeDue(NOW, until = UNTIL, limit = 10) }
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.renew(taken.map { it.id }, expiringBefore = UNTIL + 1.seconds, until = UNTIL + 5.minutes)
+        }
+
+        then()
+        val afterOldExpiry = suspendTransaction { fixture.sut.takeDue(UNTIL + 1.minutes, until = UNTIL, limit = 10) }
+        assertTrue(afterOldExpiry.isEmpty())
+    }
+
+    private companion object {
+        val NOW: Instant = Instant.parse("2026-12-29T12:00:00Z")
+        val UNTIL: Instant = NOW + 2.minutes
+    }
+
+    @Test
+    fun `should date an event read back by the time it was parked`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val parkedAt = Instant.fromEpochSeconds(1_000)
+        val event = dltEvent()
+        suspendTransaction {
+            fixture.sut.save(event, personalDataEncrypted = false, nextAttemptAt = null)
+            ExhaustedEventTable.update { it[createdAt] = parkedAt }
+        }
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.findByOriginalTopic(event.originalTopic) }
+
+        then()
+        assertEquals(parkedAt, found.single().occurredAt)
+    }
+}
+
+private fun DltEvent.withoutTime(): DltEvent {
+    return copy(occurredAt = Instant.DISTANT_PAST)
 }

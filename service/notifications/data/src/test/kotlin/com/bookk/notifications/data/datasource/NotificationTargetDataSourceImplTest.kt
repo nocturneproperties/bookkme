@@ -14,6 +14,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
+import org.jetbrains.exposed.v1.jdbc.update
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -36,7 +37,7 @@ internal class NotificationTargetDataSourceImplTest {
         }
 
         suspend fun insertTelegram(userId: Uuid, tag: String) {
-            suspendTransaction { sut.insertTelegram(userId, tag) }
+            suspendTransaction { sut.insertTelegram(userId, tag, Instant.fromEpochMilliseconds(0)) }
         }
 
         suspend fun emailRow(userId: Uuid): ResultRow? {
@@ -374,7 +375,7 @@ internal class NotificationTargetDataSourceImplTest {
         val userId = Uuid.random()
 
         whenn()
-        suspendTransaction { fixture.sut.insertTelegram(userId, "@inserted") }
+        suspendTransaction { fixture.sut.insertTelegram(userId, "@inserted", Instant.fromEpochMilliseconds(1000)) }
 
         then()
         val telegram = suspendTransaction { fixture.sut.getTelegram(userId) }
@@ -389,7 +390,7 @@ internal class NotificationTargetDataSourceImplTest {
         fixture.subjectKeys.shred(userId)
 
         whenn()
-        suspendTransaction { fixture.sut.insertTelegram(userId, "@erased") }
+        suspendTransaction { fixture.sut.insertTelegram(userId, "@erased", Instant.fromEpochMilliseconds(1000)) }
 
         then()
         assertNull(fixture.telegramRow(userId))
@@ -403,7 +404,8 @@ internal class NotificationTargetDataSourceImplTest {
         fixture.insertTelegram(userId, "@old")
 
         whenn()
-        val applied = suspendTransaction { fixture.sut.updateTelegram(userId, "@new") }
+        val applied =
+            suspendTransaction { fixture.sut.updateTelegram(userId, "@new", Instant.fromEpochMilliseconds(1000)) }
 
         then()
         assertTrue(applied)
@@ -421,7 +423,8 @@ internal class NotificationTargetDataSourceImplTest {
         fixture.subjectKeys.shred(userId)
 
         whenn()
-        val applied = suspendTransaction { fixture.sut.updateTelegram(userId, "@new") }
+        val applied =
+            suspendTransaction { fixture.sut.updateTelegram(userId, "@new", Instant.fromEpochMilliseconds(1000)) }
 
         then()
         assertFalse(applied)
@@ -455,5 +458,40 @@ internal class NotificationTargetDataSourceImplTest {
 
         then()
         assertTrue(result.isSuccess)
+    }
+
+    @Test
+    fun `should keep a newer telegram tag when an older update arrives late`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        suspendTransaction { fixture.sut.insertTelegram(userId, "@new", Instant.fromEpochMilliseconds(2000)) }
+
+        whenn()
+        val applied = suspendTransaction {
+            fixture.sut.updateTelegram(userId, "@old", Instant.fromEpochMilliseconds(1000))
+        }
+
+        then()
+        assertFalse(applied)
+        assertEquals("@new", suspendTransaction { fixture.sut.getTelegram(userId) })
+    }
+
+    @Test
+    fun `should update a telegram tag stored before it carried a time`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        fixture.insertTelegram(userId, "@old")
+        suspendTransaction { NotificationTelegramTargetTable.update { it[sourceUpdatedAt] = null } }
+
+        whenn()
+        val applied = suspendTransaction {
+            fixture.sut.updateTelegram(userId, "@new", Instant.fromEpochMilliseconds(0))
+        }
+
+        then()
+        assertTrue(applied)
+        assertEquals("@new", suspendTransaction { fixture.sut.getTelegram(userId) })
     }
 }

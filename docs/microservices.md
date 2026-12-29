@@ -70,6 +70,6 @@ Events are reliable:
 
 - **Transactional outbox.** A service saves an event in its own `outbox_event` table in the same database transaction as the change it describes. A background relay publishes saved events afterwards. A failed change never produces an event, and an event is not lost when Kafka is down; it waits in the outbox.
 - **At-least-once delivery, handled once.** An event can arrive more than once, after a crash or a restart, so each consumer records which events it has handled in Valkey and skips the repeats.
-- **Retries and parking.** A failed handler is retried through a retry topic of its own. After the last attempt the event is parked in an `exhausted_event` table and raises a metric for alerts. Parked events are replayed on the next start, or when an operator asks for it, and are deleted after 30 days.
+- **Retries and parking.** A failed handler is retried twice within about a second through a retry topic of its own, then after 1, 4 and 16 minutes from an `exhausted_event` table. After the last attempt the event stays parked there and raises a metric for alerts. Parked events are replayed on the next start, or when an operator asks for it, and are deleted after 30 days.
 
 The single server uses exactly the same producers, outbox and consumers, with an in-memory transport in place of Kafka. Events are encoded as ProtoBuf and described by the `client` module of the service that publishes them. [`transactional-outbox.md`](transactional-outbox.md) and [`exhausted-events.md`](exhausted-events.md) go into detail.

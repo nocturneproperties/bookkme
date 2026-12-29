@@ -1,6 +1,7 @@
 package library.outbox.personal
 
-import com.bookk.core.data.eventstreaming.PersonalEvent
+import com.bookk.core.data.eventstreaming.DataSubject
+import com.bookk.core.data.eventstreaming.DataSubjectIds
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -15,20 +16,24 @@ class SubjectKeysPersonalDataCipher(
     private val missingKeys: MissingKeys,
 ) : PersonalDataCipher {
 
-    override suspend fun seal(event: PersonalEvent, payload: ByteArray): ByteArray? {
-        val keyId = clientKey.keyIdOf(event.dataSubject)
+    override suspend fun seal(topic: String, subject: DataSubject, payload: ByteArray): ByteArray? {
+        val keyId = clientKey.keyIdOf(subject)
         val encryptor = subjectKeys.encryptor(keyId) ?: return null
-        val envelope = SealedPayload(keyId = keyId, ciphertext = encryptor.encrypt(payload))
+        val envelope = SealedPayload(
+            keyId = keyId,
+            ciphertext = encryptor.encrypt(payload),
+            dataSubject = DataSubjectIds.of(subject),
+        )
         return ProtoBuf.encodeToByteArray(SealedPayload.serializer(), envelope)
     }
 
-    override suspend fun open(topic: String, sealed: ByteArray): ByteArray? {
+    override suspend fun open(topic: String, sealed: ByteArray): OpenedPayload? {
         val envelope = envelopeOf(sealed)
         val decryptor = subjectKeys.decryptor(listOf(envelope.keyId))
         val decrypted = runCatching { decryptor.decrypt(envelope.keyId, envelope.ciphertext) }
             .getOrElse { throw UnreadableSealedPayload("The sealed payload of $topic failed authentication", it) }
         return when (decrypted) {
-            is Decrypted.Plain -> decrypted.value
+            is Decrypted.Plain -> OpenedPayload(decrypted.value, envelope.dataSubject?.toDataSubject())
 
             Decrypted.Shredded -> null
 
@@ -49,4 +54,5 @@ class SubjectKeysPersonalDataCipher(
 private class SealedPayload(
     @ProtoNumber(1) val keyId: Uuid,
     @ProtoNumber(2) val ciphertext: ByteArray,
+    @ProtoNumber(3) val dataSubject: DataSubjectIds?,
 )

@@ -9,6 +9,7 @@ import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import com.bookk.notifications.data.orm.table.DeviceTable
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
@@ -30,12 +31,21 @@ internal class DeviceDataSourceImplTest {
 
         suspend fun device(authId: Uuid, token: String?, createdAtSecond: Long, userId: Uuid = Uuid.random()): Uuid {
             return suspendTransaction {
-                val device = sut.getOrCreate(authId, Uuid.random(), userId, Language.EN)
+                val device = sut.getOrCreate(authId, Uuid.random(), userId, Language.EN, CREATED_AT)
                 sut.updateToken(authId, device.deviceUuid, token)
                 DeviceTable.update({ DeviceTable.id eq device.id }) {
                     it[createdAt] = Instant.fromEpochSeconds(createdAtSecond)
                 }
                 device.deviceUuid
+            }
+        }
+
+        suspend fun language(authId: Uuid, deviceUuid: Uuid): Language? {
+            return suspendTransaction {
+                DeviceTable.selectAll()
+                    .where { (DeviceTable.authId eq authId) and (DeviceTable.deviceUuid eq deviceUuid) }
+                    .singleOrNull()
+                    ?.get(DeviceTable.language)
             }
         }
 
@@ -57,7 +67,8 @@ internal class DeviceDataSourceImplTest {
         val userId = Uuid.random()
 
         whenn()
-        val created = suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN) }
+        val created =
+            suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN, CREATED_AT) }
 
         then()
         assertEquals(listOf(authId, deviceUuid, userId), listOf(created.authId, created.deviceUuid, created.userId))
@@ -71,8 +82,8 @@ internal class DeviceDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val userId = Uuid.random()
-        suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.EN) }
-        suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.UK) }
+        suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.EN, CREATED_AT) }
+        suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.UK, CREATED_AT) }
 
         whenn()
         val devices = suspendTransaction { fixture.sut.getByUserId(userId) }
@@ -100,7 +111,7 @@ internal class DeviceDataSourceImplTest {
         val fixture = SutFixture()
         val deviceUuid = Uuid.random()
         val authId = Uuid.random()
-        suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, Uuid.random(), Language.EN) }
+        suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, Uuid.random(), Language.EN, CREATED_AT) }
 
         whenn()
         val updated = suspendTransaction { fixture.sut.updateToken(authId, deviceUuid, "fcm-token-123") }
@@ -115,7 +126,7 @@ internal class DeviceDataSourceImplTest {
         val fixture = SutFixture()
         val deviceUuid = Uuid.random()
         val authId = Uuid.random()
-        suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, Uuid.random(), Language.EN) }
+        suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, Uuid.random(), Language.EN, CREATED_AT) }
         suspendTransaction { fixture.sut.updateToken(authId, deviceUuid, "fcm-token-123") }
 
         whenn()
@@ -131,13 +142,13 @@ internal class DeviceDataSourceImplTest {
         val fixture = SutFixture()
         val deviceUuid = Uuid.random()
         val authId = Uuid.random()
-        suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, Uuid.random(), Language.EN) }
+        suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, Uuid.random(), Language.EN, CREATED_AT) }
 
         whenn()
-        val updated = suspendTransaction { fixture.sut.updateLanguage(authId, deviceUuid, Language.UK) }
+        suspendTransaction { fixture.sut.updateLanguage(authId, deviceUuid, Language.UK, LATER) }
 
         then()
-        assertEquals(Language.UK, updated.language)
+        assertEquals(Language.UK, fixture.language(authId, deviceUuid))
     }
 
     @Test
@@ -147,10 +158,10 @@ internal class DeviceDataSourceImplTest {
         val deviceUuid = Uuid.random()
         val authId = Uuid.random()
         val userId = Uuid.random()
-        suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN) }
+        suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN, CREATED_AT) }
 
         whenn()
-        suspendTransaction { fixture.sut.delete(authId, deviceUuid) }
+        suspendTransaction { fixture.sut.deleteUpdatedBy(authId, deviceUuid, LATER) }
 
         then()
         assertTrue(suspendTransaction { fixture.sut.getByUserId(userId) }.isEmpty())
@@ -163,14 +174,16 @@ internal class DeviceDataSourceImplTest {
         val authId = Uuid.random()
         val deviceUuid = Uuid.random()
         val userId = Uuid.random()
-        val created = suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN) }
+        val created =
+            suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN, CREATED_AT) }
         suspendTransaction {
             fixture.sut.updateToken(authId, deviceUuid, "current-token")
-            fixture.sut.updateLanguage(authId, deviceUuid, Language.UK)
+            fixture.sut.updateLanguage(authId, deviceUuid, Language.UK, LATER)
         }
 
         whenn()
-        val replayed = suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN) }
+        val replayed =
+            suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN, CREATED_AT) }
 
         then()
         assertEquals(created.id, replayed.id)
@@ -185,11 +198,15 @@ internal class DeviceDataSourceImplTest {
         val fixture = SutFixture()
         val deviceUuid = Uuid.random()
         val first =
-            suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN, CREATED_AT)
+            }
 
         whenn()
         val second =
-            suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.UK) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.UK, CREATED_AT)
+            }
 
         then()
         assertTrue(first.id != second.id)
@@ -203,19 +220,23 @@ internal class DeviceDataSourceImplTest {
         val fixture = SutFixture()
         val deviceUuid = Uuid.random()
         val first =
-            suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN, CREATED_AT)
+            }
         val second =
-            suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN, CREATED_AT)
+            }
 
         whenn()
         suspendTransaction {
             fixture.sut.updateToken(first.authId, deviceUuid, "first-token")
             fixture.sut.updateToken(second.authId, deviceUuid, "second-token")
-            fixture.sut.updateLanguage(first.authId, deviceUuid, Language.UK)
+            fixture.sut.updateLanguage(first.authId, deviceUuid, Language.UK, LATER)
         }
         val updatedFirst = suspendTransaction { fixture.sut.getByUserId(first.userId) }.single()
-        suspendTransaction { fixture.sut.delete(first.authId, deviceUuid) }
-        suspendTransaction { fixture.sut.delete(first.authId, deviceUuid) }
+        suspendTransaction { fixture.sut.deleteUpdatedBy(first.authId, deviceUuid, LATER) }
+        suspendTransaction { fixture.sut.deleteUpdatedBy(first.authId, deviceUuid, LATER) }
 
         then()
         assertEquals("first-token", updatedFirst.notificationToken)
@@ -234,7 +255,9 @@ internal class DeviceDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val owner =
-            suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN, CREATED_AT)
+            }
 
         whenn()
         val result = runSuspendCatching {
@@ -251,11 +274,15 @@ internal class DeviceDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val owner =
-            suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN, CREATED_AT)
+            }
 
         whenn()
         val result = runSuspendCatching {
-            suspendTransaction { fixture.sut.getOrCreate(owner.authId, owner.deviceUuid, Uuid.random(), Language.UK) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(owner.authId, owner.deviceUuid, Uuid.random(), Language.UK, CREATED_AT)
+            }
         }
 
         then()
@@ -269,8 +296,8 @@ internal class DeviceDataSourceImplTest {
         val fixture = SutFixture()
         val userId = Uuid.random()
         suspendTransaction {
-            val older = fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.EN)
-            val newer = fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.PL)
+            val older = fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.EN, CREATED_AT)
+            val newer = fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.PL, CREATED_AT)
             DeviceTable.update({ DeviceTable.id eq older.id }) { it[createdAt] = Instant.fromEpochSeconds(1_000) }
             DeviceTable.update({ DeviceTable.id eq newer.id }) { it[createdAt] = Instant.fromEpochSeconds(2_000) }
         }
@@ -288,13 +315,13 @@ internal class DeviceDataSourceImplTest {
         val fixture = SutFixture()
         val userId = Uuid.random()
         val older = suspendTransaction {
-            val older = fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.EN)
-            val newer = fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.PL)
+            val older = fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.EN, CREATED_AT)
+            val newer = fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), userId, Language.PL, CREATED_AT)
             DeviceTable.update({ DeviceTable.id eq older.id }) { it[createdAt] = Instant.fromEpochSeconds(1_000) }
             DeviceTable.update({ DeviceTable.id eq newer.id }) { it[createdAt] = Instant.fromEpochSeconds(2_000) }
             older
         }
-        suspendTransaction { fixture.sut.updateLanguage(older.authId, older.deviceUuid, Language.UK) }
+        suspendTransaction { fixture.sut.updateLanguage(older.authId, older.deviceUuid, Language.UK, LATER) }
 
         whenn()
         val language = suspendTransaction { fixture.sut.getLastUsedLanguage(userId) }
@@ -307,7 +334,9 @@ internal class DeviceDataSourceImplTest {
     fun `should return no language for a user without devices`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.PL) }
+        suspendTransaction {
+            fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.PL, CREATED_AT)
+        }
 
         whenn()
         val language = suspendTransaction { fixture.sut.getLastUsedLanguage(Uuid.random()) }
@@ -321,7 +350,9 @@ internal class DeviceDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val device =
-            suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN, CREATED_AT)
+            }
         suspendTransaction { fixture.sut.updateToken(device.authId, device.deviceUuid, "fcm-token") }
         val signedOutAt = Clock.System.now() + 1.minutes
 
@@ -337,7 +368,9 @@ internal class DeviceDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val device =
-            suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN, CREATED_AT)
+            }
         val signedOutAt = Clock.System.now() - 1.minutes
         suspendTransaction { fixture.sut.updateToken(device.authId, device.deviceUuid, "fcm-token") }
 
@@ -358,7 +391,9 @@ internal class DeviceDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val device =
-            suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(Uuid.random(), Uuid.random(), Uuid.random(), Language.EN, CREATED_AT)
+            }
         suspendTransaction {
             DeviceTable.update(where = { DeviceTable.id eq device.id }) { it[notificationToken] = "legacy-token" }
         }
@@ -378,9 +413,13 @@ internal class DeviceDataSourceImplTest {
         val fixture = SutFixture()
         val deviceUuid = Uuid.random()
         val first =
-            suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN, CREATED_AT)
+            }
         val second =
-            suspendTransaction { fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN) }
+            suspendTransaction {
+                fixture.sut.getOrCreate(Uuid.random(), deviceUuid, Uuid.random(), Language.EN, CREATED_AT)
+            }
         suspendTransaction {
             fixture.sut.updateToken(first.authId, deviceUuid, "first-token")
             fixture.sut.updateToken(second.authId, deviceUuid, "second-token")
@@ -511,5 +550,100 @@ internal class DeviceDataSourceImplTest {
         then()
         assertTrue(older.isEmpty())
         assertEquals(setOf(existing), fixture.deviceUuids(authId))
+    }
+
+    @Test
+    fun `should keep a newer language when an older change arrives late`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val authId = Uuid.random()
+        val deviceUuid = Uuid.random()
+        suspendTransaction {
+            fixture.sut.getOrCreate(authId, deviceUuid, Uuid.random(), Language.EN, CREATED_AT)
+            fixture.sut.updateLanguage(authId, deviceUuid, Language.UK, LATER)
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.updateLanguage(authId, deviceUuid, Language.PL, LATER - 1.minutes) }
+
+        then()
+        assertEquals(Language.UK, fixture.language(authId, deviceUuid))
+    }
+
+    @Test
+    fun `should keep the language of a newer change when the creation arrives after it`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val authId = Uuid.random()
+        val deviceUuid = Uuid.random()
+        val userId = Uuid.random()
+        suspendTransaction {
+            fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN, CREATED_AT)
+            fixture.sut.updateLanguage(authId, deviceUuid, Language.UK, LATER)
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.PL, LATER - 1.minutes) }
+
+        then()
+        assertEquals(Language.UK, fixture.language(authId, deviceUuid))
+    }
+
+    @Test
+    fun `should take the language of a sign-in newer than the stored device`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val authId = Uuid.random()
+        val deviceUuid = Uuid.random()
+        val userId = Uuid.random()
+        suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN, CREATED_AT) }
+
+        whenn()
+        val device = suspendTransaction { fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.UK, LATER) }
+
+        then()
+        assertEquals(Language.UK, device.language)
+    }
+
+    @Test
+    fun `should keep a device that signed in again after the deletion that arrives late`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val authId = Uuid.random()
+        val deviceUuid = Uuid.random()
+        val userId = Uuid.random()
+        suspendTransaction {
+            fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN, CREATED_AT)
+            fixture.sut.getOrCreate(authId, deviceUuid, userId, Language.EN, LATER)
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.deleteUpdatedBy(authId, deviceUuid, LATER - 1.minutes) }
+
+        then()
+        assertEquals(setOf(deviceUuid), fixture.deviceUuids(authId))
+    }
+
+    @Test
+    fun `should apply any change to a device stored before events carried a time`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val authId = Uuid.random()
+        val deviceUuid = Uuid.random()
+        suspendTransaction {
+            fixture.sut.getOrCreate(authId, deviceUuid, Uuid.random(), Language.EN, CREATED_AT)
+            DeviceTable.update({ DeviceTable.authId eq authId }) { it[sourceUpdatedAt] = null }
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.updateLanguage(authId, deviceUuid, Language.UK, CREATED_AT) }
+
+        then()
+        assertEquals(Language.UK, fixture.language(authId, deviceUuid))
+    }
+
+    companion object {
+        private val CREATED_AT = Instant.fromEpochSeconds(1_000)
+        private val LATER = CREATED_AT + 10.minutes
     }
 }

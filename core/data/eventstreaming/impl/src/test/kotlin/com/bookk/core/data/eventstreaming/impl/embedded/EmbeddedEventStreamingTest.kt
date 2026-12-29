@@ -139,7 +139,7 @@ internal class EmbeddedEventStreamingTest {
     }
 
     @Test
-    fun `should drop a raw published event it cannot decode and keep delivering later events`() = runUnitTest {
+    fun `should keep delivering later events after a raw published one it cannot decode`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val topic = "topic.raw.corrupt"

@@ -1,7 +1,6 @@
 package library.outbox
 
 import com.bookk.core.data.ExposedTransactionManager
-import com.bookk.core.data.database.createDatabase
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.test.given
 import com.bookk.core.test.runIntegrationTest
@@ -10,43 +9,27 @@ import com.bookk.core.test.whenn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import library.outbox.datasource.OutboxEventDataSourceImpl
 import library.outbox.orm.table.OutboxEventTable
 import library.outbox.personal.NoPersonalDataCipher
-import org.jetbrains.exposed.v1.jdbc.Database
-import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
-import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
-import org.testcontainers.containers.GenericContainer
-import org.testcontainers.containers.wait.strategy.Wait
-import org.testcontainers.utility.DockerImageName
 import java.util.concurrent.ConcurrentLinkedQueue
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.uuid.Uuid
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal class OutboxRelayMariaDbTest {
 
     companion object {
-        private val SLOWER_THAN_INNODB_TRX_CACHE_REFRESH = 150.milliseconds
-        private const val PASSWORD = "test-password"
-        private const val PORT = 3306
-
-        private val container = GenericContainer(DockerImageName.parse("mariadb:11.8.3-ubi9"))
-            .withEnv("MARIADB_ROOT_PASSWORD", PASSWORD)
-            .withExposedPorts(PORT)
-            .waitingFor(Wait.forLogMessage(".*ready for connections.*", 2))
-
         @JvmStatic
         @BeforeAll
         fun startMariaDb() {
-            container.start()
+            MariaDbTestServer.start()
         }
     }
 
@@ -63,19 +46,9 @@ internal class OutboxRelayMariaDbTest {
     }
 
     private class SutFixture {
-        val database: Database = createDatabase(
-            schemaName = "outbox_${Uuid.random().toHexString()}",
-            dbUrl = "mariadb://${container.host}",
-            dbPort = container.getMappedPort(PORT).toString(),
-            dbUsername = "root",
-            dbPassword = PASSWORD,
-        )
+        val database = MariaDbTestServer.databaseWith(OutboxEventTable)
         val transactionManager = ExposedTransactionManager(database)
         val outboxEventDataSource = OutboxEventDataSourceImpl()
-
-        init {
-            transaction(database) { SchemaUtils.create(OutboxEventTable) }
-        }
 
         fun relay(rawProducer: EventStreaming.RawProducer<String>) = OutboxRelay(
             outboxEventDataSource = outboxEventDataSource,
@@ -106,47 +79,52 @@ internal class OutboxRelayMariaDbTest {
         }
 
         suspend fun remainingEvents(): Long = suspendTransaction(db = database) { OutboxEventTable.selectAll().count() }
-
-        suspend fun awaitTransactionWaitingForLock() {
-            while (transactionsWaitingForLock() == 0L) delay(SLOWER_THAN_INNODB_TRX_CACHE_REFRESH)
-        }
-
-        private suspend fun transactionsWaitingForLock(): Long = suspendTransaction(db = database) {
-            exec("SELECT COUNT(*) FROM information_schema.INNODB_TRX WHERE trx_state = 'LOCK WAIT'") { rows ->
-                rows.next()
-                rows.getLong(1)
-            } ?: 0L
-        }
     }
 
     @Test
-    fun `should make a second relay wait for the first one's batch and publish each event once`() = runIntegrationTest {
+    fun `should not let a second relay take the events the first one is publishing`() = runIntegrationTest {
         given()
         val fixture = SutFixture()
         fixture.enqueue("topic.first", "topic.second", "topic.third")
         val holderPublishing = CompletableDeferred<Unit>()
-        val waiterBlocked = CompletableDeferred<Unit>()
+        val secondFinished = CompletableDeferred<Unit>()
         val holderProducer = RecordingProducer {
             holderPublishing.complete(Unit)
-            waiterBlocked.await()
+            secondFinished.await()
         }
-        val waiterProducer = RecordingProducer()
+        val secondProducer = RecordingProducer()
 
         whenn()
-        val (holderResult, waiterResult) = withContext(Dispatchers.IO) {
+        val (holderResult, secondResult) = withContext(Dispatchers.IO) {
             val holder = async { fixture.relay(holderProducer).relayBatch() }
             holderPublishing.await()
-            val waiter = async { fixture.relay(waiterProducer).relayBatch() }
-            fixture.awaitTransactionWaitingForLock()
-            waiterBlocked.complete(Unit)
-            holder.await() to waiter.await()
+            val second = fixture.relay(secondProducer).relayBatch()
+            secondFinished.complete(Unit)
+            holder.await() to second
         }
 
         then()
         assertEquals(3, holderResult.getOrNull())
-        assertEquals(0, waiterResult.getOrNull())
+        assertEquals(0, secondResult.getOrNull())
         assertEquals(listOf("topic.first", "topic.second", "topic.third"), holderProducer.publishedTopics.toList())
-        assertTrue(waiterProducer.publishedTopics.isEmpty())
+        assertTrue(secondProducer.publishedTopics.isEmpty())
+    }
+
+    @Test
+    fun `should share the events between relays that take them at the same time`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val topics = List(300) { "topic.$it" }
+        fixture.enqueue(*topics.toTypedArray())
+        val producer = RecordingProducer()
+
+        whenn()
+        withContext(Dispatchers.IO) {
+            List(4) { async { fixture.relay(producer).relayUntilEmpty() } }.awaitAll()
+        }
+
+        then()
+        assertEquals(topics.sorted(), producer.publishedTopics.sorted())
         assertEquals(0, fixture.remainingEvents())
     }
 
@@ -174,25 +152,30 @@ internal class OutboxRelayMariaDbTest {
 
         then()
         assertTrue(enqueueResult.isSuccess, "enqueue failed with ${enqueueResult.exceptionOrNull()}")
-        assertEquals(1, fixture.remainingEvents())
+        assertEquals(3, fixture.remainingEvents())
     }
 
     @Test
-    fun `should leave the batch in the outbox for the next relay when publishing fails`() = runIntegrationTest {
+    fun `should publish the batch again on the next pass when publishing fails`() = runIntegrationTest {
         given()
         val fixture = SutFixture()
         fixture.enqueue("topic.first", "topic.second")
-        val failingProducer = RecordingProducer { throw IllegalStateException("broker down") }
-        val recoveredProducer = RecordingProducer()
+        val isBrokerDown = AtomicBoolean(true)
+        val producer = RecordingProducer { check(!isBrokerDown.get()) { "broker down" } }
+        val relay = fixture.relay(producer)
 
         whenn()
-        val failedResult = withContext(Dispatchers.IO) { fixture.relay(failingProducer).relayBatch() }
-        val recoveredResult = withContext(Dispatchers.IO) { fixture.relay(recoveredProducer).relayBatch() }
+        val failedResult = withContext(Dispatchers.IO) { relay.relayBatch() }
+        isBrokerDown.set(false)
+        withContext(Dispatchers.IO) { relay.relayUntilEmpty() }
 
         then()
         assertTrue(failedResult.isFailure)
-        assertEquals(2, recoveredResult.getOrNull())
-        assertEquals(listOf("topic.first", "topic.second"), recoveredProducer.publishedTopics.toList())
+        assertEquals(listOf("topic.first", "topic.second"), producer.publishedTopics.toList())
         assertEquals(0, fixture.remainingEvents())
+    }
+
+    private suspend fun OutboxRelay.relayUntilEmpty() {
+        while (relayBatch().getOrThrow() > 0) continue
     }
 }

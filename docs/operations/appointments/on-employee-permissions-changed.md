@@ -14,7 +14,11 @@ throws `library.permissions.EmployeeAccessSuspended` (403,
 `BUSINESS_EMPLOYEE_ACCESS_SUSPENDED` 200034) instead of returning the grant, so
 every appointments route tells a suspended employee apart from one without
 access. Events produced before the flag existed decode as `suspended = false`
-(the field is pinned to `@ProtoNumber(6)` and `topic` to 5). Keeps the
+(the field is pinned to `@ProtoNumber(6)` and `topic` to 5). `occurredAt` is when
+the business service changed the grant. It is stored on the row, and an event
+older than the stored one is ignored, so a retried or replayed grant can't undo
+a later revocation or suspension. An event from before 0.27.0 has no
+time and counts as new. An event about an erased user (`deleted_user`) is ignored too. Keeps the
 appointments service's own copy of the grant
 (`appointment_permission_grants`) in sync with the business service's
 source of truth, reading just the `appointments` field off the published
@@ -29,10 +33,14 @@ grant](../../object-permissions.md#managing-your-own-resource-on-a-view-grant).
 flowchart TD
     Start([Consume BusinessEvent.EmployeePermissionsChanged]) --> Dedup{idempotencyKey already processed?}
     Dedup -- Yes --> Skip([Skip - already handled])
-    Dedup -- No --> Enabled{AppointmentSubscriptionDataSource.isBusinessEnabled businessId?}
+    Dedup -- No --> Erased{DeletedUserDataSource.isDeletedForShare employeeUserId?}
+    Erased -- Yes --> Gone([Ignored - the user is erased, acked as processed])
+    Erased -- No --> Enabled{AppointmentSubscriptionDataSource.isBusinessEnabled businessId?}
     Enabled -- No --> NoOp([No-op - nothing to sync yet, acked as processed])
-    Enabled -- Yes --> Set[AppointmentPermissionDataSource.setPermission employeeUserId businessId event.permissions.appointments event.suspended - upsert]
-    Set -- throws --> Dlt([Sent to BusinessEvent.EmployeePermissionsChanged_dlt topic, logged - no auto-retry])
+    Enabled -- Yes --> Newer{stored source_updated_at, read with a row lock, newer than event.occurredAt?}
+    Newer -- Yes --> Old([Ignored - a later change is stored, acked as processed])
+    Newer -- No --> Set[AppointmentPermissionDataSource.setPermission employeeUserId businessId event.permissions.appointments event.suspended event.occurredAt - upsert]
+    Set -- throws --> Dlt([Retried, then parked in exhausted_event])
     Set -- ok --> Ack([Marked processed])
 ```
 

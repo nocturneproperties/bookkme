@@ -1,11 +1,13 @@
 package library.outbox.datasource
 
 import com.bookk.core.data.eventstreaming.DataSubject
+import com.bookk.core.data.eventstreaming.DataSubjectIds
 import com.bookk.core.data.eventstreaming.DltEvent
 import com.bookk.core.data.eventstreaming.EventStreaming
 import com.bookk.core.data.eventstreaming.Parked
 import com.bookk.core.data.eventstreaming.ParkedPayload
 import com.bookk.core.data.eventstreaming.impl.PersonalTestEvent
+import com.bookk.core.test.TestClock
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -20,8 +22,10 @@ import library.outbox.personal.MarkingPersonalDataCipher
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -30,16 +34,18 @@ internal class SealingExhaustedEventDataSourceTest {
     private class SutFixture {
         val rows = mockk<ExhaustedEventRowDataSource>()
         val cipher = MarkingPersonalDataCipher()
-        val sut = SealingExhaustedEventDataSource(rows, cipher)
+        val sut = SealingExhaustedEventDataSource(rows, cipher, TestClock(NOW))
         val saved = slot<DltEvent>()
         val savedEncrypted = slot<Boolean>()
+        val savedNextAttemptAt = slot<Instant?>()
 
         fun acceptSaves() {
-            coEvery { rows.save(capture(saved), capture(savedEncrypted)) } just Runs
+            coEvery { rows.save(capture(saved), capture(savedEncrypted), captureNullable(savedNextAttemptAt)) } just
+                Runs
         }
 
         fun lockReturns(vararg locked: ExhaustedEventRow) {
-            coEvery { rows.lockReplayRequested(LIMIT) } returns locked.toList()
+            coEvery { rows.takeDue(NOW, UNTIL, LIMIT) } returns locked.toList()
         }
     }
 
@@ -53,6 +59,33 @@ internal class SealingExhaustedEventDataSourceTest {
             event = DltEvent.stub(originalTopic = TOPIC, payload = payload),
             personalDataEncrypted = personalDataEncrypted,
         )
+    }
+
+    @Test
+    fun `should schedule the next attempt of a failing event`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.acceptSaves()
+
+        whenn()
+        fixture.sut.save(personalEvent(), DltEvent.stub(originalTopic = TOPIC, delayedAttempts = 1))
+
+        then()
+        assertEquals(NOW + 4.minutes, fixture.savedNextAttemptAt.captured)
+        assertEquals(1, fixture.saved.captured.delayedAttempts)
+    }
+
+    @Test
+    fun `should not schedule another attempt of an event that cannot be decoded`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.acceptSaves()
+
+        whenn()
+        fixture.sut.saveUndecodable(DltEvent.stub(originalTopic = TOPIC))
+
+        then()
+        assertNull(fixture.savedNextAttemptAt.captured)
     }
 
     @Test
@@ -100,7 +133,58 @@ internal class SealingExhaustedEventDataSourceTest {
 
         then()
         assertEquals(Parked.SubjectErased, parked)
-        coVerify(exactly = 0) { fixture.rows.save(any(), any()) }
+        coVerify(exactly = 0) { fixture.rows.save(any(), any(), any()) }
+    }
+
+    @Test
+    fun `should seal an undecodable event that names its data subject`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.acceptSaves()
+        val subject = DataSubjectIds.of(DataSubject.User(Uuid.random()))
+        val plaintext = byteArrayOf(1, 2, 3)
+        val dltEvent = DltEvent.stub(originalTopic = TOPIC, payload = plaintext, dataSubject = subject)
+
+        whenn()
+        val parked = fixture.sut.saveUndecodable(dltEvent)
+
+        then()
+        assertEquals(Parked.Stored, parked)
+        assertTrue(fixture.savedEncrypted.captured)
+        assertArrayEquals(plaintext, MarkingPersonalDataCipher.plaintextOf(fixture.saved.captured.payload))
+    }
+
+    @Test
+    fun `should store an undecodable event that names no data subject as plaintext`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.acceptSaves()
+        val dltEvent = DltEvent.stub(originalTopic = TOPIC, payload = byteArrayOf(1, 2, 3))
+
+        whenn()
+        val parked = fixture.sut.saveUndecodable(dltEvent)
+
+        then()
+        assertEquals(Parked.Stored, parked)
+        assertFalse(fixture.savedEncrypted.captured)
+        assertEquals(dltEvent, fixture.saved.captured)
+    }
+
+    @Test
+    fun `should not store an undecodable event whose data subject was erased`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val subject = DataSubject.User(Uuid.random())
+        fixture.cipher.erase(subject)
+
+        whenn()
+        val parked = fixture.sut.saveUndecodable(
+            DltEvent.stub(originalTopic = TOPIC, dataSubject = DataSubjectIds.of(subject)),
+        )
+
+        then()
+        assertEquals(Parked.SubjectErased, parked)
+        coVerify(exactly = 0) { fixture.rows.save(any(), any(), any()) }
     }
 
     @Test
@@ -113,11 +197,12 @@ internal class SealingExhaustedEventDataSourceTest {
         fixture.lockReturns(sealed)
 
         whenn()
-        val locked = fixture.sut.lockReplayRequested(LIMIT).single()
+        val locked = fixture.sut.takeDue(NOW, UNTIL, LIMIT).single()
 
         then()
         assertEquals(sealed.id, locked.id)
         assertEquals(TOPIC, locked.originalTopic)
+        assertEquals(sealed.event.occurredAt, locked.parkedAt)
         assertEquals(ParkedPayload.Readable(plaintext), locked.payload)
     }
 
@@ -129,7 +214,7 @@ internal class SealingExhaustedEventDataSourceTest {
         fixture.lockReturns(row(plaintext, personalDataEncrypted = false))
 
         whenn()
-        val locked = fixture.sut.lockReplayRequested(LIMIT).single()
+        val locked = fixture.sut.takeDue(NOW, UNTIL, LIMIT).single()
 
         then()
         assertEquals(ParkedPayload.Readable(plaintext), locked.payload)
@@ -145,7 +230,7 @@ internal class SealingExhaustedEventDataSourceTest {
         fixture.cipher.erase(DataSubject.User(userId))
 
         whenn()
-        val locked = fixture.sut.lockReplayRequested(LIMIT).single()
+        val locked = fixture.sut.takeDue(NOW, UNTIL, LIMIT).single()
 
         then()
         assertEquals(ParkedPayload.SubjectErased, locked.payload)
@@ -158,7 +243,7 @@ internal class SealingExhaustedEventDataSourceTest {
         fixture.lockReturns(row(byteArrayOf(0x7f, 0x7f, 0x7f), personalDataEncrypted = true))
 
         whenn()
-        val locked = fixture.sut.lockReplayRequested(LIMIT).single()
+        val locked = fixture.sut.takeDue(NOW, UNTIL, LIMIT).single()
 
         then()
         assertTrue(locked.payload is ParkedPayload.Unreadable)
@@ -168,13 +253,13 @@ internal class SealingExhaustedEventDataSourceTest {
     fun `should request a replay of every stored row`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        coEvery { fixture.rows.requestReplayOfAll() } just Runs
+        coEvery { fixture.rows.requestReplayOfGivenUp() } just Runs
 
         whenn()
-        fixture.sut.requestReplayOfAll()
+        fixture.sut.requestReplayOfGivenUp()
 
         then()
-        coVerify(exactly = 1) { fixture.rows.requestReplayOfAll() }
+        coVerify(exactly = 1) { fixture.rows.requestReplayOfGivenUp() }
     }
 
     @Test
@@ -196,23 +281,40 @@ internal class SealingExhaustedEventDataSourceTest {
         given()
         val fixture = SutFixture()
         val ids = listOf(Uuid.random())
-        coEvery { fixture.rows.clearReplayRequest(ids) } just Runs
+        coEvery { fixture.rows.giveUp(ids) } just Runs
 
         whenn()
-        fixture.sut.clearReplayRequest(ids)
+        fixture.sut.giveUp(ids)
 
         then()
-        coVerify(exactly = 1) { fixture.rows.clearReplayRequest(ids) }
+        coVerify(exactly = 1) { fixture.rows.giveUp(ids) }
+    }
+
+    @Test
+    fun `should renew and release the marks of the stored rows`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val ids = listOf(Uuid.random())
+        coEvery { fixture.rows.renew(ids, NOW, UNTIL) } just Runs
+        coEvery { fixture.rows.release(ids) } just Runs
+
+        whenn()
+        fixture.sut.renew(ids, NOW, UNTIL)
+        fixture.sut.release(ids)
+
+        then()
+        coVerify(exactly = 1) { fixture.rows.renew(ids, NOW, UNTIL) }
+        coVerify(exactly = 1) { fixture.rows.release(ids) }
     }
 
     @Test
     fun `should count the stored rows by original topic`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        coEvery { fixture.rows.countByOriginalTopic() } returns mapOf(TOPIC to 2L)
+        coEvery { fixture.rows.countGivenUpByOriginalTopic() } returns mapOf(TOPIC to 2L)
 
         whenn()
-        val counts = fixture.sut.countByOriginalTopic()
+        val counts = fixture.sut.countGivenUpByOriginalTopic()
 
         then()
         assertEquals(mapOf(TOPIC to 2L), counts)
@@ -235,5 +337,7 @@ internal class SealingExhaustedEventDataSourceTest {
     private companion object {
         const val TOPIC = "sealing.topic"
         const val LIMIT = 10
+        val NOW: Instant = Instant.parse("2026-12-29T12:00:00Z")
+        val UNTIL: Instant = NOW + 2.minutes
     }
 }

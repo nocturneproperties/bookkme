@@ -77,6 +77,13 @@ Pattern used across `EmbeddedDltRetryTest`/`EmbeddedEventStreamingTest`: for a d
 
 Because the budget is real time, it also has to cover a test JVM's cold start, which the first test in each module pays: loading MockK and ByteBuddy, creating the first H2 database and starting Exposed, Ktor's test engine, Koin, the ProtoBuf serializers. Locally that is 0.75s to 4.2s (`CommunicationDataSourceImplTest`). On a GitHub runner shared by parallel Gradle test JVMs and the Testcontainers suites it went past the old 5-second budget, and CI failed a different module's first test each run with `UncompletedCoroutinesError` ("the test body did not run to completion") while every test passed locally. A Linux container capped at `--cpus=0.25` reproduces it. That is why the budget is 30 seconds, and `routeTest` runs on `runUnitTest` like everything else. Don't lower it to catch slow tests: the first test's time measures the JVM, not the test. For the same reason, keep real cryptography out of unit tests. RSA-2048 key generation is a random prime search with a long tail. `GetActiveSigningKeyImpl` and `RotateSigningKeysImpl` take a `SigningKeyPairGenerator` (bound in `signingModule` to `RsaSigningKeyFactory::generate`, scoped because every service scope loads the module), and their tests stub it. A test that only passes keys through uses `SigningKey.stub()`.
 
+## Kafka consumer loop without a broker
+
+`KafkaEventConsumerLoopTest` runs the real `KafkaEventConsumer` loop on `ScriptedConsumer` (a `MockConsumer`) in virtual time. Use it for broker failures a real broker can't produce on demand (a failed commit or poll), and `KafkaTestBroker` for what only a broker does (rebalances, committed offsets).
+
+- Every poll runs one `schedulePollTask` step. The last step must cancel the consumer's job: polling an empty `MockConsumer` never suspends, so a loop nobody cancels hangs the test.
+- `MockConsumer` removes a record once it is polled; `ScriptedConsumer.seek` adds it back so a rewound record is delivered again.
+
 ## MockK answers and value classes
 
 Inside `coAnswers { }`/`answers { }`, an argument whose type is a Kotlin value class (`kotlin.time.Duration`, …) arrives unboxed, so `firstArg<Duration>()` throws `ClassCastException: java.lang.Long cannot be cast to kotlin.time.Duration`. Use the known value instead (`ActionConfirmationTokenIssuer.ACTION_CONFIRMATION_TTL` in `ConfirmActionWithTelegramImplTest`), or match it with `eq(...)` in the stub.

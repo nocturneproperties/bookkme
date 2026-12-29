@@ -1,6 +1,6 @@
 package com.bookk.user.microservice
 
-import com.bookk.core.data.eventstreaming.EventHandler
+import com.bookk.core.data.eventstreaming.EventRelay
 import com.bookk.core.data.eventstreaming.ExhaustedEventReplayer
 import com.bookk.core.data.eventstreaming.StandardEventProducer
 import com.bookk.core.test.given
@@ -59,10 +59,10 @@ internal class UserModuleTest {
         val fixture = SutFixture(userModule(subjectKeyTestEnvironment::get))
 
         whenn()
-        val handlers = fixture.scope.getAll<EventHandler>()
+        val relay = fixture.scope.getOrNull<EventRelay>()
 
         then()
-        assertTrue(handlers.any { it is OutboxRelay })
+        assertTrue(relay is OutboxRelay)
     }
 
     @Test
@@ -83,10 +83,10 @@ internal class UserModuleTest {
         val fixture = SutFixture(userEmbeddedModule(subjectKeyTestEnvironment::get))
 
         whenn()
-        val handlers = fixture.scope.getAll<EventHandler>()
+        val relay = fixture.scope.getOrNull<EventRelay>()
 
         then()
-        assertTrue(handlers.any { it is OutboxRelay })
+        assertTrue(relay is OutboxRelay)
     }
 
     @Test

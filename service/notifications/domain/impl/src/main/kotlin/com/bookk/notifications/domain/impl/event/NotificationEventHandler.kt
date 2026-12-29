@@ -40,18 +40,18 @@ internal class NotificationEventHandler(
     override fun start(scope: CoroutineScope) {
         consumer
             .registerResultReceiver(AuthEvent.DeviceCreated.TOPIC) { event: AuthEvent.DeviceCreated ->
-                createDeviceEntry(event.deviceUuid, event.authId, event.userId, event.language)
+                createDeviceEntry(event.deviceUuid, event.authId, event.userId, event.language, event.occurredAt)
             }
             .registerResultReceiver(AuthEvent.UserDeleted.TOPIC) { event: AuthEvent.UserDeleted ->
                 deleteUserNotificationData(event.userId)
             }
             .registerResultReceiver(AuthEvent.DeviceLanguageUpdated.TOPIC) { event: AuthEvent.DeviceLanguageUpdated ->
                 require(event.authId != Uuid.NIL) { "DeviceLanguageUpdated requires authId" }
-                updateDeviceLanguage(event.authId, event.deviceUuid, event.language)
+                updateDeviceLanguage(event.authId, event.deviceUuid, event.language, event.occurredAt)
             }
             .registerResultReceiver(AuthEvent.DeviceDeleted.TOPIC) { event: AuthEvent.DeviceDeleted ->
                 require(event.authId != Uuid.NIL) { "DeviceDeleted requires authId" }
-                deleteDeviceByUUID(event.authId, event.deviceUuid)
+                deleteDeviceByUUID(event.authId, event.deviceUuid, event.occurredAt)
             }
             .registerResultReceiver(AuthEvent.DeviceSignedOut.TOPIC) { event: AuthEvent.DeviceSignedOut ->
                 clearPushNotificationToken(event.authId, event.deviceUuid, event.signedOutAt)

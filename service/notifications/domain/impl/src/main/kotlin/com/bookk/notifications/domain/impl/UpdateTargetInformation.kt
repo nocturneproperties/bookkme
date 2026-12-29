@@ -28,7 +28,7 @@ internal class UpdateTargetInformation(
         targets.forEach { target ->
             when (target) {
                 is Target.Email -> saveEmail(userId, target.newEmail, updatedAt)
-                is Target.Telegram -> saveTelegram(userId, target.telegramUserId.toString())
+                is Target.Telegram -> saveTelegram(userId, target.telegramUserId.toString(), updatedAt)
             }
         }
     }
@@ -47,11 +47,11 @@ internal class UpdateTargetInformation(
         notificationSettingsDataSource.upsert(email.copy(enabled = true))
     }
 
-    private suspend fun saveTelegram(userId: Uuid, telegramUserId: String) {
-        val updated = targetDataSource.updateTelegram(userId, telegramUserId)
+    private suspend fun saveTelegram(userId: Uuid, telegramUserId: String, updatedAt: Instant) {
+        val updated = targetDataSource.updateTelegram(userId, telegramUserId, updatedAt)
         val isFirstTarget = !updated && !targetDataSource.hasTelegram(userId)
         if (isFirstTarget) {
-            targetDataSource.insertTelegram(userId, telegramUserId)
+            targetDataSource.insertTelegram(userId, telegramUserId, updatedAt)
         }
         offerTelegram(userId, turnOn = isFirstTarget)
     }
