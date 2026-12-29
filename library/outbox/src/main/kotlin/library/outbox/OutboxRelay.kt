@@ -84,22 +84,42 @@ class OutboxRelay(
             .filterNot { publications.isRunning(it.id) }
             .associate { event -> event.id to withContext(event.traceOrNew()) { event.toPublishedRecord() } }
 
-        outboxEventDataSource.delete(recordsById.filterValues { it == null }.keys.toList())
+        deleteUnsendable(recordsById)
         return TakenBatch(size = taken.size, recordsById = recordsById.filterValuesNotNull())
+    }
+
+    private suspend fun deleteUnsendable(recordsById: Map<Long, RawRecord<String>?>) {
+        outboxEventDataSource.delete(recordsById.filterValues { it == null }.keys.toList())
     }
 
     private suspend fun publish(recordsById: Map<Long, RawRecord<String>>) {
         val published = runSuspendCatching { rawProducer.publishAll(recordsById.values.toList()) }
             .onFailure { recordsById.keys.forEach { id -> publications.start(id, Publication.Undelivered) } }
             .getOrThrow()
-        recordsById.keys.zip(published).forEach { (id, publication) -> publications.start(id, publication) }
-        recordsById.forEach { (id, record) -> logPublished(id, record) }
+        recordsById.entries.zip(published).forEach { (sent, publication) ->
+            withContext(sent.value.trace ?: EmptyCoroutineContext) {
+                track(sent.key, sent.value.topic, publication)
+            }
+        }
     }
 
-    private suspend fun logPublished(id: Long, record: RawRecord<String>) {
-        withContext(record.trace ?: EmptyCoroutineContext) {
-            logger.info("Sent outbox event {}, id {}", record.topic, id)
+    private fun track(id: Long, topic: String, publication: Publication) {
+        if (publication is Publication.Rejected) {
+            logRejected(id, topic, publication.error)
+        } else {
+            publications.start(id, publication)
+            logger.info("Sent outbox event {}, id {}", topic, id)
         }
+    }
+
+    private fun logRejected(id: Long, topic: String, error: Throwable) {
+        logger.error(
+            "Could not send outbox event {}, id {}, trying again within {}. Error: {}",
+            topic,
+            id,
+            TakenMark.DURATION,
+            error.causeTypes(),
+        )
     }
 
     private suspend fun relayBatchOrZero(): Int = relayBatch()

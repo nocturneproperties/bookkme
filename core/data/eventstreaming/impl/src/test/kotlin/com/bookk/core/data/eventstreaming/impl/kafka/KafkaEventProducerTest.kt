@@ -1,5 +1,7 @@
 package com.bookk.core.data.eventstreaming.impl.kafka
 
+import com.bookk.core.data.eventstreaming.EventStreaming.RawRecord
+import com.bookk.core.data.eventstreaming.Publication
 import com.bookk.core.data.eventstreaming.send
 import com.bookk.core.test.given
 import com.bookk.core.test.runIntegrationTest
@@ -13,6 +15,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTimedValue
 import kotlin.uuid.Uuid
 
 internal class KafkaEventProducerTest {
@@ -179,5 +183,38 @@ internal class KafkaEventProducerTest {
         then()
         assertEquals("entity-1", records.single().key())
         assertEquals(event, KafkaTestBroker.protoBuf.decodeFromByteArray<KeyedTestEvent>(records.single().value()))
+    }
+
+    @Test
+    fun `should deliver the neighbours of a record the broker refuses`() = runIntegrationTest {
+        given()
+        val topic = topicNamed()
+        KafkaTestBroker.createTopic(topic, partitions = 1, maxMessageBytes = 20_000)
+        val payloads = listOf(byteArrayOf(1), ByteArray(30_000), byteArrayOf(3))
+
+        whenn()
+        val (published, stored) = withContext(Dispatchers.IO) {
+            val published = producer().publishAll(payloads.map { RawRecord(topic, "entity-1", it) })
+            published to KafkaTestBroker.drain(topic, expected = 2)
+        }
+
+        then()
+        assertEquals(listOf(false, true, false), published.map { it is Publication.Rejected })
+        assertEquals(listOf<Byte>(1, 3), stored.map { it.value().single() })
+    }
+
+    @Test
+    fun `should reject an event within seconds when no broker answers`() = runIntegrationTest(timeout = 90.seconds) {
+        given()
+        val sut = KafkaEventProducer(listOf("localhost:1"), "unreachable-test", KafkaTestBroker.protoBuf)
+
+        whenn()
+        val (published, elapsed) = withContext(Dispatchers.IO) {
+            measureTimedValue { sut.publishAll(listOf(RawRecord(topicNamed(), null, byteArrayOf(1)))) }
+        }
+
+        then()
+        assertTrue(published.single() is Publication.Rejected)
+        assertTrue(elapsed < 15.seconds) { "took $elapsed" }
     }
 }

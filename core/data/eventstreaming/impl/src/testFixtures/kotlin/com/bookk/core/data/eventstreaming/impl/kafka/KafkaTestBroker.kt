@@ -8,6 +8,7 @@ import org.apache.kafka.clients.admin.NewTopic
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.KafkaConsumer
+import org.apache.kafka.common.config.TopicConfig
 import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import org.apache.kafka.common.serialization.StringDeserializer
 import org.testcontainers.kafka.ConfluentKafkaContainer
@@ -16,6 +17,7 @@ import java.time.Duration
 import kotlin.uuid.Uuid
 
 object KafkaTestBroker {
+    private const val DEFAULT_MAX_MESSAGE_BYTES = 1_048_588
     private val container = ConfluentKafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.6.1"))
 
     val servers: List<String> by lazy {
@@ -25,10 +27,11 @@ object KafkaTestBroker {
 
     val protoBuf = ProtoBuf { encodeDefaults = true }
 
-    fun createTopic(name: String, partitions: Int) {
+    fun createTopic(name: String, partitions: Int, maxMessageBytes: Int = DEFAULT_MAX_MESSAGE_BYTES) {
         Admin.create(mapOf(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG to servers.single())).use { admin ->
             if (admin.listTopics().names().get().contains(name)) return
-            admin.createTopics(listOf(NewTopic(name, partitions, 1))).all().get()
+            val limits = mapOf(TopicConfig.MAX_MESSAGE_BYTES_CONFIG to maxMessageBytes.toString())
+            admin.createTopics(listOf(NewTopic(name, partitions, 1).configs(limits))).all().get()
         }
     }
 

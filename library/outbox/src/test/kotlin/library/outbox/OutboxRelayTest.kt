@@ -415,6 +415,63 @@ internal class OutboxRelayTest {
     }
 
     @Test
+    fun `should relay the other events while one is always rejected`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.producer.outcomes["topic.rejected"] = Publication.Rejected(IllegalStateException("anna@example.com"))
+        repeat(BATCH_SIZE) { fixture.outbox.store("topic.rejected") }
+        fixture.outbox.store("topic.later")
+
+        whenn()
+        repeat(3) { fixture.sut.relayBatch() }
+
+        then()
+        assertEquals(listOf("topic.rejected", "topic.rejected", "topic.later"), fixture.producer.topics())
+        assertEquals(listOf("topic.rejected", "topic.rejected"), fixture.outbox.topics())
+    }
+
+    @Test
+    fun `should try a rejected event again once its mark expires and delete it when accepted`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        fixture.producer.outcomes["topic.rejected"] = Publication.Rejected(IllegalStateException("refused"))
+        fixture.outbox.store("topic.rejected")
+        fixture.sut.start(backgroundScope)
+        runCurrent()
+
+        whenn()
+        advanceTimeBy(TakenMark.DURATION - 1.seconds)
+        val triesBeforeExpiry = fixture.producer.published.size
+        fixture.producer.outcomes.clear()
+        advanceTimeBy(5.seconds)
+
+        then()
+        assertEquals(1, triesBeforeExpiry)
+        assertEquals(2, fixture.producer.published.size)
+        assertTrue(fixture.outbox.topics().isEmpty())
+    }
+
+    @Test
+    fun `should say in its trace that an event was rejected without quoting the reason`() = runUnitTest {
+        given()
+        val fixture = SutFixture(this)
+        val trace = Trace.start("request:1").next("event:1")
+        fixture.producer.outcomes["topic.rejected"] = Publication.Rejected(IllegalStateException("anna@example.com"))
+        fixture.outbox.store("topic.rejected", trace = trace)
+
+        whenn()
+        val (lines, traces) = CapturedLog("OutboxRelay").use { log ->
+            fixture.sut.relayBatch()
+            log.linesVisibleInProduction() to log.tracesOf("Could not send outbox event")
+        }
+
+        then()
+        assertEquals(listOf(trace), traces)
+        assertTrue("java.lang.IllegalStateException" in lines.single()) { lines.single() }
+        assertFalse("anna@example.com" in lines.single()) { lines.single() }
+    }
+
+    @Test
     fun `should fail and publish the batch again on the next pass when publishing fails`() = runUnitTest {
         given()
         val fixture = SutFixture(this)
