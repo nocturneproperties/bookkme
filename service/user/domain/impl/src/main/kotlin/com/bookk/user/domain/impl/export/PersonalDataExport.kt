@@ -4,6 +4,7 @@ import com.bookk.business.domain.api.export.BusinessUserDataExport
 import com.bookk.notifications.client.api.export.NotificationsUserDataExport
 import com.bookk.server.appointments.client.api.export.AppointmentsUserDataExport
 import com.bookk.server.auth.client.export.AccountDataExport
+import com.bookk.server.billing.client.api.export.BillingUserDataExport
 import com.bookk.user.domain.api.export.ProfileExport
 import kotlinx.serialization.Serializable
 import kotlin.time.Instant
@@ -20,6 +21,7 @@ internal data class PersonalDataExport(
     val businesses: BusinessUserDataExport,
     val appointments: AppointmentsUserDataExport,
     val notifications: NotificationsUserDataExport,
+    val billing: BillingUserDataExport,
 ) {
     @Serializable
     data class LegalAcceptanceExport(

@@ -14,6 +14,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.Query
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -24,8 +25,7 @@ import kotlin.uuid.Uuid
 internal class SubscriptionOwnerDataSourceImpl : DataSource(), SubscriptionOwnerDataSource {
 
     override suspend fun getOrCreatePurchaseAccountId(userId: Uuid): Uuid = dbQuery {
-        val existing = selectOwner(userId).singleOrNull()?.get(SubscriptionOwnerTable.purchaseAccountId)
-        existing ?: createAndLock(userId).purchaseAccountId
+        readPurchaseAccountId(userId) ?: createAndLock(userId).purchaseAccountId
     }
 
     override suspend fun getOrCreateForUpdate(userId: Uuid): SubscriptionOwner = dbQuery {
@@ -34,6 +34,10 @@ internal class SubscriptionOwnerDataSourceImpl : DataSource(), SubscriptionOwner
 
     override suspend fun getForUpdate(userId: Uuid): SubscriptionOwner? = dbQuery {
         lock(userId)
+    }
+
+    override suspend fun findPurchaseAccountId(userId: Uuid): Uuid? = dbQuery {
+        readPurchaseAccountId(userId)
     }
 
     override suspend fun findUserId(purchaseAccountId: Uuid): Uuid? = dbQuery {
@@ -68,6 +72,14 @@ internal class SubscriptionOwnerDataSourceImpl : DataSource(), SubscriptionOwner
         SubscriptionOwnerTable.update({ isOwner and (SubscriptionOwnerTable.announcedUntil lessEq now) }) {
             it.setAnnounced(entitlement)
         } > 0
+    }
+
+    override suspend fun delete(userId: Uuid) = dbQuery<Unit> {
+        SubscriptionOwnerTable.deleteWhere { SubscriptionOwnerTable.userId eq userId }
+    }
+
+    private fun readPurchaseAccountId(userId: Uuid): Uuid? {
+        return selectOwner(userId).singleOrNull()?.get(SubscriptionOwnerTable.purchaseAccountId)
     }
 
     private fun UpdateBuilder<*>.setAnnounced(entitlement: Entitlement) {

@@ -14,4 +14,5 @@ interface SubscriptionDataSource {
     suspend fun findSourceReference(id: Uuid): SourceReference?
     suspend fun create(userId: Uuid, subscription: Subscription, sourceId: SourceSubscriptionId, readAt: Instant)
     suspend fun update(subscription: Subscription, readAt: Instant)
+    suspend fun deleteAll(userId: Uuid)
 }

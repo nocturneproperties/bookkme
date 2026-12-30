@@ -36,6 +36,11 @@ erDiagram
         timestamp updatedAt
     }
 
+    DELETED_USER {
+        uuid user_id PK
+        timestamp deleted_at "rows older than 60 days are deleted by billing-deleteExpiredTombstones"
+    }
+
     FEATURE_FLAG {
         string name PK "what the flag turns on: subscription_required; rows are added only by migrations"
         bool enabled "false until an operator turns it on"
@@ -69,5 +74,7 @@ erDiagram
         varchar trace "nullable; the trace the event belongs to"
     }
 ```
+
+`DELETED_USER` keeps a still valid access token from creating an erased owner again. NocoDB can't read the table.
 
 `FEATURE_FLAG` holds the flags billing owns, the same for everyone. `subscription_required` decides whether owners need a subscription; while it is off, everyone is entitled to everything and subscriptions are still recorded. Only `enabled` changes, with `bookkme flag set` or by hand on a self-hosted copy ([Feature flags](../configuration.md#feature-flags)), and it is read each time, so a change applies without a restart. NocoDB can't read the table.

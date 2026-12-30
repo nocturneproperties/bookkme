@@ -1,8 +1,10 @@
 package com.bookk.billing.data.di
 
+import com.bookk.billing.data.datasource.DeletedUserDataSourceImpl
 import com.bookk.billing.data.datasource.SubscriptionDataSourceImpl
 import com.bookk.billing.data.datasource.SubscriptionOwnerDataSourceImpl
 import com.bookk.billing.domain.api.BILLING_SCHEMA
+import com.bookk.billing.domain.datasource.DeletedUserDataSource
 import com.bookk.billing.domain.datasource.SubscriptionDataSource
 import com.bookk.billing.domain.datasource.SubscriptionOwnerDataSource
 import com.bookk.core.data.ExposedTransactionManager
@@ -27,6 +29,7 @@ fun billingDataModule(environment: (String) -> String? = System::getenv) = modul
         featureFlags()
         blindIndex(environment)
         keyWrapper(SOURCE_SUBSCRIPTION_ID_PURPOSE, environment)
+        scopedOf(::DeletedUserDataSourceImpl) bind DeletedUserDataSource::class
         scopedOf(::SubscriptionDataSourceImpl) bind SubscriptionDataSource::class
         scopedOf(::SubscriptionOwnerDataSourceImpl) bind SubscriptionOwnerDataSource::class
         scoped { createDatabase(schemaName = BILLING_SCHEMA) }

@@ -4,6 +4,7 @@ import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.notifications.client.di.notificationsClientModule
 import com.bookk.server.appointments.client.di.appointmentsClientModule
 import com.bookk.server.auth.client.di.authClientModule
+import com.bookk.server.billing.client.di.billingClientModule
 import com.bookk.server.business.client.di.businessClientModule
 import com.bookk.user.domain.api.USER_SCHEMA
 import com.bookk.user.domain.api.USER_SERVICE_NAME
@@ -57,6 +58,7 @@ fun userDomainModule() = module {
         businessClientModule(UserScope, USER_SERVICE_NAME),
         appointmentsClientModule(UserScope, USER_SERVICE_NAME),
         notificationsClientModule(UserScope, USER_SERVICE_NAME),
+        billingClientModule(UserScope, USER_SERVICE_NAME),
     )
     scope(UserScope) {
         scopedOf(::GetUserByIdImpl) bind GetUserById::class
@@ -78,7 +80,9 @@ fun userDomainModule() = module {
         scopedOf(::GetPersonalDataExportImpl) bind GetPersonalDataExport::class
         scopedOf(::DownloadPersonalDataExportImpl) bind DownloadPersonalDataExport::class
         scoped<DataExportAssembler> {
-            PersonalDataExportAssembler(get(), get(), get(), get(), get(), get(), get(), get(), Clock.System)
+            PersonalDataExportAssembler(
+                get(), get(), get(), get(), get(), get(), get(), get(), get(), Clock.System,
+            )
         }
     }
 }

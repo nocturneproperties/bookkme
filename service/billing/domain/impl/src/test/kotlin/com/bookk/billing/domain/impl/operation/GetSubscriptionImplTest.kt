@@ -7,12 +7,14 @@ import com.bookk.billing.domain.api.entity.SubscriptionOverview
 import com.bookk.billing.domain.api.entity.SubscriptionStatus
 import com.bookk.billing.domain.api.entity.SubscriptionTier
 import com.bookk.billing.domain.api.operation.GetSubscription
+import com.bookk.billing.domain.datasource.DeletedUserDataSource
 import com.bookk.billing.domain.datasource.SubscriptionDataSource
 import com.bookk.billing.domain.datasource.SubscriptionOwnerDataSource
 import com.bookk.billing.domain.impl.entitlement.Entitlements
 import com.bookk.billing.domain.impl.tier.SubscriptionTiers
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.mockTransaction
+import com.bookk.core.domain.entity.Error
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
@@ -42,6 +44,9 @@ internal class GetSubscriptionImplTest {
         val subscriptionOwnerDataSource = mockk<SubscriptionOwnerDataSource> {
             coEvery { getOrCreatePurchaseAccountId(userId) } returns purchaseAccountId
         }
+        val deletedUserDataSource = mockk<DeletedUserDataSource> {
+            coEvery { isDeletedForShare(userId) } returns false
+        }
         val featureFlagDataSource = mockk<FeatureFlagDataSource> {
             coEvery { isEnabled(BillingFeatureFlag.SUBSCRIPTION_REQUIRED) } returns subscriptionRequired
         }
@@ -50,6 +55,7 @@ internal class GetSubscriptionImplTest {
         val sut = GetSubscriptionImpl(
             subscriptionDataSource,
             subscriptionOwnerDataSource,
+            deletedUserDataSource,
             Entitlements(SubscriptionTiers(listOf(small, large))),
             featureFlagDataSource,
             transactionManager,
@@ -186,5 +192,20 @@ internal class GetSubscriptionImplTest {
             SubscriptionOverview(Entitlement.EVERYTHING, listOf(subscription), fixture.purchaseAccountId),
             result.getOrThrow(),
         )
+    }
+
+    @Test
+    fun `should create no purchase account for an erased user whose token still works`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.subscribe()
+        coEvery { fixture.deletedUserDataSource.isDeletedForShare(fixture.userId) } returns true
+
+        whenn()
+        val result = fixture.sut(fixture.userId, isDemo = false)
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+        coVerify(exactly = 0) { fixture.subscriptionOwnerDataSource.getOrCreatePurchaseAccountId(any()) }
     }
 }

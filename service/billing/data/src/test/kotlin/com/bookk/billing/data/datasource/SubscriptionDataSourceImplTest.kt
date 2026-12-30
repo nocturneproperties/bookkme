@@ -281,4 +281,25 @@ internal class SubscriptionDataSourceImplTest {
         assertEquals(expected, found.mapValues { it.value.toSet() })
         assertEquals(emptyMap<Uuid, List<Subscription>>(), ofNobody)
     }
+
+    @Test
+    fun `should delete the subscriptions of one owner only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val owner = fixture.insertOwner()
+        val other = fixture.insertOwner()
+        val othersOwn = Subscription.stub()
+        suspendTransaction {
+            fixture.create(owner, Subscription.stub(), "first")
+            fixture.create(owner, Subscription.stub(), "second")
+            fixture.create(other, othersOwn, "third")
+        }
+
+        whenn()
+        suspendTransaction { fixture.sut.deleteAll(owner) }
+
+        then()
+        assertEquals(emptyList<Subscription>(), suspendTransaction { fixture.sut.getAll(owner) })
+        assertEquals(listOf(othersOwn), suspendTransaction { fixture.sut.getAll(other) })
+    }
 }

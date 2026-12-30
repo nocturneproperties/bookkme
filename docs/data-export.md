@@ -102,6 +102,7 @@ only inside the cluster, like every `/api/internal` route):
 | `businesses` | business (`ExportUserBusinessData`) | Every business the user owns, their employee rows (suspended ones too) with permissions, working hours, days off and extra working days, their client rows as each business keeps them (the business's `description` and `suspendedAt` included), the business their dashboard shows |
 | `appointments` | appointments (`ExportUserAppointments`) | Every appointment and request where the user is the client, the employee or the one who booked (`roles`), with times (a request's `editedAt` included), booking reference, services, prices, status and employee name (empty, with `employeeErased`, when the employee was erased) |
 | `notifications` | notifications (`ExportUserNotificationData`) | Notification settings and channels, devices (language, whether push is registered; never the push token), email and Telegram targets |
+| `billing` | billing (`ExportUserBillingData`) | Every subscription as the store last reported it (store, tier, period, status, trial, whether it renews, its dates) and `purchaseAccountId`, the random id the store knows the user by; never the store's subscription id or purchase token |
 
 Art. 15(4): an appointment or request where the user is only the employee
 or only the one who booked holds another person's data, so its client

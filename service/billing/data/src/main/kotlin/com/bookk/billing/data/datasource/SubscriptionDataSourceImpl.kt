@@ -14,9 +14,11 @@ import library.encryption.BlindIndex
 import library.encryption.KeyWrapper
 import library.encryption.WrappedKey
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
@@ -81,6 +83,10 @@ internal class SubscriptionDataSourceImpl(
 
     override suspend fun update(subscription: Subscription, readAt: Instant) = dbQuery<Unit> {
         SubscriptionEntity.findByIdAndUpdate(subscription, readAt)
+    }
+
+    override suspend fun deleteAll(userId: Uuid) = dbQuery<Unit> {
+        SubscriptionTable.deleteWhere { SubscriptionTable.userId eq userId }
     }
 
     private fun openSourceId(entity: SubscriptionEntity): SourceSubscriptionId {

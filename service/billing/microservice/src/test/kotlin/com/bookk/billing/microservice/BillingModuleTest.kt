@@ -4,11 +4,13 @@ import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.operation.AnnounceEndedEntitlements
 import com.bookk.billing.domain.api.operation.CheckOverdueSubscriptions
+import com.bookk.billing.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.billing.domain.api.operation.GetEntitlement
 import com.bookk.billing.domain.api.operation.GetSubscription
 import com.bookk.billing.domain.api.operation.RecordPurchase
 import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.billing.domain.impl.di.BillingScope
+import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.core.data.eventstreaming.EventRelay
 import com.bookk.core.data.eventstreaming.ExhaustedEventReplayer
 import com.bookk.core.data.eventstreaming.StandardEventProducer
@@ -16,12 +18,14 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import com.bookk.server.billing.client.api.export.ExportUserBillingData
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import library.outbox.OutboxEventProducer
 import library.outbox.OutboxRelay
 import library.outbox.test.serviceScopeWithMockedInfrastructure
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -145,6 +149,22 @@ internal class BillingModuleTest {
         scopes.forEach {
             assertNotNull(it.getOrNull<CheckOverdueSubscriptions>())
             assertNotNull(it.getOrNull<AnnounceEndedEntitlements>())
+        }
+    }
+
+    @Test
+    fun `should handle events and hand over the export in both deployments`() = runUnitTest {
+        given()
+        val modules = listOf(billingModule(KEY_ENVIRONMENT::get), billingEmbeddedModule(KEY_ENVIRONMENT::get))
+
+        whenn()
+        val scopes = modules.map { SutFixture(it).scope }
+
+        then()
+        scopes.forEach {
+            assertEquals(1, it.getAll<EventHandler>().size)
+            assertNotNull(it.getOrNull<ExportUserBillingData>())
+            assertNotNull(it.getOrNull<DeleteExpiredTombstones>())
         }
     }
 

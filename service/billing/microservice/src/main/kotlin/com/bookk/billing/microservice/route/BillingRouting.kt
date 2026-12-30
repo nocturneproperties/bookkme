@@ -13,6 +13,12 @@ object BillingRouting {
                 @Resource("/entitlement/{userId}")
                 class Entitlement(val parent: Billing = Billing(), val userId: Uuid)
             }
+
+            @Resource("/export")
+            class Export(val parent: Internal = Internal()) {
+                @Resource("/billing/{userId}")
+                class User(val parent: Export = Export(), val userId: Uuid)
+            }
         }
 
         @Resource("/billing")

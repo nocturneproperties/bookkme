@@ -149,4 +149,34 @@ internal class SubscriptionOwnerDataSourceImplTest {
         }
         assertEquals(listOf(Entitlement.NONE, renewal, Entitlement.EVERYTHING), announced)
     }
+
+    @Test
+    fun `should delete one owner only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val (userId, other) = List(2) { Uuid.random() }
+        val purchaseAccountId = fixture.purchaseAccountIdOf(userId)
+        val othersAccountId = fixture.purchaseAccountIdOf(other)
+
+        whenn()
+        suspendTransaction { fixture.sut.delete(userId) }
+
+        then()
+        assertNull(suspendTransaction { fixture.sut.findUserId(purchaseAccountId) })
+        assertEquals(othersAccountId, suspendTransaction { fixture.sut.findPurchaseAccountId(other) })
+    }
+
+    @Test
+    fun `should not create an owner by looking for their purchase account id`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.findPurchaseAccountId(userId) }
+
+        then()
+        assertNull(found)
+        assertNull(suspendTransaction { fixture.sut.getForUpdate(userId) })
+    }
 }

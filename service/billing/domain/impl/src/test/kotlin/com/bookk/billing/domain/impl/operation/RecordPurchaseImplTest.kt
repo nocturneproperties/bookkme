@@ -4,6 +4,7 @@ import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.Subscription
 import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.operation.RecordPurchase
+import com.bookk.billing.domain.datasource.DeletedUserDataSource
 import com.bookk.billing.domain.datasource.StoreSubscription
 import com.bookk.billing.domain.datasource.StoredSubscription
 import com.bookk.billing.domain.datasource.SubscriptionDataSource
@@ -43,12 +44,16 @@ internal class RecordPurchaseImplTest {
             coEvery { getOrCreateForUpdate(owner.userId) } returns owner
             coEvery { findUserId(owner.purchaseAccountId) } returns owner.userId
         }
+        val deletedUserDataSource = mockk<DeletedUserDataSource> {
+            coEvery { isDeletedForShare(owner.userId) } returns false
+        }
         val recorder = mockk<SubscriptionRecorder>(relaxUnitFun = true)
         val transactionManager = mockk<TransactionManager>()
         val sut = RecordPurchaseImpl(
             stores,
             subscriptionDataSource,
             subscriptionOwnerDataSource,
+            deletedUserDataSource,
             recorder,
             transactionManager,
         )
@@ -77,6 +82,7 @@ internal class RecordPurchaseImplTest {
         then()
         assertTrue(result.isSuccess)
         coVerifyOrder {
+            fixture.deletedUserDataSource.isDeletedForShare(fixture.owner.userId)
             fixture.subscriptionOwnerDataSource.getOrCreateForUpdate(fixture.owner.userId)
             fixture.subscriptionDataSource.find(fixture.source, fixture.sourceId)
             fixture.recorder.record(fixture.owner, fixture.source, fixture.sourceId, reading, null)
@@ -188,5 +194,21 @@ internal class RecordPurchaseImplTest {
         then()
         assertTrue(result.exceptionOrNull() is RecordPurchase.Error.DemoRestricted)
         coVerify(exactly = 0) { fixture.stores.read(any(), any()) }
+    }
+
+    @Test
+    fun `should record nothing for an erased user whose token still works`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.storeAnswers()
+        coEvery { fixture.deletedUserDataSource.isDeletedForShare(fixture.owner.userId) } returns true
+
+        whenn()
+        val result = with(fixture) { sut(owner.userId, isDemo = false, source, sourceId) }
+
+        then()
+        assertTrue(result.exceptionOrNull() is Error.OperationNotAllowed)
+        coVerify(exactly = 0) { fixture.subscriptionOwnerDataSource.getOrCreateForUpdate(any()) }
+        fixture.verifyNothingRecorded()
     }
 }

@@ -2,6 +2,7 @@ package com.bookk.billing.microservice
 
 import com.bookk.billing.domain.api.operation.AnnounceEndedEntitlements
 import com.bookk.billing.domain.api.operation.CheckOverdueSubscriptions
+import com.bookk.billing.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.billing.domain.impl.di.BillingScope
 import com.bookk.core.service.test.routeTest
 import com.bookk.core.service.test.startScopedApplication
@@ -26,18 +27,20 @@ internal class BillingJobsTest {
     private class SutFixture {
         val checkOverdueSubscriptions = mockk<CheckOverdueSubscriptions>()
         val announceEndedEntitlements = mockk<AnnounceEndedEntitlements>()
+        val deleteExpiredTombstones = mockk<DeleteExpiredTombstones>()
         val scheduler = SchedulerConfiguration()
 
         suspend fun registerJobs(builder: ApplicationTestBuilder) {
             builder.startScopedApplication(BillingScope) {
                 scoped { checkOverdueSubscriptions }
                 scoped { announceEndedEntitlements }
+                scoped { deleteExpiredTombstones }
             }.registerBillingJobs(scheduler)
         }
     }
 
     @Test
-    fun `should register one daily job`() = routeTest {
+    fun `should register the daily jobs`() = routeTest {
         given()
         val fixture = SutFixture()
 
@@ -45,7 +48,7 @@ internal class BillingJobsTest {
         fixture.registerJobs(this)
 
         then()
-        assertEquals(mapOf(JOB to 1.days), fixture.scheduler.registeredJobs())
+        assertEquals(mapOf(JOB to 1.days, TOMBSTONES_JOB to 1.days), fixture.scheduler.registeredJobs())
     }
 
     @Test
@@ -99,7 +102,23 @@ internal class BillingJobsTest {
         assertSame(error, result.exceptionOrNull())
     }
 
+    @Test
+    fun `should surface tombstones that can't be deleted`() = routeTest {
+        given()
+        val fixture = SutFixture()
+        val error = RuntimeException("database down")
+        coEvery { fixture.deleteExpiredTombstones() } returnsMany listOf(Result.success(Unit), Result.failure(error))
+        fixture.registerJobs(this)
+
+        whenn()
+        val results = List(2) { runCatching { fixture.scheduler.runJob(TOMBSTONES_JOB) } }
+
+        then()
+        assertEquals(listOf(null, error), results.map { it.exceptionOrNull() })
+    }
+
     private companion object {
+        const val TOMBSTONES_JOB = "billing-deleteExpiredTombstones"
         const val JOB = "billing-checkOverdueSubscriptions"
     }
 }

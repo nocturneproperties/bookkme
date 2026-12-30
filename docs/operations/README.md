@@ -189,6 +189,14 @@ Reactions to cross-service events (all handled by the same
 | `BusinessEvent.EmployeeLeaving` | [React to an employee leaving](notifications/on-employee-leaving.md) |
 | `BusinessEvent.EmployeeStaying` | [React to an employee staying](notifications/on-employee-staying.md) |
 
+## Billing service
+
+Reactions to cross-service events:
+
+| Event | Diagram |
+|---|---|
+| `AuthEvent.UserDeleted` | [React to user deletion](billing/on-user-deleted.md) |
+
 ## User service
 
 | Route | Diagram |
@@ -210,7 +218,7 @@ Reactions to cross-service events:
 ## Cross-service event map
 
 Every event that crosses a service boundary, who fires it, and who reacts.
-`AuthEvent.UserDeleted` is the widest fan-out in the system — four services
+`AuthEvent.UserDeleted` is the widest fan-out in the system — five services
 react to a single account deletion, independently and in no guaranteed
 order.
 
@@ -223,7 +231,7 @@ the operation committed, and reaches its consumers at least once. See
 
 | Event | Producer | Consumer(s) |
 |---|---|---|
-| `AuthEvent.UserDeleted` | [`auth-handleScheduledDeletions` job](scheduled-jobs.md) (requested by [Delete account](authorization/delete-account.md)), [sign-up compensation](authorization/sign-up.md), [Telegram sign-up compensation](authorization/telegram-sign-in.md), [`auth-handleDormantAccounts` job](scheduled-jobs.md), [`auth-reapplyErasures` job](scheduled-jobs.md) | [appointments](appointments/on-user-deleted.md), [business](business/on-user-deleted.md), [notifications](notifications/on-user-deleted.md), [user](user/on-user-deleted.md) |
+| `AuthEvent.UserDeleted` | [`auth-handleScheduledDeletions` job](scheduled-jobs.md) (requested by [Delete account](authorization/delete-account.md)), [sign-up compensation](authorization/sign-up.md), [Telegram sign-up compensation](authorization/telegram-sign-in.md), [`auth-handleDormantAccounts` job](scheduled-jobs.md), [`auth-reapplyErasures` job](scheduled-jobs.md) | [appointments](appointments/on-user-deleted.md), [business](business/on-user-deleted.md), [notifications](notifications/on-user-deleted.md), [billing](billing/on-user-deleted.md), [user](user/on-user-deleted.md) |
 | `AuthEvent.DeviceDeleted` | [`auth-deleteInactiveDevices`, `auth-handleScheduledDeletions`, `auth-handleDormantAccounts` and `auth-reapplyErasures` jobs](scheduled-jobs.md), [React to a replaced device](authorization/on-device-replaced.md) | [notifications](notifications/on-device-deleted.md) |
 | `NotificationsEvent.DeviceReplaced` | [Update push notification token](notifications/update-push-token.md) | [authorization](authorization/on-device-replaced.md) |
 | `AuthEvent.DemoAccountCreated` | [Start a demo account](authorization/demo-start.md) | [business](business/on-demo-account-created.md) |

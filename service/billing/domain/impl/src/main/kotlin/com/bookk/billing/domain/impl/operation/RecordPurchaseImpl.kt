@@ -3,6 +3,7 @@ package com.bookk.billing.domain.impl.operation
 import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.operation.RecordPurchase
+import com.bookk.billing.domain.datasource.DeletedUserDataSource
 import com.bookk.billing.domain.datasource.StoredSubscription
 import com.bookk.billing.domain.datasource.SubscriptionDataSource
 import com.bookk.billing.domain.datasource.SubscriptionOwnerDataSource
@@ -10,6 +11,7 @@ import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
 import com.bookk.billing.domain.impl.store.StoreReading
 import com.bookk.billing.domain.impl.store.SubscriptionStores
 import com.bookk.core.domain.datasource.transaction.TransactionManager
+import com.bookk.core.domain.entity.Error
 import com.bookk.core.domain.entity.onConstraintFailure
 import kotlin.uuid.Uuid
 
@@ -17,6 +19,7 @@ internal class RecordPurchaseImpl(
     private val subscriptionStores: SubscriptionStores,
     private val subscriptionDataSource: SubscriptionDataSource,
     private val subscriptionOwnerDataSource: SubscriptionOwnerDataSource,
+    private val deletedUserDataSource: DeletedUserDataSource,
     private val subscriptionRecorder: SubscriptionRecorder,
     private val transactionManager: TransactionManager,
 ) : RecordPurchase {
@@ -43,6 +46,7 @@ internal class RecordPurchaseImpl(
         reading: StoreReading.Found,
     ): Result<Unit> {
         return transactionManager.transaction {
+            if (deletedUserDataSource.isDeletedForShare(userId)) throw Error.OperationNotAllowed()
             val owner = subscriptionOwnerDataSource.getOrCreateForUpdate(userId)
             val stored = subscriptionDataSource.find(source, sourceId)
             if (isOfAnotherAccount(userId, reading, stored)) throw RecordPurchase.Error.PurchaseUsedByAnotherAccount()

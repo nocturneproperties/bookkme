@@ -7,6 +7,7 @@ import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.entity.SubscriptionStatus
 import com.bookk.billing.domain.api.operation.AnnounceEndedEntitlements
 import com.bookk.billing.domain.api.operation.CheckOverdueSubscriptions
+import com.bookk.billing.domain.api.operation.DeleteUserBillingData
 import com.bookk.billing.domain.api.operation.GetEntitlement
 import com.bookk.billing.domain.api.operation.GetSubscription
 import com.bookk.billing.domain.api.operation.RecordPurchase
@@ -20,6 +21,7 @@ import com.bookk.core.data.ExposedTransactionManager
 import com.bookk.core.data.database.createDatabase
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import com.bookk.core.domain.datasource.transaction.transactionOrThrow
+import com.bookk.core.domain.entity.Error
 import com.bookk.core.test.given
 import com.bookk.core.test.runIntegrationTest
 import com.bookk.core.test.then
@@ -35,6 +37,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -128,6 +131,10 @@ internal class SubscriptionRecordingMariaDbTest {
 
         suspend fun notifyOfChange(): Result<Unit> {
             return scope.get<RefreshSubscription>().invoke(store.source, sourceId)
+        }
+
+        suspend fun erase(userId: Uuid): Result<Unit> {
+            return scope.get<DeleteUserBillingData>().invoke(userId)
         }
 
         suspend fun entitlementOf(userId: Uuid): Entitlement {
@@ -250,5 +257,54 @@ internal class SubscriptionRecordingMariaDbTest {
         then()
         assertTrue(results.all { it.isSuccess })
         assertEquals(1, fixture.eventsSentAbout(userId))
+    }
+
+    @Test
+    fun `should leave nothing of an erased owner whose purchase arrives at the same time`() = runIntegrationTest {
+        given()
+        val fixtures = List(DELIVERIES) { SutFixture() }
+        val userIds = fixtures.map { Uuid.random() }
+        fixtures.forEach { it.storeReports(StoreSubscription.stub(periodEndsAt = it.now + 30.days)) }
+
+        whenn()
+        val results = withContext(Dispatchers.IO) {
+            fixtures.zip(userIds).flatMap { (fixture, userId) ->
+                listOf(async { fixture.buy(userId) }, async { fixture.erase(userId) })
+            }.awaitAll()
+        }
+
+        then()
+        val refusals = results.mapNotNull { it.exceptionOrNull() }
+        assertTrue(refusals.all { it is Error.OperationNotAllowed }) { "$refusals" }
+        fixtures.zip(userIds).forEach { (fixture, userId) ->
+            assertNull(fixture.inTransaction { fixture.scope.get<SubscriptionOwnerDataSource>().getForUpdate(userId) })
+            assertTrue(fixture.buy(userId).exceptionOrNull() is Error.OperationNotAllowed)
+        }
+    }
+
+    @Test
+    fun `should let a new account restore the subscription of a deleted one`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val deletedUserId = Uuid.random()
+        val newUserId = Uuid.random()
+        val oldAccount = fixture.scope.get<GetSubscription>().invoke(deletedUserId, isDemo = false).getOrThrow()
+        fixture.storeReports(
+            StoreSubscription.stub(oldAccount.purchaseAccountId, periodEndsAt = fixture.now + 30.days),
+        )
+        fixture.buy(deletedUserId).getOrThrow()
+        val whileOldAccountExists = fixture.buy(newUserId)
+        fixture.erase(deletedUserId).getOrThrow()
+
+        whenn()
+        val restored = fixture.buy(newUserId)
+        val renewal = fixture.notifyOfChange()
+
+        then()
+        val refusal = whileOldAccountExists.exceptionOrNull()
+        assertTrue(refusal is RecordPurchase.Error.PurchaseUsedByAnotherAccount)
+        assertTrue(restored.isSuccess && renewal.isSuccess)
+        assertTrue(fixture.entitlementOf(newUserId).benefits.features.isNotEmpty())
+        assertEquals(Entitlement.NONE, fixture.entitlementOf(deletedUserId))
     }
 }

@@ -22,6 +22,7 @@ internal fun Route.getOwnSubscription() {
          * Tag: billing
          * Security: jwt
          * Response: 200 application/x-protobuf [com.bookk.billing.domain.api.entity.SubscriptionOverview] The caller's subscription
+         * Response: 404 application/x-protobuf The caller's account was deleted
          * Response: 422 application/x-protobuf [com.bookk.core.domain.entity.SimpleServerError] Get own subscription errors<br>BILLING_DEMO_RESTRICTED (500001) A demo account can't use a subscription, upgrade the account first
          */
         get<Api.Billing.Subscription> {

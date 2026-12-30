@@ -4,6 +4,7 @@ import com.bookk.billing.data.di.billingDataModule
 import com.bookk.billing.domain.api.BILLING_SERVICE_NAME
 import com.bookk.billing.domain.api.operation.AnnounceEndedEntitlements
 import com.bookk.billing.domain.api.operation.CheckOverdueSubscriptions
+import com.bookk.billing.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.billing.domain.impl.di.BillingScope
 import com.bookk.billing.domain.impl.di.billingDomainModule
 import com.bookk.billing.microservice.route.billingRoute
@@ -64,5 +65,8 @@ fun Application.registerBillingJobs(scheduler: SchedulerConfiguration) {
         val checked = scope.get<CheckOverdueSubscriptions>().invoke()
         scope.get<AnnounceEndedEntitlements>().invoke().getOrThrow()
         checked.getOrThrow()
+    }
+    scheduler.job("$BILLING_SERVICE_NAME-deleteExpiredTombstones", interval = 1.days) {
+        scope.get<DeleteExpiredTombstones>().invoke().getOrThrow()
     }
 }

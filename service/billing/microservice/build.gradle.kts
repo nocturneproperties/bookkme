@@ -15,6 +15,7 @@ dependencies {
     implementation(projects.core.data.cache.impl)
     implementation(projects.library.outbox)
     implementation(projects.library.scheduler)
+    implementation(projects.service.billing.client)
     implementation(projects.service.billing.data)
     implementation(projects.service.billing.domain.api)
     implementation(projects.service.billing.domain.impl)
