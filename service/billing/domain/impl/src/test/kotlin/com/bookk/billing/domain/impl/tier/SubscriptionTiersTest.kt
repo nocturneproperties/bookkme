@@ -1,0 +1,79 @@
+package com.bookk.billing.domain.impl.tier
+
+import com.bookk.billing.domain.api.entity.AppStoreProducts
+import com.bookk.billing.domain.api.entity.Benefits
+import com.bookk.billing.domain.api.entity.GooglePlayProducts
+import com.bookk.billing.domain.api.entity.SubscriptionTier
+import com.bookk.core.test.given
+import com.bookk.core.test.runUnitTest
+import com.bookk.core.test.then
+import com.bookk.core.test.whenn
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+internal class SubscriptionTiersTest {
+
+    @Test
+    fun `should offer every tier with its benefits`() = runUnitTest {
+        given()
+        val tiers = SubscriptionTiers.OFFERED
+
+        whenn()
+        val benefits = tiers.ordered.associate { it.id to it.benefits }
+
+        then()
+        val features = listOf("online_booking")
+        assertEquals(
+            mapOf(
+                "solo" to Benefits(features, maxBusinesses = 1, maxEmployees = 1),
+                "salon" to Benefits(features, maxBusinesses = 1, maxEmployees = null),
+                "plus" to Benefits(features, maxBusinesses = 3, maxEmployees = null),
+                "network" to Benefits(features, maxBusinesses = 20, maxEmployees = null),
+            ),
+            benefits,
+        )
+    }
+
+    @Test
+    fun `should name the products each tier is sold as in the stores`() = runUnitTest {
+        given()
+        val tiers = SubscriptionTiers.OFFERED
+
+        whenn()
+        val products = tiers.ordered.associate { it.id to (it.appStore to it.googlePlay) }
+
+        then()
+        assertEquals(
+            mapOf(
+                "solo" to productsOf("online_booking_one"),
+                "salon" to productsOf("online_booking_salon"),
+                "plus" to productsOf("online_booking_plus"),
+                "network" to productsOf("online_booking_max"),
+            ),
+            products,
+        )
+    }
+
+    @Test
+    fun `should order the tiers by their order and not by their place in the list`() = runUnitTest {
+        given()
+        val small = SubscriptionTier.stub(id = "small", order = 1)
+        val large = SubscriptionTier.stub(id = "large", order = 2)
+
+        whenn()
+        val tiers = SubscriptionTiers(listOf(large, small))
+
+        then()
+        assertEquals(listOf(small, large), tiers.ordered)
+    }
+
+    private fun productsOf(product: String): Pair<AppStoreProducts, GooglePlayProducts> {
+        return AppStoreProducts(monthlyProductId = "$product.monthly", yearlyProductId = "$product.yearly") to
+            GooglePlayProducts(
+                productId = product,
+                monthlyBasePlanId = "monthly",
+                yearlyBasePlanId = "yearly",
+                trialOfferId = "trial",
+            )
+    }
+}

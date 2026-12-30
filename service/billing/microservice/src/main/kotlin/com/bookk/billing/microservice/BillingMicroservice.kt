@@ -3,6 +3,7 @@ package com.bookk.billing.microservice
 import com.bookk.billing.data.di.billingDataModule
 import com.bookk.billing.domain.api.BILLING_SERVICE_NAME
 import com.bookk.billing.domain.impl.di.BillingScope
+import com.bookk.billing.domain.impl.di.billingDomainModule
 import com.bookk.billing.microservice.route.billingRoute
 import com.bookk.core.data.cache.impl.di.cacheModule
 import com.bookk.core.data.eventstreaming.di.embeddedEventStreamingTransportModule
@@ -18,6 +19,7 @@ import org.koin.dsl.module
 fun billingModule() = module {
     includes(
         billingDataModule(),
+        billingDomainModule(),
         cacheModule(),
         eventStreamingTransportModule(BillingScope, BILLING_SERVICE_NAME),
         outboxModule(BillingScope, BILLING_SERVICE_NAME),
@@ -27,6 +29,7 @@ fun billingModule() = module {
 fun billingEmbeddedModule() = module {
     includes(
         billingDataModule(),
+        billingDomainModule(),
         cacheModule(),
         embeddedEventStreamingTransportModule(BillingScope, BILLING_SERVICE_NAME),
         outboxModule(BillingScope, BILLING_SERVICE_NAME),

@@ -21,7 +21,8 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 - The request log line ends with who sent it (`by user:<id>`, `anonymous` or `internal:<service>`), so adjust anything that parses it.
 - The message of a database error is left out of the logs, because it can quote stored values.
 - New gauge `outbox_oldest_event_age_seconds{service}` and alert `OutboxStuck`, when an event has waited more than 10 minutes to be handled or parked.
-- New service `billing`, a base for subscriptions with no features yet, with its own schema `billing` (migration V1) and `APPLICATION_BILLING_SERVICE_HOSTNAME`; nothing reads that variable yet.
+- New service `billing`, a base for subscriptions, with its own schema `billing` (migration V1) and `APPLICATION_BILLING_SERVICE_HOSTNAME`; nothing reads that variable yet.
+- New public route `GET /api/billing/plans`: the subscription tiers with their benefits and store product ids, and `subscriptionNeeded`, false until a store is connected.
 - **Before upgrading prod**, install `bookkme` 0.3.0 and run `bookkme prod deploy server <the running version>` once: it restarts the database with the grants on `billing` and `max_connections = 200`, and without them this version can't start.
 - **Before upgrading a self-hosted copy**, run ``GRANT ALL PRIVILEGES ON `billing`.* TO 'bookkme'@'%';`` as the database's root user, and take the new `compose.yml`, `nginx.conf` and `backup.sh`.
 - The server now keeps six connection pools, 60 connections by default and twice that while two copies overlap.

@@ -341,6 +341,9 @@ internal class SwaggerTest {
                 resolveSchema(document, schema).getValue("properties").jsonObject.keys,
             )
         }
+        if (Service.BILLING in services) {
+            assertSubscriptionPlans(document, operations.getValue("get /api/billing/plans"))
+        }
         if (Service.AUTH in services) {
             val signUp = operations.getValue("post /api/auth/sign_up")
             val schema = signUp.getValue("requestBody").jsonObject.getValue("content").jsonObject
@@ -414,6 +417,23 @@ internal class SwaggerTest {
             val cancel = operations.getValue("delete /api/auth/account/deletion")
             assertTrue("204" in cancel.getValue("responses").jsonObject)
         }
+    }
+
+    private fun assertSubscriptionPlans(document: JsonObject, operation: JsonObject) {
+        assertTrue(operation["security"]?.jsonArray.isNullOrEmpty())
+        val schema = operation.getValue("responses").jsonObject.getValue("200").jsonObject.getValue("content")
+            .jsonObject.getValue("application/x-protobuf").jsonObject.getValue("schema").jsonObject
+        assertEquals("#/components/schemas/SubscriptionPlans", schema.getValue("\$ref").jsonPrimitive.content)
+        val plans = resolveSchema(document, schema).getValue("properties").jsonObject
+        assertEquals(setOf("subscriptionNeeded", "tiers"), plans.keys)
+        val tier = plans.getValue("tiers").jsonObject.getValue("items").jsonObject
+        val tierProperties = resolveSchema(document, tier).getValue("properties").jsonObject
+        assertEquals(setOf("id", "order", "benefits", "appStore", "googlePlay"), tierProperties.keys)
+        val benefits = tierProperties.getValue("benefits").jsonObject.getValue("allOf").jsonArray.single().jsonObject
+        assertEquals(
+            setOf("features", "maxBusinesses", "maxEmployees"),
+            resolveSchema(document, benefits).getValue("properties").jsonObject.keys,
+        )
     }
 
     private fun assertBookingErrors(document: JsonObject, operations: Map<String, JsonObject>) {

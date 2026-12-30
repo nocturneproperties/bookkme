@@ -1,5 +1,6 @@
 package com.bookk.billing.microservice
 
+import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
 import com.bookk.billing.domain.impl.di.BillingScope
 import com.bookk.core.data.eventstreaming.EventRelay
 import com.bookk.core.data.eventstreaming.ExhaustedEventReplayer
@@ -11,6 +12,7 @@ import com.bookk.core.test.whenn
 import library.outbox.OutboxEventProducer
 import library.outbox.OutboxRelay
 import library.outbox.test.serviceScopeWithMockedInfrastructure
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -93,5 +95,17 @@ internal class BillingModuleTest {
 
         then()
         assertNotNull(replayer)
+    }
+
+    @Test
+    fun `should need no subscription while no store is connected`() = runUnitTest {
+        given()
+        val fixtures = listOf(billingModule(), billingEmbeddedModule()).map { SutFixture(it) }
+
+        whenn()
+        val plans = fixtures.map { it.scope.get<GetSubscriptionPlans>().invoke().getOrThrow() }
+
+        then()
+        assertEquals(listOf(false, false), plans.map { it.subscriptionNeeded })
     }
 }

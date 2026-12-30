@@ -4,4 +4,5 @@ plugins {
 
 dependencies {
     implementation(projects.service.billing.domain.api)
+    testImplementation(testFixtures(projects.core))
 }
