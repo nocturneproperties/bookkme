@@ -130,7 +130,7 @@ The published image is built for x86-64. For an ARM server, build it yourself (s
 
 ### Keep it safe
 
-- **Expose only the public routes.** The proxy in `deployment/selfhost/nginx.conf` forwards `/api/auth`, `/api/user`, `/api/business`, `/api/appointments` and `/api/notifications` and nothing else. If you use another reverse proxy, do the same and keep its rate limits: everything else the server answers, `/api/internal`, `/metrics` and Swagger UI included, needs no sign-in and must not be reachable from the internet.
+- **Expose only the public routes.** The proxy in `deployment/selfhost/nginx.conf` forwards `/api/auth`, `/api/user`, `/api/business`, `/api/appointments`, `/api/notifications` and `/api/billing` and nothing else. If you use another reverse proxy, do the same and keep its rate limits: everything else the server answers, `/api/internal`, `/metrics` and Swagger UI included, needs no sign-in and must not be reachable from the internet.
 - **Back up** the database every day, and keep `.env` and `secrets/` with the backups:
 
   ```sh
@@ -156,7 +156,7 @@ The published image is built for x86-64. For an ARM server, build it yourself (s
 |---|---|
 | Every setting and secret file, Android app passkeys, Telegram sign-in, demo accounts, creation limits, feature flags | [`docs/configuration.md`](docs/configuration.md) |
 | Security measures, privacy and GDPR, and what stays your responsibility as the data controller | [`docs/security-and-privacy.md`](docs/security-and-privacy.md) |
-| Running the five services separately with Kafka, and how they communicate | [`docs/microservices.md`](docs/microservices.md) |
+| Running the six services separately with Kafka, and how they communicate | [`docs/microservices.md`](docs/microservices.md) |
 | Legal texts: templates, publishing a version, acceptance | [`docs/legal-documents.md`](docs/legal-documents.md), [`docs/legal/README.md`](docs/legal/README.md) |
 | Operating our production with the `bookkme` command-line tool | [`docs/operator-guide.md`](docs/operator-guide.md) |
 | What each push notification carries | [`docs/push-notifications.md`](docs/push-notifications.md) |
@@ -178,7 +178,7 @@ The server is written in Kotlin with Ktor, Koin, Exposed and Flyway, and speaks 
 
 ```
 src/            the single-server entry point that runs every service in one process
-service/        authorization, user, business, appointments, notifications, and a debug service for development only
+service/        authorization, user, business, appointments, notifications, billing, and a debug service for development only
 core/           shared server, database, event and cache code
 library/        money, permissions, validation, email, feature flags, scheduling and other building blocks
 build-src/      Gradle convention plugins

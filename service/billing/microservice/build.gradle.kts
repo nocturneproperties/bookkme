@@ -1,0 +1,23 @@
+plugins {
+    alias(libs.plugins.bookk.microservice)
+}
+
+group = "com.bookk.server.microservice.billing"
+
+application {
+    mainClass.set("com.bookk.billing.microservice.BillingMicroserviceKt")
+}
+
+dependencies {
+    implementation(projects.core.service)
+    implementation(projects.core.data.eventstreaming.api)
+    implementation(projects.core.data.eventstreaming.impl)
+    implementation(projects.core.data.cache.impl)
+    implementation(projects.library.outbox)
+    implementation(projects.service.billing.data)
+    implementation(projects.service.billing.domain.api)
+    implementation(projects.service.billing.domain.impl)
+    testImplementation(testFixtures(projects.core))
+    testImplementation(testFixtures(projects.core.service))
+    testImplementation(testFixtures(projects.library.outbox))
+}

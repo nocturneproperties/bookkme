@@ -101,6 +101,12 @@ include(":service:notifications:data:source")
 include(":service:notifications:data")
 include(":service:notifications:client")
 
+// Billing
+include(":service:billing:microservice")
+include(":service:billing:domain:api")
+include(":service:billing:domain:impl")
+include(":service:billing:data")
+
 // Debug, runs only in dev
 include(":service:debug:microservice")
 

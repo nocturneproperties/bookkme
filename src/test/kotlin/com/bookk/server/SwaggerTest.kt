@@ -2,6 +2,7 @@ package com.bookk.server
 
 import com.bookk.appointments.microservice.route.appointmentsRoute
 import com.bookk.auth.microservice.route.authRoute
+import com.bookk.billing.microservice.route.billingRoute
 import com.bookk.business.microservice.route.businessRoute
 import com.bookk.core.service.ServiceConfig
 import com.bookk.core.service.installNegotiation
@@ -139,6 +140,7 @@ internal class SwaggerTest {
                 "post /api/internal/telegram/action_confirmation/{userId}",
             ),
         ),
+        BILLING(Routing::billingRoute, emptySet()),
     }
 
     @Test
@@ -157,6 +159,9 @@ internal class SwaggerTest {
     fun `should publish notification request bodies and operation documentation`() = assertSwagger(
         Service.NOTIFICATIONS,
     )
+
+    @Test
+    fun `should publish the billing operation documentation`() = assertSwagger(Service.BILLING)
 
     @Test
     fun `should preserve every service contract in the monolith swagger document`() = assertSwagger(
@@ -224,6 +229,10 @@ internal class SwaggerTest {
         val expectedRequests = services.flatMap { it.requests }.toSet()
         val actualRequests = operations.filterValues { "requestBody" in it }.keys
         assertEquals(expectedRequests, actualRequests, "Operations with a documented request body")
+        services.forEach { service ->
+            val healthCheck = "get /api/${service.name.lowercase()}/healthcheck"
+            assertTrue(healthCheck in operations, "$healthCheck must be served")
+        }
         expectedRequests.forEach { operation ->
             val body = operations.getValue(operation).getValue("requestBody").jsonObject
             val content = body.getValue("content").jsonObject

@@ -50,6 +50,7 @@
       ('appointments', 'feature_flag', 'enabled'),
       ('appointments', 'exhausted_event', 'replay_requested'),
       ('authorization', 'exhausted_event', 'replay_requested'),
+      ('billing', 'exhausted_event', 'replay_requested'),
       ('business', 'exhausted_event', 'replay_requested'),
       ('notifications', 'exhausted_event', 'replay_requested'),
       ('user', 'exhausted_event', 'replay_requested'),

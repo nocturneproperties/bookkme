@@ -21,7 +21,11 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 - The request log line ends with who sent it (`by user:<id>`, `anonymous` or `internal:<service>`), so adjust anything that parses it.
 - The message of a database error is left out of the logs, because it can quote stored values.
 - New gauge `outbox_oldest_event_age_seconds{service}` and alert `OutboxStuck`, when an event has waited more than 10 minutes to be handled or parked.
-- **After upgrading**, apply the `monitoring`, `nginx` and `ssh` parts of the infrastructure with `bookkme` 0.3.0.
+- New service `billing`, a base for subscriptions with no features yet, with its own schema `billing` (migration V1) and `APPLICATION_BILLING_SERVICE_HOSTNAME`; nothing reads that variable yet.
+- **Before upgrading prod**, install `bookkme` 0.3.0 and run `bookkme prod deploy server <the running version>` once: it restarts the database with the grants on `billing` and `max_connections = 200`, and without them this version can't start.
+- **Before upgrading a self-hosted copy**, run ``GRANT ALL PRIVILEGES ON `billing`.* TO 'bookkme'@'%';`` as the database's root user, and take the new `compose.yml`, `nginx.conf` and `backup.sh`.
+- The server now keeps six connection pools, 60 connections by default and twice that while two copies overlap.
+- **After upgrading**, apply the `monitoring`, `nginx`, `ssh` and `backup` parts of the infrastructure with `bookkme` 0.3.0; apply `backup` only then, since the nightly dump fails while the schema `billing` is missing.
 - `http_server_response_size_bytes` counts replayed idempotent responses under their route instead of `route="unrouted"`.
 - Monolith: events waiting in memory are no longer lost by a crash or deploy; an event leaves `outbox_event` only after every service handled or parked it, and the next start delivers the rest within about 2 minutes.
 - A slow or hanging event handler no longer holds a database connection or stops other events of its service (`taken_until` on `outbox_event` and `exhausted_event`, same migrations as the retries below).

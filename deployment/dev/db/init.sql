@@ -24,7 +24,11 @@ CREATE USER IF NOT EXISTS 'notifications'@'%' IDENTIFIED BY '94DVwSITc8AUpL7r0Er
 GRANT ALL PRIVILEGES ON `notifications`.* TO 'notifications'@'%';
 GRANT ALL PRIVILEGES ON `notifications_short_retention`.* TO 'notifications'@'%';
 
--- The monolith runs all five services in one process sharing one set of DB
+CREATE DATABASE IF NOT EXISTS `billing`;
+CREATE USER IF NOT EXISTS 'billing'@'%' IDENTIFIED BY 'ZbtbE7YegPkxfWOUVwCEEYRH1fjtefN5';
+GRANT ALL PRIVILEGES ON `billing`.* TO 'billing'@'%';
+
+-- The monolith runs all six services in one process sharing one set of DB
 -- credentials (AppLevelConstants reads APPLICATION_DB_USER/PASSWORD process-wide),
 -- so it needs a single user with grants on every service schema instead of one
 -- schema-scoped user per service.
@@ -34,6 +38,7 @@ GRANT ALL PRIVILEGES ON `authorization`.* TO 'monolith'@'%';
 GRANT ALL PRIVILEGES ON `business`.* TO 'monolith'@'%';
 GRANT ALL PRIVILEGES ON `appointments`.* TO 'monolith'@'%';
 GRANT ALL PRIVILEGES ON `notifications`.* TO 'monolith'@'%';
+GRANT ALL PRIVILEGES ON `billing`.* TO 'monolith'@'%';
 GRANT ALL PRIVILEGES ON `user_short_retention`.* TO 'monolith'@'%';
 GRANT ALL PRIVILEGES ON `business_short_retention`.* TO 'monolith'@'%';
 GRANT ALL PRIVILEGES ON `appointments_short_retention`.* TO 'monolith'@'%';

@@ -13,7 +13,7 @@ readonly password_file=${DB_PASSWORD_FILE:-/run/secrets/backup_db_password}
 readonly db_host=${DB_HOST:-monolith.database}
 readonly db_port=${DB_PORT:-3306}
 readonly db_user=${DB_USER:-backup}
-read -r -a schemas <<< "${SCHEMAS:-user authorization business appointments notifications}"
+read -r -a schemas <<< "${SCHEMAS:-user authorization business appointments notifications billing}"
 readonly schemas
 read -r -a key_schemas <<< "${KEY_SCHEMAS:-user_short_retention business_short_retention appointments_short_retention notifications_short_retention}"
 readonly key_schemas

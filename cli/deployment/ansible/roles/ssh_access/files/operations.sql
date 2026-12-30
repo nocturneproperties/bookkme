@@ -28,6 +28,8 @@ GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_reque
   TO 'bookkme_operations'@'localhost';
 GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON `authorization`.exhausted_event
   TO 'bookkme_operations'@'localhost';
+GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON billing.exhausted_event
+  TO 'bookkme_operations'@'localhost';
 GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON business.exhausted_event
   TO 'bookkme_operations'@'localhost';
 GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON notifications.exhausted_event
@@ -497,6 +499,8 @@ BEGIN
     UNION ALL
     SELECT 'authorization' AS service, original_topic, createdAt, replay_requested FROM `authorization`.exhausted_event
     UNION ALL
+    SELECT 'billing' AS service, original_topic, createdAt, replay_requested FROM billing.exhausted_event
+    UNION ALL
     SELECT 'business' AS service, original_topic, createdAt, replay_requested FROM business.exhausted_event
     UNION ALL
     SELECT 'notifications' AS service, original_topic, createdAt, replay_requested FROM notifications.exhausted_event
@@ -523,7 +527,7 @@ BEGIN
   DECLARE v_requested INT;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
-  IF p_service NOT IN ('appointments', 'authorization', 'business', 'notifications', 'user') THEN
+  IF p_service NOT IN ('appointments', 'authorization', 'billing', 'business', 'notifications', 'user') THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The server doesn''t know this service. Nothing was changed.';
   END IF;
 

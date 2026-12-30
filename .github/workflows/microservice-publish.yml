@@ -11,6 +11,7 @@ on:
       - 'business/*'
       - 'appointment/*'
       - 'notification/*'
+      - 'billing/*'
 
 jobs:
   publish:
@@ -32,6 +33,7 @@ jobs:
             business) module=business ;;
             appointment) module=appointments ;;
             notification) module=notifications ;;
+            billing) module=billing ;;
             *) echo "::error::Unknown service tag prefix '$prefix'"; exit 1 ;;
           esac
           project_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' build.gradle.kts)

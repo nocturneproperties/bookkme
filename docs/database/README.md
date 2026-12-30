@@ -15,6 +15,7 @@ definitions under `service/<svc>/data/src/main/kotlin/.../orm/table/`.
 - [Business service](business.md)
 - [Appointments service](appointments.md)
 - [Notifications service](notifications.md)
+- [Billing service](billing.md)
 - [Cross-service overview](cross-service-overview.md)
 
 All tables inherit an `id UUID PK`. Tables extending the shared

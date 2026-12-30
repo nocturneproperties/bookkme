@@ -370,7 +370,7 @@ bookkme dev rollout --microservices
 bookkme dev stop
 ```
 
-`rollout` builds the server from the checkout you are in, as it is, and starts it with its database, cache and nginx. It runs `deployment/dev/rollout-monolith.sh`, or `rollout.sh` for the five services with Kafka, and stops at the first step that fails. Run `stop` before you switch from one to the other. `stop` works from any folder. It removes the containers and keeps their data for the next rollout.
+`rollout` builds the server from the checkout you are in, as it is, and starts it with its database, cache and nginx. It runs `deployment/dev/rollout-monolith.sh`, or `rollout.sh` for the six services with Kafka, and stops at the first step that fails. Run `stop` before you switch from one to the other. `stop` works from any folder. It removes the containers and keeps their data for the next rollout.
 
 ### See what is running
 
@@ -403,7 +403,7 @@ It runs both proxies and shows the address and ports to enter on the phone. `--p
 
 ### Use the other commands on it
 
-`bookkme dev account …`, `bookkme dev recovery …`, `bookkme dev legal …`, `bookkme dev flag …` and `bookkme dev events …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `bookkme dev trace <id>` reads the logs of its containers, the five services included, and finds nothing from before the last rollout, which replaces them. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
+`bookkme dev account …`, `bookkme dev recovery …`, `bookkme dev legal …`, `bookkme dev flag …` and `bookkme dev events …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `bookkme dev trace <id>` reads the logs of its containers, the six services included, and finds nothing from before the last rollout, which replaces them. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
 
 ## Update or go back
 

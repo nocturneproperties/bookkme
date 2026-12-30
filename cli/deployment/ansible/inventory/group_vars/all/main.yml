@@ -126,6 +126,7 @@ monolith_env:
   APPLICATION_BUSINESS_SERVICE_HOSTNAME: monolith.service
   APPLICATION_APPOINTMENTS_SERVICE_HOSTNAME: monolith.service
   APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME: monolith.service
+  APPLICATION_BILLING_SERVICE_HOSTNAME: monolith.service
   APPLICATION_HOSTINGER_MAILBOX_ID: "{{ vault_hostinger_mailbox_id }}"
   APPLICATION_EMAIL_SENDER_NAME: BookkMe
   APPLICATION_TELEGRAM_BOT_ID: "{{ vault_telegram_bot_id | default('') }}"

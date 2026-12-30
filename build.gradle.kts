@@ -57,6 +57,8 @@ dependencies {
     implementation(projects.service.appointments.domain.impl)
     implementation(projects.service.notifications.microservice)
     implementation(projects.service.notifications.domain.impl)
+    implementation(projects.service.billing.microservice)
+    implementation(projects.service.billing.domain.impl)
     testImplementation(projects.library.signing.api)
     testImplementation(projects.service.authorization.domain.api)
     testImplementation(projects.service.business.domain.api)

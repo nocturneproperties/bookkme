@@ -19,7 +19,7 @@ secrets:
   firebase_key:
     external: true
   mariadb_users_init:
-    name: monolith-mariadb-users-init-v9
+    name: monolith-mariadb-users-init-v10
     file: ./db/users-init.sql
   subject_master_key:
     name: monolith-subject-master-key-v1
@@ -42,10 +42,10 @@ configs:
     name: monolith-mariadb-encryption-v2
     file: ./db/my.cnf
   mariadb_tuning_config:
-    name: monolith-mariadb-tuning-v4
+    name: monolith-mariadb-tuning-v5
     file: ./db/tuning.cnf
   mariadb_init_schemas:
-    name: monolith-mariadb-init-schemas-v1
+    name: monolith-mariadb-init-schemas-v2
     file: ./db/init-schemas.sh
 
 x-templates:
@@ -219,6 +219,7 @@ services:
           - business.service
           - appointments.service
           - notifications.service
+          - billing.service
       storage:
     env_file: monolith.env
     environment:

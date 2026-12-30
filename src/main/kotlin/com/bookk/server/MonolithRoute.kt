@@ -3,6 +3,7 @@ package com.bookk.server
 import com.bookk.appointments.microservice.route.appointmentsRoute
 import com.bookk.auth.domain.impl.di.AuthScope
 import com.bookk.auth.microservice.route.authRoute
+import com.bookk.billing.microservice.route.billingRoute
 import com.bookk.business.domain.impl.di.BusinessScope
 import com.bookk.business.microservice.route.businessRoute
 import com.bookk.notifications.microservice.route.notificationsRoute
@@ -17,4 +18,5 @@ internal fun Routing.monolithRoute() {
     businessRoute()
     appointmentsRoute()
     notificationsRoute()
+    billingRoute()
 }

@@ -11,7 +11,7 @@ internal class DevRolloutCommand(private val rollOutStack: RollOutStack) : Progr
     summary = "Build the server from the checkout you are in and start it",
 ) {
     private val microservices by option("--microservices").flag()
-        .help("Start the five services and Kafka instead of the monolith")
+        .help("Start the six services and Kafka instead of the monolith")
 
     override fun runProgram(): Int {
         return rollOutStack(asMicroservices = microservices)

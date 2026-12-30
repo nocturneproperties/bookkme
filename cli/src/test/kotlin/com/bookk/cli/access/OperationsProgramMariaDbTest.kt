@@ -36,7 +36,7 @@ internal class OperationsProgramMariaDbTest {
         private const val ROLE = "deployment/ansible/roles/ssh_access/files"
         private const val FAR_FUTURE = 2_524_705_445
         private const val PARKED_AT = FAR_FUTURE
-        private val SERVICES = listOf("appointments", "authorization", "business", "notifications", "user")
+        private val SERVICES = listOf("appointments", "authorization", "billing", "business", "notifications", "user")
         private val TERMS = "document" to "TERMS_OF_SERVICE"
         private val CHANGES = mapOf(
             "change_en" to "New provider: Example's \\ \"Cloud\" = hosting; -- $(id)",
@@ -60,6 +60,7 @@ internal class OperationsProgramMariaDbTest {
             migrate("business")
             migrate("notifications")
             migrate("appointments")
+            migrate("billing")
             repeat(2) { installProcedures() }
         }
 
@@ -1215,6 +1216,7 @@ internal class OperationsProgramMariaDbTest {
             listOf(
                 "appointments:$topic:2:0:$PARKED_AT",
                 "authorization:$topic:2:0:$PARKED_AT",
+                "billing:$topic:2:0:$PARKED_AT",
                 "business:$topic:2:0:$PARKED_AT",
                 "notifications:$topic:2:0:$PARKED_AT",
                 "user:$topic:3:1:$PARKED_AT",
