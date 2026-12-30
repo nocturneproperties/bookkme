@@ -16,9 +16,9 @@ import io.ktor.server.routing.application
 import library.outbox.di.outboxModule
 import org.koin.dsl.module
 
-fun billingModule() = module {
+fun billingModule(environment: (String) -> String? = System::getenv) = module {
     includes(
-        billingDataModule(),
+        billingDataModule(environment),
         billingDomainModule(),
         cacheModule(),
         eventStreamingTransportModule(BillingScope, BILLING_SERVICE_NAME),
@@ -26,9 +26,9 @@ fun billingModule() = module {
     )
 }
 
-fun billingEmbeddedModule() = module {
+fun billingEmbeddedModule(environment: (String) -> String? = System::getenv) = module {
     includes(
-        billingDataModule(),
+        billingDataModule(environment),
         billingDomainModule(),
         cacheModule(),
         embeddedEventStreamingTransportModule(BillingScope, BILLING_SERVICE_NAME),

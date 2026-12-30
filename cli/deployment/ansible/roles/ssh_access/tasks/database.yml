@@ -43,28 +43,8 @@
       - mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" --batch --skip-column-names
     stdin: >-
       SELECT CONCAT(table_schema, '.', table_name, '.', column_name) FROM information_schema.columns
-      WHERE (table_schema, table_name, column_name) IN (
-      ('user', 'profile', 'email_index'),
-      ('user', 'legal_document_version', 'announced_at'),
-      ('user', 'legal_document_notice', 'user_id'),
-      ('appointments', 'feature_flag', 'enabled'),
-      ('appointments', 'exhausted_event', 'replay_requested'),
-      ('authorization', 'exhausted_event', 'replay_requested'),
-      ('billing', 'exhausted_event', 'replay_requested'),
-      ('business', 'exhausted_event', 'replay_requested'),
-      ('notifications', 'exhausted_event', 'replay_requested'),
-      ('user', 'exhausted_event', 'replay_requested'),
-      ('authorization', 'authentication', 'recovery_notice'),
-      ('authorization', 'authentication', 'deletion_request'),
-      ('authorization', 'account_deletion', 'deletes_at'),
-      ('authorization', 'erased_account', 'reapply_requested'),
-      ('authorization', 'telegram_identity', 'auth_id'),
-      ('business', 'business', 'user_id'),
-      ('notifications', 'notification_settings', 'user_id'),
-      ('notifications', 'notification_channels', 'enabled'),
-      ('notifications', 'device', 'notification_token'),
-      ('notifications', 'notification_email_targets', 'user_id'),
-      ('notifications', 'notification_telegram_targets', 'user_id'));
+      WHERE CONCAT(table_schema, '.', table_name, '.', column_name)
+      IN ('{{ ssh_access_required_columns | join("', '") }}');
   register: ssh_access_tables
   until: ssh_access_tables.rc == 0
   retries: 12

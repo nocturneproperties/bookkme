@@ -4,11 +4,13 @@ import com.bookk.billing.domain.api.entity.AppStoreProducts
 import com.bookk.billing.domain.api.entity.Benefits
 import com.bookk.billing.domain.api.entity.GooglePlayProducts
 import com.bookk.billing.domain.api.entity.SubscriptionTier
+import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 internal class SubscriptionTiersTest {
@@ -65,6 +67,22 @@ internal class SubscriptionTiersTest {
 
         then()
         assertEquals(listOf(small, large), tiers.ordered)
+    }
+
+    @Test
+    fun `should treat a tier it does not know as the largest one and log it`() = runUnitTest {
+        given()
+        val small = SubscriptionTier.stub(id = "small", order = 1)
+        val large = SubscriptionTier.stub(id = "large", order = 2)
+        val tiers = SubscriptionTiers(listOf(large, small))
+        val log = CapturedLog(SubscriptionTiers::class.java.name)
+
+        whenn()
+        val found = log.use { listOf("small", "large", "studio").map { id -> tiers.getOrLargest(id) } }
+
+        then()
+        assertEquals(listOf(small, large, large), found)
+        assertTrue("studio" in log.linesVisibleInProduction().single())
     }
 
     private fun productsOf(product: String): Pair<AppStoreProducts, GooglePlayProducts> {

@@ -1,10 +1,20 @@
 package com.bookk.billing.microservice.route
 
 import io.ktor.resources.Resource
+import kotlin.uuid.Uuid
 
 object BillingRouting {
     @Resource("api")
     class Api {
+        @Resource("/internal")
+        class Internal(val parent: Api = Api()) {
+            @Resource("/billing")
+            class Billing(val parent: Internal = Internal()) {
+                @Resource("/entitlement/{userId}")
+                class Entitlement(val parent: Billing = Billing(), val userId: Uuid)
+            }
+        }
+
         @Resource("/billing")
         class Billing(val parent: Api = Api()) {
             @Resource("/healthcheck")
@@ -12,6 +22,9 @@ object BillingRouting {
 
             @Resource("/plans")
             class Plans(val parent: Billing = Billing())
+
+            @Resource("/subscription")
+            class Subscription(val parent: Billing = Billing())
         }
     }
 }

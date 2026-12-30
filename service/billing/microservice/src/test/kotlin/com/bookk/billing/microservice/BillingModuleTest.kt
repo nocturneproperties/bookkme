@@ -1,5 +1,8 @@
 package com.bookk.billing.microservice
 
+import com.bookk.billing.domain.api.entity.Entitlement
+import com.bookk.billing.domain.api.operation.GetEntitlement
+import com.bookk.billing.domain.api.operation.GetSubscription
 import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
 import com.bookk.billing.domain.impl.di.BillingScope
 import com.bookk.core.data.eventstreaming.EventRelay
@@ -18,6 +21,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
 import org.koin.core.scope.Scope
+import kotlin.io.encoding.Base64
+import kotlin.uuid.Uuid
 
 internal class BillingModuleTest {
 
@@ -107,5 +112,27 @@ internal class BillingModuleTest {
 
         then()
         assertEquals(listOf(false, false), plans.map { it.subscriptionNeeded })
+    }
+
+    @Test
+    fun `should wire the subscription and the entitlement in both deployments`() = runUnitTest {
+        given()
+        val modules = listOf(billingModule(KEY_ENVIRONMENT::get), billingEmbeddedModule(KEY_ENVIRONMENT::get))
+        val scopes = modules.map { SutFixture(it).scope }
+
+        whenn()
+        val entitlements = scopes.map { it.get<GetEntitlement>().invoke(Uuid.random()).getOrThrow() }
+        val overviews = scopes.map { it.get<GetSubscription>().invoke(Uuid.random(), isDemo = false).getOrThrow() }
+
+        then()
+        assertEquals(List(2) { Entitlement.EVERYTHING }, entitlements)
+        assertEquals(List(2) { Entitlement.EVERYTHING }, overviews.map { it.entitlement })
+    }
+
+    private companion object {
+        val KEY_ENVIRONMENT = mapOf(
+            "APPLICATION_SUBJECT_MASTER_KEY" to Base64.encode(ByteArray(32) { 1 }),
+            "APPLICATION_BLIND_INDEX_KEY" to Base64.encode(ByteArray(32) { 2 }),
+        )
     }
 }

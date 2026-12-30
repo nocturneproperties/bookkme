@@ -5,9 +5,22 @@ import com.bookk.billing.domain.api.entity.Benefits
 import com.bookk.billing.domain.api.entity.GooglePlayProducts
 import com.bookk.billing.domain.api.entity.SubscriptionFeatures.ONLINE_BOOKING
 import com.bookk.billing.domain.api.entity.SubscriptionTier
+import org.slf4j.LoggerFactory
+
+private val subscriptionTiersLogger = LoggerFactory.getLogger(SubscriptionTiers::class.java)
 
 internal class SubscriptionTiers(tiers: List<SubscriptionTier>) {
     val ordered: List<SubscriptionTier> = tiers.sortedBy { it.order }
+    private val byId: Map<String, SubscriptionTier> = tiers.associateBy { it.id }
+
+    fun getOrLargest(id: String): SubscriptionTier {
+        return byId[id] ?: largestInsteadOf(id)
+    }
+
+    private fun largestInsteadOf(unknownId: String): SubscriptionTier {
+        subscriptionTiersLogger.error("Unknown subscription tier $unknownId, its owner gets the largest known tier")
+        return ordered.last()
+    }
 
     companion object {
         val OFFERED = SubscriptionTiers(

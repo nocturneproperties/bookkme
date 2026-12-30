@@ -9,7 +9,7 @@ BookkMe is made of six services:
 | `business` | Businesses, services, staff and invitations, permissions, clients, price quotes |
 | `appointments` | Booking requests, approvals, appointments, schedules and history |
 | `notifications` | Push, email and Telegram notifications, device tokens, notification settings |
-| `billing` | Subscriptions for online booking; still being built, so it only lists the plans and everyone can use every feature without one |
+| `billing` | Subscriptions for online booking; still being built, so no store is connected yet and everyone can use every feature without one |
 
 The same code runs in two ways:
 
@@ -42,7 +42,7 @@ Each service needs these secrets, as [files](configuration.md#secret-files) or, 
 
 | Secret | Services |
 |---|---|
-| `subject_master_key`, `blind_index_key` | Every service but `billing`, with the same values everywhere |
+| `subject_master_key`, `blind_index_key` | Every service, with the same values everywhere |
 | `signing_key_encryption_key` | `auth` and `business`, which sign tokens |
 | `hostinger_mail_token` | `auth` and `notifications` |
 | `email_code_secret` | `auth` |
