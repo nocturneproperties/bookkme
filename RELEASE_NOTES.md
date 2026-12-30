@@ -22,11 +22,14 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 - The message of a database error is left out of the logs, because it can quote stored values.
 - New gauge `outbox_oldest_event_age_seconds{service}` and alert `OutboxStuck`, when an event has waited more than 10 minutes to be handled or parked.
 - New service `billing`, a base for subscriptions, with its own schema `billing` (migration V1) and `APPLICATION_BILLING_SERVICE_HOSTNAME`; nothing reads that variable yet.
-- New public route `GET /api/billing/plans`: the subscription tiers with their benefits and store product ids, and `subscriptionNeeded`, false until a store is connected.
+- New public route `GET /api/billing/plans`: the subscription tiers with their benefits and store product ids.
 - New route `GET /api/billing/subscription`: the owner's subscription, what it gives and the `purchaseAccountId` to buy with; a demo account gets `BILLING_DEMO_RESTRICTED` (500001).
+- New event `billing.entitlement_changed` and daily job `billing-checkOverdueSubscriptions`, which asks the stores about subscriptions whose period ended; both idle until a store is connected.
+- The feature flag `booking_subscription` is replaced by billing's `subscription_required`, off by default and listed by the new public route `GET /api/billing/flags`; `GET /api/appointments/flags` stays and is empty (migration: appointments V20). Leave the flag off until a store is connected, or owners would need a subscription nobody can buy.
+- New error codes for the coming purchase routes: `BILLING_PURCHASE_USED_BY_ANOTHER_ACCOUNT` (500002), `BILLING_PURCHASE_NOT_FOUND` (500003) and `BILLING_STORE_UNAVAILABLE` (500004, status 503).
 - The standalone `billing` service needs `APPLICATION_SUBJECT_MASTER_KEY` and `APPLICATION_BLIND_INDEX_KEY`, or their secret files, with the same values as the other services.
 - **Before upgrading prod**, install `bookkme` 0.3.0 and run `bookkme prod deploy server <the running version>` once: it restarts the database with the grants on `billing` and `max_connections = 200`, and without them this version can't start.
-- **Before upgrading a self-hosted copy**, run ``GRANT ALL PRIVILEGES ON `billing`.* TO 'bookkme'@'%';`` as the database's root user, and take the new `compose.yml`, `nginx.conf` and `backup.sh`.
+- **Before upgrading a self-hosted copy**, and before its backup, run ``CREATE DATABASE IF NOT EXISTS `billing`; GRANT ALL PRIVILEGES ON `billing`.* TO 'bookkme'@'%';`` as the database's root user, then take the new `compose.yml`, `nginx.conf` and `backup.sh`; without the schema the new `backup.sh` fails and leaves an incomplete file.
 - The server now keeps six connection pools, 60 connections by default and twice that while two copies overlap.
 - **After upgrading**, apply the `monitoring`, `nginx`, `ssh` and `backup` parts of the infrastructure with `bookkme` 0.3.0; apply `backup` only then, since the nightly dump fails while the schema `billing` is missing.
 - `http_server_response_size_bytes` counts replayed idempotent responses under their route instead of `route="unrouted"`.

@@ -425,7 +425,7 @@ internal class SwaggerTest {
             .jsonObject.getValue("application/x-protobuf").jsonObject.getValue("schema").jsonObject
         assertEquals("#/components/schemas/SubscriptionPlans", schema.getValue("\$ref").jsonPrimitive.content)
         val plans = resolveSchema(document, schema).getValue("properties").jsonObject
-        assertEquals(setOf("subscriptionNeeded", "tiers"), plans.keys)
+        assertEquals(setOf("tiers"), plans.keys)
         val tier = plans.getValue("tiers").jsonObject.getValue("items").jsonObject
         val tierProperties = resolveSchema(document, tier).getValue("properties").jsonObject
         assertEquals(setOf("id", "order", "benefits", "appStore", "googlePlay"), tierProperties.keys)

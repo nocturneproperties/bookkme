@@ -283,12 +283,12 @@ It refuses a version that isn't published, is already in effect or was already a
 
 **When:** a feature behind a flag goes live, or has to be switched off without a deploy. What each flag turns on is in [Feature flags](configuration.md#feature-flags).
 
-**Check first:** the release notes of the server and the apps, which say what has to be ready before a flag is turned on. If a new app version puts a feature people already use behind a flag, turn the flag on before that version is released, or the update hides the feature.
+**Check first:** the release notes of the server and the apps, which say what has to be ready before a flag is turned on. If a new app version puts a feature people already use behind a flag, turn the flag on before that version is released, or the update hides the feature. Never turn on `subscription_required` before a store is connected: owners would need a subscription that nobody can buy.
 
 ```sh
 bookkme prod flag list
-bookkme prod flag set booking_subscription on --check
-bookkme prod flag set booking_subscription on
+bookkme prod flag set <flag> on --check
+bookkme prod flag set <flag> on
 ```
 
 `flag list` shows every flag the server knows, whether it is on, whether the apps can see it and which service owns it. It changes and records nothing. `flag set` takes the flag and `on` or `off`, asks for the request number and changes it after you confirm. `--check` only shows what would change. It refuses a flag the server doesn't know and one that is already in that state.

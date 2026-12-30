@@ -44,9 +44,8 @@ internal class EntitlementsTest {
 
         then()
         val expected = Entitlement(
-            subscriptionNeeded = true,
             benefits = fixture.large.benefits,
-            until = fixture.now + 1.days,
+            until = fixture.now + 2.days,
         )
         assertEquals(expected, entitlement)
     }
@@ -66,7 +65,7 @@ internal class EntitlementsTest {
         val entitlement = fixture.sut.of(listOf(subscription), fixture.now)
 
         then()
-        assertEquals(Entitlement(true, fixture.small.benefits, fixture.now + 2.days), entitlement)
+        assertEquals(Entitlement(fixture.small.benefits, fixture.now + 3.days), entitlement)
     }
 
     @Test
@@ -74,7 +73,7 @@ internal class EntitlementsTest {
         given()
         val fixture = SutFixture()
         val expired = Subscription.stub(status = SubscriptionStatus.EXPIRED, periodEndsAt = fixture.now + 9.days)
-        val endedNow = Subscription.stub(renews = false, periodEndsAt = fixture.now)
+        val endedNow = Subscription.stub(renews = false, periodEndsAt = fixture.now - 1.days)
 
         whenn()
         val entitlements = listOf(emptyList(), listOf(expired), listOf(endedNow)).map {
@@ -106,7 +105,7 @@ internal class EntitlementsTest {
         val entitlement = fixture.sut.of(listOf(small, large), fixture.now)
 
         then()
-        assertEquals(Entitlement(true, fixture.large.benefits, fixture.now + 3.days), entitlement)
+        assertEquals(Entitlement(fixture.large.benefits, fixture.now + 4.days), entitlement)
     }
 
     @Test
@@ -123,7 +122,7 @@ internal class EntitlementsTest {
         val entitlement = fixture.sut.of(listOf(subscription), fixture.now)
 
         then()
-        assertEquals(Entitlement(true, fixture.large.benefits, fixture.now + 5.days), entitlement)
+        assertEquals(Entitlement(fixture.large.benefits, fixture.now + 6.days), entitlement)
     }
 
     @Test
@@ -138,6 +137,6 @@ internal class EntitlementsTest {
         val entitlement = fixture.sut.of(subscriptions, fixture.now)
 
         then()
-        assertEquals(fixture.now + 30.days, entitlement.until)
+        assertEquals(fixture.now + 31.days, entitlement.until)
     }
 }

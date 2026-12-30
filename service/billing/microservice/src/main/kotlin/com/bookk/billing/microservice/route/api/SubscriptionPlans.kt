@@ -14,7 +14,7 @@ internal fun Route.getSubscriptionPlans() {
      * Get subscription plans
      *
      * Summary: Get subscription plans
-     * Description: The tiers an owner can subscribe to, from the smallest to the largest, readable before signing in. Prices come from the stores. When subscriptionNeeded is false, everyone has every feature and an app offers no plans. A tier's benefits are what it gives the owner, and without maxEmployees only the usual limit on employees applies. An app skips a feature name it doesn't know.
+     * Description: The tiers an owner can subscribe to, from the smallest to the largest, readable before signing in. Prices come from the stores. An app offers them only while the flag subscription_required from GET /api/billing/flags is on. A tier's benefits are what it gives the owner, and without maxEmployees only the usual limit on employees applies. An app skips a feature name it doesn't know.
      * Tag: billing
      * Response: 200 application/x-protobuf [com.bookk.billing.domain.api.entity.SubscriptionPlans] Subscription plans
      */

@@ -9,6 +9,7 @@ import com.bookk.auth.microservice.authEmbeddedModule
 import com.bookk.auth.microservice.registerAuthJobs
 import com.bookk.billing.domain.impl.di.BillingScope
 import com.bookk.billing.microservice.billingEmbeddedModule
+import com.bookk.billing.microservice.registerBillingJobs
 import com.bookk.business.domain.impl.di.BusinessScope
 import com.bookk.business.microservice.businessEmbeddedModule
 import com.bookk.business.microservice.registerBusinessJobs
@@ -74,4 +75,5 @@ fun Application.registerMonolithJobs(scheduler: SchedulerConfiguration) {
     registerBusinessJobs(scheduler)
     registerAppointmentsJobs(scheduler)
     registerNotificationsJobs(scheduler)
+    registerBillingJobs(scheduler)
 }

@@ -1,9 +1,13 @@
 package com.bookk.billing.microservice
 
-import com.bookk.billing.domain.api.entity.Entitlement
+import com.bookk.billing.domain.api.entity.SourceSubscriptionId
+import com.bookk.billing.domain.api.entity.SubscriptionSource
+import com.bookk.billing.domain.api.operation.AnnounceEndedEntitlements
+import com.bookk.billing.domain.api.operation.CheckOverdueSubscriptions
 import com.bookk.billing.domain.api.operation.GetEntitlement
 import com.bookk.billing.domain.api.operation.GetSubscription
-import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
+import com.bookk.billing.domain.api.operation.RecordPurchase
+import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.billing.domain.impl.di.BillingScope
 import com.bookk.core.data.eventstreaming.EventRelay
 import com.bookk.core.data.eventstreaming.ExhaustedEventReplayer
@@ -12,15 +16,18 @@ import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
 import library.outbox.OutboxEventProducer
 import library.outbox.OutboxRelay
 import library.outbox.test.serviceScopeWithMockedInfrastructure
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
 import org.koin.core.scope.Scope
+import org.koin.dsl.module
 import kotlin.io.encoding.Base64
 import kotlin.uuid.Uuid
 
@@ -103,30 +110,42 @@ internal class BillingModuleTest {
     }
 
     @Test
-    fun `should need no subscription while no store is connected`() = runUnitTest {
-        given()
-        val fixtures = listOf(billingModule(), billingEmbeddedModule()).map { SutFixture(it) }
-
-        whenn()
-        val plans = fixtures.map { it.scope.get<GetSubscriptionPlans>().invoke().getOrThrow() }
-
-        then()
-        assertEquals(listOf(false, false), plans.map { it.subscriptionNeeded })
-    }
-
-    @Test
-    fun `should wire the subscription and the entitlement in both deployments`() = runUnitTest {
+    fun `should wire the subscription and the entitlement with their flag in both deployments`() = runUnitTest {
         given()
         val modules = listOf(billingModule(KEY_ENVIRONMENT::get), billingEmbeddedModule(KEY_ENVIRONMENT::get))
         val scopes = modules.map { SutFixture(it).scope }
 
         whenn()
-        val entitlements = scopes.map { it.get<GetEntitlement>().invoke(Uuid.random()).getOrThrow() }
-        val overviews = scopes.map { it.get<GetSubscription>().invoke(Uuid.random(), isDemo = false).getOrThrow() }
+        val operations = scopes.map { listOf(it.getOrNull<GetEntitlement>(), it.getOrNull<GetSubscription>()) }
 
         then()
-        assertEquals(List(2) { Entitlement.EVERYTHING }, entitlements)
-        assertEquals(List(2) { Entitlement.EVERYTHING }, overviews.map { it.entitlement })
+        operations.flatten().forEach { assertNotNull(it) }
+    }
+
+    @Test
+    fun `should record purchases once a store is connected`() = runUnitTest {
+        given()
+        val store = mockk<SubscriptionStore> {
+            every { source } returns SubscriptionSource.APP_STORE
+            coEvery { read(any()) } returns Result.success(null)
+        }
+        val storeModule = module { scope(BillingScope) { scoped { store } } }
+        val scopes = listOf(billingModule(KEY_ENVIRONMENT::get), billingEmbeddedModule(KEY_ENVIRONMENT::get)).map {
+            SutFixture(module { includes(it, storeModule) }).scope
+        }
+        val sourceId = SourceSubscriptionId("1000")
+
+        whenn()
+        val purchases = scopes.map {
+            it.get<RecordPurchase>().invoke(Uuid.random(), isDemo = false, SubscriptionSource.APP_STORE, sourceId)
+        }
+
+        then()
+        assertTrue(purchases.all { it.exceptionOrNull() is RecordPurchase.Error.PurchaseNotFound })
+        scopes.forEach {
+            assertNotNull(it.getOrNull<CheckOverdueSubscriptions>())
+            assertNotNull(it.getOrNull<AnnounceEndedEntitlements>())
+        }
     }
 
     private companion object {

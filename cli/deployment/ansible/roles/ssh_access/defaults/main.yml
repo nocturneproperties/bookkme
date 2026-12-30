@@ -9,6 +9,7 @@ ssh_access_required_columns:
   - user.legal_document_version.announced_at
   - user.legal_document_notice.user_id
   - appointments.feature_flag.enabled
+  - billing.feature_flag.enabled
   - appointments.exhausted_event.replay_requested
   - authorization.exhausted_event.replay_requested
   - billing.exhausted_event.replay_requested

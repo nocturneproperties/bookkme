@@ -14,7 +14,7 @@ internal fun Route.getEntitlement() {
      * Get entitlement
      *
      * Summary: Get entitlement
-     * Description: What a user may use now and until when. A null limit is the usual limit, and a null until has no end. A user without a subscription has no features.
+     * Description: What a user may use now and until when. A null limit is the usual limit, and a null until has no end. A user without a subscription has no features, unless the flag subscription_required is off, then everyone has all of them.
      * Tag: internal
      * Response: 200 application/x-protobuf [com.bookk.billing.domain.api.entity.Entitlement] The user's entitlement
      */

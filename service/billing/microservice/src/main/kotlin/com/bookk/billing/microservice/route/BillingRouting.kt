@@ -20,6 +20,9 @@ object BillingRouting {
             @Resource("/healthcheck")
             class HealthCheck(val parent: Billing = Billing())
 
+            @Resource("/flags")
+            class Flags(val parent: Billing = Billing())
+
             @Resource("/plans")
             class Plans(val parent: Billing = Billing())
 

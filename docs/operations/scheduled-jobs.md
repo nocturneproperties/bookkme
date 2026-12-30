@@ -118,6 +118,14 @@ Registered in `registerAuthJobs` (`AuthMicroservice.kt`).
 
 **Consumed by:** `AuthEvent.DeviceDeleted` from inactive-device cleanup, dormant-account erasure and erasure replay → [notifications: remove the account/device association](notifications/on-device-deleted.md).
 
+## Billing service
+
+Registered in `registerBillingJobs` (`BillingMicroservice.kt`). Finds nothing to do until a store is connected and someone buys a subscription. It runs whether the flag `subscription_required` is on or off.
+
+| Job | Interval | Operation | What it does |
+|---|---|---|---|
+| `billing-checkOverdueSubscriptions` | 1 day, and at every start | `CheckOverdueSubscriptions`, then `AnnounceEndedEntitlements` | **First** finds out what happened to subscriptions whose store sent no news: those not stored as `EXPIRED` whose `period_ends_at` passed within the last 30 days, the ones in a grace period included. Each is read from its store outside any transaction and recorded like a notification (`RefreshSubscription`). That is one store call a day per such subscription, and normally none, since a renewal's notification moves `period_ends_at` ahead. Access lasts a day longer than the store's end date, so the store is asked before it ends. Nothing is written before a read succeeds: a subscription whose store can't be reached, or whose stored id can't be opened, is logged by its id, doesn't stop the others and is read again the next day. One the store no longer knows keeps its stored state, so its access ends at the date it already has. **Then**, even when a read failed, sends `BillingEvent.EntitlementChanged` for entitlements that ran out by date alone, in batches of 100 owners. One `READ_COMMITTED` transaction reads the owners whose `announced_until` has passed and their subscriptions; a second one saves the new entitlements and sends the events. It saves only where `announced_until` has still passed, so an owner whose subscription changed in between keeps the newer entitlement and gets no event here. The job fails, and is logged as failed, when any read did. |
+
 ## Business service
 
 Registered in `registerBusinessJobs` (`BusinessMicroservice.kt`).

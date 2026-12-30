@@ -30,7 +30,6 @@ internal class SubscriptionPlansTest {
         given()
         val useCase: GetSubscriptionPlans = mockk()
         val plans = SubscriptionPlans.stub(
-            subscriptionNeeded = true,
             tiers = listOf(1, null).map { SubscriptionTier.stub(benefits = Benefits.stub(maxEmployees = it)) },
         )
         coEvery { useCase.invoke() } returns Result.success(plans)

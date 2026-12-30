@@ -8,13 +8,13 @@ import kotlin.uuid.Uuid
 data class SubscriptionOverview(
     @ProtoNumber(1) val entitlement: Entitlement,
     @ProtoNumber(2) val subscriptions: List<Subscription>,
-    @ProtoNumber(3) val purchaseAccountId: Uuid?,
+    @ProtoNumber(3) val purchaseAccountId: Uuid,
 ) {
     companion object {
         fun stub(
             entitlement: Entitlement = Entitlement.stub(),
             subscriptions: List<Subscription> = emptyList(),
-            purchaseAccountId: Uuid? = null,
+            purchaseAccountId: Uuid = Uuid.random(),
         ): SubscriptionOverview {
             return SubscriptionOverview(entitlement, subscriptions, purchaseAccountId)
         }

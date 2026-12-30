@@ -103,17 +103,17 @@ Every column is empty by default, which means the default value. Set it to raise
 
 ## Feature flags
 
-A feature flag turns a feature on or off for everyone while the server runs, without a restart. A flag that is off, or that your version doesn't have, means the feature is off. The apps read the flags meant for them from `GET /api/appointments/flags` when they start.
+A feature flag turns a feature on or off for everyone while the server runs, without a restart. A flag that is off, or that your version doesn't have, means the feature is off. The apps read the flags meant for them from `GET /api/billing/flags` and `GET /api/appointments/flags` when they start.
 
 | Flag | Turns on | Used by |
 |---|---|---|
-| `booking_subscription` | A paid subscription for online booking. Not built yet, so the flag does nothing. | apps and server |
+| `subscription_required` | Owners need a paid subscription for online booking; while it is off, everyone can use everything. Not finished yet, so leave it off: no store is connected and nobody could buy one. | apps and server |
 
 Every flag is off by default. To see and change them, use the database:
 
 ```sql
-SELECT name, enabled FROM appointments.feature_flag;
-UPDATE appointments.feature_flag SET enabled = TRUE WHERE name = 'booking_subscription';
+SELECT name, enabled FROM billing.feature_flag;
+UPDATE billing.feature_flag SET enabled = TRUE WHERE name = '<name>';
 ```
 
-Only change `enabled`. Updates of the server add and remove the flags themselves.
+Flags of the appointments service are in `appointments.feature_flag`; it has none today. Only change `enabled`. Updates of the server add and remove the flags themselves.

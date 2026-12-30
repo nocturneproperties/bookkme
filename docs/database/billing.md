@@ -11,6 +11,8 @@ erDiagram
     SUBSCRIPTION_OWNER {
         uuid user_id PK "logical FK -> user.profile"
         uuid purchase_account_id UK "random; the id an app gives the store with a purchase, instead of the user id"
+        bytes announced_entitlement "nullable; what the last EntitlementChanged said (ProtoBuf), null = nothing announced yet"
+        timestamp announced_until "nullable; when that entitlement runs out, then billing-checkOverdueSubscriptions announces what is left"
         timestamp created_at
     }
 
@@ -26,11 +28,18 @@ erDiagram
         string status "ACTIVE | GRACE | EXPIRED, as the store last reported it"
         bool trial
         bool renews "false once cancelled; it stays ACTIVE until period_ends_at"
-        timestamp period_ends_at
+        timestamp period_ends_at "from then on billing-checkOverdueSubscriptions asks the store daily, until it says expired or 30 days passed"
         timestamp grace_ends_at "nullable; how long the store retries a failed payment"
         timestamp ended_at "nullable; when it expired or was refunded, which can be before period_ends_at"
+        timestamp read_at "when the read that gave this state started; an older read is ignored"
         timestamp createdAt
         timestamp updatedAt
+    }
+
+    FEATURE_FLAG {
+        string name PK "what the flag turns on: subscription_required; rows are added only by migrations"
+        bool enabled "false until an operator turns it on"
+        bool visible_to_apps "true: returned by GET /api/billing/flags; false: server only"
     }
 
     EXHAUSTED_EVENT {
@@ -60,3 +69,5 @@ erDiagram
         varchar trace "nullable; the trace the event belongs to"
     }
 ```
+
+`FEATURE_FLAG` holds the flags billing owns, the same for everyone. `subscription_required` decides whether owners need a subscription; while it is off, everyone is entitled to everything and subscriptions are still recorded. Only `enabled` changes, with `bookkme flag set` or by hand on a self-hosted copy ([Feature flags](../configuration.md#feature-flags)), and it is read each time, so a change applies without a restart. NocoDB can't read the table.

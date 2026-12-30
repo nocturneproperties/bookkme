@@ -1,28 +1,36 @@
 package com.bookk.billing.data.datasource
 
 import com.bookk.billing.domain.api.BILLING_SCHEMA
+import com.bookk.billing.domain.api.entity.Entitlement
+import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.Subscription
-import com.bookk.billing.domain.datasource.SourceSubscriptionId
 import com.bookk.core.data.ExposedTransactionManager
 import com.bookk.core.data.database.createDatabase
+import com.bookk.core.domain.datasource.transaction.TransactionIsolation
+import com.bookk.core.domain.datasource.transaction.transactionOrThrow
 import com.bookk.core.domain.entity.Error
 import com.bookk.core.test.given
 import com.bookk.core.test.runIntegrationTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import library.encryption.test.MaskingKeyWrapper
 import library.encryption.test.UnkeyedBlindIndex
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.utility.DockerImageName
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -96,7 +104,7 @@ internal class SubscriptionStorageMariaDbTest {
                 val subscription = Subscription.stub(periodEndsAt = periodEnd)
                 async {
                     transactionManager.transaction {
-                        fixture.subscriptions.create(owner, subscription, SourceSubscriptionId(token))
+                        fixture.subscriptions.create(owner, subscription, SourceSubscriptionId(token), periodEnd)
                     }
                 }
             }.awaitAll()
@@ -105,5 +113,41 @@ internal class SubscriptionStorageMariaDbTest {
         then()
         assertEquals(1, results.count { it.isSuccess })
         assertTrue(results.single { it.isFailure }.exceptionOrNull() is Error.UniqueConstraintFailed)
+    }
+
+    @Test
+    fun `should not replace an entitlement renewed by a transaction still open`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val userId = fixture.insertOwner()
+        val now = Instant.parse("2027-01-15T10:00:00Z")
+        val renewal = Entitlement.stub(until = now + 30.days)
+        transactionManager.transactionOrThrow {
+            fixture.owners.saveAnnounced(userId, Entitlement.stub(until = now))
+        }
+        val renewed = CompletableDeferred<Unit>()
+
+        whenn()
+        val replaced = withContext(Dispatchers.IO) {
+            val purchase = async {
+                transactionManager.transactionOrThrow {
+                    fixture.owners.getOrCreateForUpdate(userId)
+                    fixture.owners.saveAnnounced(userId, renewal)
+                    renewed.complete(Unit)
+                    delay(300.milliseconds)
+                }
+            }
+            renewed.await()
+            val replacement = transactionManager.transactionOrThrow(TransactionIsolation.READ_COMMITTED) {
+                fixture.owners.replaceEndedEntitlement(userId, Entitlement.NONE, now)
+            }
+            purchase.await()
+            replacement
+        }
+
+        then()
+        val owner = transactionManager.transactionOrThrow { fixture.owners.getForUpdate(userId) }
+        assertFalse(replaced)
+        assertEquals(renewal, owner?.announced)
     }
 }

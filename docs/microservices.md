@@ -9,7 +9,7 @@ BookkMe is made of six services:
 | `business` | Businesses, services, staff and invitations, permissions, clients, price quotes |
 | `appointments` | Booking requests, approvals, appointments, schedules and history |
 | `notifications` | Push, email and Telegram notifications, device tokens, notification settings |
-| `billing` | Subscriptions for online booking; still being built, so no store is connected yet and everyone can use every feature without one |
+| `billing` | Subscriptions for online booking; still being built, so no store is connected yet; while its flag `subscription_required` is off, everyone can use every feature without one |
 
 The same code runs in two ways:
 

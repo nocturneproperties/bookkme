@@ -5,15 +5,11 @@ import kotlinx.serialization.protobuf.ProtoNumber
 
 @Serializable
 data class SubscriptionPlans(
-    @ProtoNumber(1) val subscriptionNeeded: Boolean,
-    @ProtoNumber(2) val tiers: List<SubscriptionTier>,
+    @ProtoNumber(1) val tiers: List<SubscriptionTier>,
 ) {
     companion object {
-        fun stub(
-            subscriptionNeeded: Boolean = false,
-            tiers: List<SubscriptionTier> = listOf(SubscriptionTier.stub()),
-        ): SubscriptionPlans {
-            return SubscriptionPlans(subscriptionNeeded, tiers)
+        fun stub(tiers: List<SubscriptionTier> = listOf(SubscriptionTier.stub())): SubscriptionPlans {
+            return SubscriptionPlans(tiers)
         }
     }
 }

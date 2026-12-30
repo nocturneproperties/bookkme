@@ -295,7 +295,7 @@ erDiagram
     }
 
     FEATURE_FLAG {
-        string name PK "what the flag turns on, such as booking_subscription; rows are added only by migrations"
+        string name PK "what the flag turns on; rows are added only by migrations"
         bool enabled "false until an operator turns it on"
         bool visible_to_apps "true: returned by GET /api/appointments/flags; false: server only"
     }
@@ -377,7 +377,7 @@ erDiagram
 
 `DELETED_CLIENT` does the same for clients a business deleted (`BusinessEvent.ClientDeleted`, which erases by `business_id` and `client_id`): `BusinessEvent.ClientLinked` reads it first and erases the rows it links when the client is already gone, and both booking paths reject a deleted client (see [React to client deletion](../operations/appointments/on-client-deleted.md)). Inserted once (`INSERT IGNORE`), keyed by the client id alone, since client ids are random across businesses.
 
-`FEATURE_FLAG` holds one row per feature flag this service enforces, the same for everyone. A migration adds the row, turned off, and only `enabled` changes afterwards, with `bookkme flag set` or by hand on a self-hosted copy ([Feature flags](../configuration.md#feature-flags)). The value is read from the database each time, so a change applies without a restart. NocoDB can't read the table; `bookkme flag list` shows it.
+`FEATURE_FLAG` holds one row per feature flag this service enforces, the same for everyone. It is empty today. A migration adds the row, turned off, and only `enabled` changes afterwards, with `bookkme flag set` or by hand on a self-hosted copy ([Feature flags](../configuration.md#feature-flags)). The value is read from the database each time, so a change applies without a restart. NocoDB can't read the table; `bookkme flag list` shows it.
 
 `EXHAUSTED_EVENT` is not part of the appointments domain model — it's the shared DLT landing table (`library/outbox`, one instance per service schema) that `KafkaEventConsumer`/`EmbeddedEventConsumer` write to when an event exhausts its retry budget, so a failed event survives a process restart or crash instead of being lost. Every start, and every row an operator sets `replay_requested` on, is replayed through the consumer group's DLT topic by `ExhaustedEventReplayer`, which also exports the parked rows as the `events_exhausted` metric. See [Exhausted events](../exhausted-events.md).
 

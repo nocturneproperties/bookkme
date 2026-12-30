@@ -35,8 +35,8 @@ internal class OwnSubscriptionTest {
         val useCase: GetSubscription = mockk()
         val userId = Uuid.random()
         val overviews = listOf(
-            SubscriptionOverview.stub(subscriptions = listOf(Subscription.stub()), purchaseAccountId = Uuid.random()),
-            SubscriptionOverview(Entitlement.EVERYTHING, emptyList(), purchaseAccountId = null),
+            SubscriptionOverview.stub(subscriptions = listOf(Subscription.stub())),
+            SubscriptionOverview.stub(Entitlement.EVERYTHING),
         )
         coEvery { useCase.invoke(userId, isDemo = false) } returnsMany overviews.map { Result.success(it) }
         setupApplication(

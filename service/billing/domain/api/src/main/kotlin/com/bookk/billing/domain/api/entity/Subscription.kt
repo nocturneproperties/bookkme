@@ -23,9 +23,9 @@ data class Subscription(
         val storeGraceEnd = periodEndsAt + STORE_GRACE_PERIOD
         return when {
             status == SubscriptionStatus.EXPIRED -> endedAt ?: periodEndsAt
-            status == SubscriptionStatus.GRACE -> graceEndsAt ?: storeGraceEnd
+            status == SubscriptionStatus.GRACE -> (graceEndsAt ?: storeGraceEnd) + TIME_TO_ASK_THE_STORE
             renews -> storeGraceEnd
-            else -> periodEndsAt
+            else -> periodEndsAt + TIME_TO_ASK_THE_STORE
         }
     }
 
@@ -43,6 +43,7 @@ data class Subscription(
 
     companion object {
         val STORE_GRACE_PERIOD = 16.days
+        private val TIME_TO_ASK_THE_STORE = 1.days
 
         fun stub(
             id: Uuid = Uuid.random(),

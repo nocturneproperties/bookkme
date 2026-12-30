@@ -10,6 +10,7 @@ import com.bookk.core.data.database.createDatabase
 import com.bookk.core.domain.datasource.transaction.TransactionManager
 import library.encryption.impl.di.blindIndex
 import library.encryption.impl.di.keyWrapper
+import library.featureflag.impl.di.featureFlags
 import library.outbox.di.exhaustedEventDataSource
 import library.outbox.di.noPersonalDataCipher
 import org.koin.core.module.dsl.scopedOf
@@ -23,6 +24,7 @@ fun billingDataModule(environment: (String) -> String? = System::getenv) = modul
     scope(named(BILLING_SCHEMA)) {
         noPersonalDataCipher()
         exhaustedEventDataSource()
+        featureFlags()
         blindIndex(environment)
         keyWrapper(SOURCE_SUBSCRIPTION_ID_PURPOSE, environment)
         scopedOf(::SubscriptionDataSourceImpl) bind SubscriptionDataSource::class

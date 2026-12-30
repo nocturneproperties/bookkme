@@ -19,9 +19,10 @@ internal object SubscriptionTable : BaseUUIDTable("subscription") {
     val status = enumerationByName<SubscriptionStatus>("status", 16)
     val trial = bool("trial")
     val renews = bool("renews")
-    val periodEndsAt = timestamp("period_ends_at")
+    val periodEndsAt = timestamp("period_ends_at").index()
     val graceEndsAt = timestamp("grace_ends_at").nullable()
     val endedAt = timestamp("ended_at").nullable()
+    val readAt = timestamp("read_at")
 
     init {
         uniqueIndex(subscriptionSource, sourceIdIndex)

@@ -1,12 +1,11 @@
 package com.bookk.billing.domain.impl.operation
 
 import com.bookk.billing.domain.api.entity.Benefits
+import com.bookk.billing.domain.api.entity.BillingFeatureFlag
 import com.bookk.billing.domain.api.entity.Entitlement
 import com.bookk.billing.domain.api.entity.Subscription
-import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.entity.SubscriptionTier
 import com.bookk.billing.domain.datasource.SubscriptionDataSource
-import com.bookk.billing.domain.impl.BillingSettings
 import com.bookk.billing.domain.impl.entitlement.Entitlements
 import com.bookk.billing.domain.impl.tier.SubscriptionTiers
 import com.bookk.core.domain.datasource.transaction.TransactionManager
@@ -19,6 +18,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import library.featureflag.FeatureFlagDataSource
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import kotlin.time.Clock
@@ -28,17 +28,20 @@ import kotlin.uuid.Uuid
 
 internal class GetEntitlementImplTest {
 
-    private class SutFixture(connectedSources: Set<SubscriptionSource> = setOf(SubscriptionSource.APP_STORE)) {
+    private class SutFixture(subscriptionRequired: Boolean = true) {
         val now = Instant.parse("2027-01-15T10:00:00Z")
         val userId = Uuid.random()
         val tier = SubscriptionTier.stub()
         val subscriptionDataSource = mockk<SubscriptionDataSource>()
+        val featureFlagDataSource = mockk<FeatureFlagDataSource> {
+            coEvery { isEnabled(BillingFeatureFlag.SUBSCRIPTION_REQUIRED) } returns subscriptionRequired
+        }
         val transactionManager = mockk<TransactionManager>()
         val clock = mockk<Clock> { every { now() } returns now }
         val sut = GetEntitlementImpl(
             subscriptionDataSource,
             Entitlements(SubscriptionTiers(listOf(tier))),
-            BillingSettings(connectedSources),
+            featureFlagDataSource,
             transactionManager,
             clock,
         )
@@ -56,7 +59,7 @@ internal class GetEntitlementImplTest {
         val result = fixture.sut(fixture.userId)
 
         then()
-        assertEquals(Entitlement(true, fixture.tier.benefits, fixture.now + 4.days), result.getOrThrow())
+        assertEquals(Entitlement(fixture.tier.benefits, fixture.now + 5.days), result.getOrThrow())
     }
 
     @Test
@@ -74,17 +77,17 @@ internal class GetEntitlementImplTest {
     }
 
     @Test
-    fun `should entitle everyone to everything without reading the database when no store is connected`() =
-        runUnitTest {
-            given()
-            val fixture = SutFixture(connectedSources = emptySet())
+    fun `should give everyone everything while no subscription is required`() = runUnitTest {
+        given()
+        val fixture = SutFixture(subscriptionRequired = false)
+        fixture.transactionManager.mockTransaction()
 
-            whenn()
-            val result = fixture.sut(fixture.userId)
+        whenn()
+        val result = fixture.sut(fixture.userId)
 
-            then()
-            val everything = Benefits(listOf("online_booking"), maxBusinesses = null, maxEmployees = null)
-            assertEquals(Entitlement(false, everything, until = null), result.getOrThrow())
-            coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
-        }
+        then()
+        val everything = Benefits(listOf("online_booking"), maxBusinesses = null, maxEmployees = null)
+        assertEquals(Entitlement(everything, until = null), result.getOrThrow())
+        coVerify(exactly = 0) { fixture.subscriptionDataSource.getAll(any()) }
+    }
 }

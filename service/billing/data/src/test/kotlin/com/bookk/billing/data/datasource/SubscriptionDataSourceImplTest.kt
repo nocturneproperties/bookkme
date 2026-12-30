@@ -2,11 +2,13 @@ package com.bookk.billing.data.datasource
 
 import com.bookk.billing.data.orm.table.SubscriptionOwnerTable
 import com.bookk.billing.data.orm.table.SubscriptionTable
+import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.Subscription
 import com.bookk.billing.domain.api.entity.SubscriptionPeriod
 import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.entity.SubscriptionStatus
-import com.bookk.billing.domain.datasource.SourceSubscriptionId
+import com.bookk.billing.domain.datasource.SourceReference
+import com.bookk.billing.domain.datasource.StoredSubscription
 import com.bookk.core.data.test.createTestDatabase
 import com.bookk.core.domain.entity.Error
 import com.bookk.core.test.given
@@ -20,8 +22,11 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -38,6 +43,15 @@ internal class SubscriptionDataSourceImplTest {
             val userId = Uuid.random()
             suspendTransaction { owners.getOrCreatePurchaseAccountId(userId) }
             return userId
+        }
+
+        suspend fun create(
+            userId: Uuid,
+            subscription: Subscription,
+            sourceId: String,
+            readAt: Instant = Instant.parse("2027-01-01T10:00:00Z"),
+        ) {
+            sut.create(userId, subscription, SourceSubscriptionId(sourceId), readAt)
         }
     }
 
@@ -66,9 +80,9 @@ internal class SubscriptionDataSourceImplTest {
 
         whenn()
         suspendTransaction {
-            fixture.sut.create(owner, active, SourceSubscriptionId("first"))
-            fixture.sut.create(owner, ended, SourceSubscriptionId("second"))
-            fixture.sut.create(other, Subscription.stub(), SourceSubscriptionId("third"))
+            fixture.create(owner, active, "first")
+            fixture.create(owner, ended, "second")
+            fixture.create(other, Subscription.stub(), "third")
         }
         val stored = suspendTransaction { fixture.sut.getAll(owner) }
 
@@ -84,7 +98,7 @@ internal class SubscriptionDataSourceImplTest {
         val subscription = Subscription.stub()
 
         whenn()
-        suspendTransaction { fixture.sut.create(owner, subscription, SourceSubscriptionId("purchase-token")) }
+        suspendTransaction { fixture.create(owner, subscription, "purchase-token") }
 
         then()
         val row = suspendTransaction { SubscriptionTable.selectAll().single() }
@@ -104,13 +118,13 @@ internal class SubscriptionDataSourceImplTest {
         val owner = fixture.insertOwner()
         val other = fixture.insertOwner()
         val subscription = Subscription.stub(source = SubscriptionSource.APP_STORE)
-        suspendTransaction { fixture.sut.create(owner, subscription, SourceSubscriptionId("1000")) }
+        suspendTransaction { fixture.create(owner, subscription, "1000") }
 
         whenn()
         val result = runCatching {
             suspendTransaction {
                 val copy = Subscription.stub(source = SubscriptionSource.APP_STORE)
-                fixture.sut.create(other, copy, SourceSubscriptionId("1000"))
+                fixture.create(other, copy, "1000")
                 fixture.sut.getAll(other)
             }
         }
@@ -128,7 +142,7 @@ internal class SubscriptionDataSourceImplTest {
         whenn()
         suspendTransaction {
             SubscriptionSource.entries.forEach {
-                fixture.sut.create(owner, Subscription.stub(source = it), SourceSubscriptionId("1000"))
+                fixture.create(owner, Subscription.stub(source = it), "1000")
             }
         }
 
@@ -146,5 +160,125 @@ internal class SubscriptionDataSourceImplTest {
 
         then()
         assertFalse("purchase-token" in printed)
+    }
+
+    @Test
+    fun `should find a subscription by its id in its own store only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val owner = fixture.insertOwner()
+        val subscription = Subscription.stub(source = SubscriptionSource.APP_STORE)
+        val readAt = Instant.parse("2027-01-15T10:00:00Z")
+        val sourceId = SourceSubscriptionId("1000")
+        suspendTransaction { fixture.create(owner, subscription, "1000", readAt) }
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.find(SubscriptionSource.APP_STORE, sourceId) }
+        val inOtherStore = suspendTransaction { fixture.sut.find(SubscriptionSource.GOOGLE_PLAY, sourceId) }
+
+        then()
+        assertEquals(StoredSubscription(owner, subscription, readAt), found)
+        assertNull(inOtherStore)
+    }
+
+    @Test
+    fun `should replace the whole state of one subscription`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val owner = fixture.insertOwner()
+        val before = Subscription.stub(source = SubscriptionSource.APP_STORE)
+        val other = Subscription.stub(source = SubscriptionSource.APP_STORE)
+        suspendTransaction {
+            fixture.create(owner, before, "1000")
+            fixture.create(owner, other, "2000")
+        }
+        val readAt = Instant.parse("2027-01-15T10:00:00Z")
+        val after = before.copy(
+            tierId = "plus",
+            period = SubscriptionPeriod.YEARLY,
+            status = SubscriptionStatus.EXPIRED,
+            trial = !before.trial,
+            renews = !before.renews,
+            periodEndsAt = readAt,
+            graceEndsAt = readAt,
+            endedAt = readAt,
+        )
+
+        whenn()
+        suspendTransaction { fixture.sut.update(after, readAt) }
+
+        then()
+        val found = suspendTransaction {
+            fixture.sut.find(SubscriptionSource.APP_STORE, SourceSubscriptionId("1000"))
+        }
+        assertEquals(StoredSubscription(owner, after, readAt), found)
+        assertEquals(setOf(after, other), suspendTransaction { fixture.sut.getAll(owner) }.toSet())
+    }
+
+    @Test
+    fun `should give the subscriptions whose period ended in the range and that are not known to have expired`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val owner = fixture.insertOwner()
+            val now = Instant.parse("2027-01-15T10:00:00Z")
+            val since = now - 30.days
+            val renewing = Subscription.stub(periodEndsAt = now)
+            val inGrace = Subscription.stub(status = SubscriptionStatus.GRACE, periodEndsAt = since + 1.seconds)
+            val current = Subscription.stub(periodEndsAt = now + 1.seconds)
+            val givenUp = Subscription.stub(periodEndsAt = since)
+            val expired = Subscription.stub(status = SubscriptionStatus.EXPIRED, periodEndsAt = now - 1.days)
+            suspendTransaction {
+                listOf(renewing, inGrace, current, givenUp, expired).forEach {
+                    fixture.create(owner, it, "${it.id}")
+                }
+            }
+
+            whenn()
+            val overdue = suspendTransaction { fixture.sut.getOverdueIds(since, now) }
+
+            then()
+            assertEquals(setOf(renewing.id, inGrace.id), overdue.toSet())
+        }
+
+    @Test
+    fun `should open the store's id of one subscription`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val owner = fixture.insertOwner()
+        val subscription = Subscription.stub(source = SubscriptionSource.GOOGLE_PLAY)
+        suspendTransaction { fixture.create(owner, subscription, "purchase-token") }
+
+        whenn()
+        val references = suspendTransaction {
+            listOf(subscription.id, Uuid.random()).map { fixture.sut.findSourceReference(it) }
+        }
+
+        then()
+        val expected = SourceReference(SubscriptionSource.GOOGLE_PLAY, SourceSubscriptionId("purchase-token"))
+        assertEquals(listOf(expected, null), references)
+    }
+
+    @Test
+    fun `should group the subscriptions of the asked owners only`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val (first, second, without, other) = List(4) { fixture.insertOwner() }
+        val (one, two, three, others) = List(4) { Subscription.stub() }
+        suspendTransaction {
+            fixture.create(first, one, "one")
+            fixture.create(first, two, "two")
+            fixture.create(second, three, "three")
+            fixture.create(other, others, "others")
+        }
+
+        whenn()
+        val found = suspendTransaction { fixture.sut.getAllOf(listOf(first, second, without)) }
+        val ofNobody = suspendTransaction { fixture.sut.getAllOf(emptyList()) }
+
+        then()
+        val expected = mapOf(first to setOf(one, two), second to setOf(three))
+        assertEquals(expected, found.mapValues { it.value.toSet() })
+        assertEquals(emptyMap<Uuid, List<Subscription>>(), ofNobody)
     }
 }

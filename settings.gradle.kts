@@ -107,6 +107,7 @@ include(":service:billing:domain:api")
 include(":service:billing:domain:impl")
 include(":service:billing:data")
 include(":service:billing:data:source")
+include(":service:billing:client")
 
 // Debug, runs only in dev
 include(":service:debug:microservice")

@@ -301,9 +301,9 @@ internal class OperationsProgramMariaDbTest {
             }
         }
 
-        fun insertFlag(isVisibleToApps: Boolean): String {
+        fun insertFlag(isVisibleToApps: Boolean, service: String = "billing"): String {
             val name = "flag_${userId.toHexString().take(20)}"
-            execute("INSERT INTO appointments.feature_flag SET name = '$name', visible_to_apps = $isVisibleToApps")
+            execute("INSERT INTO $service.feature_flag SET name = '$name', visible_to_apps = $isVisibleToApps")
             return name
         }
 
@@ -316,9 +316,9 @@ internal class OperationsProgramMariaDbTest {
             return outcome.answer.getValue("flags").split(",")
         }
 
-        fun flagRow(name: String): String? {
+        fun flagRow(name: String, service: String = "billing"): String? {
             return read(
-                "SELECT enabled, visible_to_apps FROM appointments.feature_flag WHERE name = '$name'",
+                "SELECT enabled, visible_to_apps FROM $service.feature_flag WHERE name = '$name'",
             ).singleOrNull()
         }
 
@@ -675,6 +675,8 @@ internal class OperationsProgramMariaDbTest {
             "SELECT * FROM user.legal_document_notice;",
             "SELECT * FROM appointments.feature_flag;",
             "UPDATE appointments.feature_flag SET enabled = TRUE;",
+            "SELECT * FROM billing.feature_flag;",
+            "UPDATE billing.feature_flag SET enabled = TRUE;",
             "SELECT * FROM notifications.exhausted_event;",
             "UPDATE notifications.exhausted_event SET replay_requested = TRUE;",
             "DELETE FROM notifications.exhausted_event;",
@@ -1144,37 +1146,39 @@ internal class OperationsProgramMariaDbTest {
     fun `should list every flag the server knows and record nothing`() = runIntegrationTest {
         given()
         val fixture = SutFixture()
-        val serverOnly = fixture.insertFlag(isVisibleToApps = false)
+        val serverOnly = fixture.insertFlag(isVisibleToApps = false, service = "appointments")
 
         whenn()
         val flags = fixture.flags()
 
         then()
-        assertTrue("booking_subscription:off:apps:appointments" in flags) { "$flags" }
+        assertTrue("subscription_required:off:apps:billing" in flags) { "$flags" }
         assertTrue("$serverOnly:off:server:appointments" in flags) { "$flags" }
         assertEquals(flags.sorted(), flags)
         assertEquals(emptyList<String>(), fixture.records())
     }
 
     @Test
-    fun `should turn a flag on and off and record both`() = runIntegrationTest {
+    fun `should turn a flag of either service on and off and record both`() = runIntegrationTest {
         given()
-        val fixture = SutFixture()
-        val flag = fixture.insertFlag(isVisibleToApps = true)
-        val untouched = SutFixture().run { insertFlag(isVisibleToApps = true) }
+        val fixtures = listOf("appointments", "billing").associateWith { SutFixture() }
+        val untouched = SutFixture().insertFlag(isVisibleToApps = true)
 
-        whenn()
-        val turnedOn = fixture.flags(fixture.setFlag(flag, enabled = 1))
-        val rowTurnedOn = fixture.flagRow(flag)
-        val turnedOff = fixture.flags(fixture.setFlag(flag, enabled = 0))
+        fixtures.forEach { (service, fixture) ->
+            val flag = fixture.insertFlag(isVisibleToApps = true, service)
 
-        then()
-        assertTrue("$flag:on:apps:appointments" in turnedOn && "$untouched:off:apps:appointments" in turnedOn) {
-            "$turnedOn"
+            whenn()
+            val turnedOn = fixture.flags(fixture.setFlag(flag, enabled = 1))
+            val rowTurnedOn = fixture.flagRow(flag, service)
+            val turnedOff = fixture.flags(fixture.setFlag(flag, enabled = 0))
+
+            then()
+            assertTrue("$flag:on:apps:$service" in turnedOn) { "$turnedOn" }
+            assertTrue("$untouched:off:apps:billing" in turnedOn) { "$turnedOn" }
+            assertEquals("1|1", rowTurnedOn)
+            assertTrue("$flag:off:apps:$service" in turnedOff) { "$turnedOff" }
+            assertEquals(listOf("anna|flag set|$flag on", "anna|flag set|$flag off"), fixture.records())
         }
-        assertEquals("1|1", rowTurnedOn)
-        assertTrue("$flag:off:apps:appointments" in turnedOff) { "$turnedOff" }
-        assertEquals(listOf("anna|flag set|$flag on", "anna|flag set|$flag off"), fixture.records())
     }
 
     @Test

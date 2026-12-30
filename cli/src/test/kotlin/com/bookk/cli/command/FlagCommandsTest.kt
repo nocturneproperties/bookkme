@@ -48,11 +48,11 @@ internal class FlagCommandsTest {
             listOf(prod, dev).forEach { server ->
                 server.answers(
                     "flag-list",
-                    "flags" to "night_mode:on:server:business,booking_subscription:off:apps:appointments",
+                    "flags" to "night_mode:on:server:business,subscription_required:off:apps:billing",
                 )
                 server.answers(
                     "flag-set",
-                    "flags" to "night_mode:on:server:business,booking_subscription:on:apps:appointments",
+                    "flags" to "night_mode:on:server:business,subscription_required:on:apps:billing",
                 )
             }
         }
@@ -76,8 +76,8 @@ internal class FlagCommandsTest {
         val lines = fixture.console.output.lines().filter(String::isNotBlank)
         assertEquals(
             listOf(
-                "  night_mode             on · server only · business",
-                "  booking_subscription   off · visible to the apps · appointments",
+                "  night_mode              on · server only · business",
+                "  subscription_required   off · visible to the apps · billing",
             ),
             lines,
         )
@@ -104,20 +104,20 @@ internal class FlagCommandsTest {
         val fixture = SutFixture("142", "y")
 
         whenn()
-        val exitCode = fixture.run("prod flag set booking_subscription on")
+        val exitCode = fixture.run("prod flag set subscription_required on")
 
         then()
         assertEquals(0, exitCode) { fixture.console.errors }
         assertEquals(
             listOf(
                 "flag-list" to emptyMap(),
-                "flag-set" to mapOf("request" to "142", "flag" to "booking_subscription", "enabled" to "1"),
+                "flag-set" to mapOf("request" to "142", "flag" to "subscription_required", "enabled" to "1"),
             ),
             fixture.prod.requests,
         )
-        assertTrue("booking_subscription · off · visible to the apps" in fixture.console.output)
-        assertTrue("Turn on booking_subscription on PRODUCTION?" in fixture.console.questions.last())
-        assertTrue("booking_subscription is on · recorded under request 142" in fixture.console.output)
+        assertTrue("subscription_required · off · visible to the apps" in fixture.console.output)
+        assertTrue("Turn on subscription_required on PRODUCTION?" in fixture.console.questions.last())
+        assertTrue("subscription_required is on · recorded under request 142" in fixture.console.output)
     }
 
     @Test
@@ -126,7 +126,7 @@ internal class FlagCommandsTest {
         val fixture = SutFixture("y")
         fixture.prod.answers(
             "flag-set",
-            "flags" to "night_mode:off:server:business,booking_subscription:off:apps:appointments",
+            "flags" to "night_mode:off:server:business,subscription_required:off:apps:billing",
         )
 
         whenn()
@@ -145,7 +145,7 @@ internal class FlagCommandsTest {
         val fixture = SutFixture("y")
 
         whenn()
-        val exitCode = fixture.run("dev flag set booking_subscription on --request 142")
+        val exitCode = fixture.run("dev flag set subscription_required on --request 142")
 
         then()
         assertEquals(0, exitCode) { fixture.console.errors }
@@ -164,7 +164,7 @@ internal class FlagCommandsTest {
         then()
         assertEquals(1, exitCode)
         assertTrue("doesn't know the flag 'subscription'" in fixture.console.errors)
-        assertTrue("night_mode, booking_subscription" in fixture.console.errors)
+        assertTrue("night_mode, subscription_required" in fixture.console.errors)
         assertTrue("Nothing was changed." in fixture.console.errors)
         assertEquals(listOf("flag-list"), fixture.prod.requests.map { it.first })
         assertTrue(fixture.console.questions.isEmpty())
@@ -176,11 +176,11 @@ internal class FlagCommandsTest {
         val fixture = SutFixture("y")
 
         whenn()
-        val exitCode = fixture.run("prod flag set booking_subscription off --request 142")
+        val exitCode = fixture.run("prod flag set subscription_required off --request 142")
 
         then()
         assertEquals(1, exitCode)
-        assertEquals("booking_subscription is already off. Nothing was changed.", fixture.console.errors)
+        assertEquals("subscription_required is already off. Nothing was changed.", fixture.console.errors)
         assertEquals(listOf("flag-list"), fixture.prod.requests.map { it.first })
     }
 
@@ -190,7 +190,7 @@ internal class FlagCommandsTest {
         val fixture = SutFixture("n")
 
         whenn()
-        val exitCode = fixture.run("prod flag set booking_subscription on --request 142")
+        val exitCode = fixture.run("prod flag set subscription_required on --request 142")
 
         then()
         assertEquals(1, exitCode)
@@ -206,8 +206,8 @@ internal class FlagCommandsTest {
 
         whenn()
         val exitCodes = listOf(
-            checked.run("prod flag set booking_subscription on --check"),
-            changed.run("prod flag set booking_subscription on"),
+            checked.run("prod flag set subscription_required on --check"),
+            changed.run("prod flag set subscription_required on"),
         )
 
         then()
@@ -222,10 +222,10 @@ internal class FlagCommandsTest {
     fun `should not claim success when the server reads back something else`() = runUnitTest {
         given()
         val fixture = SutFixture("y")
-        fixture.prod.answers("flag-set", "flags" to "booking_subscription:off:apps:appointments")
+        fixture.prod.answers("flag-set", "flags" to "subscription_required:off:apps:billing")
 
         whenn()
-        val exitCode = fixture.run("prod flag set booking_subscription on --request 142")
+        val exitCode = fixture.run("prod flag set subscription_required on --request 142")
 
         then()
         assertEquals(1, exitCode)
@@ -238,10 +238,10 @@ internal class FlagCommandsTest {
         given()
         val answers =
             listOf(
-                "booking_subscription",
-                "booking_subscription:on:apps",
-                "booking_subscription:maybe:apps:appointments",
-                "booking_subscription:on:everyone:appointments",
+                "subscription_required",
+                "subscription_required:on:apps",
+                "subscription_required:maybe:apps:billing",
+                "subscription_required:on:everyone:billing",
             )
 
         whenn()
@@ -262,7 +262,7 @@ internal class FlagCommandsTest {
     fun `should refuse a command that isn't complete or valid`() = runUnitTest {
         given()
         val commands =
-            listOf("prod flag set", "prod flag set booking_subscription", "prod flag set booking_subscription true")
+            listOf("prod flag set", "prod flag set subscription_required", "prod flag set subscription_required true")
 
         whenn()
         val fixtures = commands.map { command ->

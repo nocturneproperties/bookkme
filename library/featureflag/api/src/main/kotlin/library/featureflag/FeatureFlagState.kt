@@ -9,7 +9,7 @@ data class FeatureFlagState(
     @ProtoNumber(2) val enabled: Boolean,
 ) {
     companion object {
-        fun stub(name: String = "booking_subscription", enabled: Boolean = false): FeatureFlagState {
+        fun stub(name: String = "subscription_required", enabled: Boolean = false): FeatureFlagState {
             return FeatureFlagState(name, enabled)
         }
     }
