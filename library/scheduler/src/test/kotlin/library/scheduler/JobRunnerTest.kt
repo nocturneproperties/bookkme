@@ -135,6 +135,37 @@ internal class JobRunnerTest {
     }
 
     @Test
+    fun `should log and keep running after job action throws an error that is not an exception`() = runUnitTest {
+        given()
+        var executions = 0
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val logger = mockk<Logger>(relaxed = true)
+        val failure = Throwable("boom")
+        val job = ScheduledJob(
+            name = "failing-job",
+            interval = 10.seconds,
+            initialDelay = Duration.ZERO,
+            logSuccessfulRuns = true,
+            action = {
+                executions++
+                if (executions == 1) throw failure
+            },
+        )
+        val runner = JobRunner(listOf(job), dispatcher, logger)
+
+        whenn()
+        runner.start()
+        runCurrent()
+        advanceTimeBy(10.seconds)
+        runCurrent()
+
+        then()
+        assertEquals(2, executions)
+        verify(exactly = 1) { logger.error("Scheduled job 'failing-job' failed", failure) }
+        runner.stop()
+    }
+
+    @Test
     fun `should start a trace of its own for every run and name the job in it`() = runUnitTest {
         given()
         val traces = mutableListOf<Trace?>()

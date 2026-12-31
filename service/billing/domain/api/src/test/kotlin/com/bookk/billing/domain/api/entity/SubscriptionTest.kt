@@ -15,12 +15,12 @@ internal class SubscriptionTest {
     private val periodEnd = Instant.parse("2027-02-01T10:00:00Z")
 
     @Test
-    fun `should keep a cancelled subscription a day longer so the store is asked before access ends`() = runUnitTest {
+    fun `should keep a cancelled subscription two days longer so the store is asked before access ends`() = runUnitTest {
         given()
         val subscription = Subscription.stub(renews = false, periodEndsAt = periodEnd)
 
         whenn()
-        val statuses = subscription.statusesAround(periodEnd + 1.days)
+        val statuses = subscription.statusesAround(periodEnd + 2.days)
 
         then()
         assertEquals(listOf(SubscriptionStatus.ACTIVE, SubscriptionStatus.EXPIRED), statuses)
@@ -40,7 +40,7 @@ internal class SubscriptionTest {
         }
 
     @Test
-    fun `should keep a subscription in grace a day longer than the store's grace period`() = runUnitTest {
+    fun `should keep a subscription in grace two days longer than the store's grace period`() = runUnitTest {
         given()
         val graceEnd = periodEnd + 6.days
         val subscriptions = listOf(true, false).map {
@@ -53,7 +53,7 @@ internal class SubscriptionTest {
         }
 
         whenn()
-        val statuses = subscriptions.map { it.statusesAround(graceEnd + 1.days) }
+        val statuses = subscriptions.map { it.statusesAround(graceEnd + 2.days) }
 
         then()
         val expected = listOf(SubscriptionStatus.GRACE, SubscriptionStatus.EXPIRED)
@@ -73,7 +73,7 @@ internal class SubscriptionTest {
         val accessEnd = subscription.accessEndsAt()
 
         then()
-        assertEquals(periodEnd + 17.days, accessEnd)
+        assertEquals(periodEnd + 18.days, accessEnd)
     }
 
     @Test
@@ -87,7 +87,7 @@ internal class SubscriptionTest {
         val accessEnds = subscriptions.map { it.accessEndsAt() }
 
         then()
-        assertEquals(listOf(periodEnd + 16.days, periodEnd + 1.days), accessEnds)
+        assertEquals(listOf(periodEnd + 16.days, periodEnd + 2.days), accessEnds)
     }
 
     @Test
@@ -115,10 +115,10 @@ internal class SubscriptionTest {
         val active = Subscription.stub(renews = true, periodEndsAt = periodEnd)
 
         whenn()
-        val endedAt = listOf(refunded, cancelled, active).map { it.asOf(periodEnd + 1.days).endedAt }
+        val endedAt = listOf(refunded, cancelled, active).map { it.asOf(periodEnd + 2.days).endedAt }
 
         then()
-        assertEquals(listOf(refundedAt, periodEnd + 1.days, null), endedAt)
+        assertEquals(listOf(refundedAt, periodEnd + 2.days, null), endedAt)
     }
 
     private fun Subscription.statusesAround(end: Instant): List<SubscriptionStatus> {

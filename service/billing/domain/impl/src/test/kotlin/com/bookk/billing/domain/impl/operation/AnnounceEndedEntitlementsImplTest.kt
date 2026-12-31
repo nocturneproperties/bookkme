@@ -147,7 +147,7 @@ internal class AnnounceEndedEntitlementsImplTest {
         fixture.sut()
 
         then()
-        val expected = Entitlement(fixture.tier.benefits, until + 1.days)
+        val expected = Entitlement(fixture.tier.benefits, until + 2.days)
         assertEquals(listOf(expected, Entitlement.NONE), fixture.sent.map { it.entitlement })
     }
 

@@ -41,7 +41,7 @@ internal class SubscriptionRecorderTest {
         val sourceId = SourceSubscriptionId("token")
         val owner = SubscriptionOwner.stub()
         val tier = SubscriptionTier.stub(id = "solo")
-        val current = Entitlement(tier.benefits, readAt + 6.days)
+        val current = Entitlement(tier.benefits, readAt + 7.days)
         val subscriptionDataSource = mockk<SubscriptionDataSource>(relaxUnitFun = true) {
             coEvery { getAll(owner.userId) } returns
                 listOf(Subscription.stub(tierId = "solo", renews = false, periodEndsAt = readAt + 5.days))

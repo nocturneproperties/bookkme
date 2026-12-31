@@ -43,7 +43,7 @@ data class Subscription(
 
     companion object {
         val STORE_GRACE_PERIOD = 16.days
-        private val TIME_TO_ASK_THE_STORE = 1.days
+        private val TIME_TO_ASK_THE_STORE = 2.days
 
         fun stub(
             id: Uuid = Uuid.random(),

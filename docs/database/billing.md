@@ -12,7 +12,7 @@ erDiagram
         uuid user_id PK "logical FK -> user.profile"
         uuid purchase_account_id UK "random; the id an app gives the store with a purchase, instead of the user id"
         bytes announced_entitlement "nullable; what the last EntitlementChanged said (ProtoBuf), null = nothing announced yet"
-        timestamp announced_until "nullable; when that entitlement runs out, then billing-checkOverdueSubscriptions announces what is left"
+        timestamp announced_until "nullable; when that entitlement runs out, then billing-announceEndedEntitlements announces what is left"
         timestamp created_at
     }
 

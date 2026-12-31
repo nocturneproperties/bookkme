@@ -59,7 +59,7 @@ internal class GetEntitlementImplTest {
         val result = fixture.sut(fixture.userId)
 
         then()
-        assertEquals(Entitlement(fixture.tier.benefits, fixture.now + 5.days), result.getOrThrow())
+        assertEquals(Entitlement(fixture.tier.benefits, fixture.now + 6.days), result.getOrThrow())
     }
 
     @Test

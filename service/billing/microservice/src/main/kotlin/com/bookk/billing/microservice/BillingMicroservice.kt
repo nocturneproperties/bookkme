@@ -62,9 +62,10 @@ fun main() {
 fun Application.registerBillingJobs(scheduler: SchedulerConfiguration) {
     val scope = requireNotNull(serviceScope(BillingScope))
     scheduler.job("$BILLING_SERVICE_NAME-checkOverdueSubscriptions", interval = 1.days) {
-        val checked = scope.get<CheckOverdueSubscriptions>().invoke()
+        scope.get<CheckOverdueSubscriptions>().invoke().getOrThrow()
+    }
+    scheduler.job("$BILLING_SERVICE_NAME-announceEndedEntitlements", interval = 1.days) {
         scope.get<AnnounceEndedEntitlements>().invoke().getOrThrow()
-        checked.getOrThrow()
     }
     scheduler.job("$BILLING_SERVICE_NAME-deleteExpiredTombstones", interval = 1.days) {
         scope.get<DeleteExpiredTombstones>().invoke().getOrThrow()

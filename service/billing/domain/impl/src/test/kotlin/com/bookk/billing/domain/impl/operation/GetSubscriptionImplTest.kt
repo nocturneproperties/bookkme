@@ -84,7 +84,7 @@ internal class GetSubscriptionImplTest {
 
         then()
         val expected = SubscriptionOverview(
-            entitlement = Entitlement(fixture.small.benefits, fixture.now + 5.days),
+            entitlement = Entitlement(fixture.small.benefits, fixture.now + 6.days),
             subscriptions = listOf(subscription),
             purchaseAccountId = fixture.purchaseAccountId,
         )
@@ -112,7 +112,7 @@ internal class GetSubscriptionImplTest {
         given()
         val fixture = SutFixture()
         val older = Subscription.stub(status = SubscriptionStatus.EXPIRED, periodEndsAt = fixture.now - 90.days)
-        val latest = Subscription.stub(tierId = "small", renews = false, periodEndsAt = fixture.now - 2.days)
+        val latest = Subscription.stub(tierId = "small", renews = false, periodEndsAt = fixture.now - 3.days)
         fixture.subscribe(older, latest)
 
         whenn()

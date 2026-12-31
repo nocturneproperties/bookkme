@@ -24,7 +24,7 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 - New service `billing`, a base for subscriptions, with its own schema `billing` (migration V1) and `APPLICATION_BILLING_SERVICE_HOSTNAME`, which the `user` service needs to build personal data exports.
 - New public route `GET /api/billing/plans`: the subscription tiers with their benefits and store product ids.
 - New route `GET /api/billing/subscription`: the owner's subscription, what it gives and the `purchaseAccountId` to buy with; a demo account gets `BILLING_DEMO_RESTRICTED` (500001).
-- New event `billing.entitlement_changed` and daily job `billing-checkOverdueSubscriptions`, which asks the stores about subscriptions whose period ended; both idle until a store is connected.
+- New event `billing.entitlement_changed` and daily jobs `billing-checkOverdueSubscriptions`, which asks the stores about subscriptions whose period ended, and `billing-announceEndedEntitlements`, which sends the event when access runs out; all idle until a store is connected.
 - The personal data export has a new section `billing` with the user's subscriptions; deploy a standalone `billing` before `user`, or exports fail until it answers.
 - Deleting an account deletes its billing data but doesn't cancel the subscription in the store; a new account can restore it once the old one is erased.
 - New daily job `billing-deleteExpiredTombstones`: billing remembers deleted users for 60 days in `deleted_user`.
@@ -35,6 +35,7 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 - **Before upgrading a self-hosted copy**, and before its backup, run ``CREATE DATABASE IF NOT EXISTS `billing`; GRANT ALL PRIVILEGES ON `billing`.* TO 'bookkme'@'%';`` as the database's root user, then take the new `compose.yml`, `nginx.conf` and `backup.sh`; without the schema the new `backup.sh` fails and leaves an incomplete file.
 - The server now keeps six connection pools, 60 connections by default and twice that while two copies overlap.
 - **After upgrading**, apply the `monitoring`, `nginx`, `ssh` and `backup` parts of the infrastructure with `bookkme` 0.3.0; apply `backup` only then, since the nightly dump fails while the schema `billing` is missing.
+- A scheduled job that fails on a database or domain error is now logged as `Scheduled job '<name>' failed` and runs again at its next interval, instead of stopping until the server restarts.
 - `http_server_response_size_bytes` counts replayed idempotent responses under their route instead of `route="unrouted"`.
 - Monolith: events waiting in memory are no longer lost by a crash or deploy; an event leaves `outbox_event` only after every service handled or parked it, and the next start delivers the rest within about 2 minutes.
 - A slow or hanging event handler no longer holds a database connection or stops other events of its service (`taken_until` on `outbox_event` and `exhausted_event`, same migrations as the retries below).
