@@ -7,6 +7,7 @@ import com.bookk.billing.domain.api.operation.CheckOverdueSubscriptions
 import com.bookk.billing.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.billing.domain.api.operation.GetEntitlement
 import com.bookk.billing.domain.api.operation.GetSubscription
+import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
 import com.bookk.billing.domain.api.operation.HandleAppStoreNotification
 import com.bookk.billing.domain.api.operation.RecordAppStorePurchase
 import com.bookk.billing.domain.api.operation.RecordPurchase
@@ -185,6 +186,25 @@ internal class BillingModuleTest {
 
         then()
         operations.flatten().forEach { assertNotNull(it) }
+    }
+
+    @Test
+    fun `should list the App Store products with the configured suffix in both deployments`() = runUnitTest {
+        given()
+        val environments = listOf(KEY_ENVIRONMENT, KEY_ENVIRONMENT + ("APPLICATION_APP_STORE_PRODUCT_SUFFIX" to "_dev"))
+        val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
+
+        whenn()
+        val products = modules.map { module ->
+            SutFixture(
+                module,
+            ).scope.get<GetSubscriptionPlans>().invoke().getOrThrow().tiers.first().appStore.monthlyProductId
+        }
+
+        then()
+        val plain = "online_booking_one.monthly"
+        val suffixed = "online_booking_one_dev.monthly"
+        assertEquals(listOf(plain, plain, suffixed, suffixed), products)
     }
 
     @Test

@@ -39,6 +39,7 @@ The server is configured through environment variables and secret files. The sel
 | `APPLICATION_APP_STORE_KEY_ID` | The ID of an In-App Purchase key from App Store Connect |
 | `APPLICATION_APP_STORE_ISSUER_ID` | The issuer ID that goes with the key |
 | `APPLICATION_APP_STORE_PRIVATE_KEY` | A secret. The content of the key's `.p8` file; as a variable, on one line |
+| `APPLICATION_APP_STORE_PRODUCT_SUFFIX` | Optional, and separate from the five above. Added to the App Store product names, for a test app with products of its own: `_dev` makes `online_booking_salon.monthly` into `online_booking_salon_dev.monthly`. Leave it unset for the released app |
 
 Emails go out from the Hostinger mailbox's own address. Hostinger keeps a copy of each one in the mailbox's Sent folder, and the server deletes copies older than 5 years once a week.
 

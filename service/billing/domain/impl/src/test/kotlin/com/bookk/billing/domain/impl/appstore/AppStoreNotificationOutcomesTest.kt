@@ -72,12 +72,12 @@ internal class AppStoreNotificationOutcomesTest {
         private val recorder = SubscriptionRecorder(
             subscriptionDataSource,
             subscriptionOwnerDataSource,
-            Entitlements(SubscriptionTiers.OFFERED),
+            Entitlements(SubscriptionTiers.offered()),
             eventProducer,
             clock,
         )
         private val refreshSubscription = RefreshSubscriptionImpl(
-            SubscriptionStores(listOf(AppStoreSubscriptionStore(servers, SubscriptionTiers.OFFERED)), clock),
+            SubscriptionStores(listOf(AppStoreSubscriptionStore(servers, SubscriptionTiers.offered())), clock),
             subscriptionDataSource,
             subscriptionOwnerDataSource,
             recorder,

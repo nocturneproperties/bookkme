@@ -11,7 +11,7 @@ Owners buy a subscription for online booking in the iOS app. The server checks e
 One server serves one iOS app. An app with another bundle id, such as a development build, is another app for Apple, with its own products, id and notification addresses.
 
 1. **Create a key.** In App Store Connect, open Users and Access, Integrations, and In-App Purchase under Keys, and generate a key. You need to be the Account Holder or an Admin. Apple lets you download the `.p8` file only once. Note the key ID and the issuer ID; a key made for the App Store Connect API doesn't work here.
-2. **Create the products** as auto-renewable subscriptions of your app, with the ids that `GET /api/billing/plans` lists. The server refuses a product it doesn't know.
+2. **Create the products** as auto-renewable subscriptions of your app, with the ids that `GET /api/billing/plans` lists. The server refuses a product it doesn't know. A test app needs products with other ids, so give its server `APPLICATION_APP_STORE_PRODUCT_SUFFIX`, which the listed ids then include.
 3. **Set the five `APPLICATION_APP_STORE_*` settings** from [Configuration](configuration.md#settings) and restart the server. Give all five or none: with only some of them the server doesn't start and names the missing ones. The private key can stay as it is in a [secret file](configuration.md#secret-files). In an `.env` file it has to be on one line, which `tr -d '\n' < AuthKey_<key id>.p8` prints.
 4. **Have Apple tell the server about renewals.** In App Store Connect, open your app, App Information, App Store Server Notifications. Set `https://<your domain>/api/billing/app-store/notifications` as both the production and the sandbox URL, and choose version 2. Apple needs HTTPS with TLS 1.2 or newer, and sends from `17.0.0.0/8`.
 5. **Turn on the Billing Grace Period**, if you want owners to keep access while Apple retries a failed payment: your app, Subscriptions, Billing Grace Period. Without it, access ends with the paid period until the payment goes through.
@@ -26,7 +26,7 @@ Purchases from Apple's sandbox are accepted everywhere, production included. App
 
 The sandbox works with the real App Store Connect products but costs nothing. You need an iPhone with a development build and a Sandbox Apple Account, created in App Store Connect under Users and Access, Sandbox.
 
-**Connect the local server.** Put the five settings of the app you run on the phone (its own bundle id and app id) in `deployment/dev/.env`, which Git ignores, and start the environment with its rollout script. The server log names the missing settings if it stops.
+**Connect the local server.** Put the five settings of the app you run on the phone (its own bundle id and app id) in `deployment/dev/.env`, which Git ignores, and start the environment with its rollout script. The dev server sells products with the suffix `_dev`, such as `online_booking_salon_dev.monthly`, so the development app needs those in App Store Connect. The server log names the missing settings if it stops.
 
 **Let Apple reach it.** Port 8090 of the dev environment forwards the notification address and answers 404 to everything else. Open a tunnel to that port only, for example:
 
@@ -53,6 +53,6 @@ Without a tunnel, purchases still work, but nothing tells the server about what 
 
 App Review buys with a sandbox account against your production server, so before you submit the app:
 
-- the production server has all five settings of the released app;
+- the production server has all five settings of the released app and no product suffix;
 - both notification URLs of that app point at the production server;
 - the account you give App Review is a full one. A demo account can't buy a subscription.

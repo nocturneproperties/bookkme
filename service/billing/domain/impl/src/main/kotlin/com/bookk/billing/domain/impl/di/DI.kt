@@ -17,6 +17,7 @@ import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.billing.domain.impl.appstore.AppStoreServers
 import com.bookk.billing.domain.impl.appstore.AppStoreSettings
 import com.bookk.billing.domain.impl.appstore.AppStoreSubscriptionStore
+import com.bookk.billing.domain.impl.appstore.appStoreProductSuffix
 import com.bookk.billing.domain.impl.appstore.appStoreSettings
 import com.bookk.billing.domain.impl.entitlement.Entitlements
 import com.bookk.billing.domain.impl.event.BillingEventHandler
@@ -53,7 +54,7 @@ fun billingDomainModule(environment: (String) -> String? = System::getenv): Modu
     val appStoreSettings = appStoreSettings(environment)
     return module {
         scope(BillingScope) {
-            scoped { SubscriptionTiers.OFFERED }
+            scoped { SubscriptionTiers.offered(appStoreProductSuffix(environment)) }
             scoped { Entitlements(get()) }
             scoped { SubscriptionStores(getAll(), Clock.System) }
             scoped { SubscriptionRecorder(get(), get(), get(), get(), Clock.System) }

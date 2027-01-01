@@ -49,7 +49,7 @@ Each service needs these secrets, as [files](configuration.md#secret-files) or, 
 | `firebase_key`, `telegram_bot_token` | `notifications` |
 | `app_store_private_key` | `billing` |
 
-`auth` needs `APPLICATION_PASSKEY_ORIGINS`, `auth` and `notifications` also need the other email settings, `notifications` needs `APPLICATION_TELEGRAM_BOT_USERNAME` for confirmation links, and `auth` needs `APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME` to have the bot send them. `billing` needs the other four `APPLICATION_APP_STORE_*` settings when the App Store is connected. `user` needs the hostname variables of `auth`, `business`, `appointments`, `notifications` and `billing` to build a personal data export.
+`auth` needs `APPLICATION_PASSKEY_ORIGINS`, `auth` and `notifications` also need the other email settings, `notifications` needs `APPLICATION_TELEGRAM_BOT_USERNAME` for confirmation links, and `auth` needs `APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME` to have the bot send them. `billing` needs the other four `APPLICATION_APP_STORE_*` settings when the App Store is connected, and `APPLICATION_APP_STORE_PRODUCT_SUFFIX` for a test app. `user` needs the hostname variables of `auth`, `business`, `appointments`, `notifications` and `billing` to build a personal data export.
 
 ## Images
 

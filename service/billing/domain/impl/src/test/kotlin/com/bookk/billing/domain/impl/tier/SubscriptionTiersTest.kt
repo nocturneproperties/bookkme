@@ -20,7 +20,7 @@ internal class SubscriptionTiersTest {
     @Test
     fun `should offer every tier with its benefits`() = runUnitTest {
         given()
-        val tiers = SubscriptionTiers.OFFERED
+        val tiers = SubscriptionTiers.offered()
 
         whenn()
         val benefits = tiers.smallestFirst().associate { it.id to it.benefits }
@@ -41,7 +41,7 @@ internal class SubscriptionTiersTest {
     @Test
     fun `should name the products each tier is sold as in the stores`() = runUnitTest {
         given()
-        val tiers = SubscriptionTiers.OFFERED
+        val tiers = SubscriptionTiers.offered()
 
         whenn()
         val products = tiers.smallestFirst().associate { it.id to (it.appStore to it.googlePlay) }
@@ -90,7 +90,7 @@ internal class SubscriptionTiersTest {
     @Test
     fun `should find the tier and the period an App Store product stands for`() = runUnitTest {
         given()
-        val tiers = SubscriptionTiers.OFFERED
+        val tiers = SubscriptionTiers.offered()
 
         whenn()
         val products = listOf("online_booking_one.monthly", "online_booking_max.yearly", "online_booking_one").map {
@@ -109,9 +109,29 @@ internal class SubscriptionTiersTest {
     }
 
     @Test
+    fun `should sell only the products with the suffix in the App Store when one is set`() = runUnitTest {
+        given()
+        val tiers = SubscriptionTiers.offered(appStoreProductSuffix = "_dev")
+
+        whenn()
+        val salon = tiers.getByIdOrLargestIfUnknown("salon")
+        val found = listOf("online_booking_salon_dev.yearly", "online_booking_salon.yearly").map {
+            tiers.findAppStoreProduct(it)
+        }
+
+        then()
+        assertEquals(
+            AppStoreProducts("online_booking_salon_dev.monthly", "online_booking_salon_dev.yearly"),
+            salon.appStore,
+        )
+        assertEquals("online_booking_salon", salon.googlePlay.productId)
+        assertEquals(listOf(SubscriptionProduct("salon", SubscriptionPeriod.YEARLY), null), found)
+    }
+
+    @Test
     fun `should log the App Store product no tier is sold as`() = runUnitTest {
         given()
-        val tiers = SubscriptionTiers.OFFERED
+        val tiers = SubscriptionTiers.offered()
         val log = CapturedLog(SubscriptionTiers::class.java.name)
 
         whenn()

@@ -42,7 +42,7 @@ internal class RecordAppStorePurchaseImplTest {
         }
         val sut = RecordAppStorePurchaseImpl(
             servers.takeIf { isConnected },
-            SubscriptionTiers.OFFERED,
+            SubscriptionTiers.offered(),
             recordPurchase,
             getSubscription,
         )

@@ -33,7 +33,7 @@ internal class AppStoreSubscriptionStoreTest {
         val appStore = FakeAppStore()
         val sut = AppStoreSubscriptionStore(
             AppStoreServers(AppStoreTestSettings.create(), rootCertificate, appStore.httpClient),
-            SubscriptionTiers.OFFERED,
+            SubscriptionTiers.offered(),
         )
 
         fun lastTransaction(
