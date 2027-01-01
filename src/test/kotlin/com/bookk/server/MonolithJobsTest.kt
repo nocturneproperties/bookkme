@@ -6,6 +6,9 @@ import com.bookk.appointments.microservice.registerAppointmentsJobs
 import com.bookk.auth.domain.api.AUTH_SERVICE_NAME
 import com.bookk.auth.domain.impl.di.AuthScope
 import com.bookk.auth.microservice.registerAuthJobs
+import com.bookk.billing.domain.api.BILLING_SERVICE_NAME
+import com.bookk.billing.domain.impl.di.BillingScope
+import com.bookk.billing.microservice.registerBillingJobs
 import com.bookk.business.domain.api.BUSINESS_SERVICE_NAME
 import com.bookk.business.domain.impl.di.BusinessScope
 import com.bookk.business.microservice.registerBusinessJobs
@@ -46,6 +49,7 @@ internal class MonolithJobsTest {
             BusinessScope to { scoped { businessRotateSigningKeys } },
             AppointmentsScope to {},
             NotificationsScope to {},
+            BillingScope to {},
         )
     }
 
@@ -62,7 +66,8 @@ internal class MonolithJobsTest {
             application.jobsRegisteredBy { registerUserJobs(it) } +
             application.jobsRegisteredBy { registerBusinessJobs(it) } +
             application.jobsRegisteredBy { registerAppointmentsJobs(it) } +
-            application.jobsRegisteredBy { registerNotificationsJobs(it) }
+            application.jobsRegisteredBy { registerNotificationsJobs(it) } +
+            application.jobsRegisteredBy { registerBillingJobs(it) }
 
         whenn()
         application.registerMonolithJobs(fixture.scheduler)
@@ -84,6 +89,7 @@ internal class MonolithJobsTest {
             BUSINESS_SERVICE_NAME to application.jobsRegisteredBy { registerBusinessJobs(it) }.keys,
             APPOINTMENTS_SERVICE_NAME to application.jobsRegisteredBy { registerAppointmentsJobs(it) }.keys,
             NOTIFICATIONS_SERVICE_NAME to application.jobsRegisteredBy { registerNotificationsJobs(it) }.keys,
+            BILLING_SERVICE_NAME to application.jobsRegisteredBy { registerBillingJobs(it) }.keys,
         )
 
         then()

@@ -98,6 +98,23 @@ services:
         limits:
           memory: 512M
 
+  service-billing:
+    image: bookkme-billing:latest
+    labels:
+      com.bookkme.dev: "true"
+    hostname: billing.service
+    ports:
+      - '8006:8000'
+    env_file:
+      - service/billing.env
+    environment:
+      JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,address=*:8000,server=y,suspend=n -ea"
+      TZ: "UTC"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
   service-debug:
     image: bookkme-debug:latest
     labels:

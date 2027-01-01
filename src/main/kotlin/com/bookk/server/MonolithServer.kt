@@ -7,6 +7,9 @@ import com.bookk.auth.domain.impl.di.AuthScope
 import com.bookk.auth.domain.impl.passkey.requirePasskeyOrigins
 import com.bookk.auth.microservice.authEmbeddedModule
 import com.bookk.auth.microservice.registerAuthJobs
+import com.bookk.billing.domain.impl.di.BillingScope
+import com.bookk.billing.microservice.billingEmbeddedModule
+import com.bookk.billing.microservice.registerBillingJobs
 import com.bookk.business.domain.impl.di.BusinessScope
 import com.bookk.business.microservice.businessEmbeddedModule
 import com.bookk.business.microservice.registerBusinessJobs
@@ -35,6 +38,7 @@ private fun diModules() = listOf(
     businessEmbeddedModule(),
     appointmentsEmbeddedModule(),
     notificationsEmbeddedModule(),
+    billingEmbeddedModule(),
 )
 
 fun main() {
@@ -47,8 +51,16 @@ fun main() {
             val businessScope = installServiceScope(BusinessScope)
             val appointmentsScope = installServiceScope(AppointmentsScope)
             val notificationsScope = installServiceScope(NotificationsScope)
+            val billingScope = installServiceScope(BillingScope)
             install(Scheduler) { registerMonolithJobs(this) }
-            startEventHandling(authScope, userScope, businessScope, appointmentsScope, notificationsScope)
+            startEventHandling(
+                authScope,
+                userScope,
+                businessScope,
+                appointmentsScope,
+                notificationsScope,
+                billingScope,
+            )
         }
         with(routing) {
             installNegotiation()
@@ -63,4 +75,5 @@ fun Application.registerMonolithJobs(scheduler: SchedulerConfiguration) {
     registerBusinessJobs(scheduler)
     registerAppointmentsJobs(scheduler)
     registerNotificationsJobs(scheduler)
+    registerBillingJobs(scheduler)
 }

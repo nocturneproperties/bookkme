@@ -1,0 +1,10 @@
+package com.bookk.billing.domain.api.error
+
+object BillingErrorCodes {
+    private const val BASE = 500000
+
+    const val BILLING_DEMO_RESTRICTED = BASE + 1
+    const val BILLING_PURCHASE_USED_BY_ANOTHER_ACCOUNT = BASE + 2
+    const val BILLING_PURCHASE_NOT_FOUND = BASE + 3
+    const val BILLING_STORE_UNAVAILABLE = BASE + 4
+}

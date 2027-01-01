@@ -283,12 +283,12 @@ It refuses a version that isn't published, is already in effect or was already a
 
 **When:** a feature behind a flag goes live, or has to be switched off without a deploy. What each flag turns on is in [Feature flags](configuration.md#feature-flags).
 
-**Check first:** the release notes of the server and the apps, which say what has to be ready before a flag is turned on. If a new app version puts a feature people already use behind a flag, turn the flag on before that version is released, or the update hides the feature.
+**Check first:** the release notes of the server and the apps, which say what has to be ready before a flag is turned on. If a new app version puts a feature people already use behind a flag, turn the flag on before that version is released, or the update hides the feature. Never turn on `subscription_required` before a store is connected: owners would need a subscription that nobody can buy.
 
 ```sh
 bookkme prod flag list
-bookkme prod flag set booking_subscription on --check
-bookkme prod flag set booking_subscription on
+bookkme prod flag set <flag> on --check
+bookkme prod flag set <flag> on
 ```
 
 `flag list` shows every flag the server knows, whether it is on, whether the apps can see it and which service owns it. It changes and records nothing. `flag set` takes the flag and `on` or `off`, asks for the request number and changes it after you confirm. `--check` only shows what would change. It refuses a flag the server doesn't know and one that is already in that state.
@@ -370,7 +370,7 @@ bookkme dev rollout --microservices
 bookkme dev stop
 ```
 
-`rollout` builds the server from the checkout you are in, as it is, and starts it with its database, cache and nginx. It runs `deployment/dev/rollout-monolith.sh`, or `rollout.sh` for the five services with Kafka, and stops at the first step that fails. Run `stop` before you switch from one to the other. `stop` works from any folder. It removes the containers and keeps their data for the next rollout.
+`rollout` builds the server from the checkout you are in, as it is, and starts it with its database, cache and nginx. It runs `deployment/dev/rollout-monolith.sh`, or `rollout.sh` for the six services with Kafka, and stops at the first step that fails. Run `stop` before you switch from one to the other. `stop` works from any folder. It removes the containers and keeps their data for the next rollout.
 
 ### See what is running
 
@@ -403,7 +403,7 @@ It runs both proxies and shows the address and ports to enter on the phone. `--p
 
 ### Use the other commands on it
 
-`bookkme dev account …`, `bookkme dev recovery …`, `bookkme dev legal …`, `bookkme dev flag …` and `bookkme dev events …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `bookkme dev trace <id>` reads the logs of its containers, the five services included, and finds nothing from before the last rollout, which replaces them. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
+`bookkme dev account …`, `bookkme dev recovery …`, `bookkme dev legal …`, `bookkme dev flag …` and `bookkme dev events …` do the same on the local Docker stack, without SSH, and record the operator as `dev`. `bookkme dev trace <id>` reads the logs of its containers, the six services included, and finds nothing from before the last rollout, which replaces them. `legal publish` checks the pages of the public website there too. The stack must be running, and the server must have started on its database once.
 
 ## Update or go back
 

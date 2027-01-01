@@ -17,6 +17,7 @@ erDiagram
     PROFILE ||--o{ APPOINTMENT_PERMISSION_GRANTS : "userId"
     PROFILE ||--o{ NOTIFICATION_SETTINGS : "user_id"
     PROFILE ||--o{ DEVICE : "user_id"
+    PROFILE ||--o| SUBSCRIPTION_OWNER : "user_id"
     AUTHENTICATION ||--o{ DEVICE : "auth_id"
     AUTHENTICATION ||--o{ DELETED_DEVICE : "auth_id of a deleted device, kept 60 days by notifications"
     BUSINESS ||--|| BUSINESS_HAS_APPOINTMENTS : "id (replicated via events)"
@@ -76,6 +77,9 @@ erDiagram
     }
     NOTIFICATION_SETTINGS {
         uuid id PK
+    }
+    SUBSCRIPTION_OWNER {
+        uuid user_id PK
     }
     APPOINTMENT {
         uuid id PK

@@ -57,7 +57,7 @@ internal class RolloutScriptsTest {
         }
 
         private companion object {
-            val SERVICES = listOf("monolith", "auth", "user", "business", "appointments", "notifications")
+            val SERVICES = listOf("monolith", "auth", "user", "business", "appointments", "notifications", "billing")
             val ROLLOUT_FILES = SCRIPTS + SERVICES.map { "service/$it.env" }
             val FAKE_PROGRAM = """
                 #!/bin/sh

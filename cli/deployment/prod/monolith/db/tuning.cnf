@@ -4,6 +4,7 @@ innodb_log_file_size       = 512M
 innodb_io_capacity         = 1000
 innodb_flush_neighbors     = 0
 wait_timeout               = 600
+max_connections            = 200
 log_bin                    = binlog
 binlog_format              = ROW
 binlog_ignore_db           = user_short_retention

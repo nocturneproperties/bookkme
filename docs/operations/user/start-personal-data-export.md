@@ -46,7 +46,7 @@ flowchart TD
     Queue --> Claim{"DataExportDataSource.claim userId claimId now+10 min - conditional UPDATE, attempts+1"}
     Claim -- another instance claimed it --> Next([Next export])
     Claim -- claimed --> Own["PersonalDataExportAssembler.assemble - transaction: UserDataExportDataSource.getProfile, LegalDocumentDataSource.getAcceptances"]
-    Own --> Calls["Outside a transaction - GET /api/internal/export/auth, business, appointments, notifications /userId"]
+    Own --> Calls["Outside a transaction - GET /api/internal/export/auth, business, appointments, notifications, billing /userId"]
     Calls -- any call fails --> GiveBack["DataExportDataSource.giveBack userId claimId - PENDING while attempts remain, else FAILED until now+72 h"]
     Calls -- all parts --> Gzip[Encode PersonalDataExport as JSON, gzip]
     Gzip --> Store{"Transaction - SubjectKeys.encryptor new random keyId, encrypt document; DataExportDataSource.complete userId claimId ciphertext keyId now now+72 h - only while the claim is held"}

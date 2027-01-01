@@ -85,10 +85,11 @@ flowchart TD
 **Consumed by:** `AuthEvent.AccountDeletionScheduled` →
 [notifications: tell the user when the account will be deleted](../notifications/on-account-deletion-scheduled.md) and
 [business: mark the user as leaving the businesses they work in and tell those businesses](../business/on-account-deletion-scheduled.md).
-When the job erases the account, `AuthEvent.UserDeleted` fans out to four services —
+When the job erases the account, `AuthEvent.UserDeleted` fans out to five services —
 [appointments](../appointments/on-user-deleted.md),
 [business](../business/on-user-deleted.md),
-[notifications](../notifications/on-user-deleted.md), and
+[notifications](../notifications/on-user-deleted.md),
+[billing](../billing/on-user-deleted.md), and
 [user](../user/on-user-deleted.md) (the actual profile delete) — run
 independently and in no guaranteed order relative to each other or to the
 job's own `deleteAuthorization` write. `AuthEvent.DeviceDeleted` (one per

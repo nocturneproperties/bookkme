@@ -4,3 +4,4 @@ ALTER TABLE outbox_event ADD COLUMN IF NOT EXISTS taken_until TIMESTAMP(6) NULL;
 UPDATE appointment_permission_grants SET source_updated_at = COALESCE(updatedAt, createdAt) WHERE source_updated_at IS NULL;
 ALTER TABLE exhausted_event ADD COLUMN IF NOT EXISTS trace VARCHAR(255) NULL;
 ALTER TABLE outbox_event ADD COLUMN IF NOT EXISTS trace VARCHAR(255) NULL;
+DELETE FROM feature_flag WHERE name = 'booking_subscription';

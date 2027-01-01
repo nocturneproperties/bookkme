@@ -154,7 +154,7 @@ REQUESTS = {
         "replay_parked_events",
         {
             "request": REQUEST_NUMBER,
-            "service": one_of("service", "appointments", "authorization", "business", "notifications", "user"),
+            "service": one_of("service", "appointments", "authorization", "billing", "business", "notifications", "user"),
             "topic": event_topic,
             "expected": number(1, 999_999_999),
         },

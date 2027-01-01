@@ -35,7 +35,7 @@ internal class FeatureFlagDataSourceImplTest {
         given()
         val fixture = SutFixture()
         val turnedOff = FeatureFlagState("waiting_list", enabled = false)
-        val turnedOn = FeatureFlagState("booking_subscription", enabled = true)
+        val turnedOn = FeatureFlagState("subscription_required", enabled = true)
         fixture.store(turnedOff, visibleToApps = true)
         fixture.store(turnedOn, visibleToApps = true)
         fixture.store(FeatureFlagState("server_only", enabled = true), visibleToApps = false)

@@ -18,6 +18,8 @@ import com.bookk.server.appointments.client.api.export.AppointmentsUserDataExpor
 import com.bookk.server.appointments.client.api.export.ExportUserAppointments
 import com.bookk.server.auth.client.export.AccountDataExport
 import com.bookk.server.auth.client.export.ExportAccountData
+import com.bookk.server.billing.client.api.export.BillingUserDataExport
+import com.bookk.server.billing.client.api.export.ExportUserBillingData
 import com.bookk.server.user.client.api.event.UserEvent
 import com.bookk.user.domain.api.entity.LegalDocument
 import com.bookk.user.domain.api.entity.LegalDocumentAcceptance
@@ -47,6 +49,7 @@ internal class PersonalDataExportAssemblerTest {
         val exportUserBusinessData = mockk<ExportUserBusinessData>()
         val exportUserAppointments = mockk<ExportUserAppointments>()
         val exportUserNotificationData = mockk<ExportUserNotificationData>()
+        val exportUserBillingData = mockk<ExportUserBillingData>()
         val eventProducer = mockk<StandardEventProducer>()
         val clock = TestClock()
         val sentEvents = mutableListOf<UserEvent.DataExportReady>()
@@ -60,6 +63,9 @@ internal class PersonalDataExportAssemblerTest {
             appointments = listOf(AppointmentsUserDataExport.AppointmentExport.stub()),
         )
         val notifications = NotificationsUserDataExport.stub(email = "olena@example.com")
+        val billing = BillingUserDataExport.stub(
+            subscriptions = listOf(BillingUserDataExport.SubscriptionExport.stub()),
+        )
         val sut = PersonalDataExportAssembler(
             userDataExportDataSource,
             legalDocumentDataSource,
@@ -68,6 +74,7 @@ internal class PersonalDataExportAssemblerTest {
             exportUserBusinessData,
             exportUserAppointments,
             exportUserNotificationData,
+            exportUserBillingData,
             eventProducer,
             clock,
         )
@@ -85,6 +92,7 @@ internal class PersonalDataExportAssemblerTest {
             coEvery { exportUserBusinessData(userId) } returns Result.success(businesses)
             coEvery { exportUserAppointments(userId) } returns Result.success(appointments)
             coEvery { exportUserNotificationData(userId) } returns Result.success(notifications)
+            coEvery { exportUserBillingData(userId) } returns Result.success(billing)
             coEvery { eventProducer.send(any<UserEvent.DataExportReady>(), any()) } coAnswers {
                 sentEvents += firstArg<UserEvent.DataExportReady>()
             }
@@ -117,6 +125,7 @@ internal class PersonalDataExportAssemblerTest {
                 businesses = fixture.businesses,
                 appointments = fixture.appointments,
                 notifications = fixture.notifications,
+                billing = fixture.billing,
             ),
             Json.decodeFromString<PersonalDataExport>(json),
         )
@@ -142,6 +151,7 @@ internal class PersonalDataExportAssemblerTest {
                 "businesses",
                 "appointments",
                 "notifications",
+                "billing",
             ),
             Json.parseToJsonElement(json).jsonObject.keys,
         )
@@ -215,11 +225,12 @@ internal class PersonalDataExportAssemblerTest {
         coEvery { fixture.exportUserBusinessData(fixture.userId) } coAnswers { concurrently(fixture.businesses) }
         coEvery { fixture.exportUserAppointments(fixture.userId) } coAnswers { concurrently(fixture.appointments) }
         coEvery { fixture.exportUserNotificationData(fixture.userId) } coAnswers { concurrently(fixture.notifications) }
+        coEvery { fixture.exportUserBillingData(fixture.userId) } coAnswers { concurrently(fixture.billing) }
 
         whenn()
         fixture.sut.assemble(fixture.userId)
 
         then()
-        assertEquals(4, mostAtOnce.get())
+        assertEquals(5, mostAtOnce.get())
     }
 }

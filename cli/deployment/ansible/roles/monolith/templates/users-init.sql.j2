@@ -4,6 +4,7 @@
   'business': ['business', 'business_dashboard', 'business_link', 'business_link_change', 'business_day_offs', 'business_extra_work_day', 'business_working_hours', 'business_permission_grants', 'client', 'employee', 'employee_can_provide_service', 'employee_day_offs', 'employee_extra_work_day', 'employee_working_hours', 'service', 'service_group', 'user_limits', 'flyway_schema_history'],
   'appointments': ['appointment', 'appointment_services', 'appointment_price_adjustment', 'appointment_price_adjustment_services', 'appointment_request', 'appointment_request_services', 'appointment_settings', 'appointment_permission_grants', 'appointment_day_offs', 'appointment_extra_work_day', 'business_has_appointments', 'client_appointment_stats', 'saved_business', 'working_hours', 'flyway_schema_history'],
   'notifications': ['device', 'notification_channels', 'notification_settings', 'notification_email_targets', 'notification_telegram_targets', 'flyway_schema_history'],
+  'billing': ['subscription', 'subscription_owner', 'flyway_schema_history'],
 } %}
 {% set short_retention_schemas = ['user_short_retention', 'business_short_retention', 'appointments_short_retention', 'notifications_short_retention'] %}
 CREATE USER IF NOT EXISTS 'exporter'@'%' IDENTIFIED BY '{{ vault_monolith_db_exporter_password }}' WITH MAX_USER_CONNECTIONS 3;
@@ -17,7 +18,7 @@ DROP USER IF EXISTS 'nocodb_writer'@'%';
 CREATE USER IF NOT EXISTS 'backup'@'%' IDENTIFIED BY '{{ vault_monolith_db_backup_password }}' WITH MAX_USER_CONNECTIONS 4;
 ALTER USER 'backup'@'%' IDENTIFIED BY '{{ vault_monolith_db_backup_password }}' WITH MAX_USER_CONNECTIONS 4;
 GRANT REPLICATION SLAVE, BINLOG MONITOR, RELOAD ON *.* TO 'backup'@'%';
-{% for schema in ['user', 'authorization', 'business', 'appointments', 'notifications'] + short_retention_schemas %}
+{% for schema in ['user', 'authorization', 'business', 'appointments', 'notifications', 'billing'] + short_retention_schemas %}
 GRANT SELECT, SHOW VIEW, TRIGGER ON `{{ schema }}`.* TO 'backup'@'%';
 {% endfor %}
-BEGIN NOT ATOMIC DECLARE CONTINUE HANDLER FOR 1133 BEGIN END;{% for schema in short_retention_schemas %} GRANT ALL PRIVILEGES ON `{{ schema }}`.* TO '{{ monolith_env.APPLICATION_DB_USER }}'@'%';{% endfor %} END;
+BEGIN NOT ATOMIC DECLARE CONTINUE HANDLER FOR 1133 BEGIN END;{% for schema in ['billing'] + short_retention_schemas %} GRANT ALL PRIVILEGES ON `{{ schema }}`.* TO '{{ monolith_env.APPLICATION_DB_USER }}'@'%';{% endfor %} END;

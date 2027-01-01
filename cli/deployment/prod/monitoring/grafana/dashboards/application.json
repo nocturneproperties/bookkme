@@ -1551,7 +1551,7 @@
     {
       "type": "stat",
       "title": "Connections",
-      "description": "Open connections against max_connections. The monolith holds 5 x APPLICATION_DB_POOL_SIZE, twice that during a deploy.",
+      "description": "Open connections against max_connections. The monolith holds 6 x APPLICATION_DB_POOL_SIZE, twice that during a deploy.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

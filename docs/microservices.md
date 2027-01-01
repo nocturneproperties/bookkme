@@ -1,6 +1,6 @@
 # Running as microservices
 
-BookkMe is made of five services:
+BookkMe is made of six services:
 
 | Service | Responsibility |
 |---|---|
@@ -9,11 +9,12 @@ BookkMe is made of five services:
 | `business` | Businesses, services, staff and invitations, permissions, clients, price quotes |
 | `appointments` | Booking requests, approvals, appointments, schedules and history |
 | `notifications` | Push, email and Telegram notifications, device tokens, notification settings |
+| `billing` | Subscriptions for online booking; still being built, so no store is connected yet; while its flag `subscription_required` is off, everyone can use every feature without one |
 
 The same code runs in two ways:
 
-- **As one server** (the default in the [README](../README.md)). All five services start in one process and pass events to each other in memory. You only need MariaDB and Valkey. This is what we run in production, and it is the right choice for a single business.
-- **As five separate services.** Each service has its own entry point, its own image and its own database user that can only reach its own schema. The services send events to each other through **Apache Kafka** and call each other over internal HTTP. Choose this when you need to scale or deploy the services independently.
+- **As one server** (the default in the [README](../README.md)). All six services start in one process and pass events to each other in memory. You only need MariaDB and Valkey. This is what we run in production, and it is the right choice for a single business.
+- **As six separate services.** Each service has its own entry point, its own image and its own database user that can only reach its own schema. The services send events to each other through **Apache Kafka** and call each other over internal HTTP. Choose this when you need to scale or deploy the services independently.
 
 ## Try it locally
 
@@ -24,7 +25,7 @@ cd deployment/dev
 sh rollout.sh
 ```
 
-The script starts MariaDB, Valkey, Kafka (with Kafka UI on `http://localhost:8080`) and nginx, builds an image for each service and starts them. nginx on `http://localhost` routes `/api/auth`, `/api/user`, `/api/business`, `/api/appointments` and `/api/notifications` to the matching service, and each service serves its own Swagger UI, for example `http://localhost/api/appointments/internal/swagger`. Ports `8000`–`8004` are Java debugger ports, one per service, so you can attach your IDE. The script also starts a debug service at `/api/debug`, which signs anyone in by email alone, so keep this setup on your own machine. `bookkme dev rollout --microservices` runs the same script ([operator guide](operator-guide.md#work-on-the-dev-environment)).
+The script starts MariaDB, Valkey, Kafka (with Kafka UI on `http://localhost:8080`) and nginx, builds an image for each service and starts them. nginx on `http://localhost` routes `/api/auth`, `/api/user`, `/api/business`, `/api/appointments`, `/api/notifications` and `/api/billing` to the matching service, and each service serves its own Swagger UI, for example `http://localhost/api/appointments/internal/swagger`. Ports `8000`–`8004` and `8006` are Java debugger ports, one per service, so you can attach your IDE. The script also starts a debug service at `/api/debug`, which signs anyone in by email alone, so keep this setup on your own machine. `bookkme dev rollout --microservices` runs the same script ([operator guide](operator-guide.md#work-on-the-dev-environment)).
 
 ## Configuration
 
@@ -32,8 +33,8 @@ Each service takes the variables from [Configuration](configuration.md), with it
 
 | Variable | Purpose |
 |---|---|
-| `APPLICATION_SERVICE_NAME` | `auth`, `user`, `business`, `appointments` or `notifications`; it also sets the route prefix `/api/<name>` |
-| `APPLICATION_DB_USER`, `APPLICATION_DB_PASSWORD` | The service's own database user, with rights on its own schema and, for every service but `auth`, on its `<service>_short_retention` key schema |
+| `APPLICATION_SERVICE_NAME` | `auth`, `user`, `business`, `appointments`, `notifications` or `billing`; it also sets the route prefix `/api/<name>` |
+| `APPLICATION_DB_USER`, `APPLICATION_DB_PASSWORD` | The service's own database user, with rights on its own schema and, for every service but `auth` and `billing`, on its `<service>_short_retention` key schema |
 | `APPLICATION_KAFKA_HOSTS` | Kafka bootstrap servers, separated by commas |
 | `APPLICATION_<SERVICE>_SERVICE_HOSTNAME` | Where to reach the other services it calls, on port 80 |
 
@@ -41,17 +42,17 @@ Each service needs these secrets, as [files](configuration.md#secret-files) or, 
 
 | Secret | Services |
 |---|---|
-| `subject_master_key`, `blind_index_key` | All five, with the same values everywhere |
+| `subject_master_key`, `blind_index_key` | Every service, with the same values everywhere |
 | `signing_key_encryption_key` | `auth` and `business`, which sign tokens |
 | `hostinger_mail_token` | `auth` and `notifications` |
 | `email_code_secret` | `auth` |
 | `firebase_key`, `telegram_bot_token` | `notifications` |
 
-`auth` needs `APPLICATION_PASSKEY_ORIGINS`, `auth` and `notifications` also need the other email settings, `notifications` needs `APPLICATION_TELEGRAM_BOT_USERNAME` for confirmation links, and `auth` needs `APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME` to have the bot send them.
+`auth` needs `APPLICATION_PASSKEY_ORIGINS`, `auth` and `notifications` also need the other email settings, `notifications` needs `APPLICATION_TELEGRAM_BOT_USERNAME` for confirmation links, and `auth` needs `APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME` to have the bot send them. `user` needs the hostname variables of `auth`, `business`, `appointments`, `notifications` and `billing` to build a personal data export.
 
 ## Images
 
-`./gradlew :service:<service>:microservice:publishImageToLocalRegistry` builds one service's image (`<service>` is `authorization`, `user`, `business`, `appointments` or `notifications`). Release images are published as `ghcr.io/nocturneproperties/bookkme-<service>:<version>`. `cli/deployment/prod/microservice` and `cli/deployment/prod/kafka` show a Docker Swarm setup for this mode.
+`./gradlew :service:<service>:microservice:publishImageToLocalRegistry` builds one service's image (`<service>` is `authorization`, `user`, `business`, `appointments`, `notifications` or `billing`). Release images are published as `ghcr.io/nocturneproperties/bookkme-<service>:<version>`. `cli/deployment/prod/microservice` and `cli/deployment/prod/kafka` show a Docker Swarm setup for this mode.
 
 Deploy `cli/deployment/prod/microservice` once per service, as its own stack. Create the secrets above with `docker secret create` first, plus `mariadb_encryption_key`, and the overlay networks `operational` and `storage`. Label the node that keeps the data `database=true`. Write the service's variables to `microservice.env`, without the secrets, and set in the shell `APPLICATION_SERVICE_IMAGE`, `APPLICATION_SERVICE_VERSION`, `APPLICATION_SERVICE_NAME`, `APPLICATION_DB_USER`, `APPLICATION_DB_PASSWORD`, `APPLICATION_DB_PORT`, `APPLICATION_REDIS_PASSWORD`, `SERVICE_DB_ROOT_PASSWORD` and `SERVICE_DB_SCHEMA` (the service's name, but `authorization` for `auth`). `auth`, `business` and `notifications` add their own file from `ext/`:
 

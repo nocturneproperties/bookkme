@@ -118,7 +118,7 @@ groups:
           severity: warning
         annotations:
           summary: "MariaDB connections above 80% of max_connections"
-          description: "{{ $value | humanizePercentage }} of max_connections in use. The monolith holds 5 x APPLICATION_DB_POOL_SIZE connections, plus two during a deploy."
+          description: "{{ $value | humanizePercentage }} of max_connections in use. The monolith holds 6 x APPLICATION_DB_POOL_SIZE connections, twice that during a deploy."
 
       - alert: ValkeyDown
         expr: redis_up == 0
@@ -176,7 +176,7 @@ groups:
           severity: critical
         annotations:
           summary: "No database dump for more than a day"
-          description: "The backup stack's dump service writes one encrypted dump of the five schemas every night at 03:00 UTC, and point-in-time restores start from it. Check 'docker service logs backup_dump' on the manager: 'The dump failed' lines give the cause (database unreachable, wrong password, disk full). The service retries every 10 minutes by itself; after 03:00 UTC, 'docker service update --force backup_dump' takes today's dump right away."
+          description: "The backup stack's dump service writes one encrypted dump of the six schemas every night at 03:00 UTC, and point-in-time restores start from it. Check 'docker service logs backup_dump' on the manager: 'The dump failed' lines give the cause (database unreachable, wrong password, disk full). The service retries every 10 minutes by itself; after 03:00 UTC, 'docker service update --force backup_dump' takes today's dump right away."
 
       - alert: BinlogShippingStalled
         expr: (time() - max(bookk_backup_binlog_healthy_timestamp_seconds) > 900) or absent(bookk_backup_binlog_healthy_timestamp_seconds)

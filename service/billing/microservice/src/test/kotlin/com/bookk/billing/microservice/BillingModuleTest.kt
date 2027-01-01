@@ -1,0 +1,177 @@
+package com.bookk.billing.microservice
+
+import com.bookk.billing.domain.api.entity.SourceSubscriptionId
+import com.bookk.billing.domain.api.entity.SubscriptionSource
+import com.bookk.billing.domain.api.operation.AnnounceEndedEntitlements
+import com.bookk.billing.domain.api.operation.CheckOverdueSubscriptions
+import com.bookk.billing.domain.api.operation.DeleteExpiredTombstones
+import com.bookk.billing.domain.api.operation.GetEntitlement
+import com.bookk.billing.domain.api.operation.GetSubscription
+import com.bookk.billing.domain.api.operation.RecordPurchase
+import com.bookk.billing.domain.datasource.SubscriptionStore
+import com.bookk.billing.domain.impl.di.BillingScope
+import com.bookk.core.data.eventstreaming.EventHandler
+import com.bookk.core.data.eventstreaming.EventRelay
+import com.bookk.core.data.eventstreaming.ExhaustedEventReplayer
+import com.bookk.core.data.eventstreaming.StandardEventProducer
+import com.bookk.core.test.given
+import com.bookk.core.test.runUnitTest
+import com.bookk.core.test.then
+import com.bookk.core.test.whenn
+import com.bookk.server.billing.client.api.export.ExportUserBillingData
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import library.outbox.OutboxEventProducer
+import library.outbox.OutboxRelay
+import library.outbox.test.serviceScopeWithMockedInfrastructure
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.koin.core.module.Module
+import org.koin.core.scope.Scope
+import org.koin.dsl.module
+import kotlin.io.encoding.Base64
+import kotlin.uuid.Uuid
+
+internal class BillingModuleTest {
+
+    private class SutFixture(serviceModule: Module) {
+        val scope: Scope = serviceScopeWithMockedInfrastructure(BillingScope, serviceModule)
+    }
+
+    @Test
+    fun `should send events through the outbox in the standalone microservice`() = runUnitTest {
+        given()
+        val fixture = SutFixture(billingModule())
+
+        whenn()
+        val producer = fixture.scope.get<StandardEventProducer>()
+
+        then()
+        assertTrue(producer is OutboxEventProducer)
+    }
+
+    @Test
+    fun `should start the outbox relay with event handling in the standalone microservice`() = runUnitTest {
+        given()
+        val fixture = SutFixture(billingModule())
+
+        whenn()
+        val relay = fixture.scope.getOrNull<EventRelay>()
+
+        then()
+        assertTrue(relay is OutboxRelay)
+    }
+
+    @Test
+    fun `should send events through the outbox in the monolith`() = runUnitTest {
+        given()
+        val fixture = SutFixture(billingEmbeddedModule())
+
+        whenn()
+        val producer = fixture.scope.get<StandardEventProducer>()
+
+        then()
+        assertTrue(producer is OutboxEventProducer)
+    }
+
+    @Test
+    fun `should start the outbox relay with event handling in the monolith`() = runUnitTest {
+        given()
+        val fixture = SutFixture(billingEmbeddedModule())
+
+        whenn()
+        val relay = fixture.scope.getOrNull<EventRelay>()
+
+        then()
+        assertTrue(relay is OutboxRelay)
+    }
+
+    @Test
+    fun `should replay parked events in the standalone microservice`() = runUnitTest {
+        given()
+        val fixture = SutFixture(billingModule())
+
+        whenn()
+        val replayer = fixture.scope.getOrNull<ExhaustedEventReplayer>()
+
+        then()
+        assertNotNull(replayer)
+    }
+
+    @Test
+    fun `should replay parked events in the monolith`() = runUnitTest {
+        given()
+        val fixture = SutFixture(billingEmbeddedModule())
+
+        whenn()
+        val replayer = fixture.scope.getOrNull<ExhaustedEventReplayer>()
+
+        then()
+        assertNotNull(replayer)
+    }
+
+    @Test
+    fun `should wire the subscription and the entitlement with their flag in both deployments`() = runUnitTest {
+        given()
+        val modules = listOf(billingModule(KEY_ENVIRONMENT::get), billingEmbeddedModule(KEY_ENVIRONMENT::get))
+        val scopes = modules.map { SutFixture(it).scope }
+
+        whenn()
+        val operations = scopes.map { listOf(it.getOrNull<GetEntitlement>(), it.getOrNull<GetSubscription>()) }
+
+        then()
+        operations.flatten().forEach { assertNotNull(it) }
+    }
+
+    @Test
+    fun `should record purchases once a store is connected`() = runUnitTest {
+        given()
+        val store = mockk<SubscriptionStore> {
+            every { source } returns SubscriptionSource.APP_STORE
+            coEvery { read(any()) } returns Result.success(null)
+        }
+        val storeModule = module { scope(BillingScope) { scoped { store } } }
+        val scopes = listOf(billingModule(KEY_ENVIRONMENT::get), billingEmbeddedModule(KEY_ENVIRONMENT::get)).map {
+            SutFixture(module { includes(it, storeModule) }).scope
+        }
+        val sourceId = SourceSubscriptionId("1000")
+
+        whenn()
+        val purchases = scopes.map {
+            it.get<RecordPurchase>().invoke(Uuid.random(), isDemo = false, SubscriptionSource.APP_STORE, sourceId)
+        }
+
+        then()
+        assertTrue(purchases.all { it.exceptionOrNull() is RecordPurchase.Error.PurchaseNotFound })
+        scopes.forEach {
+            assertNotNull(it.getOrNull<CheckOverdueSubscriptions>())
+            assertNotNull(it.getOrNull<AnnounceEndedEntitlements>())
+        }
+    }
+
+    @Test
+    fun `should handle events and hand over the export in both deployments`() = runUnitTest {
+        given()
+        val modules = listOf(billingModule(KEY_ENVIRONMENT::get), billingEmbeddedModule(KEY_ENVIRONMENT::get))
+
+        whenn()
+        val scopes = modules.map { SutFixture(it).scope }
+
+        then()
+        scopes.forEach {
+            assertEquals(1, it.getAll<EventHandler>().size)
+            assertNotNull(it.getOrNull<ExportUserBillingData>())
+            assertNotNull(it.getOrNull<DeleteExpiredTombstones>())
+        }
+    }
+
+    private companion object {
+        val KEY_ENVIRONMENT = mapOf(
+            "APPLICATION_SUBJECT_MASTER_KEY" to Base64.encode(ByteArray(32) { 1 }),
+            "APPLICATION_BLIND_INDEX_KEY" to Base64.encode(ByteArray(32) { 2 }),
+        )
+    }
+}

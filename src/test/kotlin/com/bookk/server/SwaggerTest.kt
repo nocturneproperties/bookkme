@@ -2,6 +2,7 @@ package com.bookk.server
 
 import com.bookk.appointments.microservice.route.appointmentsRoute
 import com.bookk.auth.microservice.route.authRoute
+import com.bookk.billing.microservice.route.billingRoute
 import com.bookk.business.microservice.route.businessRoute
 import com.bookk.core.service.ServiceConfig
 import com.bookk.core.service.installNegotiation
@@ -139,6 +140,7 @@ internal class SwaggerTest {
                 "post /api/internal/telegram/action_confirmation/{userId}",
             ),
         ),
+        BILLING(Routing::billingRoute, emptySet()),
     }
 
     @Test
@@ -157,6 +159,9 @@ internal class SwaggerTest {
     fun `should publish notification request bodies and operation documentation`() = assertSwagger(
         Service.NOTIFICATIONS,
     )
+
+    @Test
+    fun `should publish the billing operation documentation`() = assertSwagger(Service.BILLING)
 
     @Test
     fun `should preserve every service contract in the monolith swagger document`() = assertSwagger(
@@ -224,6 +229,10 @@ internal class SwaggerTest {
         val expectedRequests = services.flatMap { it.requests }.toSet()
         val actualRequests = operations.filterValues { "requestBody" in it }.keys
         assertEquals(expectedRequests, actualRequests, "Operations with a documented request body")
+        services.forEach { service ->
+            val healthCheck = "get /api/${service.name.lowercase()}/healthcheck"
+            assertTrue(healthCheck in operations, "$healthCheck must be served")
+        }
         expectedRequests.forEach { operation ->
             val body = operations.getValue(operation).getValue("requestBody").jsonObject
             val content = body.getValue("content").jsonObject
@@ -332,6 +341,9 @@ internal class SwaggerTest {
                 resolveSchema(document, schema).getValue("properties").jsonObject.keys,
             )
         }
+        if (Service.BILLING in services) {
+            assertSubscriptionPlans(document, operations.getValue("get /api/billing/plans"))
+        }
         if (Service.AUTH in services) {
             val signUp = operations.getValue("post /api/auth/sign_up")
             val schema = signUp.getValue("requestBody").jsonObject.getValue("content").jsonObject
@@ -405,6 +417,23 @@ internal class SwaggerTest {
             val cancel = operations.getValue("delete /api/auth/account/deletion")
             assertTrue("204" in cancel.getValue("responses").jsonObject)
         }
+    }
+
+    private fun assertSubscriptionPlans(document: JsonObject, operation: JsonObject) {
+        assertTrue(operation["security"]?.jsonArray.isNullOrEmpty())
+        val schema = operation.getValue("responses").jsonObject.getValue("200").jsonObject.getValue("content")
+            .jsonObject.getValue("application/x-protobuf").jsonObject.getValue("schema").jsonObject
+        assertEquals("#/components/schemas/SubscriptionPlans", schema.getValue("\$ref").jsonPrimitive.content)
+        val plans = resolveSchema(document, schema).getValue("properties").jsonObject
+        assertEquals(setOf("tiers"), plans.keys)
+        val tier = plans.getValue("tiers").jsonObject.getValue("items").jsonObject
+        val tierProperties = resolveSchema(document, tier).getValue("properties").jsonObject
+        assertEquals(setOf("id", "order", "benefits", "appStore", "googlePlay"), tierProperties.keys)
+        val benefits = tierProperties.getValue("benefits").jsonObject.getValue("allOf").jsonArray.single().jsonObject
+        assertEquals(
+            setOf("features", "maxBusinesses", "maxEmployees"),
+            resolveSchema(document, benefits).getValue("properties").jsonObject.keys,
+        )
     }
 
     private fun assertBookingErrors(document: JsonObject, operations: Map<String, JsonObject>) {

@@ -26,6 +26,7 @@ start_service "user"
 start_service "business"
 start_service "appointments"
 start_service "notifications"
+start_service "billing"
 build_service "debug"
 
 cd deployment/dev

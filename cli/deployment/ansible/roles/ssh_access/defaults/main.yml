@@ -3,4 +3,27 @@ ssh_access_levels: [infrastructure, operations]
 ssh_access_name_pattern: '^[a-z][a-z0-9-]{0,30}\Z'
 ssh_access_key_pattern: '^(ssh-ed25519|sk-ssh-ed25519@openssh\.com|ecdsa-sha2-nistp(256|384|521)|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-rsa) [A-Za-z0-9+/]+={0,2}( [^\r\n]*)?\s*\Z'
 ssh_access_operations_home: /var/lib/bookkme-operations
-ssh_access_database_ready: "{{ ssh_access_tables.stdout_lines | default([]) | length == 20 }}"
+ssh_access_database_ready: "{{ ssh_access_tables.stdout_lines | default([]) | length == ssh_access_required_columns | length }}"
+ssh_access_required_columns:
+  - user.profile.email_index
+  - user.legal_document_version.announced_at
+  - user.legal_document_notice.user_id
+  - appointments.feature_flag.enabled
+  - billing.feature_flag.enabled
+  - appointments.exhausted_event.replay_requested
+  - authorization.exhausted_event.replay_requested
+  - billing.exhausted_event.replay_requested
+  - business.exhausted_event.replay_requested
+  - notifications.exhausted_event.replay_requested
+  - user.exhausted_event.replay_requested
+  - authorization.authentication.recovery_notice
+  - authorization.authentication.deletion_request
+  - authorization.account_deletion.deletes_at
+  - authorization.erased_account.reapply_requested
+  - authorization.telegram_identity.auth_id
+  - business.business.user_id
+  - notifications.notification_settings.user_id
+  - notifications.notification_channels.enabled
+  - notifications.device.notification_token
+  - notifications.notification_email_targets.user_id
+  - notifications.notification_telegram_targets.user_id

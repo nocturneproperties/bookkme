@@ -24,9 +24,12 @@ GRANT SELECT, INSERT, UPDATE (announced_at, change_en, change_uk, change_pl) ON 
   TO 'bookkme_operations'@'localhost';
 GRANT SELECT, INSERT ON `user`.legal_document_notice TO 'bookkme_operations'@'localhost';
 GRANT SELECT, UPDATE (enabled) ON appointments.feature_flag TO 'bookkme_operations'@'localhost';
+GRANT SELECT, UPDATE (enabled) ON billing.feature_flag TO 'bookkme_operations'@'localhost';
 GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON appointments.exhausted_event
   TO 'bookkme_operations'@'localhost';
 GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON `authorization`.exhausted_event
+  TO 'bookkme_operations'@'localhost';
+GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON billing.exhausted_event
   TO 'bookkme_operations'@'localhost';
 GRANT SELECT (original_topic, createdAt, replay_requested), UPDATE (replay_requested) ON business.exhausted_event
   TO 'bookkme_operations'@'localhost';
@@ -458,10 +461,15 @@ END;;
 CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.list_flags()
 SQL SECURITY DEFINER
 BEGIN
+  WITH flag AS (
+    SELECT 'appointments' AS service, name, enabled, visible_to_apps FROM appointments.feature_flag
+    UNION ALL
+    SELECT 'billing' AS service, name, enabled, visible_to_apps FROM billing.feature_flag
+  )
   SELECT GROUP_CONCAT(
-    CONCAT_WS(':', name, IF(enabled, 'on', 'off'), IF(visible_to_apps, 'apps', 'server'), 'appointments') ORDER BY name
+    CONCAT_WS(':', name, IF(enabled, 'on', 'off'), IF(visible_to_apps, 'apps', 'server'), service) ORDER BY name
   ) AS flags
-  FROM appointments.feature_flag;
+  FROM flag;
 END;;
 
 CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operations.set_flag(
@@ -470,10 +478,15 @@ CREATE OR REPLACE DEFINER = 'bookkme_operations'@'localhost' PROCEDURE operation
 SQL SECURITY DEFINER
 BEGIN
   DECLARE v_enabled BOOLEAN DEFAULT NULL;
+  DECLARE v_service VARCHAR(16) DEFAULT 'appointments';
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
   START TRANSACTION;
   SELECT enabled INTO v_enabled FROM appointments.feature_flag WHERE name = p_flag FOR UPDATE;
+  IF v_enabled IS NULL THEN
+    SET v_service = 'billing';
+    SELECT enabled INTO v_enabled FROM billing.feature_flag WHERE name = p_flag FOR UPDATE;
+  END IF;
   IF v_enabled IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The server doesn''t know this flag. Nothing was changed.';
   END IF;
@@ -481,7 +494,11 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The flag is already in this state. Nothing was changed.';
   END IF;
 
-  UPDATE appointments.feature_flag SET enabled = p_enabled WHERE name = p_flag;
+  IF v_service = 'appointments' THEN
+    UPDATE appointments.feature_flag SET enabled = p_enabled WHERE name = p_flag;
+  ELSE
+    UPDATE billing.feature_flag SET enabled = p_enabled WHERE name = p_flag;
+  END IF;
   INSERT INTO operations.operation_record (operator, command, request_number, result)
   VALUES (p_operator, 'flag set', p_request, CONCAT(p_flag, IF(p_enabled, ' on', ' off')));
   COMMIT;
@@ -496,6 +513,8 @@ BEGIN
     SELECT 'appointments' AS service, original_topic, createdAt, replay_requested FROM appointments.exhausted_event
     UNION ALL
     SELECT 'authorization' AS service, original_topic, createdAt, replay_requested FROM `authorization`.exhausted_event
+    UNION ALL
+    SELECT 'billing' AS service, original_topic, createdAt, replay_requested FROM billing.exhausted_event
     UNION ALL
     SELECT 'business' AS service, original_topic, createdAt, replay_requested FROM business.exhausted_event
     UNION ALL
@@ -523,7 +542,7 @@ BEGIN
   DECLARE v_requested INT;
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
-  IF p_service NOT IN ('appointments', 'authorization', 'business', 'notifications', 'user') THEN
+  IF p_service NOT IN ('appointments', 'authorization', 'billing', 'business', 'notifications', 'user') THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The server doesn''t know this service. Nothing was changed.';
   END IF;
 

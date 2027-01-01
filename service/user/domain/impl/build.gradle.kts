@@ -15,6 +15,7 @@ dependencies {
     implementation(projects.service.business.client)
     implementation(projects.service.appointments.client)
     implementation(projects.service.notifications.client)
+    implementation(projects.service.billing.client)
     implementation(projects.library.actionconfirmation.api)
     implementation(projects.library.export.api)
     implementation(projects.library.encryption.api)

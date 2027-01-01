@@ -9,6 +9,7 @@ import com.bookk.core.domain.entity.Error
 import com.bookk.notifications.client.api.export.ExportUserNotificationData
 import com.bookk.server.appointments.client.api.export.ExportUserAppointments
 import com.bookk.server.auth.client.export.ExportAccountData
+import com.bookk.server.billing.client.api.export.ExportUserBillingData
 import com.bookk.server.user.client.api.event.UserEvent
 import com.bookk.user.domain.api.export.ProfileExport
 import com.bookk.user.domain.datasource.LegalDocumentDataSource
@@ -29,6 +30,7 @@ internal class PersonalDataExportAssembler(
     private val exportUserBusinessData: ExportUserBusinessData,
     private val exportUserAppointments: ExportUserAppointments,
     private val exportUserNotificationData: ExportUserNotificationData,
+    private val exportUserBillingData: ExportUserBillingData,
     private val eventProducer: StandardEventProducer,
     private val clock: Clock,
 ) : DataExportAssembler {
@@ -51,6 +53,7 @@ internal class PersonalDataExportAssembler(
             val businesses = async { exportUserBusinessData(ownerId).getOrThrow() }
             val appointments = async { exportUserAppointments(ownerId).getOrThrow() }
             val notifications = async { exportUserNotificationData(ownerId).getOrThrow() }
+            val billing = async { exportUserBillingData(ownerId).getOrThrow() }
             PersonalDataExport(
                 formatVersion = PersonalDataExport.FORMAT_VERSION,
                 generatedAt = clock.now(),
@@ -61,6 +64,7 @@ internal class PersonalDataExportAssembler(
                 businesses = businesses.await(),
                 appointments = appointments.await(),
                 notifications = notifications.await(),
+                billing = billing.await(),
             )
         }
         return json.encodeToString(document)

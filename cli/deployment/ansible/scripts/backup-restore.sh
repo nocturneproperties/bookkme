@@ -4,7 +4,7 @@ export LC_ALL=C
 
 readonly image=mariadb:11.8.3-ubi9
 readonly flyway_image=flyway/flyway:13.1.0-alpine
-readonly schemas=(user authorization business appointments notifications)
+readonly schemas=(user authorization business appointments notifications billing)
 readonly keyed_schemas=(user business appointments notifications)
 readonly record_schema=operations
 readonly ssh_command=${BACKUP_RESTORE_SSH:-ssh}
@@ -18,7 +18,7 @@ Usage:
   backup-restore.sh sql <backup-dir> (--keys-from <ssh-host>:<dir> | --without-keys)
                         [--until 'YYYY-MM-DD HH:MM:SS' [--without-erasures]]
       Decrypts the newest dump taken at or before --until (UTC) and the binlogs after it,
-      and writes the SQL that restores the five schemas to that moment to stdout.
+      and writes the SQL that restores the six schemas to that moment to stdout.
       Without --until it restores up to the last binlog shipped.
       --keys-from streams the newest key dump from the backup node over SSH and restores the
       per-person keys first; --without-keys leaves the key schemas as they are.
@@ -104,9 +104,16 @@ command -v docker > /dev/null || fail "docker is missing"
 migration_dir() { printf '%s/service/%s/data/src/main/resources/db/migration/%s\n' "$migrations_root" "$1" "$1"; }
 
 if [[ $command == rehearse ]]; then
+  migrated_schemas=()
   for schema in "${schemas[@]}"; do
+    if [[ -d $migrations_root/service && ! -d $migrations_root/service/$schema ]]; then
+      log "The version to deploy has no $schema service, so its schema isn't migrated"
+      continue
+    fi
     [[ -d $(migration_dir "$schema") ]] || fail "$(migration_dir "$schema") is missing, rehearse needs a full checkout of the version to deploy"
+    migrated_schemas+=("$schema")
   done
+  [[ ${#migrated_schemas[@]} -gt 0 ]] || fail "$migrations_root has no services, rehearse needs a full checkout of the version to deploy"
 fi
 
 erasure_sql=
@@ -204,6 +211,7 @@ emit_sql() {
   set_records_aside_sql
   [[ -z $key_dump ]] || "$ssh_command" "$keys_host" "cat -- '$keys_dir/$key_dump'" | gpg --quiet --decrypt | docker exec -i "$helper" zstd -q -d -c
   gpg --quiet --decrypt "$backup_dir/dump/$dump" | docker exec -i "$helper" zstd -q -d -c
+  printf 'CREATE DATABASE IF NOT EXISTS `%s`;\n' "${schemas[@]}"
   [[ $binlog_count -eq 0 ]] || docker exec "$helper" sh -c 'mariadb-binlog --start-position="$1" ${2:+--stop-datetime="$2"} /work/*' sh "$start_position" "$until_time"
   put_records_back_sql
 }
@@ -320,7 +328,7 @@ if [[ $command == drill ]]; then
 fi
 
 counts_before=$(table_counts)
-for schema in "${schemas[@]}"; do
+for schema in "${migrated_schemas[@]}"; do
   log "Migrating $schema"
   docker run --rm --network "container:$target" -v "$(migration_dir "$schema"):/flyway/migrations:ro" "$flyway_image" \
     -url="jdbc:mariadb://127.0.0.1:3306/$schema" -user=root -password=drill \

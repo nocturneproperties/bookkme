@@ -43,7 +43,7 @@ internal class JobRunner(
             if (job.logSuccessfulRuns) logger.debug("Scheduled job '${job.name}' completed in $duration")
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             logger.error("Scheduled job '${job.name}' failed", e)
         }
     }

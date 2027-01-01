@@ -81,5 +81,6 @@ which publishes `UserEvent.Updated` only when the username changed.
 device](../notifications/on-device-created.md). `AuthEvent.DeviceLanguageUpdated`
 → [notifications: update the device's locale](../notifications/on-device-language-updated.md).
 The compensating `AuthEvent.UserDeleted` fans out to [user](../user/on-user-deleted.md),
-[business](../business/on-user-deleted.md), [appointments](../appointments/on-user-deleted.md)
-and [notifications](../notifications/on-user-deleted.md), as for [Verify sign-up](sign-up.md).
+[business](../business/on-user-deleted.md), [appointments](../appointments/on-user-deleted.md),
+[notifications](../notifications/on-user-deleted.md) and
+[billing](../billing/on-user-deleted.md), as for [Verify sign-up](sign-up.md).

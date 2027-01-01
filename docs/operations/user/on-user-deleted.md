@@ -10,7 +10,8 @@ is deleted in the same transaction (`DataExports.discard`), so a document
 being built for them is dropped and never announced — the other
 consumers ([business](../business/on-user-deleted.md),
 [appointments](../appointments/on-user-deleted.md),
-[notifications](../notifications/on-user-deleted.md)) anonymize or clean up
+[notifications](../notifications/on-user-deleted.md),
+[billing](../billing/on-user-deleted.md)) anonymize or clean up
 their own denormalized copies independently and in no guaranteed order
 relative to this one.
 

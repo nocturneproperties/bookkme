@@ -21,10 +21,10 @@ The server is configured through environment variables and secret files. The sel
 | `APPLICATION_SERVICE_VERSION` | Version shown in the logs and the API description |
 | `APPLICATION_LOG_LEVEL` | Optional. `info` (the default), `debug`, … |
 | `APPLICATION_DB_URL`, `APPLICATION_DB_PORT` | Database address, as `mariadb://<host>` and its port. The connection is always encrypted and the server verifies the database's certificate; the certificate MariaDB 11.4 or newer generates for itself is accepted |
-| `APPLICATION_DB_USER`, `APPLICATION_DB_PASSWORD` | Database user, with full rights on all nine schemas (`deployment/selfhost/db/init.sql`). It must have a password |
-| `APPLICATION_DB_POOL_SIZE` | Optional. Database connections kept open per schema, 10 by default. The server keeps five pools, so the database must allow five times this number |
+| `APPLICATION_DB_USER`, `APPLICATION_DB_PASSWORD` | Database user, with full rights on all ten schemas (`deployment/selfhost/db/init.sql`). It must have a password |
+| `APPLICATION_DB_POOL_SIZE` | Optional. Database connections kept open per schema, 10 by default. The server keeps six pools, so the database must allow six times this number |
 | `APPLICATION_REDIS_HOSTS`, `APPLICATION_REDIS_PORT`, `APPLICATION_REDIS_PASSWORD` | Cache connection (Valkey or Redis) |
-| `APPLICATION_AUTH_SERVICE_HOSTNAME`, `…_USER_…`, `…_BUSINESS_…`, `…_APPOINTMENTS_…`, `…_NOTIFICATIONS_…` | Internal addresses. On a single server all five are the value of `APPLICATION_SERVICE_HOSTNAME` |
+| `APPLICATION_AUTH_SERVICE_HOSTNAME`, `…_USER_…`, `…_BUSINESS_…`, `…_APPOINTMENTS_…`, `…_NOTIFICATIONS_…`, `…_BILLING_…` | Internal addresses. On a single server all six are the value of `APPLICATION_SERVICE_HOSTNAME` |
 | `APPLICATION_HOSTINGER_MAIL_TOKEN` | Hostinger Mail API token allowed to send from your mailbox; `development_token` writes emails, codes included, to the log instead of sending them, so never use it in production |
 | `APPLICATION_HOSTINGER_MAILBOX_ID` | Resource ID (`AC…`) of the mailbox emails are sent from; not needed with `development_token` |
 | `APPLICATION_EMAIL_SENDER_NAME` | Sender name shown next to the mailbox address, such as your business name |
@@ -103,17 +103,17 @@ Every column is empty by default, which means the default value. Set it to raise
 
 ## Feature flags
 
-A feature flag turns a feature on or off for everyone while the server runs, without a restart. A flag that is off, or that your version doesn't have, means the feature is off. The apps read the flags meant for them from `GET /api/appointments/flags` when they start.
+A feature flag turns a feature on or off for everyone while the server runs, without a restart. A flag that is off, or that your version doesn't have, means the feature is off. The apps read the flags meant for them from `GET /api/billing/flags` and `GET /api/appointments/flags` when they start.
 
 | Flag | Turns on | Used by |
 |---|---|---|
-| `booking_subscription` | A paid subscription for online booking. Not built yet, so the flag does nothing. | apps and server |
+| `subscription_required` | Owners need a paid subscription for online booking; while it is off, everyone can use everything. Not finished yet, so leave it off: no store is connected and nobody could buy one. | apps and server |
 
 Every flag is off by default. To see and change them, use the database:
 
 ```sql
-SELECT name, enabled FROM appointments.feature_flag;
-UPDATE appointments.feature_flag SET enabled = TRUE WHERE name = 'booking_subscription';
+SELECT name, enabled FROM billing.feature_flag;
+UPDATE billing.feature_flag SET enabled = TRUE WHERE name = '<name>';
 ```
 
-Only change `enabled`. Updates of the server add and remove the flags themselves.
+Flags of the appointments service are in `appointments.feature_flag`; it has none today. Only change `enabled`. Updates of the server add and remove the flags themselves.
