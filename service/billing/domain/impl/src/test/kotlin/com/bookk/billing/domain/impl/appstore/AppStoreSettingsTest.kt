@@ -42,6 +42,19 @@ internal class AppStoreSettingsTest {
     }
 
     @Test
+    fun `should read the private key from one line`() = runUnitTest {
+        given()
+        val oneLine = AppStoreTestSettings.PRIVATE_KEY.replace("\n", "")
+        val environment = AppStoreTestSettings.ENVIRONMENT + (PRIVATE_KEY to oneLine)
+
+        whenn()
+        val settings = appStoreSettings(environment::get)
+
+        then()
+        assertNotNull(settings)
+    }
+
+    @Test
     fun `should leave the App Store off when nothing is set or every value is blank`() = runUnitTest {
         given()
         val environments = listOf(emptyMap(), AppStoreTestSettings.ENVIRONMENT.mapValues { " " })

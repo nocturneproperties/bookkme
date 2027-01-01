@@ -1,0 +1,8 @@
+secrets:
+  app_store_private_key:
+    external: true
+
+services:
+  microservice:
+    secrets:
+      - app_store_private_key

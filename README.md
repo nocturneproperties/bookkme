@@ -154,6 +154,7 @@ The published image is built for x86-64. For an ARM server, build it yourself (s
 
 | Topic | Where |
 |---|---|
+| Connecting the App Store for subscriptions and testing it in the sandbox | [`docs/app-store.md`](docs/app-store.md) |
 | Every setting and secret file, Android app passkeys, Telegram sign-in, demo accounts, creation limits, feature flags | [`docs/configuration.md`](docs/configuration.md) |
 | Security measures, privacy and GDPR, and what stays your responsibility as the data controller | [`docs/security-and-privacy.md`](docs/security-and-privacy.md) |
 | Running the six services separately with Kafka, and how they communicate | [`docs/microservices.md`](docs/microservices.md) |

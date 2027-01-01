@@ -21,6 +21,7 @@ services:
         published: 80
         protocol: tcp
         mode: host
+      - '127.0.0.1:8090:8090'
     volumes:
       - './${NGINX_CONF:-nginx.conf}:/etc/nginx/nginx.conf'
     healthcheck:

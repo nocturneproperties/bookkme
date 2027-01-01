@@ -131,3 +131,7 @@ monolith_env:
   APPLICATION_EMAIL_SENDER_NAME: BookkMe
   APPLICATION_TELEGRAM_BOT_ID: "{{ vault_telegram_bot_id | default('') }}"
   APPLICATION_TELEGRAM_BOT_USERNAME: "{{ vault_telegram_bot_username | default('') }}"
+  APPLICATION_APP_STORE_BUNDLE_ID: "{{ vault_app_store_bundle_id | default('') }}"
+  APPLICATION_APP_STORE_APP_ID: "{{ vault_app_store_app_id | default('') }}"
+  APPLICATION_APP_STORE_KEY_ID: "{{ vault_app_store_key_id | default('') }}"
+  APPLICATION_APP_STORE_ISSUER_ID: "{{ vault_app_store_issuer_id | default('') }}"

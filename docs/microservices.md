@@ -9,7 +9,7 @@ BookkMe is made of six services:
 | `business` | Businesses, services, staff and invitations, permissions, clients, price quotes |
 | `appointments` | Booking requests, approvals, appointments, schedules and history |
 | `notifications` | Push, email and Telegram notifications, device tokens, notification settings |
-| `billing` | Subscriptions for online booking; still being built, so no store is connected yet; while its flag `subscription_required` is off, everyone can use every feature without one |
+| `billing` | Subscriptions for online booking; still being built; [App Store](app-store.md) purchases work once it is connected; while its flag `subscription_required` is off, everyone can use every feature without one |
 
 The same code runs in two ways:
 
@@ -47,14 +47,15 @@ Each service needs these secrets, as [files](configuration.md#secret-files) or, 
 | `hostinger_mail_token` | `auth` and `notifications` |
 | `email_code_secret` | `auth` |
 | `firebase_key`, `telegram_bot_token` | `notifications` |
+| `app_store_private_key` | `billing` |
 
-`auth` needs `APPLICATION_PASSKEY_ORIGINS`, `auth` and `notifications` also need the other email settings, `notifications` needs `APPLICATION_TELEGRAM_BOT_USERNAME` for confirmation links, and `auth` needs `APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME` to have the bot send them. `user` needs the hostname variables of `auth`, `business`, `appointments`, `notifications` and `billing` to build a personal data export.
+`auth` needs `APPLICATION_PASSKEY_ORIGINS`, `auth` and `notifications` also need the other email settings, `notifications` needs `APPLICATION_TELEGRAM_BOT_USERNAME` for confirmation links, and `auth` needs `APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME` to have the bot send them. `billing` needs the other four `APPLICATION_APP_STORE_*` settings when the App Store is connected. `user` needs the hostname variables of `auth`, `business`, `appointments`, `notifications` and `billing` to build a personal data export.
 
 ## Images
 
 `./gradlew :service:<service>:microservice:publishImageToLocalRegistry` builds one service's image (`<service>` is `authorization`, `user`, `business`, `appointments`, `notifications` or `billing`). Release images are published as `ghcr.io/nocturneproperties/bookkme-<service>:<version>`. `cli/deployment/prod/microservice` and `cli/deployment/prod/kafka` show a Docker Swarm setup for this mode.
 
-Deploy `cli/deployment/prod/microservice` once per service, as its own stack. Create the secrets above with `docker secret create` first, plus `mariadb_encryption_key`, and the overlay networks `operational` and `storage`. Label the node that keeps the data `database=true`. Write the service's variables to `microservice.env`, without the secrets, and set in the shell `APPLICATION_SERVICE_IMAGE`, `APPLICATION_SERVICE_VERSION`, `APPLICATION_SERVICE_NAME`, `APPLICATION_DB_USER`, `APPLICATION_DB_PASSWORD`, `APPLICATION_DB_PORT`, `APPLICATION_REDIS_PASSWORD`, `SERVICE_DB_ROOT_PASSWORD` and `SERVICE_DB_SCHEMA` (the service's name, but `authorization` for `auth`). `auth`, `business` and `notifications` add their own file from `ext/`:
+Deploy `cli/deployment/prod/microservice` once per service, as its own stack. Create the secrets above with `docker secret create` first, plus `mariadb_encryption_key`, and the overlay networks `operational` and `storage`. Label the node that keeps the data `database=true`. Write the service's variables to `microservice.env`, without the secrets, and set in the shell `APPLICATION_SERVICE_IMAGE`, `APPLICATION_SERVICE_VERSION`, `APPLICATION_SERVICE_NAME`, `APPLICATION_DB_USER`, `APPLICATION_DB_PASSWORD`, `APPLICATION_DB_PORT`, `APPLICATION_REDIS_PASSWORD`, `SERVICE_DB_ROOT_PASSWORD` and `SERVICE_DB_SCHEMA` (the service's name, but `authorization` for `auth`). `auth`, `business`, `notifications` and `billing` add their own file from `ext/`; a token or key you don't use still needs its secret, with an empty line in it:
 
 ```sh
 docker stack deploy -c microservice-container-compose.yml -c ext/auth-extension.yml auth

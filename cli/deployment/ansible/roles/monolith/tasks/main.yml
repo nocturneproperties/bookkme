@@ -56,6 +56,20 @@
     fail_msg: "Set vault_telegram_bot_username in the vault; without it accounts created through Telegram can't confirm deleting their account or exporting their data"
     quiet: true
 
+- name: Refuse an App Store connection with only some of its settings
+  ansible.builtin.assert:
+    that: app_store_missing | length in [0, app_store_settings | length]
+    fail_msg: "Set {{ app_store_missing | join(', ') }} in the vault, or empty every vault_app_store_ value; with only some of them the app can't start"
+    quiet: true
+  vars:
+    app_store_settings:
+      vault_app_store_bundle_id: "{{ vault_app_store_bundle_id | default('', true) | string | trim }}"
+      vault_app_store_app_id: "{{ vault_app_store_app_id | default('', true) | string | trim }}"
+      vault_app_store_key_id: "{{ vault_app_store_key_id | default('', true) | string | trim }}"
+      vault_app_store_issuer_id: "{{ vault_app_store_issuer_id | default('', true) | string | trim }}"
+      vault_app_store_private_key: "{{ vault_app_store_private_key | default('', true) | string | trim }}"
+    app_store_missing: "{{ app_store_settings | dict2items | rejectattr('value') | map(attribute='key') | list }}"
+
 - name: Show which version runs and which one was requested
   ansible.builtin.include_role:
     name: stack
@@ -92,6 +106,7 @@
           email_code_secret: "{{ vault_email_code_secret }}"
           hostinger_mail_token: "{{ vault_hostinger_mail_token }}"
           telegram_bot_token: "{{ vault_telegram_bot_token | default('', true) }}\n"
+          app_store_private_key: "{{ vault_app_store_private_key | default('', true) }}\n"
         stack_env: "{{ monolith_env }}"
         stack_extra_env:
           APPLICATION_SERVICE_IMAGE: "{{ monolith.image }}"
@@ -102,6 +117,7 @@
           EMAIL_CODE_SECRET_REVISION: "{{ (vault_email_code_secret | string | hash('sha256'))[:12] }}"
           HOSTINGER_MAIL_TOKEN_REVISION: "{{ (vault_hostinger_mail_token | string | hash('sha256'))[:12] }}"
           TELEGRAM_BOT_TOKEN_REVISION: "{{ (vault_telegram_bot_token | default('', true) | string | hash('sha256'))[:12] }}"
+          APP_STORE_PRIVATE_KEY_REVISION: "{{ (vault_app_store_private_key | default('', true) | string | hash('sha256'))[:12] }}"
         stack_prune: true
   always:
     - name: Log the manager out of the image registry
