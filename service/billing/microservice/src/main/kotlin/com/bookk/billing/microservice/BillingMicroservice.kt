@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.days
 fun billingModule(environment: (String) -> String? = System::getenv) = module {
     includes(
         billingDataModule(environment),
-        billingDomainModule(),
+        billingDomainModule(environment),
         cacheModule(),
         eventStreamingTransportModule(BillingScope, BILLING_SERVICE_NAME),
         outboxModule(BillingScope, BILLING_SERVICE_NAME),
@@ -38,7 +38,7 @@ fun billingModule(environment: (String) -> String? = System::getenv) = module {
 fun billingEmbeddedModule(environment: (String) -> String? = System::getenv) = module {
     includes(
         billingDataModule(environment),
-        billingDomainModule(),
+        billingDomainModule(environment),
         cacheModule(),
         embeddedEventStreamingTransportModule(BillingScope, BILLING_SERVICE_NAME),
         outboxModule(BillingScope, BILLING_SERVICE_NAME),

@@ -1,6 +1,7 @@
 [versions]
 clikt = "5.2.1"
 apache-common-pool = "2.13.1"
+app-store-server = "6.0.0"
 h2 = "2.3.232"
 testcontainers = "1.21.4"
 coroutines = "1.10.2"
@@ -83,6 +84,7 @@ mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 joda-money = { module = "org.joda:joda-money", version.ref = "money" }
 auth0-jwks = { module = "com.auth0:jwks-rsa", version.ref = "jwks-rsa" }
 auth0-jwt = { module = "com.auth0:java-jwt", version.ref = "jwt" }
+app-store-server = { module = "com.apple.itunes.storekit:app-store-server-library", version.ref = "app-store-server" }
 firebase-admin = { module = "com.google.firebase:firebase-admin", version.ref = "firebase" }
 h2 = { module = "com.h2database:h2", version.ref = "h2" }
 testcontainers-kafka = { module = "org.testcontainers:kafka", version.ref = "testcontainers" }

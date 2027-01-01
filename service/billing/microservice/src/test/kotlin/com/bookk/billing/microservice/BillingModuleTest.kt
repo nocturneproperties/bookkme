@@ -32,6 +32,8 @@ import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
+import java.security.KeyPairGenerator
+import java.security.spec.ECGenParameterSpec
 import kotlin.io.encoding.Base64
 import kotlin.uuid.Uuid
 
@@ -153,6 +155,36 @@ internal class BillingModuleTest {
     }
 
     @Test
+    fun `should connect the App Store only when its settings are given`() = runUnitTest {
+        given()
+        val configured = KEY_ENVIRONMENT + appStoreEnvironment()
+        val environments = listOf(KEY_ENVIRONMENT, configured)
+        val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
+
+        whenn()
+        val stores = modules.map { module -> SutFixture(module).scope.getAll<SubscriptionStore>().map { it.source } }
+
+        then()
+        val appStore = listOf(SubscriptionSource.APP_STORE)
+        assertEquals(listOf(emptyList(), emptyList(), appStore, appStore), stores)
+    }
+
+    @Test
+    fun `should not start with only a part of the App Store settings`() = runUnitTest {
+        given()
+        val environment = KEY_ENVIRONMENT + appStoreEnvironment() - "APPLICATION_APP_STORE_KEY_ID"
+
+        whenn()
+        val starts = listOf(
+            runCatching { SutFixture(billingModule(environment::get)) },
+            runCatching { SutFixture(billingEmbeddedModule(environment::get)) },
+        )
+
+        then()
+        assertTrue(starts.all { it.isFailure })
+    }
+
+    @Test
     fun `should handle events and hand over the export in both deployments`() = runUnitTest {
         given()
         val modules = listOf(billingModule(KEY_ENVIRONMENT::get), billingEmbeddedModule(KEY_ENVIRONMENT::get))
@@ -166,6 +198,17 @@ internal class BillingModuleTest {
             assertNotNull(it.getOrNull<ExportUserBillingData>())
             assertNotNull(it.getOrNull<DeleteExpiredTombstones>())
         }
+    }
+
+    private fun appStoreEnvironment(): Map<String, String> {
+        val generator = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }
+        return mapOf(
+            "APPLICATION_APP_STORE_BUNDLE_ID" to "com.example.booking",
+            "APPLICATION_APP_STORE_APP_ID" to "1234567890",
+            "APPLICATION_APP_STORE_KEY_ID" to "ABC123DEFG",
+            "APPLICATION_APP_STORE_ISSUER_ID" to "57246542-96fe-1a63-e053-0824d011072a",
+            "APPLICATION_APP_STORE_PRIVATE_KEY" to Base64.encode(generator.generateKeyPair().private.encoded),
+        )
     }
 
     private companion object {

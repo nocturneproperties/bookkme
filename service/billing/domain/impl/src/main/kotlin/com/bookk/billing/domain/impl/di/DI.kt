@@ -1,6 +1,7 @@
 package com.bookk.billing.domain.impl.di
 
 import com.bookk.billing.domain.api.BILLING_SCHEMA
+import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.operation.AnnounceEndedEntitlements
 import com.bookk.billing.domain.api.operation.CheckOverdueSubscriptions
 import com.bookk.billing.domain.api.operation.DeleteExpiredTombstones
@@ -10,6 +11,11 @@ import com.bookk.billing.domain.api.operation.GetSubscription
 import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
 import com.bookk.billing.domain.api.operation.RecordPurchase
 import com.bookk.billing.domain.api.operation.RefreshSubscription
+import com.bookk.billing.domain.datasource.SubscriptionStore
+import com.bookk.billing.domain.impl.appstore.AppStoreServers
+import com.bookk.billing.domain.impl.appstore.AppStoreSettings
+import com.bookk.billing.domain.impl.appstore.AppStoreSubscriptionStore
+import com.bookk.billing.domain.impl.appstore.appStoreSettings
 import com.bookk.billing.domain.impl.entitlement.Entitlements
 import com.bookk.billing.domain.impl.event.BillingEventHandler
 import com.bookk.billing.domain.impl.operation.AnnounceEndedEntitlementsImpl
@@ -32,15 +38,18 @@ import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.scopedOf
 import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
+import org.koin.dsl.ScopeDSL
 import org.koin.dsl.bind
 import org.koin.dsl.module
 import kotlin.time.Clock
 
 val BillingScope: Qualifier = named(BILLING_SCHEMA)
 
-fun billingDomainModule(): Module {
+fun billingDomainModule(environment: (String) -> String? = System::getenv): Module {
+    val appStoreSettings = appStoreSettings(environment)
     return module {
         scope(BillingScope) {
+            appStoreSettings?.let { appStore(it) }
             scoped { SubscriptionStores(getAll(), Clock.System) }
             scoped { SubscriptionTiers.OFFERED }
             scoped { Entitlements(get()) }
@@ -62,4 +71,9 @@ fun billingDomainModule(): Module {
             }
         }
     }
+}
+
+private fun ScopeDSL.appStore(settings: AppStoreSettings) {
+    scoped { AppStoreServers(settings) }
+    scoped<SubscriptionStore>(named(SubscriptionSource.APP_STORE)) { AppStoreSubscriptionStore(get(), get()) }
 }

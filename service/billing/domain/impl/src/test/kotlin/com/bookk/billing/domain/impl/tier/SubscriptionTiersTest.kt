@@ -3,6 +3,7 @@ package com.bookk.billing.domain.impl.tier
 import com.bookk.billing.domain.api.entity.AppStoreProducts
 import com.bookk.billing.domain.api.entity.Benefits
 import com.bookk.billing.domain.api.entity.GooglePlayProducts
+import com.bookk.billing.domain.api.entity.SubscriptionPeriod
 import com.bookk.billing.domain.api.entity.SubscriptionTier
 import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
@@ -21,7 +22,7 @@ internal class SubscriptionTiersTest {
         val tiers = SubscriptionTiers.OFFERED
 
         whenn()
-        val benefits = tiers.ordered.associate { it.id to it.benefits }
+        val benefits = tiers.smallestFirst().associate { it.id to it.benefits }
 
         then()
         val features = listOf("online_booking")
@@ -42,7 +43,7 @@ internal class SubscriptionTiersTest {
         val tiers = SubscriptionTiers.OFFERED
 
         whenn()
-        val products = tiers.ordered.associate { it.id to (it.appStore to it.googlePlay) }
+        val products = tiers.smallestFirst().associate { it.id to (it.appStore to it.googlePlay) }
 
         then()
         assertEquals(
@@ -66,7 +67,7 @@ internal class SubscriptionTiersTest {
         val tiers = SubscriptionTiers(listOf(large, small))
 
         then()
-        assertEquals(listOf(small, large), tiers.ordered)
+        assertEquals(listOf(small, large), tiers.smallestFirst())
     }
 
     @Test
@@ -78,11 +79,32 @@ internal class SubscriptionTiersTest {
         val log = CapturedLog(SubscriptionTiers::class.java.name)
 
         whenn()
-        val found = log.use { listOf("small", "large", "studio").map { id -> tiers.getOrLargest(id) } }
+        val found = log.use { listOf("small", "large", "studio").map { id -> tiers.getByIdOrLargestIfUnknown(id) } }
 
         then()
         assertEquals(listOf(small, large, large), found)
         assertTrue("studio" in log.linesVisibleInProduction().single())
+    }
+
+    @Test
+    fun `should find the tier and the period an App Store product stands for`() = runUnitTest {
+        given()
+        val tiers = SubscriptionTiers.OFFERED
+
+        whenn()
+        val products = listOf("online_booking_one.monthly", "online_booking_max.yearly", "online_booking_one").map {
+            tiers.findAppStoreProduct(it)
+        }
+
+        then()
+        assertEquals(
+            listOf(
+                SubscriptionProduct(tierId = "solo", period = SubscriptionPeriod.MONTHLY),
+                SubscriptionProduct(tierId = "network", period = SubscriptionPeriod.YEARLY),
+                null,
+            ),
+            products,
+        )
     }
 
     private fun productsOf(product: String): Pair<AppStoreProducts, GooglePlayProducts> {

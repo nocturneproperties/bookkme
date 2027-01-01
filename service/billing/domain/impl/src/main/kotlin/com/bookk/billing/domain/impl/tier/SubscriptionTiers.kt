@@ -4,22 +4,35 @@ import com.bookk.billing.domain.api.entity.AppStoreProducts
 import com.bookk.billing.domain.api.entity.Benefits
 import com.bookk.billing.domain.api.entity.GooglePlayProducts
 import com.bookk.billing.domain.api.entity.SubscriptionFeatures.ONLINE_BOOKING
+import com.bookk.billing.domain.api.entity.SubscriptionPeriod
 import com.bookk.billing.domain.api.entity.SubscriptionTier
 import org.slf4j.LoggerFactory
 
 private val subscriptionTiersLogger = LoggerFactory.getLogger(SubscriptionTiers::class.java)
 
-internal class SubscriptionTiers(tiers: List<SubscriptionTier>) {
-    val ordered: List<SubscriptionTier> = tiers.sortedBy { it.order }
-    private val byId: Map<String, SubscriptionTier> = tiers.associateBy { it.id }
+internal class SubscriptionTiers(private val tiers: List<SubscriptionTier>) {
 
-    fun getOrLargest(id: String): SubscriptionTier {
-        return byId[id] ?: largestInsteadOf(id)
+    fun smallestFirst(): List<SubscriptionTier> {
+        return tiers.sortedBy { it.order }
+    }
+
+    fun getByIdOrLargestIfUnknown(id: String): SubscriptionTier {
+        return tiers.find { it.id == id } ?: largestInsteadOf(id)
+    }
+
+    fun findAppStoreProduct(productId: String): SubscriptionProduct? {
+        return tiers.firstNotNullOfOrNull { tier ->
+            when (productId) {
+                tier.appStore.monthlyProductId -> SubscriptionProduct(tier.id, SubscriptionPeriod.MONTHLY)
+                tier.appStore.yearlyProductId -> SubscriptionProduct(tier.id, SubscriptionPeriod.YEARLY)
+                else -> null
+            }
+        }
     }
 
     private fun largestInsteadOf(unknownId: String): SubscriptionTier {
         subscriptionTiersLogger.error("Unknown subscription tier $unknownId, its owner gets the largest known tier")
-        return ordered.last()
+        return tiers.maxBy { it.order }
     }
 
     companion object {

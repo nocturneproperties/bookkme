@@ -7,6 +7,6 @@ import com.bookk.billing.domain.impl.tier.SubscriptionTiers
 internal class GetSubscriptionPlansImpl(private val subscriptionTiers: SubscriptionTiers) : GetSubscriptionPlans {
 
     override suspend fun invoke(): Result<SubscriptionPlans> {
-        return Result.success(SubscriptionPlans(subscriptionTiers.ordered))
+        return Result.success(SubscriptionPlans(subscriptionTiers.smallestFirst()))
     }
 }
