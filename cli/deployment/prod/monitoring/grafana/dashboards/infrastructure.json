@@ -601,7 +601,7 @@
     {
       "type": "table",
       "title": "Services",
-      "description": "Every swarm service. Memory is the sum over its containers; % of limit is its fullest container. Started in the last hour counts deploys and restarts. Crashed counts containers that started in the last 15 minutes and stopped again, what the ContainerRestarting alert fires on.",
+      "description": "Every swarm service. Memory is the sum over its containers, without cached files; % of limit is its fullest container. Started in the last hour counts deploys and restarts. Crashed counts containers that started in the last 15 minutes and stopped again, what the ContainerRestarting alert fires on.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -625,7 +625,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (container_label_com_docker_swarm_service_name) (container_memory_working_set_bytes{container_label_com_docker_swarm_service_name!=\"\"} and on (id) (container_last_seen{container_label_com_docker_swarm_service_name!=\"\"} > time() - 30))",
+          "expr": "sum by (container_label_com_docker_swarm_service_name) ((container_memory_working_set_bytes{container_label_com_docker_swarm_service_name!=\"\"} - container_memory_total_active_file_bytes{container_label_com_docker_swarm_service_name!=\"\"}) and on (id) (container_last_seen{container_label_com_docker_swarm_service_name!=\"\"} > time() - 30))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -649,7 +649,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (container_label_com_docker_swarm_service_name) (container_memory_working_set_bytes{container_label_com_docker_swarm_service_name!=\"\"} / (container_spec_memory_limit_bytes{container_label_com_docker_swarm_service_name!=\"\"} > 0) and on (id) (container_last_seen{container_label_com_docker_swarm_service_name!=\"\"} > time() - 30))",
+          "expr": "max by (container_label_com_docker_swarm_service_name) ((container_memory_working_set_bytes{container_label_com_docker_swarm_service_name!=\"\"} - container_memory_total_active_file_bytes{container_label_com_docker_swarm_service_name!=\"\"}) / (container_spec_memory_limit_bytes{container_label_com_docker_swarm_service_name!=\"\"} > 0) and on (id) (container_last_seen{container_label_com_docker_swarm_service_name!=\"\"} > time() - 30))",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -910,7 +910,7 @@
     {
       "type": "timeseries",
       "title": "Memory by service",
-      "description": "Memory in use per swarm service.",
+      "description": "Memory in use per swarm service, without cached files.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -922,7 +922,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (container_label_com_docker_swarm_service_name) (container_memory_working_set_bytes{container_label_com_docker_swarm_service_name!=\"\"} and on (id) (container_last_seen{container_label_com_docker_swarm_service_name!=\"\"} > time() - 30))",
+          "expr": "sum by (container_label_com_docker_swarm_service_name) ((container_memory_working_set_bytes{container_label_com_docker_swarm_service_name!=\"\"} - container_memory_total_active_file_bytes{container_label_com_docker_swarm_service_name!=\"\"}) and on (id) (container_last_seen{container_label_com_docker_swarm_service_name!=\"\"} > time() - 30))",
           "legendFormat": "{{container_label_com_docker_swarm_service_name}}",
           "range": true
         }

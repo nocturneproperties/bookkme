@@ -48,7 +48,7 @@ configs:
     name: grafana_dashboard_application-v3
     file: grafana/dashboards/application.json
   grafana_dashboard_infrastructure:
-    name: grafana_dashboard_infrastructure-v3
+    name: grafana_dashboard_infrastructure-v4
     file: grafana/dashboards/infrastructure.json
   grafana_dashboard_logs:
     name: grafana_dashboard_logs-v1
@@ -57,7 +57,7 @@ configs:
     name: grafana_dashboard_trace-v1
     file: grafana/dashboards/trace.json
   grafana_dashboard_website:
-    name: grafana_dashboard_website-v1
+    name: grafana_dashboard_website-v2
     file: grafana/dashboards/website.json
   loki_cfg:
     name: loki_cfg-v2

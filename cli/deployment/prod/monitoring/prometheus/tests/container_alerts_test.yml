@@ -1,0 +1,53 @@
+rule_files:
+  - ../node_alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a container near its limit only because of cached files stays quiet
+    interval: 1m
+    input_series:
+      - series: 'container_memory_working_set_bytes{name="alloy"}'
+        values: '311x20'
+      - series: 'container_memory_total_active_file_bytes{name="alloy"}'
+        values: '222x20'
+      - series: 'container_spec_memory_limit_bytes{name="alloy"}'
+        values: '384x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ContainerHighMemoryUsage
+        exp_alerts: []
+
+  - name: a container near its limit without its cached files fires
+    interval: 1m
+    input_series:
+      - series: 'container_memory_working_set_bytes{name="app"}'
+        values: '95x20'
+      - series: 'container_memory_total_active_file_bytes{name="app"}'
+        values: '5x20'
+      - series: 'container_spec_memory_limit_bytes{name="app"}'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ContainerHighMemoryUsage
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              name: app
+            exp_annotations:
+              summary: "Container high memory usage (app)"
+              description: "Container app memory usage is 90%, without cached files"
+
+  - name: a container without a limit stays quiet
+    interval: 1m
+    input_series:
+      - series: 'container_memory_working_set_bytes{name="unlimited"}'
+        values: '95x20'
+      - series: 'container_memory_total_active_file_bytes{name="unlimited"}'
+        values: '5x20'
+      - series: 'container_spec_memory_limit_bytes{name="unlimited"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ContainerHighMemoryUsage
+        exp_alerts: []

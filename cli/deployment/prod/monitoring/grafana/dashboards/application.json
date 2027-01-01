@@ -1125,7 +1125,7 @@
     {
       "type": "timeseries",
       "title": "Memory",
-      "description": "The container's memory against its limit (an OOM kill restarts it), and the JVM heap inside it.",
+      "description": "The container's memory, without cached files, against its limit (an OOM kill restarts it), and the JVM heap inside it.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1137,7 +1137,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(container_memory_working_set_bytes{container_label_com_docker_swarm_service_name=\"monolith_monolith\"} and on (id) (container_last_seen{container_label_com_docker_swarm_service_name=\"monolith_monolith\"} > time() - 30))",
+          "expr": "sum((container_memory_working_set_bytes{container_label_com_docker_swarm_service_name=\"monolith_monolith\"} - container_memory_total_active_file_bytes{container_label_com_docker_swarm_service_name=\"monolith_monolith\"}) and on (id) (container_last_seen{container_label_com_docker_swarm_service_name=\"monolith_monolith\"} > time() - 30))",
           "legendFormat": "container",
           "range": true
         },

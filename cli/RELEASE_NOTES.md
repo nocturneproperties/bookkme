@@ -8,7 +8,7 @@ Shows everything one request or scheduled job caused in the logs.
 - Sets up, backs up and restores the schema `billing` of server 0.27.0, `events` covers its parked events and `flag` its feature flags; follow the upgrade steps in that version's release notes.
 - `backup rehearse` also works with a backup taken before a service existed, and with a server version that lacks one.
 - **Before using any command on production data**, deploy server 0.27.0 and run `bookkme prod infra apply --tags ssh`, as the program on the server changed.
-- `bookkme prod infra apply --tags monitoring` adds the alert `OutboxStuck` and the Grafana dashboard `Trace`, and `--tags nginx` keeps cached logos from repeating an old trace id.
+- `bookkme prod infra apply --tags monitoring` adds the alert `OutboxStuck` and the Grafana dashboard `Trace`, and leaves cached files out of `ContainerHighMemoryUsage` and the memory panels, so Alloy no longer keeps that alert firing. `--tags nginx` keeps cached logos from repeating an old trace id.
 
 ## 0.2.0
 
