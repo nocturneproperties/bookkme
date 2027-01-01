@@ -7,6 +7,7 @@ import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.entity.SubscriptionStatus
 import com.bookk.billing.domain.datasource.StoreSubscription
 import com.bookk.billing.domain.impl.appstore.FakeAppStore.LastTransaction
+import com.bookk.billing.domain.impl.appstore.SignedAppStoreData.TRANSACTION_ID
 import com.bookk.billing.domain.impl.tier.SubscriptionTiers
 import com.bookk.core.test.CapturedLog
 import com.bookk.core.test.given
@@ -41,20 +42,14 @@ internal class AppStoreSubscriptionStoreTest {
             transaction: Map<String, Any> = emptyMap(),
             renewalInfo: Map<String, Any> = emptyMap(),
         ): LastTransaction {
-            val signedTransaction = SignedAppStoreData.sign(
+            val signedTransaction = SignedAppStoreData.signTransaction(
                 mapOf(
                     "originalTransactionId" to originalTransactionId,
-                    "bundleId" to AppStoreTestSettings.BUNDLE_ID,
-                    "productId" to "online_booking_salon.yearly",
                     "expiresDate" to periodEndsAt.toEpochMilliseconds(),
                     "appAccountToken" to "$purchaseAccountId",
-                    "environment" to "Production",
-                    "signedDate" to SIGNED_AT,
                 ) + transaction,
             )
-            val signedRenewalInfo = SignedAppStoreData.sign(
-                mapOf("autoRenewStatus" to 1, "environment" to "Production", "signedDate" to SIGNED_AT) + renewalInfo,
-            )
+            val signedRenewalInfo = SignedAppStoreData.signRenewalInfo(renewalInfo)
             return LastTransaction(originalTransactionId, status, signedTransaction, signedRenewalInfo)
         }
     }
@@ -330,8 +325,6 @@ internal class AppStoreSubscriptionStoreTest {
     }
 
     private companion object {
-        const val TRANSACTION_ID = "2000000123456789"
-        const val SIGNED_AT = 1_830_000_000_000
         const val ACTIVE = 1
         const val EXPIRED = 2
         const val BILLING_RETRY = 3

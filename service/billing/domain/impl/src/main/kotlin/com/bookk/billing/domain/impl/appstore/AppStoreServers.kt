@@ -26,6 +26,10 @@ internal class AppStoreServers(
         return byEnvironment.values.firstNotNullOfOrNull { it.verifyPurchase(signedTransaction) }
     }
 
+    fun verifyNotification(signedPayload: String): AppStoreNotification? {
+        return byEnvironment.values.firstNotNullOfOrNull { it.verifyNotification(signedPayload) }
+    }
+
     private fun connect(environment: Environment): AppStoreServer {
         val verifier = SignedDataVerifier(
             setOf(rootCertificate.inputStream()),

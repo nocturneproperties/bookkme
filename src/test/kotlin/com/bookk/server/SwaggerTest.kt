@@ -140,7 +140,10 @@ internal class SwaggerTest {
                 "post /api/internal/telegram/action_confirmation/{userId}",
             ),
         ),
-        BILLING(Routing::billingRoute, setOf("post /api/billing/app-store/purchases")),
+        BILLING(
+            Routing::billingRoute,
+            setOf("post /api/billing/app-store/purchases", APP_STORE_NOTIFICATIONS),
+        ),
     }
 
     @Test
@@ -236,11 +239,13 @@ internal class SwaggerTest {
         expectedRequests.forEach { operation ->
             val body = operations.getValue(operation).getValue("requestBody").jsonObject
             val content = body.getValue("content").jsonObject
-            assertTrue(
-                "application/x-protobuf" in content,
-                "$operation must document the ProtoBuf request content type",
-            )
-            val mediaType = content.getValue("application/x-protobuf").jsonObject
+            val contentType = if (operation == APP_STORE_NOTIFICATIONS) {
+                "application/json"
+            } else {
+                "application/x-protobuf"
+            }
+            assertTrue(contentType in content, "$operation must document the request content type $contentType")
+            val mediaType = content.getValue(contentType).jsonObject
             assertTrue("schema" in mediaType, "$operation must document its request schema")
             val schema = mediaType.getValue("schema").jsonObject
             val resolved = resolveSchema(document, schema)
@@ -585,5 +590,9 @@ internal class SwaggerTest {
 
             else -> Unit
         }
+    }
+
+    private companion object {
+        const val APP_STORE_NOTIFICATIONS = "post /api/billing/app-store/notifications"
     }
 }

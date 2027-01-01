@@ -10,6 +10,7 @@ import com.bookk.billing.domain.impl.appstore.AppStoreServers
 import com.bookk.billing.domain.impl.appstore.AppStoreTestSettings
 import com.bookk.billing.domain.impl.appstore.FakeAppStore
 import com.bookk.billing.domain.impl.appstore.SignedAppStoreData
+import com.bookk.billing.domain.impl.appstore.SignedAppStoreData.TRANSACTION_ID
 import com.bookk.billing.domain.impl.tier.SubscriptionTiers
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
@@ -46,18 +47,6 @@ internal class RecordAppStorePurchaseImplTest {
             getSubscription,
         )
 
-        fun signedTransaction(changes: Map<String, Any> = emptyMap()): String {
-            return SignedAppStoreData.sign(
-                mapOf(
-                    "originalTransactionId" to TRANSACTION_ID,
-                    "bundleId" to AppStoreTestSettings.BUNDLE_ID,
-                    "productId" to "online_booking_one.monthly",
-                    "environment" to "Production",
-                    "signedDate" to SIGNED_AT,
-                ) + changes,
-            )
-        }
-
         fun verifyNothingRecorded() {
             coVerify(exactly = 0) { recordPurchase(any(), any(), any(), any()) }
         }
@@ -69,7 +58,7 @@ internal class RecordAppStorePurchaseImplTest {
         val fixture = SutFixture()
 
         whenn()
-        val result = fixture.sut(fixture.userId, isDemo = false, fixture.signedTransaction())
+        val result = fixture.sut(fixture.userId, isDemo = false, SignedAppStoreData.signTransaction())
 
         then()
         assertEquals(fixture.overview, result.getOrThrow())
@@ -87,7 +76,7 @@ internal class RecordAppStorePurchaseImplTest {
     fun `should answer the same when the app sends a transaction again`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val signedTransaction = fixture.signedTransaction()
+        val signedTransaction = SignedAppStoreData.signTransaction()
 
         whenn()
         val results = List(2) { fixture.sut(fixture.userId, isDemo = false, signedTransaction) }
@@ -100,7 +89,7 @@ internal class RecordAppStorePurchaseImplTest {
     fun `should record a sandbox purchase under its own id`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val signedTransaction = fixture.signedTransaction(mapOf("environment" to "Sandbox"))
+        val signedTransaction = SignedAppStoreData.signTransaction(mapOf("environment" to "Sandbox"))
 
         whenn()
         val result = fixture.sut(fixture.userId, isDemo = false, signedTransaction)
@@ -116,7 +105,7 @@ internal class RecordAppStorePurchaseImplTest {
     fun `should refuse a transaction that Apple did not sign`() = runUnitTest {
         given()
         val fixture = SutFixture(AppStoreServers.APPLE_ROOT_CERTIFICATE)
-        val transactions = listOf(fixture.signedTransaction(), "not a transaction", "")
+        val transactions = listOf(SignedAppStoreData.signTransaction(), "not a transaction", "")
 
         whenn()
         val results = transactions.map { fixture.sut(fixture.userId, isDemo = false, it) }
@@ -130,8 +119,8 @@ internal class RecordAppStorePurchaseImplTest {
     fun `should refuse a transaction changed after Apple signed it`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val (header, _, signature) = fixture.signedTransaction().split(".")
-        val otherPayload = fixture.signedTransaction(mapOf("originalTransactionId" to "555")).split(".")[1]
+        val (header, _, signature) = SignedAppStoreData.signTransaction().split(".")
+        val otherPayload = SignedAppStoreData.signTransaction(mapOf("originalTransactionId" to "555")).split(".")[1]
 
         whenn()
         val result = fixture.sut(fixture.userId, isDemo = false, "$header.$otherPayload.$signature")
@@ -145,7 +134,7 @@ internal class RecordAppStorePurchaseImplTest {
     fun `should refuse a purchase made in another app`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val signedTransaction = fixture.signedTransaction(mapOf("bundleId" to "com.example.other"))
+        val signedTransaction = SignedAppStoreData.signTransaction(mapOf("bundleId" to "com.example.other"))
 
         whenn()
         val result = fixture.sut(fixture.userId, isDemo = false, signedTransaction)
@@ -159,7 +148,9 @@ internal class RecordAppStorePurchaseImplTest {
     fun `should refuse a product no tier is sold as`() = runUnitTest {
         given()
         val fixture = SutFixture()
-        val signedTransaction = fixture.signedTransaction(mapOf("productId" to "online_booking_studio.monthly"))
+        val signedTransaction = SignedAppStoreData.signTransaction(
+            mapOf("productId" to "online_booking_studio.monthly"),
+        )
 
         whenn()
         val result = fixture.sut(fixture.userId, isDemo = false, signedTransaction)
@@ -175,7 +166,7 @@ internal class RecordAppStorePurchaseImplTest {
         val fixture = SutFixture(isConnected = false)
 
         whenn()
-        val result = fixture.sut(fixture.userId, isDemo = false, fixture.signedTransaction())
+        val result = fixture.sut(fixture.userId, isDemo = false, SignedAppStoreData.signTransaction())
 
         then()
         assertTrue(result.exceptionOrNull() is RecordAppStorePurchase.Error.StoreUnavailable)
@@ -190,15 +181,10 @@ internal class RecordAppStorePurchaseImplTest {
         coEvery { fixture.recordPurchase(any(), any(), any(), any()) } returns Result.failure(refusal)
 
         whenn()
-        val result = fixture.sut(fixture.userId, isDemo = false, fixture.signedTransaction())
+        val result = fixture.sut(fixture.userId, isDemo = false, SignedAppStoreData.signTransaction())
 
         then()
         assertEquals(refusal, result.exceptionOrNull())
         coVerify(exactly = 0) { fixture.getSubscription(any(), any()) }
-    }
-
-    private companion object {
-        const val TRANSACTION_ID = "2000000123456789"
-        const val SIGNED_AT = 1_830_000_000_000
     }
 }

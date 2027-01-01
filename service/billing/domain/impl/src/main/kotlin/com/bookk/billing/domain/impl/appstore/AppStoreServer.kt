@@ -4,6 +4,7 @@ import com.apple.itunes.storekit.client.APIError
 import com.apple.itunes.storekit.client.APIException
 import com.apple.itunes.storekit.model.Environment
 import com.apple.itunes.storekit.model.LastTransactionsItem
+import com.apple.itunes.storekit.model.ResponseBodyV2DecodedPayload
 import com.apple.itunes.storekit.verification.SignedDataVerifier
 import com.apple.itunes.storekit.verification.VerificationException
 import kotlinx.coroutines.Dispatchers
@@ -29,10 +30,32 @@ internal class AppStoreServer(
         }
     }
 
+    fun verifyNotification(signedPayload: String): AppStoreNotification? {
+        return try {
+            val notification = verifier.verifyAndDecodeNotification(signedPayload)
+            AppStoreNotification(
+                description = describe(notification),
+                subscriptionId = notification.data?.signedTransactionInfo?.let { verifySubscriptionId(it) },
+            )
+        } catch (_: VerificationException) {
+            null
+        }
+    }
+
     suspend fun findSubscription(originalTransactionId: String): AppStoreSubscription? = withContext(Dispatchers.IO) {
         getLastTransactions(originalTransactionId)
             .firstOrNull { it.originalTransactionId == originalTransactionId }
             ?.let { verify(it) }
+    }
+
+    private fun describe(notification: ResponseBodyV2DecodedPayload): String {
+        return listOfNotNull(notification.rawNotificationType, notification.rawSubtype)
+            .joinToString(separator = " ", postfix = " from ${environment.value}")
+    }
+
+    private fun verifySubscriptionId(signedTransaction: String): AppStoreSubscriptionId {
+        val transaction = verifier.verifyAndDecodeTransaction(signedTransaction)
+        return AppStoreSubscriptionId(environment, transaction.originalTransactionId)
     }
 
     private fun getLastTransactions(originalTransactionId: String): List<LastTransactionsItem> {

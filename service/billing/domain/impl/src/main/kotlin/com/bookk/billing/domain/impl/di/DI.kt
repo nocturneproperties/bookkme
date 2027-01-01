@@ -9,6 +9,7 @@ import com.bookk.billing.domain.api.operation.DeleteUserBillingData
 import com.bookk.billing.domain.api.operation.GetEntitlement
 import com.bookk.billing.domain.api.operation.GetSubscription
 import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
+import com.bookk.billing.domain.api.operation.HandleAppStoreNotification
 import com.bookk.billing.domain.api.operation.RecordAppStorePurchase
 import com.bookk.billing.domain.api.operation.RecordPurchase
 import com.bookk.billing.domain.api.operation.RefreshSubscription
@@ -27,6 +28,7 @@ import com.bookk.billing.domain.impl.operation.ExportUserBillingDataImpl
 import com.bookk.billing.domain.impl.operation.GetEntitlementImpl
 import com.bookk.billing.domain.impl.operation.GetSubscriptionImpl
 import com.bookk.billing.domain.impl.operation.GetSubscriptionPlansImpl
+import com.bookk.billing.domain.impl.operation.HandleAppStoreNotificationImpl
 import com.bookk.billing.domain.impl.operation.RecordAppStorePurchaseImpl
 import com.bookk.billing.domain.impl.operation.RecordPurchaseImpl
 import com.bookk.billing.domain.impl.operation.RefreshSubscriptionImpl
@@ -63,6 +65,7 @@ fun billingDomainModule(environment: (String) -> String? = System::getenv): Modu
 
             factoryOf(::RecordPurchaseImpl) bind RecordPurchase::class
             scoped<RecordAppStorePurchase> { RecordAppStorePurchaseImpl(getOrNull(), get(), get(), get()) }
+            scoped<HandleAppStoreNotification> { HandleAppStoreNotificationImpl(getOrNull(), get()) }
             factoryOf(::RefreshSubscriptionImpl) bind RefreshSubscription::class
 
             scopedOf(::BillingEventHandler) bind EventHandler::class

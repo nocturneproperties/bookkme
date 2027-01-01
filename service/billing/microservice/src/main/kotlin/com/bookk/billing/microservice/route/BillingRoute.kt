@@ -4,6 +4,7 @@ import com.bookk.billing.microservice.route.api.featureFlags
 import com.bookk.billing.microservice.route.api.getHealthCheck
 import com.bookk.billing.microservice.route.api.getOwnSubscription
 import com.bookk.billing.microservice.route.api.getSubscriptionPlans
+import com.bookk.billing.microservice.route.api.handleAppStoreNotification
 import com.bookk.billing.microservice.route.api.internal.exportUserBillingData
 import com.bookk.billing.microservice.route.api.internal.getEntitlement
 import com.bookk.billing.microservice.route.api.recordAppStorePurchase
@@ -15,6 +16,7 @@ fun Routing.billingRoute() {
     getSubscriptionPlans()
     getOwnSubscription()
     recordAppStorePurchase()
+    handleAppStoreNotification()
     getEntitlement()
     exportUserBillingData()
 }

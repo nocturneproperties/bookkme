@@ -9,4 +9,5 @@ object BillingErrorCodes {
     const val BILLING_STORE_UNAVAILABLE = BASE + 4
     const val BILLING_PURCHASE_INVALID = BASE + 5
     const val BILLING_PRODUCT_UNKNOWN = BASE + 6
+    const val BILLING_NOTIFICATION_INVALID = BASE + 7
 }

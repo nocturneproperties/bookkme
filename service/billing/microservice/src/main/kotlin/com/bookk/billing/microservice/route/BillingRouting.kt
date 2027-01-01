@@ -40,6 +40,9 @@ object BillingRouting {
 
                 @Resource("/purchases")
                 class Purchases(val parent: AppStore = AppStore())
+
+                @Resource("/notifications")
+                class Notifications(val parent: AppStore = AppStore())
             }
         }
     }
