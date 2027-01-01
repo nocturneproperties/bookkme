@@ -7,6 +7,7 @@ import com.bookk.billing.domain.api.operation.CheckOverdueSubscriptions
 import com.bookk.billing.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.billing.domain.api.operation.GetEntitlement
 import com.bookk.billing.domain.api.operation.GetSubscription
+import com.bookk.billing.domain.api.operation.RecordAppStorePurchase
 import com.bookk.billing.domain.api.operation.RecordPurchase
 import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.billing.domain.impl.di.BillingScope
@@ -167,6 +168,19 @@ internal class BillingModuleTest {
         then()
         val appStore = listOf(SubscriptionSource.APP_STORE)
         assertEquals(listOf(emptyList(), emptyList(), appStore, appStore), stores)
+    }
+
+    @Test
+    fun `should wire the App Store purchases with and without the App Store`() = runUnitTest {
+        given()
+        val environments = listOf(KEY_ENVIRONMENT, KEY_ENVIRONMENT + appStoreEnvironment())
+        val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
+
+        whenn()
+        val operations = modules.map { SutFixture(it).scope.getOrNull<RecordAppStorePurchase>() }
+
+        then()
+        operations.forEach { assertNotNull(it) }
     }
 
     @Test

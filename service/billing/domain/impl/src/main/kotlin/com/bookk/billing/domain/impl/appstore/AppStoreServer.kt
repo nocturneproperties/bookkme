@@ -2,17 +2,32 @@ package com.bookk.billing.domain.impl.appstore
 
 import com.apple.itunes.storekit.client.APIError
 import com.apple.itunes.storekit.client.APIException
+import com.apple.itunes.storekit.model.Environment
 import com.apple.itunes.storekit.model.LastTransactionsItem
 import com.apple.itunes.storekit.verification.SignedDataVerifier
+import com.apple.itunes.storekit.verification.VerificationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
 internal class AppStoreServer(
+    private val environment: Environment,
     private val apiClient: AppStoreApiClient,
     private val verifier: SignedDataVerifier,
 ) {
+
+    fun verifyPurchase(signedTransaction: String): AppStorePurchase? {
+        return try {
+            val transaction = verifier.verifyAndDecodeTransaction(signedTransaction)
+            AppStorePurchase(
+                id = AppStoreSubscriptionId(environment, transaction.originalTransactionId),
+                productId = transaction.productId,
+            )
+        } catch (_: VerificationException) {
+            null
+        }
+    }
 
     suspend fun findSubscription(originalTransactionId: String): AppStoreSubscription? = withContext(Dispatchers.IO) {
         getLastTransactions(originalTransactionId)

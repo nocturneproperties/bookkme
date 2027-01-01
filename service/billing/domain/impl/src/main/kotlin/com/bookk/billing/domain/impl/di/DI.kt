@@ -9,6 +9,7 @@ import com.bookk.billing.domain.api.operation.DeleteUserBillingData
 import com.bookk.billing.domain.api.operation.GetEntitlement
 import com.bookk.billing.domain.api.operation.GetSubscription
 import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
+import com.bookk.billing.domain.api.operation.RecordAppStorePurchase
 import com.bookk.billing.domain.api.operation.RecordPurchase
 import com.bookk.billing.domain.api.operation.RefreshSubscription
 import com.bookk.billing.domain.datasource.SubscriptionStore
@@ -26,6 +27,7 @@ import com.bookk.billing.domain.impl.operation.ExportUserBillingDataImpl
 import com.bookk.billing.domain.impl.operation.GetEntitlementImpl
 import com.bookk.billing.domain.impl.operation.GetSubscriptionImpl
 import com.bookk.billing.domain.impl.operation.GetSubscriptionPlansImpl
+import com.bookk.billing.domain.impl.operation.RecordAppStorePurchaseImpl
 import com.bookk.billing.domain.impl.operation.RecordPurchaseImpl
 import com.bookk.billing.domain.impl.operation.RefreshSubscriptionImpl
 import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
@@ -49,26 +51,29 @@ fun billingDomainModule(environment: (String) -> String? = System::getenv): Modu
     val appStoreSettings = appStoreSettings(environment)
     return module {
         scope(BillingScope) {
-            appStoreSettings?.let { appStore(it) }
-            scoped { SubscriptionStores(getAll(), Clock.System) }
             scoped { SubscriptionTiers.OFFERED }
             scoped { Entitlements(get()) }
+            scoped { SubscriptionStores(getAll(), Clock.System) }
             scoped { SubscriptionRecorder(get(), get(), get(), get(), Clock.System) }
-            scoped<GetEntitlement> { GetEntitlementImpl(get(), get(), get(), get(), Clock.System) }
-            scoped<GetSubscription> { GetSubscriptionImpl(get(), get(), get(), get(), get(), get(), Clock.System) }
+            appStoreSettings?.let { appStore(it) }
+
             factoryOf(::GetSubscriptionPlansImpl) bind GetSubscriptionPlans::class
+            scoped<GetSubscription> { GetSubscriptionImpl(get(), get(), get(), get(), get(), get(), Clock.System) }
+            scoped<GetEntitlement> { GetEntitlementImpl(get(), get(), get(), get(), Clock.System) }
+
             factoryOf(::RecordPurchaseImpl) bind RecordPurchase::class
+            scoped<RecordAppStorePurchase> { RecordAppStorePurchaseImpl(getOrNull(), get(), get(), get()) }
             factoryOf(::RefreshSubscriptionImpl) bind RefreshSubscription::class
-            factoryOf(::DeleteUserBillingDataImpl) bind DeleteUserBillingData::class
-            factoryOf(::ExportUserBillingDataImpl) bind ExportUserBillingData::class
-            scoped<DeleteExpiredTombstones> { DeleteExpiredTombstonesImpl(get(), get(), Clock.System) }
+
             scopedOf(::BillingEventHandler) bind EventHandler::class
-            scoped<CheckOverdueSubscriptions> {
-                CheckOverdueSubscriptionsImpl(get(), get(), get(), Clock.System)
-            }
+            factoryOf(::ExportUserBillingDataImpl) bind ExportUserBillingData::class
+            factoryOf(::DeleteUserBillingDataImpl) bind DeleteUserBillingData::class
+
+            scoped<CheckOverdueSubscriptions> { CheckOverdueSubscriptionsImpl(get(), get(), get(), Clock.System) }
             scoped<AnnounceEndedEntitlements> {
                 AnnounceEndedEntitlementsImpl(get(), get(), get(), get(), get(), Clock.System)
             }
+            scoped<DeleteExpiredTombstones> { DeleteExpiredTombstonesImpl(get(), get(), Clock.System) }
         }
     }
 }

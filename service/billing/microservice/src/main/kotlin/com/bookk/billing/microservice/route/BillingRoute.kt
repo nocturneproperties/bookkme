@@ -6,6 +6,7 @@ import com.bookk.billing.microservice.route.api.getOwnSubscription
 import com.bookk.billing.microservice.route.api.getSubscriptionPlans
 import com.bookk.billing.microservice.route.api.internal.exportUserBillingData
 import com.bookk.billing.microservice.route.api.internal.getEntitlement
+import com.bookk.billing.microservice.route.api.recordAppStorePurchase
 import io.ktor.server.routing.Routing
 
 fun Routing.billingRoute() {
@@ -13,6 +14,7 @@ fun Routing.billingRoute() {
     featureFlags()
     getSubscriptionPlans()
     getOwnSubscription()
+    recordAppStorePurchase()
     getEntitlement()
     exportUserBillingData()
 }

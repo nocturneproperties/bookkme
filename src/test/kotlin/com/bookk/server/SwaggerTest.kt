@@ -140,7 +140,7 @@ internal class SwaggerTest {
                 "post /api/internal/telegram/action_confirmation/{userId}",
             ),
         ),
-        BILLING(Routing::billingRoute, emptySet()),
+        BILLING(Routing::billingRoute, setOf("post /api/billing/app-store/purchases")),
     }
 
     @Test

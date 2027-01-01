@@ -291,19 +291,17 @@ internal class AppStoreSubscriptionStoreTest {
     }
 
     @Test
-    fun `should fail and name the product when no tier is sold as it`() = runUnitTest {
+    fun `should fail when no tier is sold as the product`() = runUnitTest {
         given()
         val fixture = SutFixture()
         val unknown = mapOf("productId" to "online_booking_studio.monthly")
         fixture.appStore.answersWith(listOf(fixture.lastTransaction(transaction = unknown)))
-        val log = CapturedLog(AppStoreSubscriptionStore::class.java.name)
 
         whenn()
-        val result = log.use { fixture.sut.read(fixture.sourceId) }
+        val result = fixture.sut.read(fixture.sourceId)
 
         then()
         assertTrue(result.isFailure)
-        assertTrue("online_booking_studio.monthly" in log.linesVisibleInProduction().single())
     }
 
     @Test

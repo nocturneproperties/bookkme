@@ -7,8 +7,6 @@ import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.billing.domain.impl.tier.SubscriptionProduct
 import com.bookk.billing.domain.impl.tier.SubscriptionTiers
 import com.bookk.core.domain.entity.runSuspendCatching
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
 
 internal class AppStoreSubscriptionStore(
     private val appStoreServers: AppStoreServers,
@@ -26,12 +24,6 @@ internal class AppStoreSubscriptionStore(
     }
 
     private fun getProduct(productId: String): SubscriptionProduct {
-        val product = subscriptionTiers.findAppStoreProduct(productId)
-        if (product == null) logger.error("No subscription tier is sold in the App Store as $productId")
-        return requireNotNull(product) { "Unknown App Store product" }
-    }
-
-    private companion object {
-        val logger: Logger = LoggerFactory.getLogger(AppStoreSubscriptionStore::class.java)
+        return requireNotNull(subscriptionTiers.findAppStoreProduct(productId)) { "Unknown App Store product" }
     }
 }

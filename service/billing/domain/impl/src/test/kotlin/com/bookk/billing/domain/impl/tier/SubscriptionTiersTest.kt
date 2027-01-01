@@ -11,6 +11,7 @@ import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -105,6 +106,20 @@ internal class SubscriptionTiersTest {
             ),
             products,
         )
+    }
+
+    @Test
+    fun `should log the App Store product no tier is sold as`() = runUnitTest {
+        given()
+        val tiers = SubscriptionTiers.OFFERED
+        val log = CapturedLog(SubscriptionTiers::class.java.name)
+
+        whenn()
+        val product = log.use { tiers.findAppStoreProduct("online_booking_studio.monthly") }
+
+        then()
+        assertNull(product)
+        assertTrue("online_booking_studio.monthly" in log.linesVisibleInProduction().single())
     }
 
     private fun productsOf(product: String): Pair<AppStoreProducts, GooglePlayProducts> {

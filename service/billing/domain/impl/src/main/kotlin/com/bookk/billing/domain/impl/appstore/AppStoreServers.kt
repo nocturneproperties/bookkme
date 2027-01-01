@@ -22,6 +22,10 @@ internal class AppStoreServers(
         return byEnvironment.getValue(environment)
     }
 
+    fun verifyPurchase(signedTransaction: String): AppStorePurchase? {
+        return byEnvironment.values.firstNotNullOfOrNull { it.verifyPurchase(signedTransaction) }
+    }
+
     private fun connect(environment: Environment): AppStoreServer {
         val verifier = SignedDataVerifier(
             setOf(rootCertificate.inputStream()),
@@ -30,7 +34,8 @@ internal class AppStoreServers(
             environment,
             CHECK_REVOCATION_ONLINE,
         )
-        return AppStoreServer(AppStoreApiClient(settings.authenticator, environment, httpClient), verifier)
+        val apiClient = AppStoreApiClient(settings.authenticator, environment, httpClient)
+        return AppStoreServer(environment, apiClient, verifier)
     }
 
     companion object {

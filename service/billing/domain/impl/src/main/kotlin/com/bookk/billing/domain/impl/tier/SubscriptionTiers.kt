@@ -21,13 +21,15 @@ internal class SubscriptionTiers(private val tiers: List<SubscriptionTier>) {
     }
 
     fun findAppStoreProduct(productId: String): SubscriptionProduct? {
-        return tiers.firstNotNullOfOrNull { tier ->
+        val product = tiers.firstNotNullOfOrNull { tier ->
             when (productId) {
                 tier.appStore.monthlyProductId -> SubscriptionProduct(tier.id, SubscriptionPeriod.MONTHLY)
                 tier.appStore.yearlyProductId -> SubscriptionProduct(tier.id, SubscriptionPeriod.YEARLY)
                 else -> null
             }
         }
+        if (product == null) subscriptionTiersLogger.error("No tier is sold in the App Store as $productId")
+        return product
     }
 
     private fun largestInsteadOf(unknownId: String): SubscriptionTier {
