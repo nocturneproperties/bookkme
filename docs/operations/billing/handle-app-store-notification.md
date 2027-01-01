@@ -17,7 +17,9 @@ Apple takes 200 to 206 as done and sends anything else again after 1, 12, 24,
 48 and 72 hours in production; in the sandbox it sends each notification once.
 A notification that is lost for good is made up for by the daily
 [`billing-checkOverdueSubscriptions`](../scheduled-jobs.md#billing-service) and
-by the app, which sends unfinished transactions again.
+by the app, which sends unfinished transactions again. That includes a failed
+payment that goes through later: while Apple retries it, the subscription is
+stored as `EXPIRED` and `recoverable`, and the job keeps asking about it.
 
 A notification can come before the app's own
 [purchase](record-app-store-purchase.md). The subscription is then recorded for

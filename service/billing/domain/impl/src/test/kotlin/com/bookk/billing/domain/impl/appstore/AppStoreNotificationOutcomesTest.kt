@@ -58,8 +58,8 @@ internal class AppStoreNotificationOutcomesTest {
         private val subscriptionDataSource = mockk<SubscriptionDataSource> {
             coEvery { find(SubscriptionSource.APP_STORE, sourceId) } answers { stored }
             coEvery { getAll(any()) } answers { listOfNotNull(stored?.subscription) }
-            coEvery { create(any(), any(), sourceId, any()) } answers { store(secondArg(), arg(3)) }
-            coEvery { update(any(), any()) } answers { store(firstArg(), secondArg()) }
+            coEvery { create(any(), any(), sourceId, any(), any()) } answers { store(secondArg(), arg(3)) }
+            coEvery { update(any(), any(), any()) } answers { store(firstArg(), secondArg()) }
         }
         private val subscriptionOwnerDataSource = mockk<SubscriptionOwnerDataSource> {
             coEvery { findUserId(purchaseAccountId) } answers { owner.userId }

@@ -240,6 +240,32 @@ internal class SubscriptionRecordingMariaDbTest {
     }
 
     @Test
+    fun `should give access back when the notification of a recovered payment was lost`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val periodEndsAt = fixture.now - 40.days
+        val unpaid = StoreSubscription.stub(
+            status = SubscriptionStatus.EXPIRED,
+            periodEndsAt = periodEndsAt,
+            endedAt = periodEndsAt,
+            recoverable = true,
+        )
+        fixture.storeReports(unpaid)
+        fixture.buy(userId).getOrThrow()
+        val whileUnpaid = fixture.entitlementOf(userId)
+        fixture.storeReports(StoreSubscription.stub(periodEndsAt = fixture.now + 30.days))
+
+        whenn()
+        val result = fixture.scope.get<CheckOverdueSubscriptions>().invoke()
+
+        then()
+        assertTrue(result.isSuccess)
+        assertEquals(Entitlement.NONE, whileUnpaid)
+        assertTrue(fixture.entitlementOf(userId).benefits.features.isNotEmpty())
+    }
+
+    @Test
     fun `should announce once that an entitlement ran out`() = runIntegrationTest {
         given()
         val fixture = SutFixture()

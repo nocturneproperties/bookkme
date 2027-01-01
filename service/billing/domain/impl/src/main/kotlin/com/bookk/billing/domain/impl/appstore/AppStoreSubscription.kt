@@ -34,6 +34,7 @@ internal class AppStoreSubscription(
             periodEndsAt = periodEndsAt,
             graceEndsAt = graceEndsAt,
             endedAt = endedAt(),
+            recoverable = status == Status.BILLING_RETRY,
         )
     }
 

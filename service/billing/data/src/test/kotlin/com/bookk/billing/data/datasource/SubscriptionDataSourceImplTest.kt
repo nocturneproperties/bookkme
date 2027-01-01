@@ -50,8 +50,9 @@ internal class SubscriptionDataSourceImplTest {
             subscription: Subscription,
             sourceId: String,
             readAt: Instant = Instant.parse("2027-01-01T10:00:00Z"),
+            recoverable: Boolean = false,
         ) {
-            sut.create(userId, subscription, SourceSubscriptionId(sourceId), readAt)
+            sut.create(userId, subscription, SourceSubscriptionId(sourceId), readAt, recoverable)
         }
     }
 
@@ -205,7 +206,7 @@ internal class SubscriptionDataSourceImplTest {
         )
 
         whenn()
-        suspendTransaction { fixture.sut.update(after, readAt) }
+        suspendTransaction { fixture.sut.update(after, readAt, recoverable = false) }
 
         then()
         val found = suspendTransaction {
@@ -235,11 +236,64 @@ internal class SubscriptionDataSourceImplTest {
             }
 
             whenn()
-            val overdue = suspendTransaction { fixture.sut.getOverdueIds(since, now) }
+            val overdue = suspendTransaction { fixture.sut.getOverdueIds(since, since, now) }
 
             then()
             assertEquals(setOf(renewing.id, inGrace.id), overdue.toSet())
         }
+
+    @Test
+    fun `should give expired subscriptions the store may still recover for longer than the others`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val owner = fixture.insertOwner()
+        val now = Instant.parse("2027-03-15T10:00:00Z")
+        val since = now - 30.days
+        val recoverableSince = now - 62.days
+        val expired = Subscription.stub(status = SubscriptionStatus.EXPIRED)
+        val recoverable = expired.copy(id = Uuid.random(), periodEndsAt = recoverableSince + 1.seconds)
+        val givenUp = expired.copy(id = Uuid.random(), periodEndsAt = recoverableSince)
+        val current = expired.copy(id = Uuid.random(), periodEndsAt = now + 1.seconds)
+        val ended = expired.copy(id = Uuid.random(), periodEndsAt = now - 1.days)
+        val silent = Subscription.stub(periodEndsAt = since)
+        suspendTransaction {
+            listOf(recoverable, givenUp, current).forEach {
+                fixture.create(owner, it, "${it.id}", recoverable = true)
+            }
+            listOf(ended, silent).forEach { fixture.create(owner, it, "${it.id}") }
+        }
+
+        whenn()
+        val overdue = suspendTransaction { fixture.sut.getOverdueIds(since, recoverableSince, now) }
+
+        then()
+        assertEquals(listOf(recoverable.id), overdue)
+    }
+
+    @Test
+    fun `should replace whether the store may still recover a subscription`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val owner = fixture.insertOwner()
+        val now = Instant.parse("2027-01-15T10:00:00Z")
+        val since = now - 30.days
+        val (failed, ended) = List(2) {
+            Subscription.stub(status = SubscriptionStatus.EXPIRED, periodEndsAt = now - 1.days)
+        }
+        suspendTransaction {
+            fixture.create(owner, failed, "failed", recoverable = false)
+            fixture.create(owner, ended, "ended", recoverable = true)
+        }
+
+        whenn()
+        suspendTransaction {
+            fixture.sut.update(failed, now, recoverable = true)
+            fixture.sut.update(ended, now, recoverable = false)
+        }
+
+        then()
+        assertEquals(listOf(failed.id), suspendTransaction { fixture.sut.getOverdueIds(since, since, now) })
+    }
 
     @Test
     fun `should open the store's id of one subscription`() = runUnitTest {

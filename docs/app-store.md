@@ -36,7 +36,7 @@ cloudflared tunnel --url http://localhost:8090
 
 Set the address it prints, followed by `/api/billing/app-store/notifications`, as the **sandbox** URL of that app, version 2. **Never open a tunnel to port 80:** the dev environment signs anyone in by email address alone. Close the tunnel when you are done.
 
-Without a tunnel, purchases still work, but nothing tells the server about what happens later. In the sandbox Apple sends each notification only once, so one that fails is lost.
+Without a tunnel, purchases still work, but nothing tells the server about what happens later. In the sandbox Apple sends each notification only once, so one that fails is lost. The daily check, which also runs at every start, finds out about a subscription whose period ended, including a failed payment that went through later.
 
 **Try each case.** A month lasts 5 minutes in the sandbox and a year one hour, and a subscription renews up to 12 times. The log has a line for each notification, such as `App Store sent DID_RENEW from Sandbox`, and `GET /api/billing/subscription` shows the result.
 

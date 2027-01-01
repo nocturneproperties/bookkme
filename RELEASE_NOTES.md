@@ -24,7 +24,7 @@ Changes since `monolith/0.26.0`. Ties an idempotency key to the signed-in user a
 - New service `billing`, a base for subscriptions, with its own schema `billing` (migration V1) and `APPLICATION_BILLING_SERVICE_HOSTNAME`, which the `user` service needs to build personal data exports.
 - New public route `GET /api/billing/plans`: the subscription tiers with their benefits and store product ids.
 - New route `GET /api/billing/subscription`: the owner's subscription, what it gives and the `purchaseAccountId` to buy with; a demo account gets `BILLING_DEMO_RESTRICTED` (500001).
-- New event `billing.entitlement_changed` and daily jobs `billing-checkOverdueSubscriptions`, which asks the stores about subscriptions whose period ended, and `billing-announceEndedEntitlements`, which sends the event when access runs out; all idle until a store is connected.
+- New event `billing.entitlement_changed` and daily jobs `billing-checkOverdueSubscriptions`, which asks the stores about subscriptions whose period ended or whose failed payment is still retried, and `billing-announceEndedEntitlements`, which sends the event when access runs out; all idle until a store is connected.
 - The personal data export has a new section `billing` with the user's subscriptions; deploy a standalone `billing` before `user`, or exports fail until it answers.
 - Deleting an account deletes its billing data but doesn't cancel the subscription in the store; a new account can restore it once the old one is erased.
 - New daily job `billing-deleteExpiredTombstones`: billing remembers deleted users for 60 days in `deleted_user`.

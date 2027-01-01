@@ -29,6 +29,7 @@ internal class SubscriptionEntity(id: EntityID<Uuid>) : UuidEntity(id) {
     var graceEndsAt by SubscriptionTable.graceEndsAt
     var endedAt by SubscriptionTable.endedAt
     var readAt by SubscriptionTable.readAt
+    var recoverable by SubscriptionTable.recoverable
     var updatedAt by SubscriptionTable.updatedAt
 
     fun toDomain(): Subscription {
@@ -53,6 +54,7 @@ internal class SubscriptionEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             sourceIdIndex: String,
             sealedSourceId: WrappedKey,
             readAt: Instant,
+            recoverable: Boolean,
         ): SubscriptionEntity {
             return new(subscription.id) {
                 this.userId = userId
@@ -60,13 +62,13 @@ internal class SubscriptionEntity(id: EntityID<Uuid>) : UuidEntity(id) {
                 this.sealedSourceId = sealedSourceId.bytes
                 masterKeyVersion = sealedSourceId.masterKeyVersion
                 source = subscription.source
-                writeState(subscription, readAt)
+                writeState(subscription, readAt, recoverable)
             }
         }
 
-        fun findByIdAndUpdate(subscription: Subscription, readAt: Instant) {
+        fun findByIdAndUpdate(subscription: Subscription, readAt: Instant, recoverable: Boolean) {
             findByIdAndUpdate(subscription.id) {
-                it.writeState(subscription, readAt)
+                it.writeState(subscription, readAt, recoverable)
                 it.updatedAt = Clock.System.now()
             }
         }
@@ -84,7 +86,11 @@ internal class SubscriptionEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             return find { SubscriptionTable.userId inList userIds }.toList()
         }
 
-        private fun SubscriptionEntity.writeState(subscription: Subscription, readAt: Instant) {
+        private fun SubscriptionEntity.writeState(
+            subscription: Subscription,
+            readAt: Instant,
+            recoverable: Boolean,
+        ) {
             tierId = subscription.tierId
             period = subscription.period
             status = subscription.status
@@ -94,6 +100,7 @@ internal class SubscriptionEntity(id: EntityID<Uuid>) : UuidEntity(id) {
             graceEndsAt = subscription.graceEndsAt
             endedAt = subscription.endedAt
             this.readAt = readAt
+            this.recoverable = recoverable
         }
     }
 }

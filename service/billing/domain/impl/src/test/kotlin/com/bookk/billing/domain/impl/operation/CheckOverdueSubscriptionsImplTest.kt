@@ -41,7 +41,9 @@ internal class CheckOverdueSubscriptionsImplTest {
 
         fun overdue(vararg ids: Uuid) {
             transactionManager.mockTransaction()
-            coEvery { subscriptionDataSource.getOverdueIds(now - 30.days, now) } returns ids.toList()
+            coEvery {
+                subscriptionDataSource.getOverdueIds(now - 30.days, recoverableSince = now - 62.days, now)
+            } returns ids.toList()
             ids.forEach { coEvery { subscriptionDataSource.findSourceReference(it) } returns referenceOf(it) }
         }
 

@@ -74,6 +74,7 @@ internal class AppStoreSubscriptionStoreTest {
             periodEndsAt = fixture.periodEndsAt,
             graceEndsAt = null,
             endedAt = null,
+            recoverable = false,
         )
         assertEquals(SubscriptionSource.APP_STORE, fixture.sut.source)
         assertEquals(expected, state)
@@ -152,6 +153,23 @@ internal class AppStoreSubscriptionStoreTest {
             states.map { it?.endedAt },
         )
     }
+
+    @Test
+    fun `should call a subscription recoverable only while the App Store retries its payment without access`() =
+        runUnitTest {
+            given()
+            val fixture = SutFixture()
+            val statuses = listOf(ACTIVE, BILLING_GRACE_PERIOD, BILLING_RETRY, EXPIRED, REVOKED)
+
+            whenn()
+            val recoverable = statuses.filter {
+                fixture.appStore.answersWith(listOf(fixture.lastTransaction(it)))
+                requireNotNull(fixture.sut.read(fixture.sourceId).getOrThrow()).recoverable
+            }
+
+            then()
+            assertEquals(listOf(BILLING_RETRY), recoverable)
+        }
 
     @Test
     fun `should end a refunded subscription at the refund, or at its period end if that came first`() = runUnitTest {

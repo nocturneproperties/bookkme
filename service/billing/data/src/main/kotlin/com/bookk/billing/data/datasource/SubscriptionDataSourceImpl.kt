@@ -18,6 +18,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
 import kotlin.time.Instant
@@ -51,14 +52,18 @@ internal class SubscriptionDataSourceImpl(
         }
     }
 
-    override suspend fun getOverdueIds(since: Instant, now: Instant): List<Uuid> = dbQuery {
+    override suspend fun getOverdueIds(
+        since: Instant,
+        recoverableSince: Instant,
+        now: Instant,
+    ): List<Uuid> = dbQuery {
+        val isNotExpired = SubscriptionTable.status neq SubscriptionStatus.EXPIRED
+        val isUnresolved = isNotExpired and (SubscriptionTable.periodEndsAt greater since)
+        val isRecoverable = SubscriptionTable.recoverable and (SubscriptionTable.periodEndsAt greater recoverableSince)
+
         SubscriptionTable
             .select(SubscriptionTable.id)
-            .where {
-                (SubscriptionTable.status neq SubscriptionStatus.EXPIRED) and
-                    (SubscriptionTable.periodEndsAt greater since) and
-                    (SubscriptionTable.periodEndsAt lessEq now)
-            }
+            .where { (SubscriptionTable.periodEndsAt lessEq now) and (isUnresolved or isRecoverable) }
             .map { it[SubscriptionTable.id].value }
     }
 
@@ -71,6 +76,7 @@ internal class SubscriptionDataSourceImpl(
         subscription: Subscription,
         sourceId: SourceSubscriptionId,
         readAt: Instant,
+        recoverable: Boolean,
     ) = dbQuery<Unit> {
         SubscriptionEntity.new(
             userId = userId,
@@ -78,11 +84,16 @@ internal class SubscriptionDataSourceImpl(
             sourceIdIndex = blindIndex.of(sourceId.value),
             sealedSourceId = keyWrapper.wrap(subscription.id, sourceId.value.encodeToByteArray()),
             readAt = readAt,
+            recoverable = recoverable,
         )
     }
 
-    override suspend fun update(subscription: Subscription, readAt: Instant) = dbQuery<Unit> {
-        SubscriptionEntity.findByIdAndUpdate(subscription, readAt)
+    override suspend fun update(
+        subscription: Subscription,
+        readAt: Instant,
+        recoverable: Boolean,
+    ) = dbQuery<Unit> {
+        SubscriptionEntity.findByIdAndUpdate(subscription, readAt, recoverable)
     }
 
     override suspend fun deleteAll(userId: Uuid) = dbQuery<Unit> {
