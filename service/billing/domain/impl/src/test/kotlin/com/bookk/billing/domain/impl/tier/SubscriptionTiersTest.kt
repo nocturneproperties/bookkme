@@ -142,6 +142,48 @@ internal class SubscriptionTiersTest {
         assertTrue("online_booking_studio.monthly" in log.linesVisibleInProduction().single())
     }
 
+    @Test
+    fun `should find the tier and the period a Google Play base plan stands for`() = runUnitTest {
+        given()
+        val tiers = SubscriptionTiers.offered()
+
+        whenn()
+        val products = listOf(
+            tiers.findGooglePlayProduct("online_booking_one", "monthly"),
+            tiers.findGooglePlayProduct("online_booking_max", "yearly"),
+        )
+
+        then()
+        assertEquals(
+            listOf(
+                SubscriptionProduct(tierId = "solo", period = SubscriptionPeriod.MONTHLY),
+                SubscriptionProduct(tierId = "network", period = SubscriptionPeriod.YEARLY),
+            ),
+            products,
+        )
+    }
+
+    @Test
+    fun `should log the Google Play product or base plan no tier is sold as`() = runUnitTest {
+        given()
+        val tiers = SubscriptionTiers.offered()
+        val log = CapturedLog(SubscriptionTiers::class.java.name)
+
+        whenn()
+        val products = log.use {
+            listOf(
+                tiers.findGooglePlayProduct("online_booking_studio", "monthly"),
+                tiers.findGooglePlayProduct("online_booking_one", "weekly"),
+            )
+        }
+
+        then()
+        assertEquals(listOf(null, null), products)
+        val lines = log.linesVisibleInProduction()
+        assertTrue("online_booking_studio with the base plan monthly" in lines.first())
+        assertTrue("online_booking_one with the base plan weekly" in lines.last())
+    }
+
     private fun productsOf(product: String): Pair<AppStoreProducts, GooglePlayProducts> {
         return AppStoreProducts(monthlyProductId = "$product.monthly", yearlyProductId = "$product.yearly") to
             GooglePlayProducts(

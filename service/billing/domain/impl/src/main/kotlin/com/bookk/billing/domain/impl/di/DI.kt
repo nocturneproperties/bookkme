@@ -21,6 +21,10 @@ import com.bookk.billing.domain.impl.appstore.appStoreProductSuffix
 import com.bookk.billing.domain.impl.appstore.appStoreSettings
 import com.bookk.billing.domain.impl.entitlement.Entitlements
 import com.bookk.billing.domain.impl.event.BillingEventHandler
+import com.bookk.billing.domain.impl.googleplay.GooglePlayServer
+import com.bookk.billing.domain.impl.googleplay.GooglePlaySettings
+import com.bookk.billing.domain.impl.googleplay.GooglePlaySubscriptionStore
+import com.bookk.billing.domain.impl.googleplay.googlePlaySettings
 import com.bookk.billing.domain.impl.operation.AnnounceEndedEntitlementsImpl
 import com.bookk.billing.domain.impl.operation.CheckOverdueSubscriptionsImpl
 import com.bookk.billing.domain.impl.operation.DeleteExpiredTombstonesImpl
@@ -52,6 +56,7 @@ val BillingScope: Qualifier = named(BILLING_SCHEMA)
 
 fun billingDomainModule(environment: (String) -> String? = System::getenv): Module {
     val appStoreSettings = appStoreSettings(environment)
+    val googlePlaySettings = googlePlaySettings(environment)
     return module {
         scope(BillingScope) {
             scoped { SubscriptionTiers.offered(appStoreProductSuffix(environment)) }
@@ -59,6 +64,7 @@ fun billingDomainModule(environment: (String) -> String? = System::getenv): Modu
             scoped { SubscriptionStores(getAll(), Clock.System) }
             scoped { SubscriptionRecorder(get(), get(), get(), get(), Clock.System) }
             appStoreSettings?.let { appStore(it) }
+            googlePlaySettings?.let { googlePlay(it) }
 
             factoryOf(::GetSubscriptionPlansImpl) bind GetSubscriptionPlans::class
             scoped<GetSubscription> { GetSubscriptionImpl(get(), get(), get(), get(), get(), get(), Clock.System) }
@@ -85,4 +91,9 @@ fun billingDomainModule(environment: (String) -> String? = System::getenv): Modu
 private fun ScopeDSL.appStore(settings: AppStoreSettings) {
     scoped { AppStoreServers(settings) }
     scoped<SubscriptionStore>(named(SubscriptionSource.APP_STORE)) { AppStoreSubscriptionStore(get(), get()) }
+}
+
+private fun ScopeDSL.googlePlay(settings: GooglePlaySettings) {
+    scoped { GooglePlayServer(settings) }
+    scoped<SubscriptionStore>(named(SubscriptionSource.GOOGLE_PLAY)) { GooglePlaySubscriptionStore(get(), get()) }
 }

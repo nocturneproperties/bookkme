@@ -13,6 +13,7 @@ dependencies {
     implementation(libs.app.store.server) {
         exclude(group = "org.bouncycastle")
     }
+    implementation(libs.google.play.publisher)
     testImplementation(projects.core.data.eventstreaming.impl)
     testImplementation(testFixtures(projects.core))
     testImplementation(testFixtures(projects.core.data.eventstreaming.impl))

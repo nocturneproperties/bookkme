@@ -32,6 +32,22 @@ internal class SubscriptionTiers(private val tiers: List<SubscriptionTier>) {
         return product
     }
 
+    fun findGooglePlayProduct(productId: String, basePlanId: String): SubscriptionProduct? {
+        val tier = tiers.find { it.googlePlay.productId == productId }
+        val period = when (basePlanId) {
+            tier?.googlePlay?.monthlyBasePlanId -> SubscriptionPeriod.MONTHLY
+            tier?.googlePlay?.yearlyBasePlanId -> SubscriptionPeriod.YEARLY
+            else -> null
+        }
+        if (tier == null || period == null) {
+            subscriptionTiersLogger.error(
+                "No tier is sold in Google Play as $productId with the base plan $basePlanId",
+            )
+            return null
+        }
+        return SubscriptionProduct(tier.id, period)
+    }
+
     private fun largestInsteadOf(unknownId: String): SubscriptionTier {
         subscriptionTiersLogger.error("Unknown subscription tier $unknownId, its owner gets the largest known tier")
         return tiers.maxBy { it.order }

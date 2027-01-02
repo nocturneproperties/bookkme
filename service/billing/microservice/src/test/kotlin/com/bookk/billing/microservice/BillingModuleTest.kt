@@ -173,6 +173,37 @@ internal class BillingModuleTest {
     }
 
     @Test
+    fun `should connect Google Play only when its settings are given, next to the App Store`() = runUnitTest {
+        given()
+        val googlePlay = KEY_ENVIRONMENT + googlePlayEnvironment()
+        val environments = listOf(googlePlay, googlePlay + appStoreEnvironment())
+        val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
+
+        whenn()
+        val stores = modules.map { module -> SutFixture(module).scope.getAll<SubscriptionStore>().map { it.source } }
+
+        then()
+        val onlyGooglePlay = setOf(SubscriptionSource.GOOGLE_PLAY)
+        val both = setOf(SubscriptionSource.APP_STORE, SubscriptionSource.GOOGLE_PLAY)
+        assertEquals(listOf(onlyGooglePlay, onlyGooglePlay, both, both), stores.map { it.toSet() })
+    }
+
+    @Test
+    fun `should not start with only a part of the Google Play settings`() = runUnitTest {
+        given()
+        val environment = KEY_ENVIRONMENT + googlePlayEnvironment() - "APPLICATION_GOOGLE_PLAY_PACKAGE_NAME"
+
+        whenn()
+        val starts = listOf(
+            runCatching { SutFixture(billingModule(environment::get)) },
+            runCatching { SutFixture(billingEmbeddedModule(environment::get)) },
+        )
+
+        then()
+        assertTrue(starts.all { it.isFailure })
+    }
+
+    @Test
     fun `should wire the App Store operations with and without the App Store`() = runUnitTest {
         given()
         val environments = listOf(KEY_ENVIRONMENT, KEY_ENVIRONMENT + appStoreEnvironment())
@@ -246,6 +277,18 @@ internal class BillingModuleTest {
             "APPLICATION_APP_STORE_KEY_ID" to "ABC123DEFG",
             "APPLICATION_APP_STORE_ISSUER_ID" to "57246542-96fe-1a63-e053-0824d011072a",
             "APPLICATION_APP_STORE_PRIVATE_KEY" to Base64.encode(generator.generateKeyPair().private.encoded),
+        )
+    }
+
+    private fun googlePlayEnvironment(): Map<String, String> {
+        val generator = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }
+        val privateKey = Base64.encode(generator.generateKeyPair().private.encoded)
+        val pem = "-----BEGIN PRIVATE KEY-----\\n$privateKey\\n-----END PRIVATE KEY-----"
+        return mapOf(
+            "APPLICATION_GOOGLE_PLAY_PACKAGE_NAME" to "com.example.booking",
+            "APPLICATION_GOOGLE_PLAY_SERVICE_ACCOUNT" to
+                """{"type":"service_account","client_id":"1","client_email":"billing@example.com",""" +
+                """"private_key_id":"1","private_key":"$pem"}""",
         )
     }
 
