@@ -1,5 +1,6 @@
 package com.bookk.billing.domain.datasource
 
+import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.Subscription
 import com.bookk.billing.domain.api.entity.SubscriptionPeriod
 import com.bookk.billing.domain.api.entity.SubscriptionSource
@@ -18,6 +19,8 @@ data class StoreSubscription(
     val graceEndsAt: Instant?,
     val endedAt: Instant?,
     val recoverable: Boolean,
+    val replacedSourceId: SourceSubscriptionId?,
+    val awaitsAcknowledgement: Boolean,
 ) {
     fun toSubscription(id: Uuid, source: SubscriptionSource, endedAt: Instant?): Subscription {
         return Subscription(
@@ -46,6 +49,8 @@ data class StoreSubscription(
             graceEndsAt: Instant? = null,
             endedAt: Instant? = null,
             recoverable: Boolean = false,
+            replacedSourceId: SourceSubscriptionId? = null,
+            awaitsAcknowledgement: Boolean = false,
         ): StoreSubscription {
             return StoreSubscription(
                 purchaseAccountId,
@@ -58,6 +63,8 @@ data class StoreSubscription(
                 graceEndsAt,
                 endedAt,
                 recoverable,
+                replacedSourceId,
+                awaitsAcknowledgement,
             )
         }
     }

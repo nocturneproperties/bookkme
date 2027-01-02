@@ -5,6 +5,7 @@ import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.SubscriptionPeriod
 import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.entity.SubscriptionStatus
+import com.bookk.billing.domain.datasource.StoreReadError
 import com.bookk.billing.domain.datasource.StoreSubscription
 import com.bookk.billing.domain.impl.appstore.FakeAppStore.LastTransaction
 import com.bookk.billing.domain.impl.appstore.SignedAppStoreData.TRANSACTION_ID
@@ -75,6 +76,8 @@ internal class AppStoreSubscriptionStoreTest {
             graceEndsAt = null,
             endedAt = null,
             recoverable = false,
+            replacedSourceId = null,
+            awaitsAcknowledgement = false,
         )
         assertEquals(SubscriptionSource.APP_STORE, fixture.sut.source)
         assertEquals(expected, state)
@@ -314,7 +317,7 @@ internal class AppStoreSubscriptionStoreTest {
         val result = fixture.sut.read(fixture.sourceId)
 
         then()
-        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is StoreReadError.ProductUnknown)
     }
 
     @Test
@@ -340,6 +343,19 @@ internal class AppStoreSubscriptionStoreTest {
 
         then()
         assertEquals(10_000, timeout)
+    }
+
+    @Test
+    fun `should have nothing to acknowledge in the App Store`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sut.acknowledge(fixture.sourceId, StoreSubscription.stub())
+
+        then()
+        assertTrue(result.isSuccess)
+        assertTrue(fixture.appStore.requests.isEmpty())
     }
 
     private companion object {

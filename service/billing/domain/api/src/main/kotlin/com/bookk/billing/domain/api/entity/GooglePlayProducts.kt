@@ -15,7 +15,7 @@ data class GooglePlayProducts(
             productId: String = "online_booking_one",
             monthlyBasePlanId: String = "monthly",
             yearlyBasePlanId: String = "yearly",
-            trialOfferId: String = "trial",
+            trialOfferId: String = "free-trial",
         ): GooglePlayProducts {
             return GooglePlayProducts(productId, monthlyBasePlanId, yearlyBasePlanId, trialOfferId)
         }

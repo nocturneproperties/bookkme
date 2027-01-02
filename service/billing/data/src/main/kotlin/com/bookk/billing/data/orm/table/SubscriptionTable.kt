@@ -24,6 +24,7 @@ internal object SubscriptionTable : BaseUUIDTable("subscription") {
     val endedAt = timestamp("ended_at").nullable()
     val readAt = timestamp("read_at")
     val recoverable = bool("recoverable").default(false)
+    val awaitsAcknowledgement = bool("awaits_acknowledgement").default(false)
 
     init {
         uniqueIndex(subscriptionSource, sourceIdIndex)

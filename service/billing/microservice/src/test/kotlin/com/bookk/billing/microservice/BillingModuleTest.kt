@@ -9,7 +9,9 @@ import com.bookk.billing.domain.api.operation.GetEntitlement
 import com.bookk.billing.domain.api.operation.GetSubscription
 import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
 import com.bookk.billing.domain.api.operation.HandleAppStoreNotification
+import com.bookk.billing.domain.api.operation.HandleGooglePlayNotification
 import com.bookk.billing.domain.api.operation.RecordAppStorePurchase
+import com.bookk.billing.domain.api.operation.RecordGooglePlayPurchase
 import com.bookk.billing.domain.api.operation.RecordPurchase
 import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.billing.domain.impl.di.BillingScope
@@ -173,15 +175,51 @@ internal class BillingModuleTest {
     }
 
     @Test
-    fun `should wire the App Store operations with and without the App Store`() = runUnitTest {
+    fun `should connect Google Play only when its settings are given, next to the App Store`() = runUnitTest {
         given()
-        val environments = listOf(KEY_ENVIRONMENT, KEY_ENVIRONMENT + appStoreEnvironment())
+        val googlePlay = KEY_ENVIRONMENT + googlePlayEnvironment()
+        val environments = listOf(googlePlay, googlePlay + appStoreEnvironment())
+        val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
+
+        whenn()
+        val stores = modules.map { module -> SutFixture(module).scope.getAll<SubscriptionStore>().map { it.source } }
+
+        then()
+        val onlyGooglePlay = setOf(SubscriptionSource.GOOGLE_PLAY)
+        val both = setOf(SubscriptionSource.APP_STORE, SubscriptionSource.GOOGLE_PLAY)
+        assertEquals(listOf(onlyGooglePlay, onlyGooglePlay, both, both), stores.map { it.toSet() })
+    }
+
+    @Test
+    fun `should not start with only a part of the Google Play settings`() = runUnitTest {
+        given()
+        val environment = KEY_ENVIRONMENT + googlePlayEnvironment() - "APPLICATION_GOOGLE_PLAY_PACKAGE_NAME"
+
+        whenn()
+        val starts = listOf(
+            runCatching { SutFixture(billingModule(environment::get)) },
+            runCatching { SutFixture(billingEmbeddedModule(environment::get)) },
+        )
+
+        then()
+        assertTrue(starts.all { it.isFailure })
+    }
+
+    @Test
+    fun `should wire the store operations with and without the stores`() = runUnitTest {
+        given()
+        val connected = KEY_ENVIRONMENT + appStoreEnvironment() + googlePlayEnvironment()
+        val environments = listOf(KEY_ENVIRONMENT, connected)
         val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
 
         whenn()
         val scopes = modules.map { SutFixture(it).scope }
         val operations = scopes.map {
-            listOf(it.getOrNull<RecordAppStorePurchase>(), it.getOrNull<HandleAppStoreNotification>())
+            listOf(
+                it.getOrNull<RecordAppStorePurchase>(),
+                it.getOrNull<HandleAppStoreNotification>(),
+                it.getOrNull<HandleGooglePlayNotification>(),
+            )
         }
 
         then()
@@ -189,21 +227,35 @@ internal class BillingModuleTest {
     }
 
     @Test
-    fun `should list the App Store products with the configured suffix in both deployments`() = runUnitTest {
+    fun `should ask to try a Google Play purchase again while Google Play is not connected`() = runUnitTest {
         given()
-        val environments = listOf(KEY_ENVIRONMENT, KEY_ENVIRONMENT + ("APPLICATION_APP_STORE_PRODUCT_SUFFIX" to "_dev"))
-        val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
+        val modules = listOf(billingModule(KEY_ENVIRONMENT::get), billingEmbeddedModule(KEY_ENVIRONMENT::get))
+        val scopes = modules.map { SutFixture(it).scope }
 
         whenn()
-        val products = modules.map { module ->
-            SutFixture(
-                module,
-            ).scope.get<GetSubscriptionPlans>().invoke().getOrThrow().tiers.first().appStore.monthlyProductId
+        val results = scopes.map {
+            it.get<RecordGooglePlayPurchase>().invoke(Uuid.random(), isDemo = false, "purchase-token")
         }
 
         then()
-        val plain = "online_booking_one.monthly"
-        val suffixed = "online_booking_one_dev.monthly"
+        assertTrue(results.all { it.exceptionOrNull() is RecordPurchase.Error.StoreUnavailable })
+    }
+
+    @Test
+    fun `should list the products of both stores with the configured suffix in both deployments`() = runUnitTest {
+        given()
+        val environments = listOf(KEY_ENVIRONMENT, KEY_ENVIRONMENT + ("APPLICATION_STORE_PRODUCT_SUFFIX" to "_dev"))
+        val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
+
+        whenn()
+        val tiers = modules.map {
+            SutFixture(it).scope.get<GetSubscriptionPlans>().invoke().getOrThrow().tiers.first()
+        }
+
+        then()
+        val plain = "online_booking_one.monthly" to "online_booking_one"
+        val suffixed = "online_booking_one_dev.monthly" to "online_booking_one_dev"
+        val products = tiers.map { it.appStore.monthlyProductId to it.googlePlay.productId }
         assertEquals(listOf(plain, plain, suffixed, suffixed), products)
     }
 
@@ -246,6 +298,18 @@ internal class BillingModuleTest {
             "APPLICATION_APP_STORE_KEY_ID" to "ABC123DEFG",
             "APPLICATION_APP_STORE_ISSUER_ID" to "57246542-96fe-1a63-e053-0824d011072a",
             "APPLICATION_APP_STORE_PRIVATE_KEY" to Base64.encode(generator.generateKeyPair().private.encoded),
+        )
+    }
+
+    private fun googlePlayEnvironment(): Map<String, String> {
+        val generator = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }
+        val privateKey = Base64.encode(generator.generateKeyPair().private.encoded)
+        val pem = "-----BEGIN PRIVATE KEY-----\\n$privateKey\\n-----END PRIVATE KEY-----"
+        return mapOf(
+            "APPLICATION_GOOGLE_PLAY_PACKAGE_NAME" to "com.example.booking",
+            "APPLICATION_GOOGLE_PLAY_SERVICE_ACCOUNT" to
+                """{"type":"service_account","client_id":"1","client_email":"billing@example.com",""" +
+                """"private_key_id":"1","private_key":"$pem"}""",
         )
     }
 

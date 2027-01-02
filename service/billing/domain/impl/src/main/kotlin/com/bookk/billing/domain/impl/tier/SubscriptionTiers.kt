@@ -32,42 +32,58 @@ internal class SubscriptionTiers(private val tiers: List<SubscriptionTier>) {
         return product
     }
 
+    fun findGooglePlayProduct(productId: String, basePlanId: String): SubscriptionProduct? {
+        val tier = tiers.find { it.googlePlay.productId == productId }
+        val period = when (basePlanId) {
+            tier?.googlePlay?.monthlyBasePlanId -> SubscriptionPeriod.MONTHLY
+            tier?.googlePlay?.yearlyBasePlanId -> SubscriptionPeriod.YEARLY
+            else -> null
+        }
+        if (tier == null || period == null) {
+            subscriptionTiersLogger.error(
+                "No tier is sold in Google Play as $productId with the base plan $basePlanId",
+            )
+            return null
+        }
+        return SubscriptionProduct(tier.id, period)
+    }
+
     private fun largestInsteadOf(unknownId: String): SubscriptionTier {
         subscriptionTiersLogger.error("Unknown subscription tier $unknownId, its owner gets the largest known tier")
         return tiers.maxBy { it.order }
     }
 
     companion object {
-        fun offered(appStoreProductSuffix: String = ""): SubscriptionTiers {
+        fun offered(productSuffix: String = ""): SubscriptionTiers {
             return SubscriptionTiers(
                 listOf(
                     SubscriptionTier(
                         id = "solo",
                         order = 1,
                         benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 1, maxEmployees = 1),
-                        appStore = appStoreProducts("online_booking_one$appStoreProductSuffix"),
-                        googlePlay = googlePlayProducts("online_booking_one"),
+                        appStore = appStoreProducts("online_booking_one$productSuffix"),
+                        googlePlay = googlePlayProducts("online_booking_one$productSuffix"),
                     ),
                     SubscriptionTier(
                         id = "salon",
                         order = 2,
                         benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 1, maxEmployees = null),
-                        appStore = appStoreProducts("online_booking_salon$appStoreProductSuffix"),
-                        googlePlay = googlePlayProducts("online_booking_salon"),
+                        appStore = appStoreProducts("online_booking_salon$productSuffix"),
+                        googlePlay = googlePlayProducts("online_booking_salon$productSuffix"),
                     ),
                     SubscriptionTier(
                         id = "plus",
                         order = 3,
                         benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 3, maxEmployees = null),
-                        appStore = appStoreProducts("online_booking_plus$appStoreProductSuffix"),
-                        googlePlay = googlePlayProducts("online_booking_plus"),
+                        appStore = appStoreProducts("online_booking_plus$productSuffix"),
+                        googlePlay = googlePlayProducts("online_booking_plus$productSuffix"),
                     ),
                     SubscriptionTier(
                         id = "network",
                         order = 4,
                         benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 20, maxEmployees = null),
-                        appStore = appStoreProducts("online_booking_max$appStoreProductSuffix"),
-                        googlePlay = googlePlayProducts("online_booking_max"),
+                        appStore = appStoreProducts("online_booking_max$productSuffix"),
+                        googlePlay = googlePlayProducts("online_booking_max$productSuffix"),
                     ),
                 ),
             )
@@ -82,7 +98,7 @@ internal class SubscriptionTiers(private val tiers: List<SubscriptionTier>) {
                 productId = product,
                 monthlyBasePlanId = "monthly",
                 yearlyBasePlanId = "yearly",
-                trialOfferId = "trial",
+                trialOfferId = "free-trial",
             )
         }
     }

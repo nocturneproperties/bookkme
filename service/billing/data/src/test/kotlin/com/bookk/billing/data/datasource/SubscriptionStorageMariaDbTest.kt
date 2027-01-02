@@ -110,6 +110,7 @@ internal class SubscriptionStorageMariaDbTest {
                             SourceSubscriptionId(token),
                             periodEnd,
                             recoverable = false,
+                            awaitsAcknowledgement = false,
                         )
                     }
                 }

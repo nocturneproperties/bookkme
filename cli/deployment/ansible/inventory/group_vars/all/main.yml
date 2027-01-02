@@ -135,3 +135,4 @@ monolith_env:
   APPLICATION_APP_STORE_APP_ID: "{{ vault_app_store_app_id | default('') }}"
   APPLICATION_APP_STORE_KEY_ID: "{{ vault_app_store_key_id | default('') }}"
   APPLICATION_APP_STORE_ISSUER_ID: "{{ vault_app_store_issuer_id | default('') }}"
+  APPLICATION_GOOGLE_PLAY_PACKAGE_NAME: "{{ vault_google_play_package_name | default('') }}"

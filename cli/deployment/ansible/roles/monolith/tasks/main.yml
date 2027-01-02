@@ -70,6 +70,15 @@
       vault_app_store_private_key: "{{ vault_app_store_private_key | default('', true) | string | trim }}"
     app_store_missing: "{{ app_store_settings | dict2items | rejectattr('value') | map(attribute='key') | list }}"
 
+- name: Refuse a Google Play connection with only one of its settings
+  ansible.builtin.assert:
+    that: has_package_name == has_service_account
+    fail_msg: "Set both vault_google_play_package_name and vault_google_play_service_account in the vault, or empty both; with only one of them the app can't start"
+    quiet: true
+  vars:
+    has_package_name: "{{ vault_google_play_package_name | default('', true) | string | trim | length > 0 }}"
+    has_service_account: "{{ vault_google_play_service_account | default('', true) | string | trim | length > 0 }}"
+
 - name: Show which version runs and which one was requested
   ansible.builtin.include_role:
     name: stack
@@ -107,6 +116,7 @@
           hostinger_mail_token: "{{ vault_hostinger_mail_token }}"
           telegram_bot_token: "{{ vault_telegram_bot_token | default('', true) }}\n"
           app_store_private_key: "{{ vault_app_store_private_key | default('', true) }}\n"
+          google_play_service_account: "{{ vault_google_play_service_account | default('', true) }}\n"
         stack_env: "{{ monolith_env }}"
         stack_extra_env:
           APPLICATION_SERVICE_IMAGE: "{{ monolith.image }}"
@@ -118,6 +128,7 @@
           HOSTINGER_MAIL_TOKEN_REVISION: "{{ (vault_hostinger_mail_token | string | hash('sha256'))[:12] }}"
           TELEGRAM_BOT_TOKEN_REVISION: "{{ (vault_telegram_bot_token | default('', true) | string | hash('sha256'))[:12] }}"
           APP_STORE_PRIVATE_KEY_REVISION: "{{ (vault_app_store_private_key | default('', true) | string | hash('sha256'))[:12] }}"
+          GOOGLE_PLAY_SERVICE_ACCOUNT_REVISION: "{{ (vault_google_play_service_account | default('', true) | string | hash('sha256'))[:12] }}"
         stack_prune: true
   always:
     - name: Log the manager out of the image registry

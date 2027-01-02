@@ -142,7 +142,12 @@ internal class SwaggerTest {
         ),
         BILLING(
             Routing::billingRoute,
-            setOf("post /api/billing/app-store/purchases", APP_STORE_NOTIFICATIONS),
+            setOf(
+                "post /api/billing/app-store/purchases",
+                "post /api/billing/google-play/purchases",
+                APP_STORE_NOTIFICATIONS,
+                GOOGLE_PLAY_NOTIFICATIONS,
+            ),
         ),
     }
 
@@ -239,7 +244,7 @@ internal class SwaggerTest {
         expectedRequests.forEach { operation ->
             val body = operations.getValue(operation).getValue("requestBody").jsonObject
             val content = body.getValue("content").jsonObject
-            val contentType = if (operation == APP_STORE_NOTIFICATIONS) {
+            val contentType = if (operation in STORE_NOTIFICATIONS) {
                 "application/json"
             } else {
                 "application/x-protobuf"
@@ -594,5 +599,7 @@ internal class SwaggerTest {
 
     private companion object {
         const val APP_STORE_NOTIFICATIONS = "post /api/billing/app-store/notifications"
+        const val GOOGLE_PLAY_NOTIFICATIONS = "post /api/billing/google-play/notifications"
+        val STORE_NOTIFICATIONS = setOf(APP_STORE_NOTIFICATIONS, GOOGLE_PLAY_NOTIFICATIONS)
     }
 }

@@ -2,6 +2,8 @@ package com.bookk.billing.domain.impl.store
 
 import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.SubscriptionSource
+import com.bookk.billing.domain.datasource.StoreReadError
+import com.bookk.billing.domain.datasource.StoreSubscription
 import com.bookk.billing.domain.datasource.SubscriptionStore
 import org.slf4j.LoggerFactory
 import kotlin.time.Clock
@@ -18,11 +20,27 @@ internal class SubscriptionStores(
         val store = bySource[source] ?: return StoreReading.Unavailable
 
         val readAt = clock.now()
-        val state = store.read(sourceId).getOrElse { return unavailable(source, it) }
+        val state = store.read(sourceId).getOrElse { return refusalOf(source, it) }
         return if (state == null) {
             StoreReading.Unknown
         } else {
             StoreReading.Found(state, readAt)
+        }
+    }
+
+    suspend fun acknowledge(
+        source: SubscriptionSource,
+        sourceId: SourceSubscriptionId,
+        subscription: StoreSubscription,
+    ): Result<Unit> {
+        return bySource.getValue(source).acknowledge(sourceId, subscription)
+    }
+
+    private fun refusalOf(source: SubscriptionSource, cause: Throwable): StoreReading {
+        return when (cause) {
+            is StoreReadError.PurchasePending -> StoreReading.Pending
+            is StoreReadError.ProductUnknown -> StoreReading.ProductUnknown
+            else -> unavailable(source, cause)
         }
     }
 

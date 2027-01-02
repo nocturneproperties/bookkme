@@ -9,7 +9,7 @@ BookkMe is made of six services:
 | `business` | Businesses, services, staff and invitations, permissions, clients, price quotes |
 | `appointments` | Booking requests, approvals, appointments, schedules and history |
 | `notifications` | Push, email and Telegram notifications, device tokens, notification settings |
-| `billing` | Subscriptions for online booking; still being built; [App Store](app-store.md) purchases work once it is connected; while its flag `subscription_required` is off, everyone can use every feature without one |
+| `billing` | Subscriptions for online booking; still being built; [App Store](app-store.md) and [Google Play](google-play.md) purchases work once each is connected; while its flag `subscription_required` is off, everyone can use every feature without one |
 
 The same code runs in two ways:
 
@@ -47,9 +47,9 @@ Each service needs these secrets, as [files](configuration.md#secret-files) or, 
 | `hostinger_mail_token` | `auth` and `notifications` |
 | `email_code_secret` | `auth` |
 | `firebase_key`, `telegram_bot_token` | `notifications` |
-| `app_store_private_key` | `billing` |
+| `app_store_private_key`, `google_play_service_account` | `billing` |
 
-`auth` needs `APPLICATION_PASSKEY_ORIGINS`, `auth` and `notifications` also need the other email settings, `notifications` needs `APPLICATION_TELEGRAM_BOT_USERNAME` for confirmation links, and `auth` needs `APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME` to have the bot send them. `billing` needs the other four `APPLICATION_APP_STORE_*` settings when the App Store is connected, and `APPLICATION_APP_STORE_PRODUCT_SUFFIX` for a test app. `user` needs the hostname variables of `auth`, `business`, `appointments`, `notifications` and `billing` to build a personal data export.
+`auth` needs `APPLICATION_PASSKEY_ORIGINS`, `auth` and `notifications` also need the other email settings, `notifications` needs `APPLICATION_TELEGRAM_BOT_USERNAME` for confirmation links, and `auth` needs `APPLICATION_NOTIFICATIONS_SERVICE_HOSTNAME` to have the bot send them. `billing` needs the other four `APPLICATION_APP_STORE_*` settings when the App Store is connected, `APPLICATION_GOOGLE_PLAY_PACKAGE_NAME` when Google Play is connected, and `APPLICATION_STORE_PRODUCT_SUFFIX` for test apps. `user` needs the hostname variables of `auth`, `business`, `appointments`, `notifications` and `billing` to build a personal data export.
 
 ## Images
 

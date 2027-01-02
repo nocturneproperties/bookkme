@@ -39,6 +39,9 @@ secrets:
   app_store_private_key:
     name: monolith-app-store-private-key-${APP_STORE_PRIVATE_KEY_REVISION}
     file: ./app_store_private_key
+  google_play_service_account:
+    name: monolith-google-play-service-account-${GOOGLE_PLAY_SERVICE_ACCOUNT_REVISION}
+    file: ./google_play_service_account
 
 configs:
   mariadb_encryption_config:
@@ -238,6 +241,7 @@ services:
       - hostinger_mail_token
       - telegram_bot_token
       - app_store_private_key
+      - google_play_service_account
     logging:
       options:
         max-size: 100m

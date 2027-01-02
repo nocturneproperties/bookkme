@@ -2,29 +2,16 @@ package com.bookk.billing.domain.impl.appstore
 
 import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.Subscription
-import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.entity.SubscriptionStatus
-import com.bookk.billing.domain.datasource.StoredSubscription
-import com.bookk.billing.domain.datasource.SubscriptionDataSource
-import com.bookk.billing.domain.datasource.SubscriptionOwner
-import com.bookk.billing.domain.datasource.SubscriptionOwnerDataSource
 import com.bookk.billing.domain.impl.appstore.FakeAppStore.LastTransaction
 import com.bookk.billing.domain.impl.appstore.SignedAppStoreData.TRANSACTION_ID
-import com.bookk.billing.domain.impl.entitlement.Entitlements
 import com.bookk.billing.domain.impl.operation.HandleAppStoreNotificationImpl
-import com.bookk.billing.domain.impl.operation.RefreshSubscriptionImpl
-import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
-import com.bookk.billing.domain.impl.store.SubscriptionStores
+import com.bookk.billing.domain.impl.recording.InMemoryBilling
 import com.bookk.billing.domain.impl.tier.SubscriptionTiers
-import com.bookk.core.data.eventstreaming.StandardEventProducer
-import com.bookk.core.domain.datasource.transaction.TransactionManager
-import com.bookk.core.domain.datasource.transaction.mockTransaction
 import com.bookk.core.test.given
 import com.bookk.core.test.runUnitTest
 import com.bookk.core.test.then
 import com.bookk.core.test.whenn
-import com.bookk.server.billing.client.api.event.BillingEvent
-import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -41,49 +28,21 @@ internal class AppStoreNotificationOutcomesTest {
     private class SutFixture {
         val startedAt = Instant.parse("2027-01-15T10:00:00Z")
         val periodEndsAt = startedAt + 30.days
-        val sent = mutableListOf<BillingEvent.EntitlementChanged>()
-        var stored: StoredSubscription? = null
 
-        private val sourceId = SourceSubscriptionId(TRANSACTION_ID)
         private var now = startedAt
-        private var owner = SubscriptionOwner.stub()
-        private val purchaseAccountId = owner.purchaseAccountId
         private val appStore = FakeAppStore()
-        private val clock = mockk<Clock> { every { now() } answers { this@SutFixture.now } }
         private val servers = AppStoreServers(
             AppStoreTestSettings.create(),
             SignedAppStoreData.ROOT_CERTIFICATE,
             appStore.httpClient,
         )
-        private val subscriptionDataSource = mockk<SubscriptionDataSource> {
-            coEvery { find(SubscriptionSource.APP_STORE, sourceId) } answers { stored }
-            coEvery { getAll(any()) } answers { listOfNotNull(stored?.subscription) }
-            coEvery { create(any(), any(), sourceId, any(), any()) } answers { store(secondArg(), arg(3)) }
-            coEvery { update(any(), any(), any()) } answers { store(firstArg(), secondArg()) }
-        }
-        private val subscriptionOwnerDataSource = mockk<SubscriptionOwnerDataSource> {
-            coEvery { findUserId(purchaseAccountId) } answers { owner.userId }
-            coEvery { getForUpdate(any()) } answers { owner }
-            coEvery { saveAnnounced(any(), any()) } answers { owner = owner.copy(announced = secondArg()) }
-        }
-        private val eventProducer = mockk<StandardEventProducer> {
-            coEvery { send(capture(sent), any()) } returns Unit
-        }
-        private val recorder = SubscriptionRecorder(
-            subscriptionDataSource,
-            subscriptionOwnerDataSource,
-            Entitlements(SubscriptionTiers.offered()),
-            eventProducer,
-            clock,
+        private val billing = InMemoryBilling(
+            AppStoreSubscriptionStore(servers, SubscriptionTiers.offered()),
+            mockk<Clock> { every { now() } answers { this@SutFixture.now } },
         )
-        private val refreshSubscription = RefreshSubscriptionImpl(
-            SubscriptionStores(listOf(AppStoreSubscriptionStore(servers, SubscriptionTiers.offered())), clock),
-            subscriptionDataSource,
-            subscriptionOwnerDataSource,
-            recorder,
-            mockk<TransactionManager>().apply { mockTransaction() },
-        )
-        private val sut = HandleAppStoreNotificationImpl(servers, refreshSubscription)
+        private val sut = HandleAppStoreNotificationImpl(servers, billing.refreshSubscription)
+
+        val sent = billing.sent
 
         fun appStoreHolds(
             status: Int,
@@ -92,7 +51,7 @@ internal class AppStoreNotificationOutcomesTest {
         ) {
             val current = mapOf(
                 "expiresDate" to periodEndsAt.toEpochMilliseconds(),
-                "appAccountToken" to "$purchaseAccountId",
+                "appAccountToken" to "${billing.purchaseAccountId}",
             )
             val lastTransaction = LastTransaction(
                 TRANSACTION_ID,
@@ -115,11 +74,7 @@ internal class AppStoreNotificationOutcomesTest {
         }
 
         fun subscription(): Subscription {
-            return requireNotNull(stored).subscription
-        }
-
-        private fun store(subscription: Subscription, readAt: Instant) {
-            stored = StoredSubscription(owner.userId, subscription, readAt)
+            return billing.subscription(SourceSubscriptionId(TRANSACTION_ID))
         }
     }
 

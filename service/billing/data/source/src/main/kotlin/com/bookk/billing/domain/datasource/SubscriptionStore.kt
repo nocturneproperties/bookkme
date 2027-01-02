@@ -7,4 +7,5 @@ interface SubscriptionStore {
     val source: SubscriptionSource
 
     suspend fun read(sourceId: SourceSubscriptionId): Result<StoreSubscription?>
+    suspend fun acknowledge(sourceId: SourceSubscriptionId, subscription: StoreSubscription): Result<Unit>
 }
