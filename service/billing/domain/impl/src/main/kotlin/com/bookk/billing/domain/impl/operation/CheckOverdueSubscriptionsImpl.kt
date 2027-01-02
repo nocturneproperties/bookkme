@@ -23,15 +23,15 @@ internal class CheckOverdueSubscriptionsImpl(
 
     override suspend fun invoke(): Result<Unit> {
         return runSuspendCatching {
-            val results = getOverdueIds().map { check(it) }
+            val results = getIdsToCheck().map { check(it) }
             results.forEach { it.getOrThrow() }
         }
     }
 
-    private suspend fun getOverdueIds(): List<Uuid> {
+    private suspend fun getIdsToCheck(): List<Uuid> {
         val now = clock.now()
         return transactionManager.transactionOrThrow {
-            subscriptionDataSource.getOverdueIds(
+            subscriptionDataSource.getIdsToCheck(
                 since = now - GIVE_UP_AFTER,
                 recoverableSince = now - STORE_RETRY_PERIOD - TIME_TO_ASK_THE_STORE,
                 now = now,

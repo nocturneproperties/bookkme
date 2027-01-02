@@ -90,6 +90,7 @@ internal class SubscriptionRecorderTest {
                 fixture.sourceId,
                 fixture.readAt,
                 recoverable = false,
+                awaitsAcknowledgement = false,
             )
         }
         assertEquals("plus", created.captured.tierId)
@@ -115,7 +116,12 @@ internal class SubscriptionRecorderTest {
 
         then()
         coVerify(exactly = 1) {
-            fixture.subscriptionDataSource.update(capture(updated), fixture.readAt, recoverable = false)
+            fixture.subscriptionDataSource.update(
+                capture(updated),
+                fixture.readAt,
+                recoverable = false,
+                awaitsAcknowledgement = false,
+            )
         }
         assertEquals(before.id, updated.captured.id)
         assertEquals("network", updated.captured.tierId)
@@ -138,7 +144,7 @@ internal class SubscriptionRecorderTest {
 
         then()
         coVerify(exactly = 0) {
-            fixture.subscriptionDataSource.update(any(), any(), any())
+            fixture.subscriptionDataSource.update(any(), any(), any(), any())
         }
         assertEquals(emptyList<BillingEvent.EntitlementChanged>(), fixture.sent)
     }
@@ -156,8 +162,9 @@ internal class SubscriptionRecorderTest {
         val lapse = refund.copy(periodEndsAt = fixture.readAt - 1.days)
         val before = Subscription.stub(status = SubscriptionStatus.EXPIRED, endedAt = remembered)
         val saved = mutableListOf<Subscription>()
-        coEvery { fixture.subscriptionDataSource.create(any(), capture(saved), any(), any(), any()) } returns Unit
-        coEvery { fixture.subscriptionDataSource.update(capture(saved), any(), any()) } returns Unit
+        coEvery { fixture.subscriptionDataSource.create(any(), capture(saved), any(), any(), any(), any()) } returns
+            Unit
+        coEvery { fixture.subscriptionDataSource.update(capture(saved), any(), any(), any()) } returns Unit
 
         whenn()
         listOf(refund.copy(endedAt = reported), refund, lapse).forEach {
@@ -194,8 +201,27 @@ internal class SubscriptionRecorderTest {
 
         then()
         coVerify(exactly = 1) {
-            fixture.subscriptionDataSource.create(any(), any(), any(), any(), recoverable = true)
-            fixture.subscriptionDataSource.update(any(), any(), recoverable = true)
+            fixture.subscriptionDataSource.create(any(), any(), any(), any(), recoverable = true, any())
+            fixture.subscriptionDataSource.update(any(), any(), recoverable = true, any())
+        }
+    }
+
+    @Test
+    fun `should remember that the store awaits the acknowledgement`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val reading = StoreReading.Found(StoreSubscription.stub(awaitsAcknowledgement = true), fixture.readAt)
+        val stored = fixture.stored(Subscription.stub(), fixture.readAt - 1.days)
+
+        whenn()
+        listOf(null, stored).forEach {
+            fixture.sut.record(fixture.owner, fixture.source, fixture.sourceId, reading, it)
+        }
+
+        then()
+        coVerify(exactly = 1) {
+            fixture.subscriptionDataSource.create(any(), any(), any(), any(), any(), awaitsAcknowledgement = true)
+            fixture.subscriptionDataSource.update(any(), any(), any(), awaitsAcknowledgement = true)
         }
     }
 
@@ -217,7 +243,7 @@ internal class SubscriptionRecorderTest {
         )
 
         then()
-        coVerify { fixture.subscriptionDataSource.update(capture(updated), any(), any()) }
+        coVerify { fixture.subscriptionDataSource.update(capture(updated), any(), any(), any()) }
         assertNull(updated.captured.endedAt)
     }
 
@@ -271,8 +297,13 @@ internal class SubscriptionRecorderTest {
         then()
         val ended = old.copy(status = SubscriptionStatus.EXPIRED, renews = false, endedAt = fixture.readAt)
         coVerifyOrder {
-            fixture.subscriptionDataSource.create(any(), any(), fixture.sourceId, any(), any())
-            fixture.subscriptionDataSource.update(ended, fixture.readAt, recoverable = false)
+            fixture.subscriptionDataSource.create(any(), any(), fixture.sourceId, any(), any(), any())
+            fixture.subscriptionDataSource.update(
+                ended,
+                fixture.readAt,
+                recoverable = false,
+                awaitsAcknowledgement = false,
+            )
             fixture.subscriptionDataSource.getAll(fixture.owner.userId)
         }
     }
@@ -291,7 +322,9 @@ internal class SubscriptionRecorderTest {
         fixture.sut.record(fixture.owner, fixture.source, fixture.sourceId, reading, stored = null)
 
         then()
-        coVerify(exactly = 1) { fixture.subscriptionDataSource.update(any(), lastRead, recoverable = false) }
+        coVerify(exactly = 1) {
+            fixture.subscriptionDataSource.update(any(), lastRead, recoverable = false, awaitsAcknowledgement = false)
+        }
     }
 
     @Test
@@ -311,6 +344,6 @@ internal class SubscriptionRecorderTest {
         }
 
         then()
-        coVerify(exactly = 0) { fixture.subscriptionDataSource.update(any(), any(), any()) }
+        coVerify(exactly = 0) { fixture.subscriptionDataSource.update(any(), any(), any(), any()) }
     }
 }

@@ -77,6 +77,7 @@ internal class AppStoreSubscriptionStoreTest {
             endedAt = null,
             recoverable = false,
             replacedSourceId = null,
+            awaitsAcknowledgement = false,
         )
         assertEquals(SubscriptionSource.APP_STORE, fixture.sut.source)
         assertEquals(expected, state)
@@ -342,6 +343,19 @@ internal class AppStoreSubscriptionStoreTest {
 
         then()
         assertEquals(10_000, timeout)
+    }
+
+    @Test
+    fun `should have nothing to acknowledge in the App Store`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sut.acknowledge(fixture.sourceId, StoreSubscription.stub())
+
+        then()
+        assertTrue(result.isSuccess)
+        assertTrue(fixture.appStore.requests.isEmpty())
     }
 
     private companion object {

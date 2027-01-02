@@ -36,6 +36,7 @@ internal class AppStoreSubscription(
             endedAt = endedAt(),
             recoverable = status == Status.BILLING_RETRY,
             replacedSourceId = null,
+            awaitsAcknowledgement = false,
         )
     }
 

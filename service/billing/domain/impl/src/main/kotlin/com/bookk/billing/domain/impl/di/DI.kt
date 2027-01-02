@@ -39,6 +39,7 @@ import com.bookk.billing.domain.impl.operation.RecordAppStorePurchaseImpl
 import com.bookk.billing.domain.impl.operation.RecordGooglePlayPurchaseImpl
 import com.bookk.billing.domain.impl.operation.RecordPurchaseImpl
 import com.bookk.billing.domain.impl.operation.RefreshSubscriptionImpl
+import com.bookk.billing.domain.impl.recording.PurchaseAcknowledger
 import com.bookk.billing.domain.impl.recording.SubscriptionBuyers
 import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
 import com.bookk.billing.domain.impl.store.SubscriptionStores
@@ -66,6 +67,7 @@ fun billingDomainModule(environment: (String) -> String? = System::getenv): Modu
             scoped { Entitlements(get()) }
             scoped { SubscriptionStores(getAll(), Clock.System) }
             scopedOf(::SubscriptionBuyers)
+            scopedOf(::PurchaseAcknowledger)
             scoped { SubscriptionRecorder(get(), get(), get(), get(), Clock.System) }
             appStoreSettings?.let { appStore(it) }
             googlePlaySettings?.let { googlePlay(it) }

@@ -20,6 +20,12 @@ until then, and one whose payment is pending leaves the old plan as it is. An ol
 plan stored for another BookkMe account ends when that account's subscription is
 read again.
 
+**Acknowledgement.** Google refunds a new purchase nobody acknowledged within
+three days. The server does it after the subscription is stored, so a refused
+purchase is refunded by itself. When it fails, the app still gets a 200: the
+subscription works, `awaits_acknowledgement` stays true, and
+`billing-checkOverdueSubscriptions` tries again every day and at every start.
+
 A purchase belongs to the account whose `purchaseAccountId` the app passed to
 Google Play as the obfuscated account id. When it names none, it belongs to the
 owner of the plan it replaced, or else to the first account that sends it. Two
@@ -59,7 +65,12 @@ flowchart TD
     Changed -- No --> Commit
     Changed -- Yes --> Announce["saveAnnounced and eventProducer.send BillingEvent.EntitlementChanged - INSERT outbox_event"]
     Announce --> Commit
-    Commit --> Answer["GetSubscription userId - in its own transaction"]
+    Commit --> Awaits{Google Play awaits the acknowledgement?}
+    Awaits -- No --> Answer
+    Awaits -- Yes --> Ack["SubscriptionStore.acknowledge - POST purchases.subscriptions acknowledge, outside any transaction"]
+    Ack -- failed, logged --> Answer
+    Ack -- accepted --> Mark["SubscriptionDataSource.markAcknowledged - in its own transaction"]
+    Mark --> Answer["GetSubscription userId - in its own transaction"]
     Answer --> R200([200 SubscriptionOverview])
 ```
 

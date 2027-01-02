@@ -13,6 +13,7 @@ import com.bookk.billing.domain.impl.appstore.SignedAppStoreData.TRANSACTION_ID
 import com.bookk.billing.domain.impl.entitlement.Entitlements
 import com.bookk.billing.domain.impl.operation.HandleAppStoreNotificationImpl
 import com.bookk.billing.domain.impl.operation.RefreshSubscriptionImpl
+import com.bookk.billing.domain.impl.recording.PurchaseAcknowledger
 import com.bookk.billing.domain.impl.recording.SubscriptionBuyers
 import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
 import com.bookk.billing.domain.impl.store.SubscriptionStores
@@ -59,8 +60,8 @@ internal class AppStoreNotificationOutcomesTest {
         private val subscriptionDataSource = mockk<SubscriptionDataSource> {
             coEvery { find(SubscriptionSource.APP_STORE, sourceId) } answers { stored }
             coEvery { getAll(any()) } answers { listOfNotNull(stored?.subscription) }
-            coEvery { create(any(), any(), sourceId, any(), any()) } answers { store(secondArg(), arg(3)) }
-            coEvery { update(any(), any(), any()) } answers { store(firstArg(), secondArg()) }
+            coEvery { create(any(), any(), sourceId, any(), any(), any()) } answers { store(secondArg(), arg(3)) }
+            coEvery { update(any(), any(), any(), any()) } answers { store(firstArg(), secondArg()) }
         }
         private val subscriptionOwnerDataSource = mockk<SubscriptionOwnerDataSource> {
             coEvery { findUserId(purchaseAccountId) } answers { owner.userId }
@@ -77,13 +78,17 @@ internal class AppStoreNotificationOutcomesTest {
             eventProducer,
             clock,
         )
+        private val stores =
+            SubscriptionStores(listOf(AppStoreSubscriptionStore(servers, SubscriptionTiers.offered())), clock)
+        private val transactionManager = mockk<TransactionManager>().apply { mockTransaction() }
         private val refreshSubscription = RefreshSubscriptionImpl(
-            SubscriptionStores(listOf(AppStoreSubscriptionStore(servers, SubscriptionTiers.offered())), clock),
+            stores,
             subscriptionDataSource,
             subscriptionOwnerDataSource,
             SubscriptionBuyers(subscriptionDataSource, subscriptionOwnerDataSource),
             recorder,
-            mockk<TransactionManager>().apply { mockTransaction() },
+            PurchaseAcknowledger(stores, subscriptionDataSource, transactionManager),
+            transactionManager,
         )
         private val sut = HandleAppStoreNotificationImpl(servers, refreshSubscription)
 

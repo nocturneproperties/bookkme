@@ -6,6 +6,7 @@ import com.bookk.billing.domain.api.operation.RecordPurchase
 import com.bookk.billing.domain.datasource.DeletedUserDataSource
 import com.bookk.billing.domain.datasource.SubscriptionDataSource
 import com.bookk.billing.domain.datasource.SubscriptionOwnerDataSource
+import com.bookk.billing.domain.impl.recording.PurchaseAcknowledger
 import com.bookk.billing.domain.impl.recording.SubscriptionBuyers
 import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
 import com.bookk.billing.domain.impl.store.StoreReading
@@ -22,6 +23,7 @@ internal class RecordPurchaseImpl(
     private val deletedUserDataSource: DeletedUserDataSource,
     private val subscriptionBuyers: SubscriptionBuyers,
     private val subscriptionRecorder: SubscriptionRecorder,
+    private val purchaseAcknowledger: PurchaseAcknowledger,
     private val transactionManager: TransactionManager,
 ) : RecordPurchase {
 
@@ -34,10 +36,17 @@ internal class RecordPurchaseImpl(
         if (isDemo) return Result.failure(RecordPurchase.Error.DemoRestricted())
 
         return when (val reading = subscriptionStores.read(source, sourceId)) {
-            is StoreReading.Found -> record(userId, source, sourceId, reading)
+            is StoreReading.Found -> {
+                record(userId, source, sourceId, reading)
+                    .onSuccess { purchaseAcknowledger.acknowledge(source, sourceId, reading.state) }
+            }
+
             StoreReading.Unknown -> Result.failure(RecordPurchase.Error.PurchaseNotFound())
+
             StoreReading.Pending -> Result.failure(RecordPurchase.Error.PurchasePending())
+
             StoreReading.ProductUnknown -> Result.failure(RecordPurchase.Error.ProductUnknown())
+
             StoreReading.Unavailable -> Result.failure(RecordPurchase.Error.StoreUnavailable())
         }
     }

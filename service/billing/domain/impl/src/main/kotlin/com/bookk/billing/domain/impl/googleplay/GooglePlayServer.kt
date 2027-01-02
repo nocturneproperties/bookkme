@@ -7,6 +7,7 @@ import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.json.gson.GsonFactory
 import com.google.api.services.androidpublisher.AndroidPublisher
 import com.google.api.services.androidpublisher.AndroidPublisherScopes
+import com.google.api.services.androidpublisher.model.SubscriptionPurchasesAcknowledgeRequest
 import com.google.auth.http.HttpCredentialsAdapter
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.Dispatchers
@@ -19,13 +20,25 @@ internal class GooglePlayServer(
     private val settings: GooglePlaySettings,
     private val httpTransport: HttpTransport = NetHttpTransport(),
 ) {
-    private val subscriptions = connect().purchases().subscriptionsv2()
+    private val purchases = connect().purchases()
 
     suspend fun findSubscription(purchaseToken: String): GooglePlaySubscription? = withContext(Dispatchers.IO) {
         try {
-            GooglePlaySubscription(subscriptions.get(settings.packageName, purchaseToken).execute())
+            GooglePlaySubscription(purchases.subscriptionsv2().get(settings.packageName, purchaseToken).execute())
         } catch (e: GoogleJsonResponseException) {
             if (isUnknownToken(e)) return@withContext null
+            logRefusal(e)
+            throw e
+        }
+    }
+
+    suspend fun acknowledge(productId: String, purchaseToken: String): Unit = withContext(Dispatchers.IO) {
+        try {
+            purchases
+                .subscriptions()
+                .acknowledge(settings.packageName, productId, purchaseToken, SubscriptionPurchasesAcknowledgeRequest())
+                .execute()
+        } catch (e: GoogleJsonResponseException) {
             logRefusal(e)
             throw e
         }

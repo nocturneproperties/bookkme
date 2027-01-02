@@ -51,8 +51,10 @@ internal class SubscriptionDataSourceImplTest {
             sourceId: String,
             readAt: Instant = Instant.parse("2027-01-01T10:00:00Z"),
             recoverable: Boolean = false,
+            awaitsAcknowledgement: Boolean = false,
         ) {
-            sut.create(userId, subscription, SourceSubscriptionId(sourceId), readAt, recoverable)
+            val id = SourceSubscriptionId(sourceId)
+            sut.create(userId, subscription, id, readAt, recoverable, awaitsAcknowledgement)
         }
     }
 
@@ -206,7 +208,7 @@ internal class SubscriptionDataSourceImplTest {
         )
 
         whenn()
-        suspendTransaction { fixture.sut.update(after, readAt, recoverable = false) }
+        suspendTransaction { fixture.sut.update(after, readAt, recoverable = false, awaitsAcknowledgement = false) }
 
         then()
         val found = suspendTransaction {
@@ -236,7 +238,7 @@ internal class SubscriptionDataSourceImplTest {
             }
 
             whenn()
-            val overdue = suspendTransaction { fixture.sut.getOverdueIds(since, since, now) }
+            val overdue = suspendTransaction { fixture.sut.getIdsToCheck(since, since, now) }
 
             then()
             assertEquals(setOf(renewing.id, inGrace.id), overdue.toSet())
@@ -264,7 +266,7 @@ internal class SubscriptionDataSourceImplTest {
         }
 
         whenn()
-        val overdue = suspendTransaction { fixture.sut.getOverdueIds(since, recoverableSince, now) }
+        val overdue = suspendTransaction { fixture.sut.getIdsToCheck(since, recoverableSince, now) }
 
         then()
         assertEquals(listOf(recoverable.id), overdue)
@@ -287,12 +289,38 @@ internal class SubscriptionDataSourceImplTest {
 
         whenn()
         suspendTransaction {
-            fixture.sut.update(failed, now, recoverable = true)
-            fixture.sut.update(ended, now, recoverable = false)
+            fixture.sut.update(failed, now, recoverable = true, awaitsAcknowledgement = false)
+            fixture.sut.update(ended, now, recoverable = false, awaitsAcknowledgement = false)
         }
 
         then()
-        assertEquals(listOf(failed.id), suspendTransaction { fixture.sut.getOverdueIds(since, since, now) })
+        assertEquals(listOf(failed.id), suspendTransaction { fixture.sut.getIdsToCheck(since, since, now) })
+    }
+
+    @Test
+    fun `should check a purchase until it is acknowledged, but not for ever`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val owner = fixture.insertOwner()
+        val now = Instant.parse("2027-01-15T10:00:00Z")
+        val since = now - 30.days
+        val source = SubscriptionSource.GOOGLE_PLAY
+        val (acknowledged, waiting) = List(2) { Subscription.stub(source = source, periodEndsAt = now + 30.days) }
+        val givenUp = Subscription.stub(source = source, periodEndsAt = since)
+        suspendTransaction {
+            listOf(acknowledged, waiting, givenUp).forEach {
+                fixture.create(owner, it, "${it.id}", awaitsAcknowledgement = true)
+            }
+        }
+
+        whenn()
+        val before = suspendTransaction { fixture.sut.getIdsToCheck(since, since, now) }
+        suspendTransaction { fixture.sut.markAcknowledged(source, SourceSubscriptionId("${acknowledged.id}")) }
+        val after = suspendTransaction { fixture.sut.getIdsToCheck(since, since, now) }
+
+        then()
+        assertEquals(setOf(acknowledged.id, waiting.id), before.toSet())
+        assertEquals(listOf(waiting.id), after)
     }
 
     @Test

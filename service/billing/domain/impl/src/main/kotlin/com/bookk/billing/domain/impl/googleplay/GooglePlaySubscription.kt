@@ -25,6 +25,7 @@ internal class GooglePlaySubscription(private val purchase: SubscriptionPurchase
     fun toStoreSubscription(product: SubscriptionProduct): StoreSubscription {
         val expiresAt = expiryOf(currentItem)
         val status = subscriptionStatus()
+        val isUnacknowledged = purchase.acknowledgementState == "ACKNOWLEDGEMENT_STATE_PENDING"
         return StoreSubscription(
             purchaseAccountId = purchaseAccountId(),
             tierId = product.tierId,
@@ -37,6 +38,7 @@ internal class GooglePlaySubscription(private val purchase: SubscriptionPurchase
             endedAt = null,
             recoverable = purchase.subscriptionState in SUSPENDED_STATES,
             replacedSourceId = purchase.linkedPurchaseToken?.let { SourceSubscriptionId(it) },
+            awaitsAcknowledgement = isUnacknowledged && status != SubscriptionStatus.EXPIRED,
         )
     }
 

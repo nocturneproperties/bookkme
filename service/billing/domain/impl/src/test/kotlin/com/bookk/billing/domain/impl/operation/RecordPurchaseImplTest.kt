@@ -10,6 +10,7 @@ import com.bookk.billing.domain.datasource.StoredSubscription
 import com.bookk.billing.domain.datasource.SubscriptionDataSource
 import com.bookk.billing.domain.datasource.SubscriptionOwner
 import com.bookk.billing.domain.datasource.SubscriptionOwnerDataSource
+import com.bookk.billing.domain.impl.recording.PurchaseAcknowledger
 import com.bookk.billing.domain.impl.recording.SubscriptionBuyers
 import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
 import com.bookk.billing.domain.impl.store.StoreReading
@@ -49,6 +50,9 @@ internal class RecordPurchaseImplTest {
             coEvery { isDeletedForShare(owner.userId) } returns false
         }
         val recorder = mockk<SubscriptionRecorder>(relaxUnitFun = true)
+        val acknowledger = mockk<PurchaseAcknowledger> {
+            coEvery { acknowledge(any(), any(), any()) } returns Result.success(Unit)
+        }
         val transactionManager = mockk<TransactionManager>()
         val sut = RecordPurchaseImpl(
             stores,
@@ -57,6 +61,7 @@ internal class RecordPurchaseImplTest {
             deletedUserDataSource,
             SubscriptionBuyers(subscriptionDataSource, subscriptionOwnerDataSource),
             recorder,
+            acknowledger,
             transactionManager,
         )
 
@@ -68,7 +73,10 @@ internal class RecordPurchaseImplTest {
         }
 
         fun verifyNothingRecorded() {
-            coVerify(exactly = 0) { recorder.record(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 0) {
+                recorder.record(any(), any(), any(), any(), any())
+                acknowledger.acknowledge(any(), any(), any())
+            }
         }
     }
 
@@ -88,7 +96,23 @@ internal class RecordPurchaseImplTest {
             fixture.subscriptionOwnerDataSource.getOrCreateForUpdate(fixture.owner.userId)
             fixture.subscriptionDataSource.find(fixture.source, fixture.sourceId)
             fixture.recorder.record(fixture.owner, fixture.source, fixture.sourceId, reading, null)
+            fixture.acknowledger.acknowledge(fixture.source, fixture.sourceId, reading.state)
         }
+    }
+
+    @Test
+    fun `should accept a recorded purchase whose acknowledgement has to be tried again`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.storeAnswers()
+        coEvery { fixture.acknowledger.acknowledge(any(), any(), any()) } returns
+            Result.failure(IllegalStateException())
+
+        whenn()
+        val result = with(fixture) { sut(owner.userId, isDemo = false, source, sourceId) }
+
+        then()
+        assertTrue(result.isSuccess)
     }
 
     @Test

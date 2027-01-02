@@ -32,6 +32,7 @@ erDiagram
         timestamp grace_ends_at "nullable; how long the store retries a failed payment"
         timestamp ended_at "nullable; when it expired or was refunded, which can be before period_ends_at"
         timestamp read_at "when the read that gave this state started; an older read is ignored"
+        bool awaits_acknowledgement "true while Google Play has no acknowledgement of the purchase; billing-checkOverdueSubscriptions sends it again"
         bool recoverable "true while EXPIRED but the store still retries the failed payment"
         timestamp createdAt
         timestamp updatedAt

@@ -17,6 +17,7 @@ internal class FakeGooglePlay {
 
     private var status = 200
     private var body = "{}"
+    private var acknowledgementStatus = 204
 
     fun answersWith(subscription: String) {
         status = 200
@@ -26,6 +27,10 @@ internal class FakeGooglePlay {
     fun refusesWith(httpStatus: Int, reason: String) {
         status = httpStatus
         body = """{"error":{"code":$httpStatus,"message":"Refused","errors":[{"reason":"$reason"}]}}"""
+    }
+
+    fun refusesAcknowledgementWith(httpStatus: Int) {
+        acknowledgementStatus = httpStatus
     }
 
     class Request(
@@ -51,7 +56,11 @@ internal class FakeGooglePlay {
             if (target == TOKEN_URL) return jsonResponse(200, ACCESS_TOKEN)
             val authorization = getFirstHeaderValue("Authorization")
             requests += Request(method, target, authorization, connectTimeout, readTimeout)
-            return jsonResponse(status, body)
+            return if (method == "POST") {
+                jsonResponse(acknowledgementStatus, "")
+            } else {
+                jsonResponse(status, body)
+            }
         }
 
         private fun jsonResponse(status: Int, content: String): MockLowLevelHttpResponse {

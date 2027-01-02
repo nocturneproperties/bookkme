@@ -20,6 +20,7 @@ data class StoreSubscription(
     val endedAt: Instant?,
     val recoverable: Boolean,
     val replacedSourceId: SourceSubscriptionId?,
+    val awaitsAcknowledgement: Boolean,
 ) {
     fun toSubscription(id: Uuid, source: SubscriptionSource, endedAt: Instant?): Subscription {
         return Subscription(
@@ -49,6 +50,7 @@ data class StoreSubscription(
             endedAt: Instant? = null,
             recoverable: Boolean = false,
             replacedSourceId: SourceSubscriptionId? = null,
+            awaitsAcknowledgement: Boolean = false,
         ): StoreSubscription {
             return StoreSubscription(
                 purchaseAccountId,
@@ -62,6 +64,7 @@ data class StoreSubscription(
                 endedAt,
                 recoverable,
                 replacedSourceId,
+                awaitsAcknowledgement,
             )
         }
     }

@@ -24,6 +24,13 @@ internal class AppStoreSubscriptionStore(
             ?.let { it.toStoreSubscription(getProduct(it.productId)) }
     }
 
+    override suspend fun acknowledge(
+        sourceId: SourceSubscriptionId,
+        subscription: StoreSubscription,
+    ): Result<Unit> {
+        return Result.success(Unit)
+    }
+
     private fun getProduct(productId: String): SubscriptionProduct {
         return subscriptionTiers.findAppStoreProduct(productId) ?: throw StoreReadError.ProductUnknown()
     }

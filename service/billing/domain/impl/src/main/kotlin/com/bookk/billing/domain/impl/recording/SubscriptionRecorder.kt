@@ -48,11 +48,22 @@ internal class SubscriptionRecorder(
     ) {
         val id = stored?.subscription?.id ?: Uuid.random()
         val subscription = reading.state.toSubscription(id, source, endOf(reading, stored))
-        val recoverable = reading.state.recoverable
         if (stored == null) {
-            subscriptionDataSource.create(userId, subscription, sourceId, reading.readAt, recoverable)
+            subscriptionDataSource.create(
+                userId,
+                subscription,
+                sourceId,
+                reading.readAt,
+                reading.state.recoverable,
+                reading.state.awaitsAcknowledgement,
+            )
         } else {
-            subscriptionDataSource.update(subscription, reading.readAt, recoverable)
+            subscriptionDataSource.update(
+                subscription,
+                reading.readAt,
+                reading.state.recoverable,
+                reading.state.awaitsAcknowledgement,
+            )
         }
     }
 
@@ -72,6 +83,7 @@ internal class SubscriptionRecorder(
             subscription = replaced.subscription.replacedAt(reading.readAt),
             readAt = maxOf(reading.readAt, replaced.readAt),
             recoverable = false,
+            awaitsAcknowledgement = false,
         )
     }
 

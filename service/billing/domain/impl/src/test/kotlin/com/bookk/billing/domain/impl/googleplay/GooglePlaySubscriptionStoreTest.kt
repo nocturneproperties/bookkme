@@ -85,6 +85,7 @@ internal class GooglePlaySubscriptionStoreTest {
             endedAt = null,
             recoverable = false,
             replacedSourceId = null,
+            awaitsAcknowledgement = false,
         )
         assertEquals(SubscriptionSource.GOOGLE_PLAY, fixture.sut.source)
         assertEquals(expected, state)
@@ -389,6 +390,61 @@ internal class GooglePlaySubscriptionStoreTest {
 
         then()
         assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun `should await acknowledgement only while a paid subscription has none`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val purchases = listOf(
+            "SUBSCRIPTION_STATE_ACTIVE" to "ACKNOWLEDGEMENT_STATE_PENDING",
+            "SUBSCRIPTION_STATE_ACTIVE" to "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+            "SUBSCRIPTION_STATE_EXPIRED" to "ACKNOWLEDGEMENT_STATE_PENDING",
+        )
+
+        whenn()
+        val awaits = purchases.map { (state, acknowledgement) ->
+            val field = """"acknowledgementState":"$acknowledgement""""
+            fixture.googlePlay.answersWith(fixture.subscription(state, identifiers = field))
+            fixture.sut.read(fixture.sourceId).getOrThrow()?.awaitsAcknowledgement
+        }
+
+        then()
+        assertEquals(listOf(true, false, false), awaits)
+    }
+
+    @Test
+    fun `should acknowledge a purchase of the tier's product`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+
+        whenn()
+        val result = fixture.sut.acknowledge(fixture.sourceId, StoreSubscription.stub(tierId = "salon"))
+
+        then()
+        assertTrue(result.isSuccess)
+        val request = fixture.googlePlay.requests.single()
+        val path = "purchases/subscriptions/online_booking_salon/tokens/$PURCHASE_TOKEN:acknowledge"
+        assertEquals("POST", request.method)
+        assertEquals(path, request.url.substringAfter("applications/com.example.booking/"))
+        assertEquals("Bearer test-access", request.authorization)
+    }
+
+    @Test
+    fun `should fail and log without the token when Google Play refuses the acknowledgement`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val log = CapturedLog(GooglePlayServer::class.java.name)
+        fixture.googlePlay.refusesAcknowledgementWith(503)
+
+        whenn()
+        val result = log.use { fixture.sut.acknowledge(fixture.sourceId, StoreSubscription.stub()) }
+
+        then()
+        assertTrue(result.isFailure)
+        val line = log.linesVisibleInProduction().single()
+        assertTrue("HTTP 503" in line)
+        assertFalse(PURCHASE_TOKEN in line)
     }
 
     private companion object {

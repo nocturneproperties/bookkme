@@ -24,6 +24,14 @@ internal class GooglePlaySubscriptionStore(
             ?.let { it.toStoreSubscription(getProduct(it)) }
     }
 
+    override suspend fun acknowledge(
+        sourceId: SourceSubscriptionId,
+        subscription: StoreSubscription,
+    ): Result<Unit> = runSuspendCatching {
+        val tier = subscriptionTiers.getByIdOrLargestIfUnknown(subscription.tierId)
+        googlePlayServer.acknowledge(tier.googlePlay.productId, sourceId.value)
+    }
+
     private fun getProduct(subscription: GooglePlaySubscription): SubscriptionProduct {
         return subscriptionTiers.findGooglePlayProduct(
             subscription.productId,

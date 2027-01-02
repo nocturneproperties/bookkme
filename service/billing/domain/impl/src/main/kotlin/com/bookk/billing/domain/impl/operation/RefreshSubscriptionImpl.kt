@@ -5,6 +5,7 @@ import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.operation.RefreshSubscription
 import com.bookk.billing.domain.datasource.SubscriptionDataSource
 import com.bookk.billing.domain.datasource.SubscriptionOwnerDataSource
+import com.bookk.billing.domain.impl.recording.PurchaseAcknowledger
 import com.bookk.billing.domain.impl.recording.SubscriptionBuyers
 import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
 import com.bookk.billing.domain.impl.store.StoreReading
@@ -20,6 +21,7 @@ internal class RefreshSubscriptionImpl(
     private val subscriptionOwnerDataSource: SubscriptionOwnerDataSource,
     private val subscriptionBuyers: SubscriptionBuyers,
     private val subscriptionRecorder: SubscriptionRecorder,
+    private val purchaseAcknowledger: PurchaseAcknowledger,
     private val transactionManager: TransactionManager,
 ) : RefreshSubscription {
 
@@ -40,11 +42,27 @@ internal class RefreshSubscriptionImpl(
         sourceId: SourceSubscriptionId,
         reading: StoreReading.Found,
     ): Result<Unit> = runSuspendCatching {
-        val ownerId = findOwnerId(source, sourceId, reading) ?: return@runSuspendCatching
-        transactionManager.transactionOrThrow {
-            val owner = subscriptionOwnerDataSource.getForUpdate(ownerId) ?: return@transactionOrThrow
+        val isRecorded = recordForOwner(source, sourceId, reading)
+        if (!isRecorded) return@runSuspendCatching
+
+        purchaseAcknowledger
+            .acknowledge(source, sourceId, reading.state)
+            .onFailure { throw RefreshSubscription.Error.StoreUnavailable() }
+    }
+
+    private suspend fun recordForOwner(
+        source: SubscriptionSource,
+        sourceId: SourceSubscriptionId,
+        reading: StoreReading.Found,
+    ): Boolean {
+        val ownerId = findOwnerId(source, sourceId, reading) ?: return false
+
+        return transactionManager.transactionOrThrow {
+            val owner = subscriptionOwnerDataSource.getForUpdate(ownerId) ?: return@transactionOrThrow false
             val stored = subscriptionDataSource.find(source, sourceId)
+
             subscriptionRecorder.record(owner, source, sourceId, reading, stored)
+            true
         }
     }
 

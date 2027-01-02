@@ -47,6 +47,7 @@ import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.utility.DockerImageName
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.encoding.Base64
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -91,11 +92,26 @@ internal class SubscriptionRecordingMariaDbTest {
         override val source = SubscriptionSource.APP_STORE
         val states = ConcurrentHashMap<String, StoreSubscription>()
         val heldReads = ConcurrentHashMap<String, HeldRead>()
+        val acknowledged = CopyOnWriteArrayList<String>()
+
+        @Volatile
+        var acceptsAcknowledgements = true
 
         override suspend fun read(sourceId: SourceSubscriptionId): Result<StoreSubscription?> {
             val state = states[sourceId.value]
             heldReads.remove(sourceId.value)?.hold()
             return Result.success(state)
+        }
+
+        override suspend fun acknowledge(
+            sourceId: SourceSubscriptionId,
+            subscription: StoreSubscription,
+        ): Result<Unit> {
+            if (!acceptsAcknowledgements) return Result.failure(IllegalStateException("down"))
+
+            acknowledged += sourceId.value
+            states[sourceId.value] = subscription.copy(awaitsAcknowledgement = false)
+            return Result.success(Unit)
         }
     }
 
@@ -269,6 +285,30 @@ internal class SubscriptionRecordingMariaDbTest {
         assertTrue(result.isSuccess)
         assertEquals(Entitlement.NONE, fixture.entitlementOf(userId))
         assertEquals(2, fixture.eventsSentAbout(userId))
+    }
+
+    @Test
+    fun `should acknowledge later a purchase whose acknowledgement failed`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val purchase = StoreSubscription.stub(periodEndsAt = fixture.now + 30.days, awaitsAcknowledgement = true)
+        fixture.storeReports(purchase)
+        fixture.store.acceptsAcknowledgements = false
+        val bought = fixture.buy(userId)
+        val entitlement = fixture.entitlementOf(userId)
+        val acknowledgedAtFirst = fixture.store.acknowledged.toList()
+        fixture.store.acceptsAcknowledgements = true
+
+        whenn()
+        val checks = List(2) { fixture.scope.get<CheckOverdueSubscriptions>().invoke() }
+
+        then()
+        assertTrue(bought.isSuccess)
+        assertTrue(entitlement.benefits.features.isNotEmpty())
+        assertEquals(emptyList<String>(), acknowledgedAtFirst)
+        assertTrue(checks.all { it.isSuccess })
+        assertEquals(listOf(fixture.sourceId.value), fixture.store.acknowledged)
     }
 
     @Test

@@ -21,6 +21,8 @@ import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.update
+import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -52,7 +54,7 @@ internal class SubscriptionDataSourceImpl(
         }
     }
 
-    override suspend fun getOverdueIds(
+    override suspend fun getIdsToCheck(
         since: Instant,
         recoverableSince: Instant,
         now: Instant,
@@ -61,9 +63,12 @@ internal class SubscriptionDataSourceImpl(
         val isUnresolved = isNotExpired and (SubscriptionTable.periodEndsAt greater since)
         val isRecoverable = SubscriptionTable.recoverable and (SubscriptionTable.periodEndsAt greater recoverableSince)
 
+        val isOverdue = (SubscriptionTable.periodEndsAt lessEq now) and (isUnresolved or isRecoverable)
+        val isUnacknowledged =
+            SubscriptionTable.awaitsAcknowledgement and (SubscriptionTable.periodEndsAt greater since)
         SubscriptionTable
             .select(SubscriptionTable.id)
-            .where { (SubscriptionTable.periodEndsAt lessEq now) and (isUnresolved or isRecoverable) }
+            .where { isOverdue or isUnacknowledged }
             .map { it[SubscriptionTable.id].value }
     }
 
@@ -77,6 +82,7 @@ internal class SubscriptionDataSourceImpl(
         sourceId: SourceSubscriptionId,
         readAt: Instant,
         recoverable: Boolean,
+        awaitsAcknowledgement: Boolean,
     ) = dbQuery<Unit> {
         SubscriptionEntity.new(
             userId = userId,
@@ -85,6 +91,7 @@ internal class SubscriptionDataSourceImpl(
             sealedSourceId = keyWrapper.wrap(subscription.id, sourceId.value.encodeToByteArray()),
             readAt = readAt,
             recoverable = recoverable,
+            awaitsAcknowledgement = awaitsAcknowledgement,
         )
     }
 
@@ -92,8 +99,21 @@ internal class SubscriptionDataSourceImpl(
         subscription: Subscription,
         readAt: Instant,
         recoverable: Boolean,
+        awaitsAcknowledgement: Boolean,
     ) = dbQuery<Unit> {
-        SubscriptionEntity.findByIdAndUpdate(subscription, readAt, recoverable)
+        SubscriptionEntity.findByIdAndUpdate(subscription, readAt, recoverable, awaitsAcknowledgement)
+    }
+
+    override suspend fun markAcknowledged(
+        source: SubscriptionSource,
+        sourceId: SourceSubscriptionId,
+    ) = dbQuery<Unit> {
+        val isSameSource = SubscriptionTable.subscriptionSource eq source
+        val isSameId = SubscriptionTable.sourceIdIndex eq blindIndex.of(sourceId.value)
+        SubscriptionTable.update({ isSameSource and isSameId }) {
+            it[awaitsAcknowledgement] = false
+            it[updatedAt] = Clock.System.now()
+        }
     }
 
     override suspend fun deleteAll(userId: Uuid) = dbQuery<Unit> {

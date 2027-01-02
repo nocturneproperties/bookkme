@@ -20,7 +20,7 @@ internal fun Route.recordGooglePlayPurchase() {
          * Record a Google Play purchase
          *
          * Summary: Record a Google Play purchase
-         * Description: Checks a subscription bought in the Android app and gives it to the caller. Send the purchase token from Play Billing, also for purchases the app finds after a start or a sign-in. Sending it again is safe and answers the current state. Buy with the purchaseAccountId from GET /api/billing/subscription as the obfuscated account id, so nobody else can claim the purchase. A purchase whose payment is pending gives nothing until it is paid. After a plan change send the new token, which ends the old plan. The state comes from Google Play, so restoring an ended subscription answers 200 without an entitlement.
+         * Description: Checks a subscription bought in the Android app and gives it to the caller. Send the purchase token from Play Billing, also for purchases the app finds after a start or a sign-in. Sending it again is safe and answers the current state. Buy with the purchaseAccountId from GET /api/billing/subscription as the obfuscated account id, so nobody else can claim the purchase. A purchase whose payment is pending gives nothing until it is paid. The server acknowledges the purchase to Google Play, so the app must not. After a plan change send the new token, which ends the old plan. The state comes from Google Play, so restoring an ended subscription answers 200 without an entitlement.
          * Tag: billing
          * See: docs/operations/billing/record-google-play-purchase.md
          * Security: jwt
