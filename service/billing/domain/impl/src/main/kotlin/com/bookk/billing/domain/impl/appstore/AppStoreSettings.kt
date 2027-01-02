@@ -8,7 +8,6 @@ private const val APP_ID = "APPLICATION_APP_STORE_APP_ID"
 private const val KEY_ID = "APPLICATION_APP_STORE_KEY_ID"
 private const val ISSUER_ID = "APPLICATION_APP_STORE_ISSUER_ID"
 private const val PRIVATE_KEY = "APPLICATION_APP_STORE_PRIVATE_KEY"
-private const val PRODUCT_SUFFIX = "APPLICATION_APP_STORE_PRODUCT_SUFFIX"
 
 internal class AppStoreSettings(
     val bundleId: String,
@@ -26,10 +25,6 @@ internal fun appStoreSettings(environment: (String) -> String?): AppStoreSetting
         appId = appIdOf(values),
         authenticator = authenticatorOf(values),
     )
-}
-
-internal fun appStoreProductSuffix(environment: (String) -> String?): String {
-    return environment(PRODUCT_SUFFIX).orEmpty().trim()
 }
 
 private fun readGivenValues(environment: (String) -> String?): Map<String, String> {

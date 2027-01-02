@@ -109,23 +109,23 @@ internal class SubscriptionTiersTest {
     }
 
     @Test
-    fun `should sell only the products with the suffix in the App Store when one is set`() = runUnitTest {
+    fun `should sell only the products with the suffix in both stores when one is set`() = runUnitTest {
         given()
-        val tiers = SubscriptionTiers.offered(appStoreProductSuffix = "_dev")
+        val tiers = SubscriptionTiers.offered(productSuffix = "_dev")
 
         whenn()
         val salon = tiers.getByIdOrLargestIfUnknown("salon")
-        val found = listOf("online_booking_salon_dev.yearly", "online_booking_salon.yearly").map {
-            tiers.findAppStoreProduct(it)
-        }
+        val found = listOf(
+            tiers.findAppStoreProduct("online_booking_salon_dev.yearly"),
+            tiers.findAppStoreProduct("online_booking_salon.yearly"),
+            tiers.findGooglePlayProduct("online_booking_salon_dev", "yearly"),
+            tiers.findGooglePlayProduct("online_booking_salon", "yearly"),
+        )
 
         then()
-        assertEquals(
-            AppStoreProducts("online_booking_salon_dev.monthly", "online_booking_salon_dev.yearly"),
-            salon.appStore,
-        )
-        assertEquals("online_booking_salon", salon.googlePlay.productId)
-        assertEquals(listOf(SubscriptionProduct("salon", SubscriptionPeriod.YEARLY), null), found)
+        val yearlySalon = SubscriptionProduct("salon", SubscriptionPeriod.YEARLY)
+        assertEquals(productsOf("online_booking_salon_dev"), salon.appStore to salon.googlePlay)
+        assertEquals(listOf(yearlySalon, null, yearlySalon, null), found)
     }
 
     @Test
@@ -190,7 +190,7 @@ internal class SubscriptionTiersTest {
                 productId = product,
                 monthlyBasePlanId = "monthly",
                 yearlyBasePlanId = "yearly",
-                trialOfferId = "trial",
+                trialOfferId = "free-trial",
             )
     }
 }

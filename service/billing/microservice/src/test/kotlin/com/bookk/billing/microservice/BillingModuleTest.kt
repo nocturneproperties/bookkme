@@ -242,21 +242,20 @@ internal class BillingModuleTest {
     }
 
     @Test
-    fun `should list the App Store products with the configured suffix in both deployments`() = runUnitTest {
+    fun `should list the products of both stores with the configured suffix in both deployments`() = runUnitTest {
         given()
-        val environments = listOf(KEY_ENVIRONMENT, KEY_ENVIRONMENT + ("APPLICATION_APP_STORE_PRODUCT_SUFFIX" to "_dev"))
+        val environments = listOf(KEY_ENVIRONMENT, KEY_ENVIRONMENT + ("APPLICATION_STORE_PRODUCT_SUFFIX" to "_dev"))
         val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
 
         whenn()
-        val products = modules.map { module ->
-            SutFixture(
-                module,
-            ).scope.get<GetSubscriptionPlans>().invoke().getOrThrow().tiers.first().appStore.monthlyProductId
+        val tiers = modules.map {
+            SutFixture(it).scope.get<GetSubscriptionPlans>().invoke().getOrThrow().tiers.first()
         }
 
         then()
-        val plain = "online_booking_one.monthly"
-        val suffixed = "online_booking_one_dev.monthly"
+        val plain = "online_booking_one.monthly" to "online_booking_one"
+        val suffixed = "online_booking_one_dev.monthly" to "online_booking_one_dev"
+        val products = tiers.map { it.appStore.monthlyProductId to it.googlePlay.productId }
         assertEquals(listOf(plain, plain, suffixed, suffixed), products)
     }
 

@@ -1,8 +1,11 @@
 secrets:
   app_store_private_key:
     external: true
+  google_play_service_account:
+    external: true
 
 services:
   microservice:
     secrets:
       - app_store_private_key
+      - google_play_service_account

@@ -39,7 +39,9 @@ The server is configured through environment variables and secret files. The sel
 | `APPLICATION_APP_STORE_KEY_ID` | The ID of an In-App Purchase key from App Store Connect |
 | `APPLICATION_APP_STORE_ISSUER_ID` | The issuer ID that goes with the key |
 | `APPLICATION_APP_STORE_PRIVATE_KEY` | A secret. The content of the key's `.p8` file; as a variable, on one line |
-| `APPLICATION_APP_STORE_PRODUCT_SUFFIX` | Optional, and separate from the five above. Added to the App Store product names, for a test app with products of its own: `_dev` makes `online_booking_salon.monthly` into `online_booking_salon_dev.monthly`. Leave it unset for the released app |
+| `APPLICATION_GOOGLE_PLAY_PACKAGE_NAME` | Optional, and belongs together with the next one: set both or none. The package name of your Android app, to accept [subscriptions bought in Google Play](google-play.md) |
+| `APPLICATION_GOOGLE_PLAY_SERVICE_ACCOUNT` | A secret. The JSON key of a Google Cloud service account that may manage that app's orders; in an `.env` file, on one line in single quotes |
+| `APPLICATION_STORE_PRODUCT_SUFFIX` | Optional. Added to the product names in both stores, for test apps with products of their own: `_dev` makes `online_booking_salon` into `online_booking_salon_dev` in Google Play, and `online_booking_salon.monthly` into `online_booking_salon_dev.monthly` in the App Store. Leave it unset for the released apps |
 
 Emails go out from the Hostinger mailbox's own address. Hostinger keeps a copy of each one in the mailbox's Sent folder, and the server deletes copies older than 5 years once a week.
 
@@ -52,7 +54,7 @@ Two secrets are always read from files, by default as Docker secrets in `/run/se
 | `signing_key_encryption_key` | Base64 of 32 random bytes (`openssl rand -base64 32`). Encrypts the keys the server signs access tokens with |
 | `firebase_key` | Firebase service account key (a JSON file), for push notifications. The server does not start without it |
 
-These six are read from a file when their variable isn't set. Docker keeps a container's variables on the server's disk in plain text, so prefer the files in a Docker Swarm, whose secrets never reach a disk that way:
+These seven are read from a file when their variable isn't set. Docker keeps a container's variables on the server's disk in plain text, so prefer the files in a Docker Swarm, whose secrets never reach a disk that way:
 
 | Secret | Instead of |
 |---|---|
@@ -62,6 +64,7 @@ These six are read from a file when their variable isn't set. Docker keeps a con
 | `hostinger_mail_token` | `APPLICATION_HOSTINGER_MAIL_TOKEN` |
 | `telegram_bot_token` | `APPLICATION_TELEGRAM_BOT_TOKEN`; an empty line means no token |
 | `app_store_private_key` | `APPLICATION_APP_STORE_PRIVATE_KEY`; an empty line means no key |
+| `google_play_service_account` | `APPLICATION_GOOGLE_PLAY_SERVICE_ACCOUNT`; an empty line means no account |
 
 To read a secret from another path, set the variable with `_FILE` at its end to that path, such as `APPLICATION_FIREBASE_KEY_FILE` or `APPLICATION_SUBJECT_MASTER_KEY_FILE`.
 

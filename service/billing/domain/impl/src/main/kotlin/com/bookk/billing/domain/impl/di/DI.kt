@@ -19,7 +19,6 @@ import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.billing.domain.impl.appstore.AppStoreServers
 import com.bookk.billing.domain.impl.appstore.AppStoreSettings
 import com.bookk.billing.domain.impl.appstore.AppStoreSubscriptionStore
-import com.bookk.billing.domain.impl.appstore.appStoreProductSuffix
 import com.bookk.billing.domain.impl.appstore.appStoreSettings
 import com.bookk.billing.domain.impl.entitlement.Entitlements
 import com.bookk.billing.domain.impl.event.BillingEventHandler
@@ -47,6 +46,7 @@ import com.bookk.billing.domain.impl.recording.SubscriptionBuyers
 import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
 import com.bookk.billing.domain.impl.store.SubscriptionStores
 import com.bookk.billing.domain.impl.tier.SubscriptionTiers
+import com.bookk.billing.domain.impl.tier.storeProductSuffix
 import com.bookk.core.data.eventstreaming.EventHandler
 import com.bookk.server.billing.client.api.export.ExportUserBillingData
 import org.koin.core.module.Module
@@ -66,7 +66,7 @@ fun billingDomainModule(environment: (String) -> String? = System::getenv): Modu
     val googlePlaySettings = googlePlaySettings(environment)
     return module {
         scope(BillingScope) {
-            scoped { SubscriptionTiers.offered(appStoreProductSuffix(environment)) }
+            scoped { SubscriptionTiers.offered(storeProductSuffix(environment)) }
             scoped { Entitlements(get()) }
             scoped { SubscriptionStores(getAll(), Clock.System) }
             scopedOf(::SubscriptionBuyers)

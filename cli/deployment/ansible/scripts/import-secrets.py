@@ -25,6 +25,8 @@ OPTIONAL_KEYS = {
     "vault_app_store_key_id": "",
     "vault_app_store_issuer_id": "",
     "vault_app_store_private_key": "",
+    "vault_google_play_package_name": "",
+    "vault_google_play_service_account": "",
 }
 REQUIRED_STACK_ENV = ["CLOUDFLARE_DNS_API_TOKEN", "EMAIL_DOMAIN_NAME"]
 NEW_VAULT_STACK_ENV = [
