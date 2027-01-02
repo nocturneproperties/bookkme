@@ -6,6 +6,7 @@ import kotlin.io.encoding.Base64
 internal object GooglePlayTestSettings {
 
     const val PACKAGE_NAME = "com.example.booking"
+    const val CLIENT_EMAIL = "billing@example.iam.gserviceaccount.com"
 
     val SERVICE_ACCOUNT: String = """
         {
@@ -13,7 +14,7 @@ internal object GooglePlayTestSettings {
           "project_id": "example",
           "private_key_id": "1",
           "private_key": "-----BEGIN PRIVATE KEY-----\n${generateKey()}\n-----END PRIVATE KEY-----\n",
-          "client_email": "billing@example.iam.gserviceaccount.com",
+          "client_email": "$CLIENT_EMAIL",
           "client_id": "1",
           "token_uri": "https://oauth2.googleapis.com/token"
         }

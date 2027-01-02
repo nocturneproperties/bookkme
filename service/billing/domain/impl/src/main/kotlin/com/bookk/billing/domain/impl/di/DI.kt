@@ -10,6 +10,7 @@ import com.bookk.billing.domain.api.operation.GetEntitlement
 import com.bookk.billing.domain.api.operation.GetSubscription
 import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
 import com.bookk.billing.domain.api.operation.HandleAppStoreNotification
+import com.bookk.billing.domain.api.operation.HandleGooglePlayNotification
 import com.bookk.billing.domain.api.operation.RecordAppStorePurchase
 import com.bookk.billing.domain.api.operation.RecordGooglePlayPurchase
 import com.bookk.billing.domain.api.operation.RecordPurchase
@@ -22,6 +23,7 @@ import com.bookk.billing.domain.impl.appstore.appStoreProductSuffix
 import com.bookk.billing.domain.impl.appstore.appStoreSettings
 import com.bookk.billing.domain.impl.entitlement.Entitlements
 import com.bookk.billing.domain.impl.event.BillingEventHandler
+import com.bookk.billing.domain.impl.googleplay.GooglePlayNotifications
 import com.bookk.billing.domain.impl.googleplay.GooglePlayServer
 import com.bookk.billing.domain.impl.googleplay.GooglePlaySettings
 import com.bookk.billing.domain.impl.googleplay.GooglePlaySubscriptionStore
@@ -35,6 +37,7 @@ import com.bookk.billing.domain.impl.operation.GetEntitlementImpl
 import com.bookk.billing.domain.impl.operation.GetSubscriptionImpl
 import com.bookk.billing.domain.impl.operation.GetSubscriptionPlansImpl
 import com.bookk.billing.domain.impl.operation.HandleAppStoreNotificationImpl
+import com.bookk.billing.domain.impl.operation.HandleGooglePlayNotificationImpl
 import com.bookk.billing.domain.impl.operation.RecordAppStorePurchaseImpl
 import com.bookk.billing.domain.impl.operation.RecordGooglePlayPurchaseImpl
 import com.bookk.billing.domain.impl.operation.RecordPurchaseImpl
@@ -80,6 +83,7 @@ fun billingDomainModule(environment: (String) -> String? = System::getenv): Modu
             scoped<RecordAppStorePurchase> { RecordAppStorePurchaseImpl(getOrNull(), get(), get(), get()) }
             factoryOf(::RecordGooglePlayPurchaseImpl) bind RecordGooglePlayPurchase::class
             scoped<HandleAppStoreNotification> { HandleAppStoreNotificationImpl(getOrNull(), get()) }
+            scoped<HandleGooglePlayNotification> { HandleGooglePlayNotificationImpl(getOrNull(), get()) }
             factoryOf(::RefreshSubscriptionImpl) bind RefreshSubscription::class
 
             scopedOf(::BillingEventHandler) bind EventHandler::class
@@ -102,5 +106,6 @@ private fun ScopeDSL.appStore(settings: AppStoreSettings) {
 
 private fun ScopeDSL.googlePlay(settings: GooglePlaySettings) {
     scoped { GooglePlayServer(settings) }
+    scoped { GooglePlayNotifications(settings) }
     scoped<SubscriptionStore>(named(SubscriptionSource.GOOGLE_PLAY)) { GooglePlaySubscriptionStore(get(), get()) }
 }

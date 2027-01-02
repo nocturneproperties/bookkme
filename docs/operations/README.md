@@ -196,6 +196,7 @@ Reactions to cross-service events (all handled by the same
 | `POST /api/billing/app-store/purchases` | [Record an App Store purchase](billing/record-app-store-purchase.md) |
 | `POST /api/billing/google-play/purchases` | [Record a Google Play purchase](billing/record-google-play-purchase.md) |
 | `POST /api/billing/app-store/notifications` | [Handle an App Store notification](billing/handle-app-store-notification.md) |
+| `POST /api/billing/google-play/notifications` | [Handle a Google Play notification](billing/handle-google-play-notification.md) |
 
 Reactions to cross-service events:
 
@@ -281,4 +282,4 @@ Device identity is `(authId, deviceUuid)` in authorization and notifications. `D
 | `AppointmentEvent.Reminder` | [`appointments-sendReminders` job](scheduled-jobs.md#appointment-reminders) | [notifications](notifications/on-appointment-reminder.md) |
 | `AppointmentEvent.EmployeeReminder` | [`appointments-sendReminders` job](scheduled-jobs.md#appointment-reminders) | [notifications](notifications/on-appointment-employee-reminder.md) |
 | `AppointmentEvent.EmployeeDaySummary` | [`appointments-sendReminders` job](scheduled-jobs.md#appointment-reminders) | [notifications](notifications/on-appointment-employee-day-summary.md) |
-| `BillingEvent.EntitlementChanged` | [`billing-announceEndedEntitlements` and `billing-checkOverdueSubscriptions` jobs](scheduled-jobs.md#billing-service), [Record an App Store purchase](billing/record-app-store-purchase.md), [Record a Google Play purchase](billing/record-google-play-purchase.md), [Handle an App Store notification](billing/handle-app-store-notification.md) | none yet |
+| `BillingEvent.EntitlementChanged` | [`billing-announceEndedEntitlements` and `billing-checkOverdueSubscriptions` jobs](scheduled-jobs.md#billing-service), [Record an App Store purchase](billing/record-app-store-purchase.md), [Record a Google Play purchase](billing/record-google-play-purchase.md), [Handle an App Store notification](billing/handle-app-store-notification.md), [Handle a Google Play notification](billing/handle-google-play-notification.md) | none yet |

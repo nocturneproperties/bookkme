@@ -39,6 +39,9 @@ object BillingRouting {
             class GooglePlay(val parent: Billing = Billing()) {
                 @Resource("/purchases")
                 class Purchases(val parent: GooglePlay = GooglePlay())
+
+                @Resource("/notifications")
+                class Notifications(val parent: GooglePlay = GooglePlay())
             }
 
             @Resource("/app-store")

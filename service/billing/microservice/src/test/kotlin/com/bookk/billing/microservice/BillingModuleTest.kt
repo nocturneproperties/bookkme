@@ -9,6 +9,7 @@ import com.bookk.billing.domain.api.operation.GetEntitlement
 import com.bookk.billing.domain.api.operation.GetSubscription
 import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
 import com.bookk.billing.domain.api.operation.HandleAppStoreNotification
+import com.bookk.billing.domain.api.operation.HandleGooglePlayNotification
 import com.bookk.billing.domain.api.operation.RecordAppStorePurchase
 import com.bookk.billing.domain.api.operation.RecordGooglePlayPurchase
 import com.bookk.billing.domain.api.operation.RecordPurchase
@@ -205,15 +206,20 @@ internal class BillingModuleTest {
     }
 
     @Test
-    fun `should wire the App Store operations with and without the App Store`() = runUnitTest {
+    fun `should wire the store operations with and without the stores`() = runUnitTest {
         given()
-        val environments = listOf(KEY_ENVIRONMENT, KEY_ENVIRONMENT + appStoreEnvironment())
+        val connected = KEY_ENVIRONMENT + appStoreEnvironment() + googlePlayEnvironment()
+        val environments = listOf(KEY_ENVIRONMENT, connected)
         val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
 
         whenn()
         val scopes = modules.map { SutFixture(it).scope }
         val operations = scopes.map {
-            listOf(it.getOrNull<RecordAppStorePurchase>(), it.getOrNull<HandleAppStoreNotification>())
+            listOf(
+                it.getOrNull<RecordAppStorePurchase>(),
+                it.getOrNull<HandleAppStoreNotification>(),
+                it.getOrNull<HandleGooglePlayNotification>(),
+            )
         }
 
         then()

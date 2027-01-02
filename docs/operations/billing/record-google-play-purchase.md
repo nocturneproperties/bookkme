@@ -23,8 +23,9 @@ read again.
 **Acknowledgement.** Google refunds a new purchase nobody acknowledged within
 three days. The server does it after the subscription is stored, so a refused
 purchase is refunded by itself. When it fails, the app still gets a 200: the
-subscription works, `awaits_acknowledgement` stays true, and
-`billing-checkOverdueSubscriptions` tries again every day and at every start.
+subscription works, `awaits_acknowledgement` stays true, and Google's
+[notification](handle-google-play-notification.md) or the daily
+`billing-checkOverdueSubscriptions` tries again.
 
 A purchase belongs to the account whose `purchaseAccountId` the app passed to
 Google Play as the obfuscated account id. When it names none, it belongs to the
