@@ -104,7 +104,13 @@ internal class SubscriptionStorageMariaDbTest {
                 val subscription = Subscription.stub(periodEndsAt = periodEnd)
                 async {
                     transactionManager.transaction {
-                        fixture.subscriptions.create(owner, subscription, SourceSubscriptionId(token), periodEnd)
+                        fixture.subscriptions.create(
+                            owner,
+                            subscription,
+                            SourceSubscriptionId(token),
+                            periodEnd,
+                            recoverable = false,
+                        )
                     }
                 }
             }.awaitAll()

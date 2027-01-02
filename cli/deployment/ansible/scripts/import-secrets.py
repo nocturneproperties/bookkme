@@ -20,6 +20,11 @@ OPTIONAL_KEYS = {
     "vault_telegram_bot_id": "",
     "vault_telegram_bot_token": "",
     "vault_telegram_bot_username": "",
+    "vault_app_store_bundle_id": "",
+    "vault_app_store_app_id": "",
+    "vault_app_store_key_id": "",
+    "vault_app_store_issuer_id": "",
+    "vault_app_store_private_key": "",
 }
 REQUIRED_STACK_ENV = ["CLOUDFLARE_DNS_API_TOKEN", "EMAIL_DOMAIN_NAME"]
 NEW_VAULT_STACK_ENV = [

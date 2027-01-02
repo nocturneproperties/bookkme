@@ -10,6 +10,7 @@ limit_req_zone $binary_remote_addr zone=sign_in_challenge:10m rate=10r/m;
 limit_req_zone $binary_remote_addr zone=business_link_resolve:10m rate=30r/m;
 limit_req_zone $binary_remote_addr zone=business_logo:10m rate=60r/m;
 limit_req_zone $binary_remote_addr zone=auth_demo:10m rate=1r/m;
+limit_req_zone $binary_remote_addr zone=app_store_notification:10m rate=10r/s;
 limit_req_status 429;
 
 proxy_cache_path /var/cache/nginx/logos levels=1:2 keys_zone=business_logos:2m max_size=128m inactive=30d use_temp_path=off;

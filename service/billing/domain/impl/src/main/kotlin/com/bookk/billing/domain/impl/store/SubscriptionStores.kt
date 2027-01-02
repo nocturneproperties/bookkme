@@ -8,17 +8,22 @@ import kotlin.time.Clock
 
 private val subscriptionStoresLogger = LoggerFactory.getLogger(SubscriptionStores::class.java)
 
-internal class SubscriptionStores(stores: List<SubscriptionStore>, private val clock: Clock) {
+internal class SubscriptionStores(
+    stores: List<SubscriptionStore>,
+    private val clock: Clock,
+) {
     private val bySource: Map<SubscriptionSource, SubscriptionStore> = stores.associateBy { it.source }
 
     suspend fun read(source: SubscriptionSource, sourceId: SourceSubscriptionId): StoreReading {
         val store = bySource[source] ?: return StoreReading.Unavailable
 
         val readAt = clock.now()
-        return store.read(sourceId).fold(
-            onSuccess = { state -> state?.let { StoreReading.Found(it, readAt) } ?: StoreReading.Unknown },
-            onFailure = { unavailable(source, it) },
-        )
+        val state = store.read(sourceId).getOrElse { return unavailable(source, it) }
+        return if (state == null) {
+            StoreReading.Unknown
+        } else {
+            StoreReading.Found(state, readAt)
+        }
     }
 
     private fun unavailable(source: SubscriptionSource, cause: Throwable): StoreReading {

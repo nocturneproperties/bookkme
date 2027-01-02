@@ -36,6 +36,9 @@ secrets:
   telegram_bot_token:
     name: monolith-telegram-bot-token-${TELEGRAM_BOT_TOKEN_REVISION}
     file: ./telegram_bot_token
+  app_store_private_key:
+    name: monolith-app-store-private-key-${APP_STORE_PRIVATE_KEY_REVISION}
+    file: ./app_store_private_key
 
 configs:
   mariadb_encryption_config:
@@ -234,6 +237,7 @@ services:
       - email_code_secret
       - hostinger_mail_token
       - telegram_bot_token
+      - app_store_private_key
     logging:
       options:
         max-size: 100m

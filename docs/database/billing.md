@@ -28,10 +28,11 @@ erDiagram
         string status "ACTIVE | GRACE | EXPIRED, as the store last reported it"
         bool trial
         bool renews "false once cancelled; it stays ACTIVE until period_ends_at"
-        timestamp period_ends_at "from then on billing-checkOverdueSubscriptions asks the store daily, until it says expired or 30 days passed"
+        timestamp period_ends_at "from then on billing-checkOverdueSubscriptions asks the store daily, until it says expired for good or 30 days passed (62 while recoverable)"
         timestamp grace_ends_at "nullable; how long the store retries a failed payment"
         timestamp ended_at "nullable; when it expired or was refunded, which can be before period_ends_at"
         timestamp read_at "when the read that gave this state started; an older read is ignored"
+        bool recoverable "true while EXPIRED but the store still retries the failed payment"
         timestamp createdAt
         timestamp updatedAt
     }

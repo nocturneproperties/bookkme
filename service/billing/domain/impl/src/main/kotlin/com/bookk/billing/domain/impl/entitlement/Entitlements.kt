@@ -10,14 +10,14 @@ internal class Entitlements(private val subscriptionTiers: SubscriptionTiers) {
     fun of(subscriptions: List<Subscription>, now: Instant): Entitlement {
         val counting = activeLargestFirst(subscriptions, now).firstOrNull() ?: return Entitlement.NONE
         return Entitlement(
-            benefits = subscriptionTiers.getOrLargest(counting.tierId).benefits,
+            benefits = subscriptionTiers.getByIdOrLargestIfUnknown(counting.tierId).benefits,
             until = counting.accessEndsAt(),
         )
     }
 
     fun activeLargestFirst(subscriptions: List<Subscription>, now: Instant): List<Subscription> {
         val bySizeThenEnd = compareBy<Subscription>(
-            { subscriptionTiers.getOrLargest(it.tierId).order },
+            { subscriptionTiers.getByIdOrLargestIfUnknown(it.tierId).order },
             { it.accessEndsAt() },
         )
         return subscriptions

@@ -88,6 +88,7 @@ internal class SubscriptionRecorderTest {
                 capture(created),
                 fixture.sourceId,
                 fixture.readAt,
+                recoverable = false,
             )
         }
         assertEquals("plus", created.captured.tierId)
@@ -113,7 +114,7 @@ internal class SubscriptionRecorderTest {
 
         then()
         coVerify(exactly = 1) {
-            fixture.subscriptionDataSource.update(capture(updated), fixture.readAt)
+            fixture.subscriptionDataSource.update(capture(updated), fixture.readAt, recoverable = false)
         }
         assertEquals(before.id, updated.captured.id)
         assertEquals("network", updated.captured.tierId)
@@ -136,7 +137,7 @@ internal class SubscriptionRecorderTest {
 
         then()
         coVerify(exactly = 0) {
-            fixture.subscriptionDataSource.update(any(), any())
+            fixture.subscriptionDataSource.update(any(), any(), any())
         }
         assertEquals(emptyList<BillingEvent.EntitlementChanged>(), fixture.sent)
     }
@@ -154,8 +155,8 @@ internal class SubscriptionRecorderTest {
         val lapse = refund.copy(periodEndsAt = fixture.readAt - 1.days)
         val before = Subscription.stub(status = SubscriptionStatus.EXPIRED, endedAt = remembered)
         val saved = mutableListOf<Subscription>()
-        coEvery { fixture.subscriptionDataSource.create(any(), capture(saved), any(), any()) } returns Unit
-        coEvery { fixture.subscriptionDataSource.update(capture(saved), any()) } returns Unit
+        coEvery { fixture.subscriptionDataSource.create(any(), capture(saved), any(), any(), any()) } returns Unit
+        coEvery { fixture.subscriptionDataSource.update(capture(saved), any(), any()) } returns Unit
 
         whenn()
         listOf(refund.copy(endedAt = reported), refund, lapse).forEach {
@@ -178,6 +179,26 @@ internal class SubscriptionRecorderTest {
     }
 
     @Test
+    fun `should remember that the store may still recover an expired subscription`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val state = StoreSubscription.stub(status = SubscriptionStatus.EXPIRED, recoverable = true)
+        val reading = StoreReading.Found(state, fixture.readAt)
+        val stored = fixture.stored(Subscription.stub(), fixture.readAt - 1.days)
+
+        whenn()
+        listOf(null, stored).forEach {
+            fixture.sut.record(fixture.owner, fixture.source, fixture.sourceId, reading, it)
+        }
+
+        then()
+        coVerify(exactly = 1) {
+            fixture.subscriptionDataSource.create(any(), any(), any(), any(), recoverable = true)
+            fixture.subscriptionDataSource.update(any(), any(), recoverable = true)
+        }
+    }
+
+    @Test
     fun `should store no end for a subscription that came back`() = runUnitTest {
         given()
         val fixture = SutFixture()
@@ -195,7 +216,7 @@ internal class SubscriptionRecorderTest {
         )
 
         then()
-        coVerify { fixture.subscriptionDataSource.update(capture(updated), any()) }
+        coVerify { fixture.subscriptionDataSource.update(capture(updated), any(), any()) }
         assertNull(updated.captured.endedAt)
     }
 

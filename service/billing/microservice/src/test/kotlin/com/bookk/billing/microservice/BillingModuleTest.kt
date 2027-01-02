@@ -7,6 +7,9 @@ import com.bookk.billing.domain.api.operation.CheckOverdueSubscriptions
 import com.bookk.billing.domain.api.operation.DeleteExpiredTombstones
 import com.bookk.billing.domain.api.operation.GetEntitlement
 import com.bookk.billing.domain.api.operation.GetSubscription
+import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
+import com.bookk.billing.domain.api.operation.HandleAppStoreNotification
+import com.bookk.billing.domain.api.operation.RecordAppStorePurchase
 import com.bookk.billing.domain.api.operation.RecordPurchase
 import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.billing.domain.impl.di.BillingScope
@@ -32,6 +35,8 @@ import org.junit.jupiter.api.Test
 import org.koin.core.module.Module
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
+import java.security.KeyPairGenerator
+import java.security.spec.ECGenParameterSpec
 import kotlin.io.encoding.Base64
 import kotlin.uuid.Uuid
 
@@ -153,6 +158,71 @@ internal class BillingModuleTest {
     }
 
     @Test
+    fun `should connect the App Store only when its settings are given`() = runUnitTest {
+        given()
+        val configured = KEY_ENVIRONMENT + appStoreEnvironment()
+        val environments = listOf(KEY_ENVIRONMENT, configured)
+        val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
+
+        whenn()
+        val stores = modules.map { module -> SutFixture(module).scope.getAll<SubscriptionStore>().map { it.source } }
+
+        then()
+        val appStore = listOf(SubscriptionSource.APP_STORE)
+        assertEquals(listOf(emptyList(), emptyList(), appStore, appStore), stores)
+    }
+
+    @Test
+    fun `should wire the App Store operations with and without the App Store`() = runUnitTest {
+        given()
+        val environments = listOf(KEY_ENVIRONMENT, KEY_ENVIRONMENT + appStoreEnvironment())
+        val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
+
+        whenn()
+        val scopes = modules.map { SutFixture(it).scope }
+        val operations = scopes.map {
+            listOf(it.getOrNull<RecordAppStorePurchase>(), it.getOrNull<HandleAppStoreNotification>())
+        }
+
+        then()
+        operations.flatten().forEach { assertNotNull(it) }
+    }
+
+    @Test
+    fun `should list the App Store products with the configured suffix in both deployments`() = runUnitTest {
+        given()
+        val environments = listOf(KEY_ENVIRONMENT, KEY_ENVIRONMENT + ("APPLICATION_APP_STORE_PRODUCT_SUFFIX" to "_dev"))
+        val modules = environments.flatMap { listOf(billingModule(it::get), billingEmbeddedModule(it::get)) }
+
+        whenn()
+        val products = modules.map { module ->
+            SutFixture(
+                module,
+            ).scope.get<GetSubscriptionPlans>().invoke().getOrThrow().tiers.first().appStore.monthlyProductId
+        }
+
+        then()
+        val plain = "online_booking_one.monthly"
+        val suffixed = "online_booking_one_dev.monthly"
+        assertEquals(listOf(plain, plain, suffixed, suffixed), products)
+    }
+
+    @Test
+    fun `should not start with only a part of the App Store settings`() = runUnitTest {
+        given()
+        val environment = KEY_ENVIRONMENT + appStoreEnvironment() - "APPLICATION_APP_STORE_KEY_ID"
+
+        whenn()
+        val starts = listOf(
+            runCatching { SutFixture(billingModule(environment::get)) },
+            runCatching { SutFixture(billingEmbeddedModule(environment::get)) },
+        )
+
+        then()
+        assertTrue(starts.all { it.isFailure })
+    }
+
+    @Test
     fun `should handle events and hand over the export in both deployments`() = runUnitTest {
         given()
         val modules = listOf(billingModule(KEY_ENVIRONMENT::get), billingEmbeddedModule(KEY_ENVIRONMENT::get))
@@ -166,6 +236,17 @@ internal class BillingModuleTest {
             assertNotNull(it.getOrNull<ExportUserBillingData>())
             assertNotNull(it.getOrNull<DeleteExpiredTombstones>())
         }
+    }
+
+    private fun appStoreEnvironment(): Map<String, String> {
+        val generator = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }
+        return mapOf(
+            "APPLICATION_APP_STORE_BUNDLE_ID" to "com.example.booking",
+            "APPLICATION_APP_STORE_APP_ID" to "1234567890",
+            "APPLICATION_APP_STORE_KEY_ID" to "ABC123DEFG",
+            "APPLICATION_APP_STORE_ISSUER_ID" to "57246542-96fe-1a63-e053-0824d011072a",
+            "APPLICATION_APP_STORE_PRIVATE_KEY" to Base64.encode(generator.generateKeyPair().private.encoded),
+        )
     }
 
     private companion object {

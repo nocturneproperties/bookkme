@@ -34,6 +34,12 @@ The server is configured through environment variables and secret files. The sel
 | `APPLICATION_TELEGRAM_BOT_ID` | Optional. The numeric id of the Telegram bot whose Mini App signs users in (the part of its token before the colon). Leave it unset to turn Telegram sign-in off |
 | `APPLICATION_TELEGRAM_BOT_TOKEN` | Optional, a secret. The token of that same bot, used only to send Telegram notifications and confirmation links. Leave it unset and nothing is sent to Telegram. Set it whenever Telegram sign-in is on, or accounts created through Telegram get no warning before a dormant account is deleted and can't delete their account or export their data |
 | `APPLICATION_TELEGRAM_BOT_USERNAME` | Optional. That bot's username, without the `@`, for the confirmation links the bot sends, which open the bot's main Mini App (set BookkMe as it in BotFather). Set it whenever Telegram sign-in is on, or accounts created through Telegram can't delete their account or export their data |
+| `APPLICATION_APP_STORE_BUNDLE_ID` | Optional, like the next four, which belong together: set all five or none. The bundle id of your iOS app, to accept [subscriptions bought in the App Store](app-store.md) |
+| `APPLICATION_APP_STORE_APP_ID` | That app's numeric Apple ID in App Store Connect |
+| `APPLICATION_APP_STORE_KEY_ID` | The ID of an In-App Purchase key from App Store Connect |
+| `APPLICATION_APP_STORE_ISSUER_ID` | The issuer ID that goes with the key |
+| `APPLICATION_APP_STORE_PRIVATE_KEY` | A secret. The content of the key's `.p8` file; as a variable, on one line |
+| `APPLICATION_APP_STORE_PRODUCT_SUFFIX` | Optional, and separate from the five above. Added to the App Store product names, for a test app with products of its own: `_dev` makes `online_booking_salon.monthly` into `online_booking_salon_dev.monthly`. Leave it unset for the released app |
 
 Emails go out from the Hostinger mailbox's own address. Hostinger keeps a copy of each one in the mailbox's Sent folder, and the server deletes copies older than 5 years once a week.
 
@@ -46,7 +52,7 @@ Two secrets are always read from files, by default as Docker secrets in `/run/se
 | `signing_key_encryption_key` | Base64 of 32 random bytes (`openssl rand -base64 32`). Encrypts the keys the server signs access tokens with |
 | `firebase_key` | Firebase service account key (a JSON file), for push notifications. The server does not start without it |
 
-These five are read from a file when their variable isn't set. Docker keeps a container's variables on the server's disk in plain text, so prefer the files in a Docker Swarm, whose secrets never reach a disk that way:
+These six are read from a file when their variable isn't set. Docker keeps a container's variables on the server's disk in plain text, so prefer the files in a Docker Swarm, whose secrets never reach a disk that way:
 
 | Secret | Instead of |
 |---|---|
@@ -55,6 +61,7 @@ These five are read from a file when their variable isn't set. Docker keeps a co
 | `email_code_secret` | `APPLICATION_EMAIL_CODE_SECRET` |
 | `hostinger_mail_token` | `APPLICATION_HOSTINGER_MAIL_TOKEN` |
 | `telegram_bot_token` | `APPLICATION_TELEGRAM_BOT_TOKEN`; an empty line means no token |
+| `app_store_private_key` | `APPLICATION_APP_STORE_PRIVATE_KEY`; an empty line means no key |
 
 To read a secret from another path, set the variable with `_FILE` at its end to that path, such as `APPLICATION_FIREBASE_KEY_FILE` or `APPLICATION_SUBJECT_MASTER_KEY_FILE`.
 

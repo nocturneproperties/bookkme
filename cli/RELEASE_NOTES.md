@@ -6,9 +6,10 @@ Shows everything one request or scheduled job caused in the logs.
 
 - `bookkme prod trace <id>` and `bookkme dev trace <id>` print every log line of a trace, oldest first; a request's id is in the `X-Trace-Id` header of its answer. It needs a server of 0.27.0 or newer.
 - Sets up, backs up and restores the schema `billing` of server 0.27.0, `events` covers its parked events and `flag` its feature flags; follow the upgrade steps in that version's release notes.
+- `bookkme prod vault update` adds the five `vault_app_store_*` values, empty, which connect the App Store in server 0.27.0; `deploy server` refuses to run with only some of them, and `infra apply --tags nginx` adds the rate limit for Apple's notifications.
 - `backup rehearse` also works with a backup taken before a service existed, and with a server version that lacks one.
 - **Before using any command on production data**, deploy server 0.27.0 and run `bookkme prod infra apply --tags ssh`, as the program on the server changed.
-- `bookkme prod infra apply --tags monitoring` adds the alert `OutboxStuck` and the Grafana dashboard `Trace`, and `--tags nginx` keeps cached logos from repeating an old trace id.
+- `bookkme prod infra apply --tags monitoring` adds the alert `OutboxStuck` and the Grafana dashboard `Trace`, and leaves cached files out of `ContainerHighMemoryUsage` and the memory panels, so Alloy no longer keeps that alert firing. `--tags nginx` keeps cached logos from repeating an old trace id.
 
 ## 0.2.0
 

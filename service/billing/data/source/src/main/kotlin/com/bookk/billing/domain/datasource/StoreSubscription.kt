@@ -17,6 +17,7 @@ data class StoreSubscription(
     val periodEndsAt: Instant,
     val graceEndsAt: Instant?,
     val endedAt: Instant?,
+    val recoverable: Boolean,
 ) {
     fun toSubscription(id: Uuid, source: SubscriptionSource, endedAt: Instant?): Subscription {
         return Subscription(
@@ -44,6 +45,7 @@ data class StoreSubscription(
             periodEndsAt: Instant = Instant.fromEpochMilliseconds(0),
             graceEndsAt: Instant? = null,
             endedAt: Instant? = null,
+            recoverable: Boolean = false,
         ): StoreSubscription {
             return StoreSubscription(
                 purchaseAccountId,
@@ -55,6 +57,7 @@ data class StoreSubscription(
                 periodEndsAt,
                 graceEndsAt,
                 endedAt,
+                recoverable,
             )
         }
     }

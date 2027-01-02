@@ -1245,7 +1245,7 @@
     {
       "type": "timeseries",
       "title": "Memory",
-      "description": "Working set of the running site container against its limit. ContainerHighMemoryUsage fires at 80%.",
+      "description": "Memory of the running site container, without cached files, against its limit. ContainerHighMemoryUsage fires at 80%.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1257,7 +1257,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(container_memory_working_set_bytes{container_label_com_docker_swarm_service_name=\"site_site\"} and on (id) (container_last_seen{container_label_com_docker_swarm_service_name=\"site_site\"} > time() - 30))",
+          "expr": "sum((container_memory_working_set_bytes{container_label_com_docker_swarm_service_name=\"site_site\"} - container_memory_total_active_file_bytes{container_label_com_docker_swarm_service_name=\"site_site\"}) and on (id) (container_last_seen{container_label_com_docker_swarm_service_name=\"site_site\"} > time() - 30))",
           "legendFormat": "used",
           "range": true
         },

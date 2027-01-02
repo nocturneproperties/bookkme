@@ -31,7 +31,11 @@ internal class CheckOverdueSubscriptionsImpl(
     private suspend fun getOverdueIds(): List<Uuid> {
         val now = clock.now()
         return transactionManager.transactionOrThrow {
-            subscriptionDataSource.getOverdueIds(since = now - GIVE_UP_AFTER, now = now)
+            subscriptionDataSource.getOverdueIds(
+                since = now - GIVE_UP_AFTER,
+                recoverableSince = now - STORE_RETRY_PERIOD - TIME_TO_ASK_THE_STORE,
+                now = now,
+            )
         }
     }
 
@@ -50,5 +54,7 @@ internal class CheckOverdueSubscriptionsImpl(
 
     private companion object {
         val GIVE_UP_AFTER = 30.days
+        val STORE_RETRY_PERIOD = 60.days
+        val TIME_TO_ASK_THE_STORE = 2.days
     }
 }

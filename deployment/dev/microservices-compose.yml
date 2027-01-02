@@ -110,6 +110,11 @@ services:
     environment:
       JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,address=*:8000,server=y,suspend=n -ea"
       TZ: "UTC"
+      APPLICATION_APP_STORE_BUNDLE_ID: ${APPLICATION_APP_STORE_BUNDLE_ID:-}
+      APPLICATION_APP_STORE_APP_ID: ${APPLICATION_APP_STORE_APP_ID:-}
+      APPLICATION_APP_STORE_KEY_ID: ${APPLICATION_APP_STORE_KEY_ID:-}
+      APPLICATION_APP_STORE_ISSUER_ID: ${APPLICATION_APP_STORE_ISSUER_ID:-}
+      APPLICATION_APP_STORE_PRIVATE_KEY: ${APPLICATION_APP_STORE_PRIVATE_KEY:-}
     deploy:
       resources:
         limits:

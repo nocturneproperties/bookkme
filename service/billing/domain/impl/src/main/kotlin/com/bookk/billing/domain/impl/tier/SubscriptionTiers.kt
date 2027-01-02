@@ -4,57 +4,74 @@ import com.bookk.billing.domain.api.entity.AppStoreProducts
 import com.bookk.billing.domain.api.entity.Benefits
 import com.bookk.billing.domain.api.entity.GooglePlayProducts
 import com.bookk.billing.domain.api.entity.SubscriptionFeatures.ONLINE_BOOKING
+import com.bookk.billing.domain.api.entity.SubscriptionPeriod
 import com.bookk.billing.domain.api.entity.SubscriptionTier
 import org.slf4j.LoggerFactory
 
 private val subscriptionTiersLogger = LoggerFactory.getLogger(SubscriptionTiers::class.java)
 
-internal class SubscriptionTiers(tiers: List<SubscriptionTier>) {
-    val ordered: List<SubscriptionTier> = tiers.sortedBy { it.order }
-    private val byId: Map<String, SubscriptionTier> = tiers.associateBy { it.id }
+internal class SubscriptionTiers(private val tiers: List<SubscriptionTier>) {
 
-    fun getOrLargest(id: String): SubscriptionTier {
-        return byId[id] ?: largestInsteadOf(id)
+    fun smallestFirst(): List<SubscriptionTier> {
+        return tiers.sortedBy { it.order }
+    }
+
+    fun getByIdOrLargestIfUnknown(id: String): SubscriptionTier {
+        return tiers.find { it.id == id } ?: largestInsteadOf(id)
+    }
+
+    fun findAppStoreProduct(productId: String): SubscriptionProduct? {
+        val product = tiers.firstNotNullOfOrNull { tier ->
+            when (productId) {
+                tier.appStore.monthlyProductId -> SubscriptionProduct(tier.id, SubscriptionPeriod.MONTHLY)
+                tier.appStore.yearlyProductId -> SubscriptionProduct(tier.id, SubscriptionPeriod.YEARLY)
+                else -> null
+            }
+        }
+        if (product == null) subscriptionTiersLogger.error("No tier is sold in the App Store as $productId")
+        return product
     }
 
     private fun largestInsteadOf(unknownId: String): SubscriptionTier {
         subscriptionTiersLogger.error("Unknown subscription tier $unknownId, its owner gets the largest known tier")
-        return ordered.last()
+        return tiers.maxBy { it.order }
     }
 
     companion object {
-        val OFFERED = SubscriptionTiers(
-            listOf(
-                SubscriptionTier(
-                    id = "solo",
-                    order = 1,
-                    benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 1, maxEmployees = 1),
-                    appStore = appStoreProducts("online_booking_one"),
-                    googlePlay = googlePlayProducts("online_booking_one"),
+        fun offered(appStoreProductSuffix: String = ""): SubscriptionTiers {
+            return SubscriptionTiers(
+                listOf(
+                    SubscriptionTier(
+                        id = "solo",
+                        order = 1,
+                        benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 1, maxEmployees = 1),
+                        appStore = appStoreProducts("online_booking_one$appStoreProductSuffix"),
+                        googlePlay = googlePlayProducts("online_booking_one"),
+                    ),
+                    SubscriptionTier(
+                        id = "salon",
+                        order = 2,
+                        benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 1, maxEmployees = null),
+                        appStore = appStoreProducts("online_booking_salon$appStoreProductSuffix"),
+                        googlePlay = googlePlayProducts("online_booking_salon"),
+                    ),
+                    SubscriptionTier(
+                        id = "plus",
+                        order = 3,
+                        benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 3, maxEmployees = null),
+                        appStore = appStoreProducts("online_booking_plus$appStoreProductSuffix"),
+                        googlePlay = googlePlayProducts("online_booking_plus"),
+                    ),
+                    SubscriptionTier(
+                        id = "network",
+                        order = 4,
+                        benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 20, maxEmployees = null),
+                        appStore = appStoreProducts("online_booking_max$appStoreProductSuffix"),
+                        googlePlay = googlePlayProducts("online_booking_max"),
+                    ),
                 ),
-                SubscriptionTier(
-                    id = "salon",
-                    order = 2,
-                    benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 1, maxEmployees = null),
-                    appStore = appStoreProducts("online_booking_salon"),
-                    googlePlay = googlePlayProducts("online_booking_salon"),
-                ),
-                SubscriptionTier(
-                    id = "plus",
-                    order = 3,
-                    benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 3, maxEmployees = null),
-                    appStore = appStoreProducts("online_booking_plus"),
-                    googlePlay = googlePlayProducts("online_booking_plus"),
-                ),
-                SubscriptionTier(
-                    id = "network",
-                    order = 4,
-                    benefits = Benefits(listOf(ONLINE_BOOKING), maxBusinesses = 20, maxEmployees = null),
-                    appStore = appStoreProducts("online_booking_max"),
-                    googlePlay = googlePlayProducts("online_booking_max"),
-                ),
-            ),
-        )
+            )
+        }
 
         private fun appStoreProducts(product: String): AppStoreProducts {
             return AppStoreProducts(monthlyProductId = "$product.monthly", yearlyProductId = "$product.yearly")
