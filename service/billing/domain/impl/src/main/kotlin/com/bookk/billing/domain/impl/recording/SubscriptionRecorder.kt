@@ -35,6 +35,7 @@ internal class SubscriptionRecorder(
         if (isOutdated) return
 
         save(lockedOwner.userId, source, sourceId, reading, stored)
+        endReplaced(lockedOwner.userId, source, reading)
         announceChange(lockedOwner)
     }
 
@@ -60,6 +61,18 @@ internal class SubscriptionRecorder(
         if (state.status != SubscriptionStatus.EXPIRED) return null
 
         return state.endedAt ?: stored?.subscription?.endedAt ?: minOf(state.periodEndsAt, reading.readAt)
+    }
+
+    private suspend fun endReplaced(userId: Uuid, source: SubscriptionSource, reading: StoreReading.Found) {
+        val replacedId = reading.state.replacedSourceId ?: return
+        val replaced = subscriptionDataSource.find(source, replacedId) ?: return
+        if (replaced.userId != userId || replaced.subscription.status == SubscriptionStatus.EXPIRED) return
+
+        subscriptionDataSource.update(
+            subscription = replaced.subscription.replacedAt(reading.readAt),
+            readAt = maxOf(reading.readAt, replaced.readAt),
+            recoverable = false,
+        )
     }
 
     private suspend fun announceChange(owner: SubscriptionOwner) {

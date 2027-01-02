@@ -1,5 +1,6 @@
 package com.bookk.billing.domain.impl.googleplay
 
+import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.SubscriptionStatus
 import com.bookk.billing.domain.datasource.StoreSubscription
 import com.bookk.billing.domain.impl.tier.SubscriptionProduct
@@ -10,7 +11,8 @@ import kotlin.uuid.Uuid
 
 internal class GooglePlaySubscription(private val purchase: SubscriptionPurchaseV2) {
 
-    val isPaid: Boolean = purchase.subscriptionState !in UNPAID_STATES
+    val isPaymentPending: Boolean = purchase.subscriptionState == "SUBSCRIPTION_STATE_PENDING"
+    val isPaymentCancelled: Boolean = purchase.subscriptionState == "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED"
 
     private val currentItem: SubscriptionPurchaseLineItem by lazy {
         val startedItems = purchase.lineItems.orEmpty().filter { it.expiryTime != null }
@@ -34,6 +36,7 @@ internal class GooglePlaySubscription(private val purchase: SubscriptionPurchase
             graceEndsAt = expiresAt.takeIf { status == SubscriptionStatus.GRACE },
             endedAt = null,
             recoverable = purchase.subscriptionState in SUSPENDED_STATES,
+            replacedSourceId = purchase.linkedPurchaseToken?.let { SourceSubscriptionId(it) },
         )
     }
 
@@ -45,6 +48,9 @@ internal class GooglePlaySubscription(private val purchase: SubscriptionPurchase
     }
 
     private fun subscriptionStatus(): SubscriptionStatus {
+        val isReplaced = purchase.canceledStateContext?.replacementCancellation != null
+        if (isReplaced) return SubscriptionStatus.EXPIRED
+
         return when (purchase.subscriptionState) {
             "SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_CANCELED" -> SubscriptionStatus.ACTIVE
             "SUBSCRIPTION_STATE_IN_GRACE_PERIOD" -> SubscriptionStatus.GRACE
@@ -58,7 +64,6 @@ internal class GooglePlaySubscription(private val purchase: SubscriptionPurchase
     }
 
     private companion object {
-        val UNPAID_STATES = setOf("SUBSCRIPTION_STATE_PENDING", "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED")
         val SUSPENDED_STATES = setOf("SUBSCRIPTION_STATE_ON_HOLD", "SUBSCRIPTION_STATE_PAUSED")
     }
 }

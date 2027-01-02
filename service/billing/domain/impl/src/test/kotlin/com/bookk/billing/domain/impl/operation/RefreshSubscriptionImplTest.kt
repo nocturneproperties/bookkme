@@ -9,6 +9,7 @@ import com.bookk.billing.domain.datasource.StoredSubscription
 import com.bookk.billing.domain.datasource.SubscriptionDataSource
 import com.bookk.billing.domain.datasource.SubscriptionOwner
 import com.bookk.billing.domain.datasource.SubscriptionOwnerDataSource
+import com.bookk.billing.domain.impl.recording.SubscriptionBuyers
 import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
 import com.bookk.billing.domain.impl.store.StoreReading
 import com.bookk.billing.domain.impl.store.SubscriptionStores
@@ -51,6 +52,7 @@ internal class RefreshSubscriptionImplTest {
             stores,
             subscriptionDataSource,
             subscriptionOwnerDataSource,
+            SubscriptionBuyers(subscriptionDataSource, subscriptionOwnerDataSource),
             recorder,
             transactionManager,
         )
@@ -89,6 +91,55 @@ internal class RefreshSubscriptionImplTest {
         coVerify(exactly = 1) {
             with(fixture) { recorder.record(owner, source, sourceId, reading, null) }
         }
+    }
+
+    @Test
+    fun `should record a plan change without an account id for the owner of the old plan`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val replacedId = SourceSubscriptionId("999")
+        val state = StoreSubscription.stub(purchaseAccountId = null, replacedSourceId = replacedId)
+        val reading = StoreReading.Found(state, fixture.readAt)
+        coEvery { fixture.stores.read(any(), any()) } returns reading
+        coEvery { fixture.subscriptionDataSource.find(fixture.source, fixture.sourceId) } returns null
+        coEvery { fixture.subscriptionDataSource.find(fixture.source, replacedId) } returns fixture.stored
+
+        whenn()
+        val result = fixture.sut(fixture.source, fixture.sourceId)
+
+        then()
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) {
+            with(fixture) { recorder.record(owner, source, sourceId, reading, null) }
+        }
+    }
+
+    @Test
+    fun `should accept a notification about a purchase that is not paid yet`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.stores.read(any(), any()) } returns StoreReading.Pending
+
+        whenn()
+        val result = fixture.sut(fixture.source, fixture.sourceId)
+
+        then()
+        assertTrue(result.isSuccess)
+        fixture.verifyNothingRecorded()
+    }
+
+    @Test
+    fun `should have the store send the notification again while the product is unknown`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.stores.read(any(), any()) } returns StoreReading.ProductUnknown
+
+        whenn()
+        val result = fixture.sut(fixture.source, fixture.sourceId)
+
+        then()
+        assertTrue(result.exceptionOrNull() is RefreshSubscription.Error.StoreUnavailable)
+        fixture.verifyNothingRecorded()
     }
 
     @Test

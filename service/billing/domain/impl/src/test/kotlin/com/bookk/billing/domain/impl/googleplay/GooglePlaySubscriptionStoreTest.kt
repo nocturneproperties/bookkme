@@ -4,6 +4,7 @@ import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.SubscriptionPeriod
 import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.entity.SubscriptionStatus
+import com.bookk.billing.domain.datasource.StoreReadError
 import com.bookk.billing.domain.datasource.StoreSubscription
 import com.bookk.billing.domain.impl.tier.SubscriptionTiers
 import com.bookk.core.test.CapturedLog
@@ -83,6 +84,7 @@ internal class GooglePlaySubscriptionStoreTest {
             graceEndsAt = null,
             endedAt = null,
             recoverable = false,
+            replacedSourceId = null,
         )
         assertEquals(SubscriptionSource.GOOGLE_PLAY, fixture.sut.source)
         assertEquals(expected, state)
@@ -180,23 +182,68 @@ internal class GooglePlaySubscriptionStoreTest {
     }
 
     @Test
-    fun `should know no subscription while its payment is pending or was cancelled`() = runUnitTest {
+    fun `should tell a pending payment from one that was cancelled`() = runUnitTest {
         given()
         val fixture = SutFixture()
+        val unpaidItems = listOf(fixture.lineItem(expiryTime = null))
 
         whenn()
-        val states = listOf("SUBSCRIPTION_STATE_PENDING", "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED").map {
-            fixture.googlePlay.answersWith(
-                fixture.subscription(it, lineItems = listOf(fixture.lineItem(expiryTime = null))),
-            )
+        val (pending, cancelled) = listOf(
+            "SUBSCRIPTION_STATE_PENDING",
+            "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED",
+        ).map {
+            fixture.googlePlay.answersWith(fixture.subscription(it, unpaidItems))
             fixture.sut.read(fixture.sourceId)
         }
 
         then()
-        states.forEach {
-            assertTrue(it.isSuccess)
-            assertNull(it.getOrThrow())
-        }
+        assertTrue(pending.exceptionOrNull() is StoreReadError.PurchasePending)
+        assertTrue(cancelled.isSuccess)
+        assertNull(cancelled.getOrThrow())
+    }
+
+    @Test
+    fun `should name the purchase a plan change replaced`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val replaced = """"linkedPurchaseToken":"old-token""""
+        fixture.googlePlay.answersWith(fixture.subscription(identifiers = replaced))
+
+        whenn()
+        val state = fixture.sut.read(fixture.sourceId).getOrThrow()
+
+        then()
+        assertEquals(SourceSubscriptionId("old-token"), state?.replacedSourceId)
+    }
+
+    @Test
+    fun `should give no access through a purchase that was replaced, even before it expires`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val replaced = """"canceledStateContext":{"replacementCancellation":{}}"""
+        fixture.googlePlay.answersWith(
+            fixture.subscription("SUBSCRIPTION_STATE_CANCELED", identifiers = replaced),
+        )
+
+        whenn()
+        val state = fixture.sut.read(fixture.sourceId).getOrThrow()
+
+        then()
+        assertEquals(SubscriptionStatus.EXPIRED, state?.status)
+    }
+
+    @Test
+    fun `should not let a token change which address is asked`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        fixture.googlePlay.answersWith(fixture.subscription())
+
+        whenn()
+        fixture.sut.read(SourceSubscriptionId("../other?a=b#c")).getOrThrow()
+
+        then()
+        val path = fixture.googlePlay.requests.single().url.substringAfter("/tokens/")
+        assertEquals("..%2Fother%3Fa=b%23c", path)
     }
 
     @Test
@@ -328,7 +375,7 @@ internal class GooglePlaySubscriptionStoreTest {
         }
 
         then()
-        assertTrue(results.all { it.isFailure })
+        assertTrue(results.all { it.exceptionOrNull() is StoreReadError.ProductUnknown })
     }
 
     @Test

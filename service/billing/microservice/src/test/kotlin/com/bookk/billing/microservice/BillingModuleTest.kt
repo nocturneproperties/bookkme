@@ -10,6 +10,7 @@ import com.bookk.billing.domain.api.operation.GetSubscription
 import com.bookk.billing.domain.api.operation.GetSubscriptionPlans
 import com.bookk.billing.domain.api.operation.HandleAppStoreNotification
 import com.bookk.billing.domain.api.operation.RecordAppStorePurchase
+import com.bookk.billing.domain.api.operation.RecordGooglePlayPurchase
 import com.bookk.billing.domain.api.operation.RecordPurchase
 import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.billing.domain.impl.di.BillingScope
@@ -217,6 +218,21 @@ internal class BillingModuleTest {
 
         then()
         operations.flatten().forEach { assertNotNull(it) }
+    }
+
+    @Test
+    fun `should ask to try a Google Play purchase again while Google Play is not connected`() = runUnitTest {
+        given()
+        val modules = listOf(billingModule(KEY_ENVIRONMENT::get), billingEmbeddedModule(KEY_ENVIRONMENT::get))
+        val scopes = modules.map { SutFixture(it).scope }
+
+        whenn()
+        val results = scopes.map {
+            it.get<RecordGooglePlayPurchase>().invoke(Uuid.random(), isDemo = false, "purchase-token")
+        }
+
+        then()
+        assertTrue(results.all { it.exceptionOrNull() is RecordPurchase.Error.StoreUnavailable })
     }
 
     @Test

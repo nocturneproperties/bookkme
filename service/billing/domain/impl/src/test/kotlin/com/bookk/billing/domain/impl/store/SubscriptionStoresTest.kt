@@ -2,6 +2,7 @@ package com.bookk.billing.domain.impl.store
 
 import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.SubscriptionSource
+import com.bookk.billing.domain.datasource.StoreReadError
 import com.bookk.billing.domain.datasource.StoreSubscription
 import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.core.test.CapturedLog
@@ -60,6 +61,20 @@ internal class SubscriptionStoresTest {
             listOf(StoreReading.Unknown, StoreReading.Unavailable, StoreReading.Unavailable),
             listOf(unknown, failed, notConnected),
         )
+    }
+
+    @Test
+    fun `should tell a pending purchase and an unknown product from a store that can't be read`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.store.read(fixture.sourceId) } returnsMany
+            listOf(StoreReadError.PurchasePending(), StoreReadError.ProductUnknown()).map { Result.failure(it) }
+
+        whenn()
+        val readings = List(2) { fixture.sut.read(SubscriptionSource.APP_STORE, fixture.sourceId) }
+
+        then()
+        assertEquals(listOf(StoreReading.Pending, StoreReading.ProductUnknown), readings)
     }
 
     @Test

@@ -40,6 +40,22 @@ interface RecordPurchase {
             ),
             Error
 
+        class PurchasePending :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BillingErrorCodes.BILLING_PURCHASE_PENDING,
+                message = "The payment for this purchase is still pending",
+            ),
+            Error
+
+        class ProductUnknown :
+            BusinessError(
+                statusCode = HttpStatusCode.UnprocessableEntity.value,
+                code = BillingErrorCodes.BILLING_PRODUCT_UNKNOWN,
+                message = "No subscription plan is sold as this product",
+            ),
+            Error
+
         class StoreUnavailable :
             BusinessError(
                 statusCode = HttpStatusCode.ServiceUnavailable.value,

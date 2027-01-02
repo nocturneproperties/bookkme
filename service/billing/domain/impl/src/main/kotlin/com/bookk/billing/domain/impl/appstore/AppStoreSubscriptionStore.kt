@@ -2,6 +2,7 @@ package com.bookk.billing.domain.impl.appstore
 
 import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.SubscriptionSource
+import com.bookk.billing.domain.datasource.StoreReadError
 import com.bookk.billing.domain.datasource.StoreSubscription
 import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.billing.domain.impl.tier.SubscriptionProduct
@@ -24,6 +25,6 @@ internal class AppStoreSubscriptionStore(
     }
 
     private fun getProduct(productId: String): SubscriptionProduct {
-        return requireNotNull(subscriptionTiers.findAppStoreProduct(productId)) { "Unknown App Store product" }
+        return subscriptionTiers.findAppStoreProduct(productId) ?: throw StoreReadError.ProductUnknown()
     }
 }

@@ -121,16 +121,16 @@ internal class SubscriptionRecordingMariaDbTest {
             },
         ).apply { declare<TransactionManager>(transactionManager, allowOverride = true) }
 
-        fun storeReports(state: StoreSubscription) {
-            store.states[sourceId.value] = state
+        fun storeReports(state: StoreSubscription, id: SourceSubscriptionId = sourceId) {
+            store.states[id.value] = state
         }
 
-        suspend fun buy(userId: Uuid): Result<Unit> {
-            return scope.get<RecordPurchase>().invoke(userId, isDemo = false, store.source, sourceId)
+        suspend fun buy(userId: Uuid, id: SourceSubscriptionId = sourceId): Result<Unit> {
+            return scope.get<RecordPurchase>().invoke(userId, isDemo = false, store.source, id)
         }
 
-        suspend fun notifyOfChange(): Result<Unit> {
-            return scope.get<RefreshSubscription>().invoke(store.source, sourceId)
+        suspend fun notifyOfChange(id: SourceSubscriptionId = sourceId): Result<Unit> {
+            return scope.get<RefreshSubscription>().invoke(store.source, id)
         }
 
         suspend fun erase(userId: Uuid): Result<Unit> {
@@ -192,6 +192,38 @@ internal class SubscriptionRecordingMariaDbTest {
         assertTrue(results.all { it.isSuccess }) { "$results" }
         assertEquals(1, fixture.inTransaction { fixture.scope.get<SubscriptionDataSource>().getAll(userId) }.size)
         assertEquals(1, fixture.eventsSentAbout(userId))
+    }
+
+    @Test
+    fun `should never leave two active plans after a plan change reported many times at once`() = runIntegrationTest {
+        given()
+        val fixture = SutFixture()
+        val userId = Uuid.random()
+        val newId = SourceSubscriptionId(Uuid.random().toString())
+        val old = StoreSubscription.stub(tierId = "plus", periodEndsAt = fixture.now + 30.days)
+        fixture.storeReports(old)
+        fixture.buy(userId).getOrThrow()
+        fixture.storeReports(old.copy(tierId = "solo", replacedSourceId = fixture.sourceId), newId)
+        val heldRead = HeldRead()
+        fixture.store.heldReads[fixture.sourceId.value] = heldRead
+
+        whenn()
+        val results = withContext(Dispatchers.IO) {
+            val readBeforeTheChange = async { fixture.notifyOfChange() }
+            heldRead.started.await()
+            val deliveries = List(DELIVERIES) { async { fixture.notifyOfChange(newId) } }
+            val recorded = (deliveries + async { fixture.buy(userId, newId) }).awaitAll()
+            heldRead.released.complete(Unit)
+            recorded + readBeforeTheChange.await()
+        }
+
+        then()
+        assertTrue(results.all { it.isSuccess }) { "$results" }
+        val subscriptions = fixture.inTransaction { fixture.scope.get<SubscriptionDataSource>().getAll(userId) }
+        assertEquals(2, subscriptions.size)
+        assertEquals("solo", subscriptions.single { it.isActiveAt(Clock.System.now()) }.tierId)
+        assertEquals(1, fixture.entitlementOf(userId).benefits.maxBusinesses)
+        assertEquals(2, fixture.eventsSentAbout(userId))
     }
 
     @Test

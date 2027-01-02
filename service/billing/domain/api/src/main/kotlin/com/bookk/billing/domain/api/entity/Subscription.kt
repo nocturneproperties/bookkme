@@ -41,6 +41,14 @@ data class Subscription(
         }
     }
 
+    fun replacedAt(moment: Instant): Subscription {
+        return copy(
+            status = SubscriptionStatus.EXPIRED,
+            renews = false,
+            endedAt = minOf(periodEndsAt, moment),
+        )
+    }
+
     companion object {
         val STORE_GRACE_PERIOD = 16.days
         private val TIME_TO_ASK_THE_STORE = 2.days

@@ -5,6 +5,7 @@ import com.bookk.billing.domain.api.entity.SubscriptionSource
 import com.bookk.billing.domain.api.operation.RefreshSubscription
 import com.bookk.billing.domain.datasource.SubscriptionDataSource
 import com.bookk.billing.domain.datasource.SubscriptionOwnerDataSource
+import com.bookk.billing.domain.impl.recording.SubscriptionBuyers
 import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
 import com.bookk.billing.domain.impl.store.StoreReading
 import com.bookk.billing.domain.impl.store.SubscriptionStores
@@ -17,6 +18,7 @@ internal class RefreshSubscriptionImpl(
     private val subscriptionStores: SubscriptionStores,
     private val subscriptionDataSource: SubscriptionDataSource,
     private val subscriptionOwnerDataSource: SubscriptionOwnerDataSource,
+    private val subscriptionBuyers: SubscriptionBuyers,
     private val subscriptionRecorder: SubscriptionRecorder,
     private val transactionManager: TransactionManager,
 ) : RefreshSubscription {
@@ -24,8 +26,12 @@ internal class RefreshSubscriptionImpl(
     override suspend fun invoke(source: SubscriptionSource, sourceId: SourceSubscriptionId): Result<Unit> {
         return when (val reading = subscriptionStores.read(source, sourceId)) {
             is StoreReading.Found -> record(source, sourceId, reading)
-            StoreReading.Unknown -> Result.success(Unit)
-            StoreReading.Unavailable -> Result.failure(RefreshSubscription.Error.StoreUnavailable())
+
+            StoreReading.Unknown, StoreReading.Pending -> Result.success(Unit)
+
+            StoreReading.ProductUnknown, StoreReading.Unavailable -> {
+                Result.failure(RefreshSubscription.Error.StoreUnavailable())
+            }
         }
     }
 
@@ -47,8 +53,7 @@ internal class RefreshSubscriptionImpl(
         sourceId: SourceSubscriptionId,
         reading: StoreReading.Found,
     ): Uuid? = transactionManager.transactionOrThrow {
-        subscriptionDataSource.find(source, sourceId)?.userId ?: reading.state.purchaseAccountId?.let {
-            subscriptionOwnerDataSource.findUserId(it)
-        }
+        val stored = subscriptionDataSource.find(source, sourceId)
+        subscriptionBuyers.findUserId(source, reading.state, stored)
     }
 }

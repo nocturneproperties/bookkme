@@ -22,6 +22,7 @@ import com.bookk.core.test.whenn
 import com.bookk.server.billing.client.api.event.BillingEvent
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -252,5 +253,64 @@ internal class SubscriptionRecorderTest {
         then()
         assertEquals(emptyList<BillingEvent.EntitlementChanged>(), fixture.sent)
         coVerify(exactly = 0) { fixture.subscriptionOwnerDataSource.saveAnnounced(any(), any()) }
+    }
+
+    @Test
+    fun `should end the plan that a plan change replaced before working out the entitlement`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val replacedId = SourceSubscriptionId("old-token")
+        val old = Subscription.stub(source = fixture.source, periodEndsAt = fixture.readAt + 20.days)
+        val reading = StoreReading.Found(StoreSubscription.stub(replacedSourceId = replacedId), fixture.readAt)
+        coEvery { fixture.subscriptionDataSource.find(fixture.source, replacedId) } returns
+            fixture.stored(old, fixture.readAt - 1.days)
+
+        whenn()
+        fixture.sut.record(fixture.owner, fixture.source, fixture.sourceId, reading, stored = null)
+
+        then()
+        val ended = old.copy(status = SubscriptionStatus.EXPIRED, renews = false, endedAt = fixture.readAt)
+        coVerifyOrder {
+            fixture.subscriptionDataSource.create(any(), any(), fixture.sourceId, any(), any())
+            fixture.subscriptionDataSource.update(ended, fixture.readAt, recoverable = false)
+            fixture.subscriptionDataSource.getAll(fixture.owner.userId)
+        }
+    }
+
+    @Test
+    fun `should not let an older read bring a replaced plan back`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val replacedId = SourceSubscriptionId("old-token")
+        val lastRead = fixture.readAt + 1.seconds
+        val reading = StoreReading.Found(StoreSubscription.stub(replacedSourceId = replacedId), fixture.readAt)
+        coEvery { fixture.subscriptionDataSource.find(fixture.source, replacedId) } returns
+            fixture.stored(Subscription.stub(), lastRead)
+
+        whenn()
+        fixture.sut.record(fixture.owner, fixture.source, fixture.sourceId, reading, stored = null)
+
+        then()
+        coVerify(exactly = 1) { fixture.subscriptionDataSource.update(any(), lastRead, recoverable = false) }
+    }
+
+    @Test
+    fun `should leave a replaced plan alone when it is unknown, ended or another account's`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val replacedId = SourceSubscriptionId("old-token")
+        val reading = StoreReading.Found(StoreSubscription.stub(replacedSourceId = replacedId), fixture.readAt)
+        val ended = fixture.stored(Subscription.stub(status = SubscriptionStatus.EXPIRED), fixture.readAt)
+        val foreign = StoredSubscription(SubscriptionOwner.stub().userId, Subscription.stub(), fixture.readAt)
+        coEvery { fixture.subscriptionDataSource.find(fixture.source, replacedId) } returnsMany
+            listOf(null, ended, foreign)
+
+        whenn()
+        repeat(3) {
+            fixture.sut.record(fixture.owner, fixture.source, fixture.sourceId, reading, stored = null)
+        }
+
+        then()
+        coVerify(exactly = 0) { fixture.subscriptionDataSource.update(any(), any(), any()) }
     }
 }

@@ -10,6 +10,7 @@ import com.bookk.billing.domain.datasource.StoredSubscription
 import com.bookk.billing.domain.datasource.SubscriptionDataSource
 import com.bookk.billing.domain.datasource.SubscriptionOwner
 import com.bookk.billing.domain.datasource.SubscriptionOwnerDataSource
+import com.bookk.billing.domain.impl.recording.SubscriptionBuyers
 import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
 import com.bookk.billing.domain.impl.store.StoreReading
 import com.bookk.billing.domain.impl.store.SubscriptionStores
@@ -54,6 +55,7 @@ internal class RecordPurchaseImplTest {
             subscriptionDataSource,
             subscriptionOwnerDataSource,
             deletedUserDataSource,
+            SubscriptionBuyers(subscriptionDataSource, subscriptionOwnerDataSource),
             recorder,
             transactionManager,
         )
@@ -138,6 +140,43 @@ internal class RecordPurchaseImplTest {
         then()
         assertTrue(result.exceptionOrNull() is RecordPurchase.Error.PurchaseUsedByAnotherAccount)
         fixture.verifyNothingRecorded()
+    }
+
+    @Test
+    fun `should refuse a plan change without an account id when another account owns the old plan`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        val replacedId = SourceSubscriptionId("999")
+        val state = StoreSubscription.stub(purchaseAccountId = null, replacedSourceId = replacedId)
+        val replaced = StoredSubscription(Uuid.random(), Subscription.stub(), fixture.readAt)
+        fixture.storeAnswers()
+        coEvery { fixture.stores.read(any(), any()) } returns StoreReading.Found(state, fixture.readAt)
+        coEvery { fixture.subscriptionDataSource.find(fixture.source, replacedId) } returns replaced
+
+        whenn()
+        val result = with(fixture) { sut(owner.userId, isDemo = false, source, sourceId) }
+
+        then()
+        assertTrue(result.exceptionOrNull() is RecordPurchase.Error.PurchaseUsedByAnotherAccount)
+        fixture.verifyNothingRecorded()
+    }
+
+    @Test
+    fun `should refuse a pending purchase and an unknown product without a transaction`() = runUnitTest {
+        given()
+        val fixture = SutFixture()
+        coEvery { fixture.stores.read(any(), any()) } returnsMany
+            listOf(StoreReading.Pending, StoreReading.ProductUnknown)
+
+        whenn()
+        val (pending, unknown) = List(2) {
+            with(fixture) { sut(owner.userId, isDemo = false, source, sourceId) }.exceptionOrNull()
+        }
+
+        then()
+        assertTrue(pending is RecordPurchase.Error.PurchasePending)
+        assertTrue(unknown is RecordPurchase.Error.ProductUnknown)
+        coVerify(exactly = 0) { fixture.transactionManager.transaction<Any>(any()) }
     }
 
     @Test

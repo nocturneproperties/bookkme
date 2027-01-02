@@ -8,6 +8,7 @@ import com.bookk.billing.microservice.route.api.handleAppStoreNotification
 import com.bookk.billing.microservice.route.api.internal.exportUserBillingData
 import com.bookk.billing.microservice.route.api.internal.getEntitlement
 import com.bookk.billing.microservice.route.api.recordAppStorePurchase
+import com.bookk.billing.microservice.route.api.recordGooglePlayPurchase
 import io.ktor.server.routing.Routing
 
 fun Routing.billingRoute() {
@@ -17,6 +18,7 @@ fun Routing.billingRoute() {
     getOwnSubscription()
     recordAppStorePurchase()
     handleAppStoreNotification()
+    recordGooglePlayPurchase()
     getEntitlement()
     exportUserBillingData()
 }

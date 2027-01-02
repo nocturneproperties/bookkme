@@ -142,7 +142,11 @@ internal class SwaggerTest {
         ),
         BILLING(
             Routing::billingRoute,
-            setOf("post /api/billing/app-store/purchases", APP_STORE_NOTIFICATIONS),
+            setOf(
+                "post /api/billing/app-store/purchases",
+                "post /api/billing/google-play/purchases",
+                APP_STORE_NOTIFICATIONS,
+            ),
         ),
     }
 

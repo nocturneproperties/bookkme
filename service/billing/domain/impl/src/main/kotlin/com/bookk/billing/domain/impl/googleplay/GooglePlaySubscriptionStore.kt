@@ -2,6 +2,7 @@ package com.bookk.billing.domain.impl.googleplay
 
 import com.bookk.billing.domain.api.entity.SourceSubscriptionId
 import com.bookk.billing.domain.api.entity.SubscriptionSource
+import com.bookk.billing.domain.datasource.StoreReadError
 import com.bookk.billing.domain.datasource.StoreSubscription
 import com.bookk.billing.domain.datasource.SubscriptionStore
 import com.bookk.billing.domain.impl.tier.SubscriptionProduct
@@ -18,12 +19,15 @@ internal class GooglePlaySubscriptionStore(
     override suspend fun read(sourceId: SourceSubscriptionId): Result<StoreSubscription?> = runSuspendCatching {
         googlePlayServer
             .findSubscription(sourceId.value)
-            ?.takeIf { it.isPaid }
+            ?.takeUnless { it.isPaymentCancelled }
+            ?.also { if (it.isPaymentPending) throw StoreReadError.PurchasePending() }
             ?.let { it.toStoreSubscription(getProduct(it)) }
     }
 
     private fun getProduct(subscription: GooglePlaySubscription): SubscriptionProduct {
-        val product = subscriptionTiers.findGooglePlayProduct(subscription.productId, subscription.basePlanId)
-        return requireNotNull(product) { "Unknown Google Play product" }
+        return subscriptionTiers.findGooglePlayProduct(
+            subscription.productId,
+            subscription.basePlanId,
+        ) ?: throw StoreReadError.ProductUnknown()
     }
 }

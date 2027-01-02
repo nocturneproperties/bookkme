@@ -13,6 +13,7 @@ import com.bookk.billing.domain.impl.appstore.SignedAppStoreData.TRANSACTION_ID
 import com.bookk.billing.domain.impl.entitlement.Entitlements
 import com.bookk.billing.domain.impl.operation.HandleAppStoreNotificationImpl
 import com.bookk.billing.domain.impl.operation.RefreshSubscriptionImpl
+import com.bookk.billing.domain.impl.recording.SubscriptionBuyers
 import com.bookk.billing.domain.impl.recording.SubscriptionRecorder
 import com.bookk.billing.domain.impl.store.SubscriptionStores
 import com.bookk.billing.domain.impl.tier.SubscriptionTiers
@@ -80,6 +81,7 @@ internal class AppStoreNotificationOutcomesTest {
             SubscriptionStores(listOf(AppStoreSubscriptionStore(servers, SubscriptionTiers.offered())), clock),
             subscriptionDataSource,
             subscriptionOwnerDataSource,
+            SubscriptionBuyers(subscriptionDataSource, subscriptionOwnerDataSource),
             recorder,
             mockk<TransactionManager>().apply { mockTransaction() },
         )
